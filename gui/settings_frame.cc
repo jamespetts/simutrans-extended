@@ -5,6 +5,7 @@
 
 #include <string>
 #include "../simcity.h"
+#include "../simworld.h"
 #include "../sys/simsys.h"
 #include "simwin.h"
 
@@ -151,6 +152,15 @@ bool settings_frame_t::action_triggered( gui_action_creator_t *comp, value_t )
 		climates.init( sets );
 		set_windowsize(get_windowsize());
 	}
+
+	// These buttons can replace meters_per_tile and the other scale inputs in
+	// the settings of a live world. The transport descriptors are scaled in
+	// place, so they must be re-derived when the live settings change.
+	karte_t *const live_world = world();
+	if(  live_world  &&  sets == &live_world->get_settings()  )
+	{
+		live_world->set_scale();
+	}
 	return true;
 }
 
@@ -170,6 +180,13 @@ bool settings_frame_t::infowin_event(const event_t *ev)
 
 		// only the rgb colours have been changed, the colours in system format must be updated
 		env_t_rgb_to_system_colors();
+
+		// The edited settings may change a scale input of a live world.
+		karte_t *const live_world = world();
+		if(  live_world  &&  sets == &live_world->get_settings()  )
+		{
+			live_world->set_scale();
+		}
 	}
 	return gui_frame_t::infowin_event(ev);
 }

@@ -13,6 +13,7 @@
 #include "../../dataobj/koord.h"
 #include "../../dataobj/koord3d.h"
 #include "../../dataobj/scenario.h"
+#include "../../dataobj/settings.h"
 #include "../../dataobj/translator.h"
 #include "../../network/network_socket_list.h"
 #include "../../utils/simstring.h"
@@ -40,6 +41,26 @@ static bool set_simplified_maintenance_for_testing(bool value)
 		return false;
 	}
 	welt->get_settings().set_simplified_maintenance(value);
+	return true;
+}
+
+
+// Scenario-only test hook. Changes the live world's distance scale through the
+// normal settings setter, which must re-derive the process-global object
+// descriptors. Refused while a network client is connected because the change
+// would not travel as a command.
+static bool set_meters_per_tile_for_testing(uint16 meters_per_tile)
+{
+	if (env_t::networkmode
+		&& (socket_list_t::get_connected_clients() != 0 || socket_list_t::get_playing_clients() != 0))
+	{
+		return false;
+	}
+	if (meters_per_tile == 0)
+	{
+		return false;
+	}
+	welt->get_settings().set_meters_per_tile(meters_per_tile);
 	return true;
 }
 
@@ -194,6 +215,18 @@ void export_scenario(HSQUIRRELVM vm)
 	 * @ingroup scen_only
 	 */
 	register_method(vm, &set_simplified_maintenance_for_testing, "set_simplified_maintenance_for_testing");
+
+	/**
+	 * Scenario-only test hook. Changes the live world's distance scale through
+	 * the normal settings setter, which must re-derive the shared object
+	 * descriptors. Used to assert that descriptor prices follow a scale change
+	 * and return when the scale is restored.
+	 * @param meters_per_tile new distance scale; must be non-zero
+	 * @returns true if the setting was applied, false if the hook is unavailable
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &set_meters_per_tile_for_testing, "set_meters_per_tile_for_testing");
 
 	/**
 	 * Table with methods to forbid and allow tools.

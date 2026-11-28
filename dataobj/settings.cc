@@ -3816,6 +3816,20 @@ void settings_t::set_meters_per_tile(uint16 value)
 	// As simspeed2ms = meters_per_yard / seconds_per_tick
 	// seconds_per_tick = meters_per_step / yards_per_step / simspeed2ms
 	seconds_per_tick = meters_per_step / ( (1<<YARDS_PER_VEHICLE_STEP_SHIFT) * simspeed2ms);
+
+	// The transport descriptors are shared by every world in the process and
+	// hold scale-derived prices and maintenance in place, so a live world must
+	// re-derive them as soon as its own settings change the scale. During a
+	// save load this runs before the rest of the settings block has been read;
+	// karte_t::rdwr_gamestate calls set_scale() again after the block, which
+	// corrects any value that was still the pre-load default. The set_scale()
+	// call is idempotent for the descriptors and for settings_t::set_scale();
+	// karte_t::set_scale() tracks the factor of its one in-place conversion.
+	karte_t * const live_world = world();
+	if(live_world != NULL && this == &live_world->get_settings())
+	{
+		live_world->set_scale();
+	}
 }
 
 void settings_t::set_scale()

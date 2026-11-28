@@ -1559,6 +1559,11 @@ void karte_t::init(settings_t* const sets, sint8 const* const h_field)
 	settings.set_name_language_iso(env_t::language_iso);
 	settings.set_use_timeline(settings.get_use_timeline() & 1);
 
+	// The descriptors are shared by every world in this process and are scaled
+	// in place, so they must be re-derived from the new world's settings here.
+	// Without this, a new world inherits the scale of the previously loaded one.
+	set_scale();
+
 	// Rebuild the town/street name lists for this world before any towns are
 	// founded (distribute_cities, below). Generation is deterministic and
 	// seeded from the saved map settings, so all peers produce identical lists.
@@ -3515,6 +3520,8 @@ void karte_t::set_scale()
 {
 	const uint16 scale_factor = get_settings().get_meters_per_tile();
 
+	// Every descriptor above is derived from its stored base value, so the
+	// descriptor scaling below is idempotent and may run on every world change.
 	// Vehicles
 	for(int i = road_wt; i <= air_wt; i++)
 	{
@@ -3589,17 +3596,27 @@ void karte_t::set_scale()
 	settings.set_scale();
 
 	// Salaries
-	for (auto salary : salaries)
+	// Unlike the descriptors above, salaries are converted in place from the
+	// value produced by the previous scaling, so converting them again at the
+	// same scale factor would compound the conversion. Remember the factor that
+	// produced the values in memory and convert only when it actually changes.
+	static uint16 salaries_scale_factor = 0;
+
+	if(salaries_scale_factor != scale_factor)
 	{
-		for (auto specific_salary : salary.value)
+		for (auto salary : salaries)
 		{
-			sint64 mod_salary = set_scale_generic<sint64>(specific_salary.salary, scale_factor);
-			if (specific_salary.salary > 0 && mod_salary == 0)
+			for (auto specific_salary : salary.value)
 			{
-				mod_salary = 1;
+				sint64 mod_salary = set_scale_generic<sint64>(specific_salary.salary, scale_factor);
+				if (specific_salary.salary > 0 && mod_salary == 0)
+				{
+					mod_salary = 1;
+				}
+				specific_salary.salary = mod_salary;
 			}
-			specific_salary.salary = mod_salary;
 		}
+		salaries_scale_factor = scale_factor;
 	}
 
 
@@ -9089,7 +9106,6 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 {
 	// do not set value for empty player
 	uint8 old_players[MAX_PLAYER_COUNT];
-	const uint16 old_scale_factor = get_settings().get_meters_per_tile();
 
 	if (file->is_loading()) {
 		// zum laden vorbereiten -> tablelle loeschen
@@ -9227,10 +9243,12 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 			goods_manager_t::set_multiplier( 1000, settings.get_meters_per_tile() );
 		}
 
-		if(old_scale_factor != get_settings().get_meters_per_tile())
-		{
-			set_scale();
-		}
+		// The descriptors are process-global and are scaled in place, so the
+		// scale factor that matters is the one they were last scaled with, not
+		// the incoming world's pre-load setting. Re-derive them unconditionally:
+		// set_scale() is idempotent for everything except the salary conversion,
+		// which tracks its own last factor.
+		set_scale();
 
 		world_maximum_height = settings.get_maximumheight();
 		world_minimum_height = settings.get_minimumheight();
