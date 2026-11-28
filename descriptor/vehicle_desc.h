@@ -176,20 +176,20 @@ public:
 	}
 
 private:
-	uint32 upgrade_price;						// Price if this vehicle is bought as an upgrade, not a new vehicle.
-	uint32 base_upgrade_price;					// Upgrade price (without scale factor)
+	sint64 upgrade_price;						// Price if this vehicle is bought as an upgrade, not a new vehicle.
+	sint64 base_upgrade_price;					// Upgrade price (without scale factor)
 	uint16 *capacity;							// Payload (pointer to an array of capacities per class)
 	uint16 overcrowded_capacity;				// The capacity of a vehicle if overcrowded (usually expressed as the standing capacity).
 	uint32 weight;								// Weight in kg
 	uint32 power;								// Power in kW
 	uint16 running_cost;						// Per kilometre cost (maintenance, not fuel)
-	uint32 fixed_cost;							// Monthly cost @author: jamespetts, April 2009
-	uint32 base_fixed_cost;						// Monthly cost (without scale factor)
+	sint64 fixed_cost;							// Monthly cost @author: jamespetts, April 2009
+	sint64 base_fixed_cost;						// Monthly cost (without scale factor)
 
-	uint32 base_initial_overhaul_cost = 0;		// Overhaul cost (without scale factor and increase for multiple overhauls)
-	uint32 initial_overhaul_cost = 0;			// Overhaul cost (before increse for multiple overhauls)
-	uint32 base_max_overhaul_cost = 0;			// Overhaul cost (without scale factor after full increase for multiple overhauls)
-	uint32 max_overhaul_cost = 0;				// Overhaul cost (after full increase for multiple overhauls)
+	sint64 base_initial_overhaul_cost = 0;		// Overhaul cost (without scale factor and increase for multiple overhauls)
+	sint64 initial_overhaul_cost = 0;			// Overhaul cost (before increse for multiple overhauls)
+	sint64 base_max_overhaul_cost = 0;			// Overhaul cost (without scale factor after full increase for multiple overhauls)
+	sint64 max_overhaul_cost = 0;				// Overhaul cost (after full increase for multiple overhauls)
 	uint16 overhauls_before_max_cost = 0;		// The number of overhauls before the maximum overhaul cost is reached. 0: no change
 	uint32 max_distance_between_overhauls = 0;	// The maximum distance in km between overhauls. 0: no overhauls required
 	uint32 maintenance_interval_km = 0;			// The distance between maintenance depot visits (when the next depot visit will be triggered). 1.5x this will trigger an emergency depot visit wherever the convoy is on its schedule.
@@ -381,7 +381,9 @@ public:
 	// since it has no images and not even a name node any calls to this will case a crash
 	// Also, capacity and comfort are not initialised here
 	vehicle_desc_t(uint8 wtype, uint16 speed, engine_t engine, uint16 al = 0, uint32 weight = 1) : geared_power(0), geared_force(0) {
-		freight_image_type = livery_image_type = price = upgrade_price = overcrowded_capacity = running_cost = intro_date = leader_count = trailer_count = catering_level = upgrades = 0;
+		freight_image_type = livery_image_type = 0;
+		price = upgrade_price = 0;
+		overcrowded_capacity = running_cost = intro_date = leader_count = trailer_count = catering_level = upgrades = 0;
 		fixed_cost = DEFAULT_FIXED_VEHICLE_MAINTENANCE;
 		classes = power = 1;
 		gear = GEAR_FACTOR;
@@ -786,9 +788,9 @@ public:
 	uint32 get_max_loading_weight() const;
 	uint32 get_running_cost() const;
 	uint16 get_running_cost(const class karte_t *welt) const; // Overloaded method - includes increase for obsolescence.
-	uint32 get_fixed_cost() const;
-	uint32 get_fixed_cost(class karte_t *welt) const;  // Overloaded method - includes increase for obsolescence.
-	uint32 get_adjusted_monthly_fixed_cost() const; // includes increase for obsolescence and adjustment for monthly figures
+	sint64 get_fixed_cost() const;
+	sint64 get_fixed_cost(class karte_t *welt) const;  // Overloaded method - includes increase for obsolescence.
+	sint64 get_adjusted_monthly_fixed_cost() const; // includes increase for obsolescence and adjustment for monthly figures
 	sint16 get_sound() const { return sound; }
 	bool is_bidirectional() const { return bidirectional; }
 	// Time-based comfort in tenths of minutes. An explicit pakset value wins;
@@ -815,7 +817,7 @@ public:
 	uint16 get_overcrowded_capacity() const { return overcrowded_capacity; }
 	uint32 get_min_loading_time() const { return get_total_capacity() > 0 ? min_loading_time : 0; }
 	uint32 get_max_loading_time() const { return get_total_capacity() > 0 ? max_loading_time : 0; }
-	uint32 get_upgrade_price() const;
+	sint64 get_upgrade_price() const;
 	bool is_available_only_as_upgrade() const { return available_only_as_upgrade; }
 
 	uint16 get_traction_type() const { return (uint16)(1<<engine_type); }
@@ -837,8 +839,8 @@ public:
 	 * their fuel.tab cost directly.
 	 */
 	sint64 get_fuel_cost_per_unit() const;
-	uint32 get_initial_overhaul_cost() const;
-	uint32 get_max_overhaul_cost() const;
+	sint64 get_initial_overhaul_cost() const;
+	sint64 get_max_overhaul_cost() const;
 	uint16 get_overhauls_before_max_cost() const { return overhauls_before_max_cost; }
 	uint32 get_max_distance_between_overhauls() const { return max_distance_between_overhauls; }
 	uint32 get_maintenance_interval_km() const { return maintenance_interval_km; }
@@ -904,7 +906,7 @@ public:
 	}
 
 	// BG, 15.06.2009: the formula for obsolescence formerly implemented twice in get_running_cost() and get_fixed_cost()
-	uint32 calc_running_cost(uint32 base_cost) const;
+	sint64 calc_running_cost(sint64 base_cost) const;
 
 	float32e8_t get_power_force_ratio() const;
 	uint32 calc_max_force(const uint32 power) const {
@@ -1056,17 +1058,17 @@ public:
 	{
 		obj_desc_transport_related_t::set_scale(scale_factor);
 
-		upgrade_price = (uint32) set_scale_generic<sint64>(base_upgrade_price, scale_factor);
+		upgrade_price = set_scale_generic<sint64>(base_upgrade_price, scale_factor);
 		if (base_upgrade_price && !upgrade_price) upgrade_price = 1;
 
-		fixed_cost = set_scale_generic<uint32>(base_fixed_cost, scale_factor);
+		fixed_cost = set_scale_generic<sint64>(base_fixed_cost, scale_factor);
 		if (base_fixed_cost && ! fixed_cost) fixed_cost = 1;
 
-		initial_overhaul_cost = set_scale_generic<uint32>(base_initial_overhaul_cost, scale_factor);
+		initial_overhaul_cost = set_scale_generic<sint64>(base_initial_overhaul_cost, scale_factor);
 		if (base_initial_overhaul_cost && !initial_overhaul_cost) initial_overhaul_cost = 1;
 
-		max_overhaul_cost = set_scale_generic<uint32>(base_max_overhaul_cost, scale_factor);
-		if (base_max_overhaul_cost && !initial_overhaul_cost) max_overhaul_cost = 1;
+		max_overhaul_cost = set_scale_generic<sint64>(base_max_overhaul_cost, scale_factor);
+		if (base_max_overhaul_cost && !max_overhaul_cost) max_overhaul_cost = 1;
 
 #ifndef NETTOOL
 		if(max_loading_time_seconds != 65535)

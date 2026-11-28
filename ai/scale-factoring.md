@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159
+verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28)
 ---
 # Scale factoring (months and tiles)
 
@@ -32,19 +32,65 @@ ratio alone (e.g. where a quantity is per tile, not per month) [CODE simworld.h:
 ## Descriptor scaling
 
 Transport infrastructure and vehicle descriptors (ways, bridges, tunnels, way objects,
-roadsigns, stations, depots and vehicles) are process-global tables: the object reader that
-loads the pak files creates them once, and every world in the process shares them. Each such
-descriptor stores the pakset value in `base_cost`, `base_maintenance` and
+roadsigns, piers, stations, depots and vehicles) are process-global tables: the object
+reader that loads the pak files creates them once, and every world in the process shares
+them. Each such descriptor stores the pakset value in `base_cost`, `base_maintenance` and
 `base_way_only_cost`, and the value for the current `meters_per_tile` in `price`,
 `maintenance` and `way_only_cost` [CODE descriptor/obj_base_desc.h:116-150, 2a60e66159].
-`obj_desc_transport_related_t::set_scale` recomputes the scaled fields from the base fields,
+`base_cost`, `price`, `base_way_only_cost` and `way_only_cost` are `sint64`
+([data-and-pak](data-and-pak.md)). `obj_desc_transport_related_t::set_scale` recomputes
+the scaled fields from the base fields,
 so calling it repeatedly with the same factor does not change them. Industry descriptors are
 also process-global and scale their distance caps in `factory_desc_t::set_scale`; goods
 descriptors have no scaled fields (`goods_desc_t::set_scale` is empty).
 
+`set_scale_generic` rounds each scaled value to the nearest unit (halves round up) instead of
+truncating it. Maintenance is additionally kept at exact fixed-point precision: the descriptor
+stores `base_maintenance * meters_per_tile` in `maintenance_milli`, in thousandths of the
+money unit (the Simucent), and `get_maintenance_milli()` returns it. A per-tile
+maintenance such as 62.5 Simucents cannot be represented as a whole unit, so truncating it
+would undercharge every tile the player owns. `get_maintenance()` returns the rounded whole-unit
+value for comparisons, heuristics and one-off valuations. Every path that books a descriptor's
+recurring maintenance uses `get_maintenance_milli()`; contributions that come from settings are
+multiplied by 1000 when booked. The monthly charge divides the player's total by 1000 once,
+after the month-length and inflation adjustments
+[CODE descriptor/obj_base_desc.h, descriptor/building_desc.h, player/finance.cc].
+Building descriptors follow the same rule in `scaled_maintenance_milli` and
+`building_desc_t::get_maintenance_milli()` [CODE descriptor/building_desc.h].
+
+Tunnel descriptors also carry per-tile sub-costs and subsea and subwaterline
+sub-maintenances whose pakset values are authored at 1000 m/tile. These are not
+part of the base and scaled pair that `set_scale` recomputes:
+`tunnel_builder_t::get_total_cost` and `tunnel_builder_t::get_total_maintenance`
+pass the live `meters_per_tile` to
+`tunnel_desc_t::get_scaled_subsea_cost`, `get_scaled_subbuilding_cost`,
+`get_scaled_subwaterline_cost`, `get_scaled_subway_cost`,
+`get_scaled_depth_cost`, `get_scaled_depth2_cost`,
+`get_subsea_maintenance_milli` and `get_subwaterline_maintenance_milli`. The
+`get_scaled_*_cost` functions apply `set_scale_generic`, and the
+`get_*_maintenance_milli` functions multiply the stored amount by
+`meters_per_tile`, so their results are in thousandths of a Simucent like
+`get_maintenance_milli()` [CODE descriptor/tunnel_desc.h, bauer/tunnelbauer.cc].
+
+Construction then passes each scaled sub-cost through
+`tunnel_builder_t::get_inflation_adjusted_amount`, which applies
+`karte_t::get_inflation_adjusted_price` with the `infrastructure` price series
+for the live timeline month. This is the series that
+`obj_desc_transport_infrastructure_t::get_value()` applies to the base price, so
+the sub-costs are scaled and then inflation-adjusted in the same order as the
+base price. The tunnel build tooltip (`tool_build_tunnel_t::get_tooltip` in
+`simtool.cc`) shows per-kilometre figures: because a pakset per-tile amount at
+1000 m/tile is a per-kilometre amount, it passes the raw pakset sub-cost, and
+the sub-maintenance after `calc_adjusted_monthly_figure`, through the same
+function, so the tooltip uses the same series without the per-tile distance
+scaling that construction applies [CODE bauer/tunnelbauer.h, bauer/tunnelbauer.cc,
+simtool.cc].
+
 `karte_t::set_scale` (simworld.cc) passes `settings_t::get_meters_per_tile()` to every such
-table, to `settings_t`'s scale-derived reverse times, and to the staff salary table
-[CODE simworld.cc:3519, 2a60e66159]. It runs from the `karte_t` constructor, from
+table, including `pier_builder_t::set_scale`, which iterates the private
+`pier_builder_t::desc_table`; it also passes the factor to `settings_t`'s scale-derived
+reverse times and to the staff salary table [CODE simworld.cc:3519, 2a60e66159 plus
+working-tree pier scaling]. It runs from the `karte_t` constructor, from
 `karte_t::init` after the new world's settings are assigned, from `karte_t::rdwr_gamestate`
 after the save's settings and the load-time simuconf overrides, and from
 `settings_t::set_meters_per_tile` when the changed object is the live world's settings (the
@@ -70,7 +116,27 @@ The scenario test `tests/scale-change/scenario.nut` uses the scenario-only
 `set_meters_per_tile_for_testing` hook to change a 125 m/tile world to 120 and back, and
 asserts that the prices and maintenance of the pakset's `wssri` (Steel track 95lb/yard) and
 `wssr_light` (Steel track 70lb/yard) ways follow in both directions
-[CODE tests/scale-change/scenario.nut, 2a60e66159]. Run it with
+[CODE tests/scale-change/scenario.nut]. Piers have no Squirrel descriptor class, so the
+scenario reads the pakset's `brickarch` pier through the scenario-only
+`get_pier_price_for_testing` and `get_pier_maintenance_milli_for_testing` hooks and asserts
+that its price and monthly maintenance follow the same 125 -> 120 -> 125 m/tile change and
+that the maintenance is non-zero [CODE script/api/api_scenario.cc]. The large-price test
+stages tunnel descriptors whose sub-costs and sub-maintenances are known, including
+values above `UINT32_MAX`; its scenario `tests/large-price/scenario.nut` reads them
+through the scenario-only `get_tunnel_subsea_cost_for_testing`,
+`get_tunnel_subsea_maintenance_milli_for_testing`,
+`get_tunnel_subwaterline_cost_for_testing` and
+`get_tunnel_subwaterline_maintenance_milli_for_testing` hooks and asserts the same
+125 -> 120 -> 125 m/tile change [CODE tests/large-price/scenario.nut,
+script/api/api_scenario.cc]. The `get_tunnel_subsea_cost_inflated_for_testing`
+hook applies `tunnel_builder_t::get_inflation_adjusted_amount`, so the scenario
+also asserts that the booked sub-cost exceeds the nominal scaled value and keeps
+the 120/125 ratio. The scale-change scenario then
+builds eight `wssri` tiles, which is one kilometre at 125 m/tile, and asserts that the
+player's monthly maintenance accumulator equals the descriptor's per-kilometre figure. The
+scenario-only `player.get_current_maintenance_unadjusted()` returns the accumulator after
+the month-length and distance adjustments but before inflation, so the assertion does not
+depend on the price index [CODE script/api/api_player.cc, player/finance.cc]. Run it with
 `scripts/run-scale-change-test.ps1`.
 
 ## The figures are pakset/user settings, not code constants
@@ -107,6 +173,13 @@ pakset's actual settings, and any *relative* calibration verdict is scale-settin
 
 ## Open questions
 
+- `karte_t::calc_adjusted_monthly_figure` computes its distance adjustment as the integer
+  quotient `base_meters_per_tile / meters_per_tile`, so the conversion is approximate whenever
+  the base tile size is not an exact multiple of the current tile size (for example 1000 / 120
+  is 8 rather than 8.333). The descriptor scaling in `set_scale` does not have this limitation
+  because it multiplies by `meters_per_tile` and divides by 1000. Whether the adjustment should
+  be changed to the exact ratio, which would alter every per-month quantity at such scales, is
+  not decided. [CODE simworld.h]
 - Real-time month duration at default settings: the user states 6:24 per month
   [RECOLLECTION:2026-09-23], while a source comment implies 3:12 for the same values
   [CODE simworld.h:1549-1553] and another ties month duration to `2^bits_per_month` ms

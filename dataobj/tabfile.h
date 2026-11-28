@@ -182,6 +182,13 @@ public:
 	sint64 get_int64(const char *key, sint64 def);
 
 	/**
+	 * Get an sint64 without converting through double. The value is parsed
+	 * with strtoll, so decimal and 0x-prefixed hexadecimal are accepted and
+	 * the full sint64 range is retrievable.
+	 */
+	sint64 get_int64_exact(const char *key, sint64 def);
+
+	/**
 	 * Parses a value with the format "<num 1>,<num 2>,..,<num N>"
 	 * and returns an allocated int[N + 1] with
 	 * N at pos. 0, <num 1> at pos 1, etc.

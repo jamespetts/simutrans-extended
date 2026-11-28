@@ -98,13 +98,13 @@ void write_bridge_images(FILE* outfp, obj_node_t& node, tabfileobj_t& obj, int s
 
 void bridge_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 {
-	obj_node_t node(this, 38, &parent);
+	obj_node_t node(this, 46, &parent);
 
 	uint8  waytype_t				= get_waytype(obj.get("waytype"));
 	uint16 topspeed					= obj.get_int("topspeed", 999);
 	uint16 topspeed_gradient_1      = obj.get_int("topspeed_gradient_1", topspeed);
 	uint16 topspeed_gradient_2      = obj.get_int("topspeed_gradient_2", topspeed_gradient_1);
-	uint32 price					= obj.get_int("cost", 0);
+	sint64 price					= obj.get_int64_exact("cost", 0);
 	uint32 maintenance				= obj.get_int("maintenance", 1000);
 	uint8  pillars_every			= obj.get_int("pillar_distance",0); // distance==0 is off
 	uint8  pillar_asymmetric		= obj.get_int("pillar_asymmetric",0); // middle of tile
@@ -170,11 +170,13 @@ void bridge_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& o
 	// Finally, this is the extended version number. This is *added*
 	// to the standard version number, to be subtracted again when read.
 	// Start at 0x100 and increment in hundreds (hex).
-	version += 0x200;
+	// 0x200: gradient speeds, altitude and vehicle limits.
+	// 0x300: 64-bit price appended after the existing fields.
+	version += 0x300;
 
 	node.write_uint16(outfp, version,					0);
 	node.write_uint16(outfp, topspeed,					2);
-	node.write_uint32(outfp, price,						4);
+	node.write_uint32(outfp, (uint32)price,				4);
 	node.write_uint32(outfp, maintenance,				8);
 	node.write_uint8 (outfp, waytype_t,					12);
 	node.write_uint8 (outfp, pillars_every,				13);
@@ -230,6 +232,10 @@ void bridge_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& o
 	else {
 		node.write_sint8(outfp, 0, 36);
 	}
+
+	// Extended version 2 appends the full 64-bit price after the
+	// existing version 9 layout.
+	node.write_uint64(outfp, (uint64)price, 38);
 
 	node.write(outfp);
 }

@@ -68,6 +68,8 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 	}
 
 	way_constraints_of_vehicle_t way_constraints;
+	bool initial_overhaul_cost_default = false;
+	bool max_overhaul_cost_default = false;
 
 	if(version == 1) {
 		// Versioned node, version 1
@@ -480,7 +482,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 11)
+			if(extended_version <= 13)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10.
@@ -604,11 +606,13 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 					desc->base_initial_overhaul_cost = decode_uint32(p);
 					if (desc->base_initial_overhaul_cost == UINT32_MAX_VALUE)
 					{
-						desc->base_initial_overhaul_cost = desc->base_cost / 5u;
+						initial_overhaul_cost_default = true;
+						desc->base_initial_overhaul_cost = desc->base_cost / 5;
 					}
 					desc->base_max_overhaul_cost = decode_uint32(p);
 					if (desc->base_max_overhaul_cost == 65535)
 					{
+						max_overhaul_cost_default = true;
 						desc->base_max_overhaul_cost = desc->base_initial_overhaul_cost;
 					}
 
@@ -836,11 +840,67 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","sound %s to %i",wavname,desc->so
 		desc->sound = (sint16)sound_desc_t::get_compatible_sound_id(old_id);
 DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc->sound);
 	}
+
+	if (extended && extended_version >= 12)
+	{
+		// Extended version 12 appends 64-bit cost and upgrade price
+		// after the existing version 11 layout and any sound file name.
+		if (p + 16 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated appended price fields");
+		}
+		desc->base_cost = decode_uint64(p);
+		desc->base_upgrade_price = decode_uint64(p);
+
+		// The default overhaul costs were derived from the 32-bit
+		// base_cost above. Re-derive them from the 64-bit value.
+		if (initial_overhaul_cost_default)
+		{
+			desc->base_initial_overhaul_cost = desc->base_cost / 5;
+		}
+		if (max_overhaul_cost_default)
+		{
+			desc->base_max_overhaul_cost = desc->base_initial_overhaul_cost;
+		}
+	}
+
+	if (extended && extended_version >= 13)
+	{
+		// Extended version 13 appends the signed 64-bit fixed monthly cost and
+		// the signed 64-bit initial and maximum overhaul costs after the
+		// version 12 cost64/upgrade64 pair.
+		if (p + 24 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated appended fixed and overhaul cost fields for extended version 13");
+		}
+		const sint64 fixed_cost64 = decode_sint64(p);
+		const sint64 initial_overhaul_cost64 = decode_sint64(p);
+		const sint64 max_overhaul_cost64 = decode_sint64(p);
+
+		// A fixed monthly cost has no derived default: a pak that omits it
+		// means zero, which the writer stores as SINT64_MAX_VALUE in the
+		// appended field.
+		desc->base_fixed_cost = fixed_cost64 == SINT64_MAX_VALUE ? DEFAULT_FIXED_VEHICLE_MAINTENANCE : fixed_cost64;
+
+		// The version 12 block above already derived an absent initial
+		// overhaul cost from the 64-bit base_cost. An appended initial cost
+		// that is not the sentinel is a real cost and overrides that
+		// derivation, even when its low 32 bits equal the old 32-bit
+		// sentinel. The maximum overhaul cost has no sentinel: the writer
+		// stores UINT32_MAX_VALUE when the pak omits it, and the reader stores
+		// that as a real maximum because the 65535 branch above did not match.
+		if (initial_overhaul_cost64 != SINT64_MAX_VALUE)
+		{
+			desc->base_initial_overhaul_cost = initial_overhaul_cost64;
+		}
+		desc->base_max_overhaul_cost = max_overhaul_cost64;
+	}
+
 	desc->loaded();
 
 	DBG_DEBUG("vehicle_reader_t::read_node()",
 		"version=%d "
-		"way=%d classes=%d capacity=%d comfort=%d cost=%d topspeed=%d weight=%g axle_load=%d power=%d "
+		"way=%d classes=%d capacity=%d comfort=%d cost=%lld topspeed=%d weight=%g axle_load=%d power=%d "
 		"betrieb=%d sound=%d vor=%d nach=%d "
 		"date=%d/%d gear=%d engine_type=%d len=%d is_tilting=%d mixed_load_prohibition=%d catering_level=%d "
 		"way_constraints_permissive=%d way_constraints_prohibitive%d bidirectional%d can_lead_from_rear%d coupling_constraint%d",
@@ -849,7 +909,7 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 		desc->classes,
 		desc->capacity[0],
 		desc->comfort[0],
-		desc->base_cost,
+		(long long)desc->base_cost,
 		desc->topspeed,
 		desc->weight/1000.0,
 		desc->axle_load,

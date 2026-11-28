@@ -28,12 +28,12 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 	};
 	int ribi, hang;
 
-	uint32 node_size=33;
+	uint32 node_size=33 + 8; // the extra 8 bytes hold the appended 64-bit price
 
 	sint32 topspeed					= obj.get_int("topspeed",    1000);
 	sint32 topspeed_gradient_1		= obj.get_int("topspeed_gradient_1",    topspeed);
 	sint32 topspeed_gradient_2		= obj.get_int("topspeed_gradient_2",    topspeed_gradient_1);
-	uint32 price					= obj.get_int("cost",          0);
+	sint64 price					= obj.get_int64_exact("cost",          0);
 	uint32 maintenance				= obj.get_int("maintenance",1000);
 	uint8 waytype_t					= get_waytype(obj.get("waytype"));
 	uint16 axle_load				= obj.get_int("axle_load",   9999);
@@ -44,41 +44,61 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 
 	flags |= obj.get_int("half_height",0) ? 0x01 : 0;
 
-	uint32 subsea_cost = 0xFFFFFFFF;
-	uint32 subsea_maintenance = 0;
-	if(((subsea_cost=obj.get_int("subsea_cost",0xFFFFFFFF))!=0xFFFFFFFF) || obj.get_int("allow_subsea",0)){
+	uint64 subsea_cost = (uint64)obj.get_int64_exact("subsea_cost", -1);
+	if(subsea_cost == 0xFFFFFFFF)
+	{
+		// The 32-bit sentinel means "not allowed"; the 64-bit field uses
+		// TUNNEL_SUBCOST_DISALLOWED for the same meaning.
+		subsea_cost = TUNNEL_SUBCOST_DISALLOWED;
+	}
+	sint64 subsea_maintenance = 0;
+	if(subsea_cost != TUNNEL_SUBCOST_DISALLOWED || obj.get_int("allow_subsea",0)){
 		flags|=0x02;
-		if(subsea_cost==0xFFFFFFFF){
+		if(subsea_cost == TUNNEL_SUBCOST_DISALLOWED){
 			subsea_cost=0;
 		}
-		subsea_maintenance = obj.get_int("subsea_maintenance",0);
+		subsea_maintenance = obj.get_int64_exact("subsea_maintenance",0);
+		node_size+=8;
+		node_size+=8;
 		node_size+=8;
 	}
 
-	uint32 subbuilding_cost;
+	uint64 subbuilding_cost;
 	if(obj.get_int("forbid_subbuilding",0)){
 		flags|=0x04;
-		subbuilding_cost=0xFFFFFFFF;
+		subbuilding_cost=TUNNEL_SUBCOST_DISALLOWED;
 		node_size+=4;
-	}else if((subbuilding_cost=obj.get_int("subbuilding_cost",0))!=0){
+		node_size+=8;
+	}else if((subbuilding_cost=(uint64)obj.get_int64_exact("subbuilding_cost",0))!=0){
+		if(subbuilding_cost==0xFFFFFFFF)
+		{
+			subbuilding_cost=TUNNEL_SUBCOST_DISALLOWED;
+		}
 		flags|=0x04;
 		node_size+=4;
+		node_size+=8;
 	}
 
-	uint32 subwaterline_cost=0;
-	uint32 subwaterline_maintenance=0;
-	if(((subwaterline_cost=obj.get_int("subwaterline_cost",0xFFFFFFFF))!=0xFFFFFFFF) || obj.get_int("allow_subsea",0)){
+	uint64 subwaterline_cost = (uint64)obj.get_int64_exact("subwaterline_cost", -1);
+	if(subwaterline_cost == 0xFFFFFFFF)
+	{
+		subwaterline_cost = TUNNEL_SUBCOST_DISALLOWED;
+	}
+	sint64 subwaterline_maintenance = 0;
+	if(subwaterline_cost != TUNNEL_SUBCOST_DISALLOWED || obj.get_int("allow_subsea",0)){
 		flags|=0x08;
-		subwaterline_maintenance = obj.get_int("subwaterline_maintenance",0);
-		if(subwaterline_cost==0xFFFFFFFF){
+		subwaterline_maintenance = obj.get_int64_exact("subwaterline_maintenance",0);
+		if(subwaterline_cost == TUNNEL_SUBCOST_DISALLOWED){
 			subwaterline_cost=0;
 		}
 		node_size+=8;
+		node_size+=8;
+		node_size+=8;
 	}
 
-	uint32 depth_cost=obj.get_int("depth_cost",0);
-	uint32 depth2_cost=obj.get_int("depth_squared_cost",0);
-	uint32 subway_cost=obj.get_int("sub_way_cost",0);
+	sint64 depth_cost=obj.get_int64_exact("depth_cost",0);
+	sint64 depth2_cost=obj.get_int64_exact("depth_squared_cost",0);
+	sint64 subway_cost=obj.get_int64_exact("sub_way_cost",0);
 	uint8 depth_limit;
 	depth_limit=obj.get_int("depth_limit",0) & 0x7F;
 	uint8 underwater_limit=obj.get_int("sea_depth_limit",0);
@@ -89,6 +109,7 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 	if(depth_cost || depth2_cost || subway_cost || depth_limit){
 		flags|=0x10;
 		node_size+=13;
+		node_size+=24;
 	}
 	uint16 length_limit=obj.get_int("length_limit",0);
 	if(length_limit){
@@ -191,11 +212,15 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 	// Finally, this is the extended version number. This is *added*
 	// to the standard version number, to be subtracted again when read.
 	// Start at 0x100 and increment in hundreds (hex).
-	version += 0x300;
+	// 0x300: subsea, subbuilding, subwaterline, subway and depth costs.
+	// 0x400: 64-bit price and sub-costs appended after the existing fields.
+	// 0x500: 64-bit subsea and subwaterline maintenance appended after the
+	//       version 3 tail.
+	version += 0x500;
 
 	node.write_uint16(fp, version,						0);
 	node.write_sint32(fp, topspeed,						2);
-	node.write_uint32(fp, price,						6);
+	node.write_uint32(fp, (uint32)price,				6);
 	node.write_uint32(fp, maintenance,					10);
 	node.write_uint8 (fp, waytype_t,						14);
 	node.write_uint16(fp, intro_date,					15);
@@ -216,26 +241,26 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 	int offset = 32+1;
 
 	if(flags & 0x02){
-		node.write_uint32(fp, subsea_cost,				offset);
-		node.write_uint32(fp, subsea_maintenance,		offset+4);
+		node.write_uint32(fp, (uint32)subsea_cost,		offset);
+		node.write_uint32(fp, (uint32)subsea_maintenance,	offset+4);
 		offset+=8;
 	}
 
 	if(flags & 0x04){
-		node.write_uint32(fp, subbuilding_cost,			offset);
+		node.write_uint32(fp, (uint32)subbuilding_cost,	offset);
 		offset+=4;
 	}
 
 	if(flags & 0x08){
-		node.write_uint32(fp, subwaterline_cost,		offset);
-		node.write_uint32(fp, subwaterline_maintenance,	offset+4);
+		node.write_uint32(fp, (uint32)subwaterline_cost,	offset);
+		node.write_uint32(fp, (uint32)subwaterline_maintenance,	offset+4);
 		offset+=8;
 	}
 
 	if(flags & 0x10){
-		node.write_uint32(fp, subway_cost,				offset);
-		node.write_uint32(fp, depth_cost,				offset+4);
-		node.write_uint32(fp, depth2_cost,				offset+8);
+		node.write_uint32(fp, (uint32)subway_cost,		offset);
+		node.write_uint32(fp, (uint32)depth_cost,		offset+4);
+		node.write_uint32(fp, (uint32)depth2_cost,		offset+8);
 		node.write_uint8(fp,  depth_limit,				offset+12);
 		offset+=13;
 	}
@@ -248,6 +273,42 @@ void tunnel_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 	if(flags & 0x40){
 		node.write_uint16(fp,  length_limit,             offset);
 		offset+=2;
+	}
+
+	// Extended version 3 appends the full 64-bit price and sub-costs.
+	// A sub-cost is written only when its flag is set, in the same order
+	// as the corresponding 32-bit fields above.
+	node.write_uint64(fp, (uint64)price,				offset);
+	offset+=8;
+	if(flags & 0x02){
+		node.write_uint64(fp, subsea_cost,				offset);
+		offset+=8;
+	}
+	if(flags & 0x04){
+		node.write_uint64(fp, subbuilding_cost,			offset);
+		offset+=8;
+	}
+	if(flags & 0x08){
+		node.write_uint64(fp, subwaterline_cost,		offset);
+		offset+=8;
+	}
+	if(flags & 0x10){
+		node.write_sint64(fp, subway_cost,				offset);
+		node.write_sint64(fp, depth_cost,				offset+8);
+		node.write_sint64(fp, depth2_cost,				offset+16);
+		offset+=24;
+	}
+
+	// Extended version 4 appends the full 64-bit subsea and subwaterline
+	// maintenance after the version 3 tail, in the same order as the
+	// corresponding 32-bit fields above.
+	if(flags & 0x02){
+		node.write_sint64(fp, subsea_maintenance,		offset);
+		offset+=8;
+	}
+	if(flags & 0x08){
+		node.write_sint64(fp, subwaterline_maintenance,	offset);
+		offset+=8;
 	}
 
 	write_head(fp, node, obj);

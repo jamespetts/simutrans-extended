@@ -836,39 +836,47 @@ bool tunnel_builder_t::get_is_under_building(koord3d pos, const tunnel_desc_t *d
 	return true;
 }
 
-uint32 tunnel_builder_t::get_total_cost(koord3d pos, const tunnel_desc_t *desc){
+sint64 tunnel_builder_t::get_inflation_adjusted_amount(sint64 amount){
+	return welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), amount, infrastructure);
+}
+
+sint64 tunnel_builder_t::get_total_cost(koord3d pos, const tunnel_desc_t *desc){
 	const grund_t *gr = welt->lookup_kartenboden(pos.get_2d());
-	uint32 total=desc->get_value();
-	if(gr->is_water()){
-		total += desc->get_subsea_cost();
+	const uint16 meters_per_tile = welt->get_settings().get_meters_per_tile();
+	sint64 total=desc->get_value();
+	if(gr->is_water() && desc->get_subsea_allowed()){
+		total += get_inflation_adjusted_amount(desc->get_scaled_subsea_cost(meters_per_tile));
 	}
 
-	if(get_is_under_building(pos,desc)){
-		total += desc->get_subbuilding_cost();
+	if(desc->get_subbuilding_allowed() && get_is_under_building(pos,desc)){
+		total += get_inflation_adjusted_amount(desc->get_scaled_subbuilding_cost(meters_per_tile));
 	}
 
-	if(get_is_below_waterline(pos)){
-		total += desc->get_subwaterline_cost();
+	if(desc->get_subwaterline_allowed() && get_is_below_waterline(pos)){
+		total += get_inflation_adjusted_amount(desc->get_scaled_subwaterline_cost(meters_per_tile));
 	}
 
-	if(welt->lookup_kartenboden(pos.get_2d())->get_weg_nr(0)){
-		total += desc->get_subway_cost();
+	if(gr->get_weg_nr(0)){
+		total += get_inflation_adjusted_amount(desc->get_scaled_subway_cost(meters_per_tile));
 	}
 
 	uint32 depth = welt->lookup_hgt(pos.get_2d()) - pos.z;
-	total += depth * desc->get_depth_cost();
-	total += depth * depth * desc->get_depth2_cost();
+	const sint64 depth_cost = get_inflation_adjusted_amount(desc->get_scaled_depth_cost(meters_per_tile));
+	const sint64 depth2_cost = get_inflation_adjusted_amount(desc->get_scaled_depth2_cost(meters_per_tile));
+	total += (sint64)depth * depth_cost;
+	total += (sint64)depth * (sint64)depth * depth2_cost;
 
 	return total;
 }
 
-uint32 tunnel_builder_t::get_total_maintenance(koord3d pos, const tunnel_desc_t *desc){
-	uint32 total=desc->get_maintenance();
+sint64 tunnel_builder_t::get_total_maintenance(koord3d pos, const tunnel_desc_t *desc){
+	const uint16 meters_per_tile = welt->get_settings().get_meters_per_tile();
+	sint64 total = desc->get_maintenance_milli();
 	if(welt->lookup_kartenboden(pos.get_2d())->is_water() && desc->get_subsea_allowed()){
-		total+=desc->get_subsea_maintenance();
+		total += desc->get_subsea_maintenance_milli(meters_per_tile);
 	}
 	if(get_is_below_waterline(pos)){
-		total+=desc->get_subwaterline_maintenance();
+		total += desc->get_subwaterline_maintenance_milli(meters_per_tile);
 	}
 	return total;
 }

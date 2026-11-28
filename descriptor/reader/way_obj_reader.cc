@@ -77,7 +77,7 @@ obj_desc_t * way_obj_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->own_wtyp = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 1)
+			if(extended_version <= 2)
 			{
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -86,10 +86,20 @@ obj_desc_t * way_obj_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			{
 				dbg->fatal( "way_obj_reader_t::read_node()","Incompatible pak file version for Simutrans-Extended, number %i", extended_version );
 			}
-			if(extended_version==1){
+			if(extended_version==1 || extended_version==2){
 				desc->is_tall = decode_uint8(p);
 			}else{
 				desc->is_tall = false;
+			}
+			if(extended_version >= 2)
+			{
+				// Extended version 2 appends the full 64-bit price after
+				// the existing layout.
+				if(p + 8 > desc_buf + node.size)
+				{
+					dbg->fatal("way_obj_reader_t::read_node()", "truncated appended price field");
+				}
+				desc->price = decode_uint64(p);
 			}
 		}else{
 			desc->is_tall = false;
@@ -108,9 +118,9 @@ obj_desc_t * way_obj_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 	desc->topspeed_gradient_1 = desc->topspeed_gradient_2 = desc->topspeed;
 
 	DBG_DEBUG("way_obj_reader_t::read_node()",
-		"version=%d price=%d maintenance=%d topspeed=%d wtype=%d own_wtype=%d intro=%i/%i, retire=%i/%i",
+		"version=%d price=%lld maintenance=%d topspeed=%d wtype=%d own_wtype=%d intro=%i/%i, retire=%i/%i",
 		version,
-		desc->price,
+		(long long)desc->price,
 		desc->maintenance,
 		desc->topspeed,
 		desc->wtyp,

@@ -8019,9 +8019,9 @@ sint32 convoi_t::get_per_kilometre_running_cost() const
 	return running_cost;
 }
 
-uint32 convoi_t::get_fixed_cost() const
+sint64 convoi_t::get_fixed_cost() const
 {
-	uint32 maint = 0;
+	sint64 maint = 0;
 	for (unsigned i = 0; i<get_vehicle_count(); i++) {
 		maint += vehicle[i]->get_fixed_cost(welt);
 	}

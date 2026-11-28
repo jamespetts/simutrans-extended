@@ -70,7 +70,7 @@ gui_vehicle_spec_t::gui_vehicle_spec_t(const vehicle_desc_t* desc)
 	update(0,0);
 }
 
-void gui_vehicle_spec_t::update(uint8 action, uint32 resale_value, uint16 current_livery)
+void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 current_livery)
 {
 	remove_all();
 	set_table_layout(1,0);
@@ -1531,9 +1531,9 @@ void gui_convoy_assembler_t::update_convoi()
 	uint16 highest_axle_load=0;
 	uint32 total_power  = 0;
 	uint32 total_force  = 0;
-	uint32 total_cost   = 0;
+	sint64 total_cost   = 0;
 	uint32 maint_per_km = 0;
-	uint32 maint_per_month = 0;
+	sint64 maint_per_month = 0;
 	double way_wear_factor = 0.0;
 
 	clear_ptr_vector( convoi_pics );
@@ -2333,7 +2333,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 	bool new_vehicle_length_sb_force_zero = false;
 	sint16 convoi_number = -1;
 	uint16 selected_livery_index= livery_scheme_index;
-	uint32 resale_value = UINT32_MAX_VALUE;
+	sint64 resale_value = SINT64_MAX_VALUE;
 	scr_coord relpos = scr_coord( 0, ((gui_scrollpane_t *)tabs.get_aktives_tab())->get_scroll_y() );
 	int sel_index = lst->index_at(pos + tabs.get_pos() - relpos, mouse_pos.x, mouse_pos.y - tabs.get_required_size().h);
 

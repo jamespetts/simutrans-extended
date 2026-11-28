@@ -519,7 +519,7 @@ sint64 depot_frame_t::calc_sale_value(const vehicle_desc_t *veh_type)
 }
 
 
-void depot_frame_t::set_resale_value(uint32 nominal_cost, sint64 resale_value)
+void depot_frame_t::set_resale_value(sint64 nominal_cost, sint64 resale_value)
 {
 	if (nominal_cost == resale_value) {
 		bt_sell.set_text(translator::translate("Refund"));

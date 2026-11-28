@@ -4,7 +4,10 @@ Distance-scale descriptor regression test (Windows).
 Stages tests\scale-change into the pakset's scenario directory, runs the
 scenario, and reports PASS only when the scenario prints "SCALE-CHANGE PASS".
 The scenario changes a live world from 125 m/tile to 120 m/tile and back, and
-asserts that the way descriptor prices follow the settings in both directions.
+asserts that the way descriptor prices and maintenance follow the settings in
+both directions. It then builds one kilometre of wssri and asserts that the
+player's monthly maintenance accumulator equals the descriptor's per-kilometre
+figure.
 
 Run from the repository root:
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-scale-change-test.ps1

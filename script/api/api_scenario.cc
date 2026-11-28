@@ -15,6 +15,12 @@
 #include "../../dataobj/scenario.h"
 #include "../../dataobj/settings.h"
 #include "../../dataobj/translator.h"
+#include "../../bauer/pier_builder.h"
+#include "../../bauer/tunnelbauer.h"
+#include "../../bauer/vehikelbauer.h"
+#include "../../descriptor/pier_desc.h"
+#include "../../descriptor/tunnel_desc.h"
+#include "../../descriptor/vehicle_desc.h"
 #include "../../network/network_socket_list.h"
 #include "../../utils/simstring.h"
 
@@ -62,6 +68,109 @@ static bool set_meters_per_tile_for_testing(uint16 meters_per_tile)
 	}
 	welt->get_settings().set_meters_per_tile(meters_per_tile);
 	return true;
+}
+
+
+// Scenario-only test hook. Piers have no Squirrel descriptor class, so a test
+// that checks the pier descriptor's scaled price cannot look it up through the
+// descriptor API. Returns zero when no pier with @p name is registered.
+static sint64 get_pier_price_for_testing(const char *name)
+{
+	const pier_desc_t *desc = pier_builder_t::get_desc(name);
+	return desc ? desc->get_value() : 0;
+}
+
+// Scenario-only test hook. Returns the pier descriptor's exact scaled monthly
+// maintenance in thousandths of a Simucent, or zero when the pier is not
+// registered.
+static sint64 get_pier_maintenance_milli_for_testing(const char *name)
+{
+	const pier_desc_t *desc = pier_builder_t::get_desc(name);
+	return desc ? desc->get_maintenance_milli() : 0;
+}
+
+
+// Scenario-only test hook. Tunnels have no Squirrel descriptor class, so a
+// test that checks a tunnel descriptor's scaled sub-cost cannot look it up
+// through the descriptor API. Returns the subsea construction cost per tile at
+// the live world's distance scale, or zero when no tunnel with @p name is
+// registered or the tunnel forbids subsea construction.
+static sint64 get_tunnel_subsea_cost_for_testing(const char *name)
+{
+	const tunnel_desc_t *desc = tunnel_builder_t::get_desc(name);
+	return desc && desc->get_subsea_allowed()
+		? desc->get_scaled_subsea_cost(welt->get_settings().get_meters_per_tile()) : 0;
+}
+
+// Scenario-only test hook. Returns the subsea construction cost per tile that
+// tunnel_builder_t::get_total_cost books: the distance-scaled sub-cost adjusted
+// by the infrastructure price index through the same helper that construction
+// uses. Returns zero when no tunnel with @p name is registered or the tunnel
+// forbids subsea construction.
+static sint64 get_tunnel_subsea_cost_inflated_for_testing(const char *name)
+{
+	const tunnel_desc_t *desc = tunnel_builder_t::get_desc(name);
+	return desc && desc->get_subsea_allowed()
+		? tunnel_builder_t::get_inflation_adjusted_amount(
+			desc->get_scaled_subsea_cost(welt->get_settings().get_meters_per_tile())) : 0;
+}
+
+// Scenario-only test hook. Returns the tunnel descriptor's subsea monthly
+// maintenance per tile at the live world's distance scale, in thousandths of a
+// Simucent, or zero when no tunnel with @p name is registered.
+static sint64 get_tunnel_subsea_maintenance_milli_for_testing(const char *name)
+{
+	const tunnel_desc_t *desc = tunnel_builder_t::get_desc(name);
+	return desc
+		? desc->get_subsea_maintenance_milli(welt->get_settings().get_meters_per_tile()) : 0;
+}
+
+// Scenario-only test hook. Returns the sub-waterline construction cost per tile
+// at the live world's distance scale, or zero when no tunnel with @p name is
+// registered or the tunnel forbids sub-waterline construction.
+static sint64 get_tunnel_subwaterline_cost_for_testing(const char *name)
+{
+	const tunnel_desc_t *desc = tunnel_builder_t::get_desc(name);
+	return desc && desc->get_subwaterline_allowed()
+		? desc->get_scaled_subwaterline_cost(welt->get_settings().get_meters_per_tile()) : 0;
+}
+
+// Scenario-only test hook. Returns the tunnel descriptor's sub-waterline
+// monthly maintenance per tile at the live world's distance scale, in
+// thousandths of a Simucent, or zero when no tunnel with @p name is registered.
+static sint64 get_tunnel_subwaterline_maintenance_milli_for_testing(const char *name)
+{
+	const tunnel_desc_t *desc = tunnel_builder_t::get_desc(name);
+	return desc
+		? desc->get_subwaterline_maintenance_milli(welt->get_settings().get_meters_per_tile()) : 0;
+}
+
+
+// Scenario-only test hook. Returns the named vehicle descriptor's monthly fixed
+// cost through the same getter the game uses, or zero when no vehicle with
+// @p name is registered. The descriptor API does not expose this cost.
+static sint64 get_vehicle_fixed_cost_for_testing(const char *name)
+{
+	const vehicle_desc_t *desc = vehicle_builder_t::get_info(name);
+	return desc ? desc->get_fixed_cost() : 0;
+}
+
+// Scenario-only test hook. Returns the named vehicle descriptor's initial
+// overhaul cost through the same getter the game uses, or zero when no vehicle
+// with @p name is registered. The descriptor API does not expose this cost.
+static sint64 get_vehicle_initial_overhaul_cost_for_testing(const char *name)
+{
+	const vehicle_desc_t *desc = vehicle_builder_t::get_info(name);
+	return desc ? desc->get_initial_overhaul_cost() : 0;
+}
+
+// Scenario-only test hook. Returns the named vehicle descriptor's maximum
+// overhaul cost through the same getter the game uses, or zero when no vehicle
+// with @p name is registered. The descriptor API does not expose this cost.
+static sint64 get_vehicle_max_overhaul_cost_for_testing(const char *name)
+{
+	const vehicle_desc_t *desc = vehicle_builder_t::get_info(name);
+	return desc ? desc->get_max_overhaul_cost() : 0;
 }
 
 
@@ -227,6 +336,123 @@ void export_scenario(HSQUIRRELVM vm)
 	 * @ingroup scen_only
 	 */
 	register_method(vm, &set_meters_per_tile_for_testing, "set_meters_per_tile_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the scaled construction price of the
+	 * named pier descriptor, or zero when the pier is not registered. Piers
+	 * have no Squirrel descriptor class.
+	 * @param name pier descriptor name
+	 * @returns price in Simucents
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_pier_price_for_testing, "get_pier_price_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the exact scaled monthly maintenance of
+	 * the named pier descriptor in thousandths of a Simucent, or zero when the
+	 * pier is not registered.
+	 * @param name pier descriptor name
+	 * @returns maintenance in thousandths of a Simucent
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_pier_maintenance_milli_for_testing, "get_pier_maintenance_milli_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the subsea construction cost per tile of
+	 * the named tunnel descriptor at the live world's distance scale, or zero
+	 * when the tunnel is not registered or forbids subsea construction. Tunnels
+	 * have no Squirrel descriptor class.
+	 * @param name tunnel descriptor name
+	 * @returns cost in Simucents per tile
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_tunnel_subsea_cost_for_testing, "get_tunnel_subsea_cost_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the subsea construction cost per tile
+	 * that `tunnel_builder_t::get_total_cost` books: the distance-scaled
+	 * sub-cost adjusted by the infrastructure price index through
+	 * `tunnel_builder_t::get_inflation_adjusted_amount`. Returns zero when the
+	 * tunnel is not registered or forbids subsea construction.
+	 * @param name tunnel descriptor name
+	 * @returns inflated cost in Simucents per tile
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_tunnel_subsea_cost_inflated_for_testing, "get_tunnel_subsea_cost_inflated_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the subsea monthly maintenance per tile
+	 * of the named tunnel descriptor at the live world's distance scale, in
+	 * thousandths of a Simucent, or zero when the tunnel is not registered.
+	 * @param name tunnel descriptor name
+	 * @returns maintenance in thousandths of a Simucent per tile
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_tunnel_subsea_maintenance_milli_for_testing, "get_tunnel_subsea_maintenance_milli_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the sub-waterline construction cost per
+	 * tile of the named tunnel descriptor at the live world's distance scale, or
+	 * zero when the tunnel is not registered or forbids sub-waterline
+	 * construction.
+	 * @param name tunnel descriptor name
+	 * @returns cost in Simucents per tile
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_tunnel_subwaterline_cost_for_testing, "get_tunnel_subwaterline_cost_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the sub-waterline monthly maintenance per
+	 * tile of the named tunnel descriptor at the live world's distance scale, in
+	 * thousandths of a Simucent, or zero when the tunnel is not registered.
+	 * @param name tunnel descriptor name
+	 * @returns maintenance in thousandths of a Simucent per tile
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_tunnel_subwaterline_maintenance_milli_for_testing, "get_tunnel_subwaterline_maintenance_milli_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the monthly fixed cost of the named
+	 * vehicle descriptor through `vehicle_desc_t::get_fixed_cost()`, or zero
+	 * when the vehicle is not registered. The descriptor API does not expose
+	 * this cost.
+	 * @param name vehicle descriptor name
+	 * @returns monthly fixed cost in Simucents
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_vehicle_fixed_cost_for_testing, "get_vehicle_fixed_cost_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the initial overhaul cost of the named
+	 * vehicle descriptor through `vehicle_desc_t::get_initial_overhaul_cost()`,
+	 * or zero when the vehicle is not registered. The descriptor API does not
+	 * expose this cost.
+	 * @param name vehicle descriptor name
+	 * @returns initial overhaul cost in Simucents
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_vehicle_initial_overhaul_cost_for_testing, "get_vehicle_initial_overhaul_cost_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the maximum overhaul cost of the named
+	 * vehicle descriptor through `vehicle_desc_t::get_max_overhaul_cost()`, or
+	 * zero when the vehicle is not registered. The descriptor API does not
+	 * expose this cost.
+	 * @param name vehicle descriptor name
+	 * @returns maximum overhaul cost in Simucents
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_vehicle_max_overhaul_cost_for_testing, "get_vehicle_max_overhaul_cost_for_testing");
 
 	/**
 	 * Table with methods to forbid and allow tools.

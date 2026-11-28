@@ -16,10 +16,10 @@ using std::string;
 
 void pier_writer_t::write_obj(FILE * outfp, obj_node_t& parent, tabfileobj_t& obj)
 {
-	obj_node_t node(this, 76, &parent);
+	obj_node_t node(this, 84, &parent);
 	write_head(outfp, node,obj);
 
-	uint32 price					= obj.get_int("cost", 0);
+	sint64 price					= obj.get_int64_exact("cost", 0);
 	uint32 maintenance				= obj.get_int("maintenance", 1000);
 	uint32 max_weight				= obj.get_int("max_weight", 250);
 	uint32 pier_weight				= obj.get_int("pier_weight",0);
@@ -73,10 +73,10 @@ void pier_writer_t::write_obj(FILE * outfp, obj_node_t& parent, tabfileobj_t& ob
 
 	version |= EX_VER;
 
-	version += 0x300; //Version number of node times 0x100
+	version += 0x400; //Version number of node times 0x100; 0x400 appends the 64-bit price
 
 	node.write_uint16(outfp, version,					0);
-	node.write_uint32(outfp, price,						2);
+	node.write_uint32(outfp, (uint32)price,				2);
 	node.write_uint32(outfp, maintenance,				6);
 	node.write_uint16(outfp, intro_date,				10);
 	node.write_uint16(outfp, retire_date,				12);
@@ -120,6 +120,7 @@ void pier_writer_t::write_obj(FILE * outfp, obj_node_t& parent, tabfileobj_t& ob
 
 	node.write_uint32(outfp, auto_group,     68);
 	node.write_uint32(outfp, 0,			     72); //extra for future use
+	node.write_uint64(outfp, (uint64)price,  76); // appended full 64-bit price
 
 	slist_tpl<string> backkeys;
 	slist_tpl<string> frontkeys;

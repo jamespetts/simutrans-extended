@@ -48,12 +48,12 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 
 	// update spac
 	// current_livery=65535 means not convoy vehicle => use depot's value
-	void update(uint8 action, uint32 value, uint16 current_livery=65535);
+	void update(uint8 action, sint64 value, uint16 current_livery=65535);
 public:
 	gui_vehicle_spec_t(const vehicle_desc_t* v=NULL);
 
 	// NULL=clear, resale value is used only in va_sell mode
-	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, uint32 resale_value=0)
+	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0)
 	{
 		veh_type = v; update(action, resale_value, current_livery);
 	}

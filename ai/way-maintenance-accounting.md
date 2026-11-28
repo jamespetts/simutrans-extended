@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest)
+verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 plus working-tree maintenance precision changes (2026-11-28)
 ---
 # Way maintenance accounting
 
@@ -14,9 +14,18 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
 
 ## The maintenance array and the way contribution
 
-- `finance_t::maintenance[]` is a per-player array of nominal monthly amounts, one entry per
-  transport type plus a total. `player_t::add_maintenance()` adds or removes an amount; the
-  month change charges the total (`finance_t::new_month()`, `player_t::new_month()`).
+- `finance_t::maintenance[]` is a per-player array, one entry per
+  transport type plus a total. It holds thousandths of a Simucent, matching
+  `get_maintenance_milli()` on the object descriptor (the fixed-point unit described in
+  [scale-factoring](scale-factoring.md)), so that a per-tile value with a
+  fractional part (such as 62.5 Simucents at 125 m per tile) is summed exactly over every
+  tile. `player_t::add_maintenance()` adds or removes an amount in that unit; the
+  month change charges the total (`finance_t::new_month()`, `player_t::new_month()`), and
+  `finance_t::get_maintenance_with_bits` applies the month-length and inflation adjustments
+  before dividing the total by 1000 once. Contributions that come from settings rather than a
+  descriptor (the transformer maintenance and the per-level building maintenance used for
+  buildings whose descriptor sets no explicit maintenance, marked by the `PRICE_MAGIC`
+  constant) are multiplied by 1000 when booked so that the array stays in one unit.
 - The array is **not saved**. On load, `karte_t::plans_finish_rd()` calls `finish_rd()` on
   every map object, and each object re-adds its contribution, so the array is rebuilt from the
   map rather than loaded.

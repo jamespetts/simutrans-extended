@@ -31,8 +31,8 @@ void way_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 	};
 	int ribi, slope;
 
-	// node size is 46 bytes
-	obj_node_t node(this, 53, &parent);
+	// node size is 69 bytes
+	obj_node_t node(this, 69, &parent);
 
 	// Version needs high bit set as trigger -> this is required
 	// as marker because formerly nodes were unversionend
@@ -46,9 +46,10 @@ void way_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 	// to the standard version number, to be subtracted again when read.
 	// Start at 0x100 and increment in hundreds (hex).
 	// 0x200 - 12.x - added max. speeds for different gradients.
-	version += 0x300;
+	// 0x400 - 64-bit cost and way_only_cost appended after the existing fields.
+	version += 0x400;
 
-	uint32 price				= obj.get_int("cost",        100);
+	sint64 price				= obj.get_int64_exact("cost",        100);
 	uint32 maintenance			= obj.get_int("maintenance", 100);
 	sint32 topspeed				= obj.get_int("topspeed",    999);
 	sint32 topspeed_gradient_1  = obj.get_int("topspeed_gradient_1",    topspeed);
@@ -57,7 +58,7 @@ void way_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 	axle_load					= obj.get_int("axle_load",  axle_load);
 	sint8 max_altitude			= obj.get_int("max_altitude",			0);
 	uint8 max_vehicles_on_tile	= obj.get_int("max_vehicles_on_tile",	251);
-	uint32 way_only_cost		= obj.get_int("way_only_cost", price);
+	sint64 way_only_cost		= obj.get_int64_exact("way_only_cost", price);
 	uint8 upgrade_group			= obj.get_int("upgrade_group", 0);
 
 	uint16 intro_date = obj.get_int("intro_year", DEFAULT_INTRO_DATE) * 12;
@@ -121,7 +122,7 @@ void way_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 	}
 
 	node.write_uint16(outfp, version,					0);
-	node.write_uint32(outfp, price,						2);
+	node.write_uint32(outfp, (uint32)price,				2);
 	node.write_uint32(outfp, maintenance,				6);
 	node.write_sint32(outfp, topspeed,					10);
 	node.write_uint16(outfp, intro_date,				14);
@@ -138,10 +139,12 @@ void way_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& obj)
 	node.write_sint8(outfp, max_altitude,				34);
 	node.write_uint8(outfp, max_vehicles_on_tile,		35);
 	node.write_uint32(outfp, wear_capacity,				36);
-	node.write_uint32(outfp, way_only_cost,				40);
+	node.write_uint32(outfp, (uint32)way_only_cost,		40);
 	node.write_uint8(outfp, upgrade_group,				44);
 	node.write_uint32(outfp, monthly_base_wear, 		45);
 	node.write_uint32(outfp, deck_mask,					49);
+	node.write_uint64(outfp, (uint64)price,				53);
+	node.write_uint64(outfp, (uint64)way_only_cost,		61);
 
 	static const char* const image_type[] = { "", "front" };
 

@@ -124,6 +124,17 @@ obj_desc_t * roadsign_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			{
 				desc->double_block = false;
 			}
+			if (extended_version >= 3)
+			{
+				// Extended version 3 appends the full 64-bit cost and
+				// signal_upgrade_cost after the existing layout.
+				if(p + 16 > desc_buf + node.size)
+				{
+					dbg->fatal("roadsign_reader_t::read_node()", "truncated appended price fields");
+				}
+				desc->base_cost = decode_uint64(p);
+				desc->base_way_only_cost = decode_uint64(p);
+			}
 		}
 	}
 	else if(version==3) {
@@ -201,10 +212,10 @@ obj_desc_t * roadsign_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 	}
 
 	DBG_DEBUG("roadsign_reader_t::read_node()",
-		"version=%i, min_speed=%i, price=%i, flags=%x, wtyp=%i, offset_left=%i, intro=%i/%i, retire=%i/%i",
+		"version=%i, min_speed=%i, price=%lld, flags=%x, wtyp=%i, offset_left=%i, intro=%i/%i, retire=%i/%i",
 		version,
 		desc->min_speed,
-		desc->price / 100,
+		(long long)(desc->price / 100),
 		desc->flags,
 		desc->wtyp,
 		desc->offset_left,

@@ -120,6 +120,12 @@ public:
 	static void register_desc(pier_desc_t *desc);
 
 	/**
+	 * Re-derives the scaled price and maintenance of every registered pier
+	 * descriptor for @p scale_factor.
+	 */
+	static void set_scale(uint16 scale_factor);
+
+	/**
 	 * Method to retrieve pier descriptor
 	 * @param name name of the pier
 	 * @return bridge descriptor or NULL if not found

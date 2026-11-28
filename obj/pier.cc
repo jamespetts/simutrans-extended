@@ -31,7 +31,7 @@ pier_t::pier_t(koord3d pos, player_t *player, const pier_desc_t *desc, uint8 rot
 	set_owner(player);
 
 	//discount cost if adjacent to pier
-	sint32 value=desc->get_value();
+	sint64 value=desc->get_value();
 	{
 		ribi_t::ribi adj_dir_str = ribi_t::none;
 		ribi_t::ribi adj_dir_diag = ribi_t::none;
@@ -138,13 +138,13 @@ void pier_t::finish_rd(){
 	}
 
 	player_t *player=get_owner();
-	player_t::add_maintenance( player,  desc->get_maintenance(), waytype_t::any_wt);
+	player_t::add_maintenance( player,  desc->get_maintenance_milli(), waytype_t::any_wt);
 }
 
 void pier_t::cleanup(player_t *player2){
 	player_t *player = get_owner();
 
-	player_t::add_maintenance( player,  -desc->get_maintenance(), waytype_t::any_wt );
+	player_t::add_maintenance( player,  -desc->get_maintenance_milli(), waytype_t::any_wt );
 	player_t::book_construction_costs( player2, -desc->get_value(), get_pos().get_2d(), waytype_t::any_wt );
 }
 

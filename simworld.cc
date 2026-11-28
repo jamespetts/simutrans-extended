@@ -109,6 +109,7 @@
 
 #include "bauer/brueckenbauer.h"
 #include "bauer/tunnelbauer.h"
+#include "bauer/pier_builder.h"
 #include "bauer/fabrikbauer.h"
 #include "bauer/wegbauer.h"
 #include "bauer/hausbauer.h"
@@ -3569,6 +3570,9 @@ void karte_t::set_scale()
 	{
 		info.value->set_scale(scale_factor);
 	}
+
+	// Piers
+	pier_builder_t::set_scale(scale_factor);
 
 	// Stations
 	for(auto station : hausbauer_t::modifiable_station_buildings)

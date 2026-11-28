@@ -153,12 +153,16 @@ void building_desc_t::fix_number_of_classes()
 
 sint64 building_desc_t::get_price() const
 {
+	if (scaled_price == PRICE_MAGIC_64)
+	{
+		return scaled_price;
+	}
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), scaled_price, buildings);
 }
 
 sint64 building_desc_t::get_base_price() const
 {
-	if (price == PRICE_MAGIC)
+	if (price == PRICE_MAGIC_64)
 	{
 		return price;
 	}

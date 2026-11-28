@@ -16,7 +16,7 @@ using std::string;
 
 void groundobj_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 {
-	obj_node_t node(this, 16, &parent);
+	obj_node_t node(this, 24, &parent);
 	write_head(fp, node, obj);
 
 	climate_bits allowed_climates;
@@ -37,7 +37,7 @@ void groundobj_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& o
 	uint16 const distribution_weight = obj.get_int("distributionweight", 3);
 
 	// how much for removal
-	sint32 const price = obj.get_int("cost", 0);
+	sint64 const price = obj.get_int64_exact("cost", 0);
 
 	// !=0 for moving objects (sheeps, birds)
 	uint16 const speed = obj.get_int("speed", 0);
@@ -101,14 +101,25 @@ finish_images:
 	imagelist2d_writer_t::instance()->write_obj(fp, node, keys);
 
 	// write version data
-	node.write_uint16(fp, 0x8001,               0);
+	uint16 version = 0x8001;
+
+	// This is the overlay flag for Simutrans-Extended.
+	version |= EX_VER;
+
+	// Extended version 1 appends the full 64-bit price after the existing
+	// layout.
+	version += 0x200;
+
+	node.write_uint16(fp, version,              0);
 	node.write_uint16(fp, allowed_climates,     2);
 	node.write_uint16(fp, distribution_weight,  4);
 	node.write_uint8 (fp, number_of_seasons,    6);
 	node.write_uint8 (fp, trees_on_top,         7);
 	node.write_uint16(fp, speed,                8);
 	node.write_uint16(fp, waytype,             10);
-	node.write_sint32(fp, price,        12);
+	// The old 32-bit field receives the low 32 bits of the 64-bit price.
+	node.write_sint32(fp, (sint32)price,       12);
+	node.write_uint64(fp, (uint64)price,       16);
 
 	node.write(fp);
 }

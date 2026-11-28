@@ -273,9 +273,9 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		maintenance = obj.get_int("station_maintenance", PRICE_MAGIC);
 	}
 
-	sint32 price = obj.get_int("cost", PRICE_MAGIC);
-	if(  price == PRICE_MAGIC  ) {
-		price = obj.get_int("station_price", PRICE_MAGIC);
+	sint64 price = obj.get_int64_exact("cost", PRICE_MAGIC_64);
+	if(  price == PRICE_MAGIC_64  ) {
+		price = obj.get_int64_exact("station_price", PRICE_MAGIC_64);
 	}
 
 	uint32 radius = obj.get_int("radius", 1000);
@@ -347,12 +347,6 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		current_class_proportion = obj.get_int(buf, 65535);
 		if (current_class_proportion == 65535)
 		{
-			if (j != 0)
-			{
-				// Increase the length of the header by 2 for each additional
-				// class proportion stored (for uint16).
-				total_len += 2;
-			}
 			break;
 		}
 		else
@@ -378,12 +372,6 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		current_class_proportion = obj.get_int(buf, 65535);
 		if (current_class_proportion == 65535)
 		{
-			if (j != 0)
-			{
-				// Increase the length of the header by 2 for each additional
-				// class proportion stored (for uint16).
-				total_len += 2;
-			}
 			break;
 		}
 		else
@@ -405,6 +393,10 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	uint32 pier_sub_2_mask = obj.get_int("pier_sub_2_mask",0);
 	uint8 pier_sub_needed = obj.get_int("pier_sub_needed",0);
 	total_len+=13;
+
+	// Extended version 9 appends the full 64-bit price after the existing
+	// layout.
+	total_len += 8;
 
 	// Hajo: take care, hardcoded size of node on disc here!
 	obj_node_t node(this, total_len, &parent);
@@ -509,7 +501,9 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// 0x600: Pier System
 	// 0x700: 15x - depot maintenance capacity and extension layover capability
 	// 0x800: 15x - time-based stop comfort and comfort capacity
-	version += 0x900;
+	// 0xA00: 64-bit price appended after the existing fields. The reader
+	// derives Extended object version 9 from this step count.
+	version += 0xA00;
 
 	int pos = 0;
 
@@ -569,7 +563,8 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	node.write_sint32(fp, maintenance, pos);
 	pos += sizeof(sint32);
 
-	node.write_sint32(fp, price, pos);
+	// The old 32-bit field receives the low 32 bits of the 64-bit price.
+	node.write_sint32(fp, (sint32)price, pos);
 	pos += sizeof(sint32);
 
 	node.write_uint8 (fp, allow_underground, pos);
@@ -632,6 +627,11 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 
 	node.write_uint16(fp, comfort_capacity, pos);
 	pos += sizeof(comfort_capacity);
+
+	// Extended version 9 appends the full 64-bit price after the existing
+	// layout.
+	node.write_uint64(fp, (uint64)price, pos);
+	pos += sizeof(uint64);
 
 	// probably add some icons, if defined
 	slist_tpl<string> cursorkeys;

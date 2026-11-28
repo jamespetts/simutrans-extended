@@ -557,6 +557,34 @@ sint32 float32e8_t::to_sint32() const
 }
 
 
+sint64 float32e8_t::to_sint64() const
+{
+	// return trunc(*this):
+	if (e <= 0)
+		return 0; // abs(*this) < 1
+	if (e >= 64)
+	{
+		// The magnitude is at least 2^63, which only SINT64_MIN can
+		// represent. Saturate instead of wrapping.
+		return ms ? -SINT64_MAX_VALUE - 1 : SINT64_MAX_VALUE;
+	}
+	const uint64 magnitude = e <= 32 ? (uint64)(m >> (32 - e)) : ((uint64)m << (e - 32));
+	if (ms)
+	{
+		if (magnitude > (uint64)SINT64_MAX_VALUE)
+		{
+			return -SINT64_MAX_VALUE - 1;
+		}
+		return -(sint64)magnitude;
+	}
+	if (magnitude > (uint64)SINT64_MAX_VALUE)
+	{
+		return SINT64_MAX_VALUE;
+	}
+	return (sint64)magnitude;
+}
+
+
 
 //const string float32e8_t::to_string() const
 //{

@@ -54,7 +54,23 @@ obj_desc_t * groundobj_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 	// old versions of PAK files have no version stamp.
 	// But we know, the highest bit was always cleared.
 	const uint16 v = decode_uint16(p);
-	const int version = v & 0x8000 ? v & 0x7FFF : 0;
+	int version = v & 0x8000 ? v & 0x7FFF : 0;
+
+	// Whether the read file is from Simutrans-Extended
+	const bool extended = version > 0 ? v & EX_VER : false;
+	uint16 extended_version = 0;
+	if(extended)
+	{
+		// Extended version to start at 0 and increment.
+		version = version & EX_VER ? version & 0x3FFF : 0;
+		while(version > 0x100)
+		{
+			version -= 0x100;
+			extended_version ++;
+		}
+		extended_version -= 1;
+	}
+
 	if(version == 1) {
 		desc->allowed_climates = (climate_bits)decode_uint16(p);
 		desc->distribution_weight = decode_uint16(p);
@@ -63,19 +79,36 @@ obj_desc_t * groundobj_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->speed = kmh_to_speed( decode_uint16(p) );
 		desc->wtyp = (waytype_t)decode_uint16(p);
 		desc->price = decode_sint32(p);
+		if(extended)
+		{
+			if(extended_version > 1)
+			{
+				dbg->fatal("groundobj_reader_t::read_node()", "Incompatible pak file version for Simutrans-Extended, number %i", extended_version);
+			}
+			if(extended_version >= 1)
+			{
+				// Extended version 1 appends the full 64-bit price after the
+				// existing layout.
+				if(p + 8 > desc_buf + node.size)
+				{
+					dbg->fatal("groundobj_reader_t::read_node()", "truncated appended price field");
+				}
+				desc->price = decode_sint64(p);
+			}
+		}
 	}
 	else {
 		// old node, version 0, never existed
 		dbg->fatal( "groundobj_reader_t::read_node()", "version %i not supported!", version );
 	}
-	DBG_DEBUG("groundobj_reader_t::read_node()", "version=%i, climates=$%X, seasons=%i, chance=%i, speed=%i, ways=%i, cost=%d, trees_on_top=%i",
+	DBG_DEBUG("groundobj_reader_t::read_node()", "version=%i, climates=$%X, seasons=%i, chance=%i, speed=%i, ways=%i, cost=%lld, trees_on_top=%i",
 		version,
 		desc->allowed_climates,
 		desc->number_of_seasons,
 		desc->distribution_weight,
 		speed_to_kmh(desc->speed),
 		desc->wtyp,
-		desc->price,
+		(long long)desc->price,
 		desc->trees_on_top);
 
 	return desc;

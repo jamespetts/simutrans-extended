@@ -1364,7 +1364,15 @@ bool consist_rule_editor_t::pool_attr_bounds(uint8 line, uint32 &mn, uint32 &mx)
 			case line_axle:     v = desc->get_axle_load(); break;
 			case line_capacity: v = (uint32)desc->get_total_capacity(); break;
 			case line_runcost:  v = desc->get_running_cost(); break;
-			case line_fixcost:  v = desc->get_fixed_cost(); break;
+			case line_fixcost:
+			{
+				// The consist-order rule stores these bounds as 32-bit values
+				// in the savegame and the network format, so clamp a wider
+				// descriptor cost instead of truncating it.
+				const sint64 fixed_cost = desc->get_fixed_cost();
+				v = fixed_cost > (sint64)UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)fixed_cost;
+				break;
+			}
 			case line_fuel:     v = desc->get_fuel_per_km(); break;
 			case line_staff:    v = desc->get_total_staff_hundredths(); break;
 			case line_drivers:  v = desc->get_total_drivers(); break;

@@ -1,0 +1,14 @@
+obj=building
+name=@NAME@
+copyright=Automated test
+type=com
+level=1
+chance=1
+intro_year=1900
+intro_month=1
+retire_year=2100
+retire_month=1
+climates=temperate
+@COST_LINE@
+dims=1,1
+backimage[0][0][0][0][0][0]=./images/test.0

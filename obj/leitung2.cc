@@ -183,7 +183,7 @@ leitung_t::~leitung_t()
 			delete get_net();
 		}
 		if(charges_own_maintenance()) {
-			player_t::add_maintenance(get_owner(), -desc->get_maintenance(), powerline_wt);
+			player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), powerline_wt);
 		}
 	}
 }
@@ -425,7 +425,7 @@ void leitung_t::finish_rd()
 
 	if(charges_own_maintenance())
 	{
-		player_t::add_maintenance(get_owner(), desc->get_maintenance(), powerline_wt);
+		player_t::add_maintenance(get_owner(), desc->get_maintenance_milli(), powerline_wt);
 	}
 }
 
@@ -447,7 +447,7 @@ bool leitung_t::charges_own_maintenance() const
 
 void leitung_t::stop_charging_own_maintenance()
 {
-	player_t::add_maintenance(get_owner(), -desc->get_maintenance(), powerline_wt);
+	player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), powerline_wt);
 }
 
 
@@ -459,12 +459,12 @@ void leitung_t::change_owner(player_t* new_owner)
 	}
 	if(charges_own_maintenance())
 	{
-		player_t::add_maintenance(get_owner(), -desc->get_maintenance(), powerline_wt);
+		player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), powerline_wt);
 	}
 	obj_t::set_owner(new_owner);
 	if(charges_own_maintenance())
 	{
-		player_t::add_maintenance(new_owner, desc->get_maintenance(), powerline_wt);
+		player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), powerline_wt);
 	}
 }
 
@@ -644,7 +644,7 @@ pumpe_t::~pumpe_t()
 	pumpe_list.remove( this );
 	// cst_maintain_transformer is stored negative (dataobj/settings.cc), so
 	// adding it here removes the amount booked by finish_rd().
-	player_t::add_maintenance(get_owner(), (sint32)welt->get_settings().get_cost_maintain_transformer(), powerline_wt);
+	player_t::add_maintenance(get_owner(), (sint64)welt->get_settings().get_cost_maintain_transformer() * MAINTENANCE_MILLI_SCALE, powerline_wt);
 }
 
 void pumpe_t::step(uint32 delta_t)
@@ -683,7 +683,7 @@ void pumpe_t::finish_rd()
 	leitung_t::finish_rd();
 	// cst_maintain_transformer is stored negative (dataobj/settings.cc), hence
 	// the negation: this books the positive monthly amount.
-	player_t::add_maintenance(get_owner(), -welt->get_settings().get_cost_maintain_transformer(), powerline_wt);
+	player_t::add_maintenance(get_owner(), -(sint64)welt->get_settings().get_cost_maintain_transformer() * MAINTENANCE_MILLI_SCALE, powerline_wt);
 
 	assert(get_net());
 
@@ -813,7 +813,7 @@ senke_t::~senke_t()
 	}
 	// cst_maintain_transformer is stored negative (dataobj/settings.cc), so
 	// adding it here removes the amount booked by finish_rd().
-	player_t::add_maintenance(get_owner(), welt->get_settings().get_cost_maintain_transformer(), powerline_wt);
+	player_t::add_maintenance(get_owner(), (sint64)welt->get_settings().get_cost_maintain_transformer() * MAINTENANCE_MILLI_SCALE, powerline_wt);
 }
 
 void senke_t::step(uint32 delta_t)
@@ -1118,7 +1118,7 @@ void senke_t::finish_rd()
 	leitung_t::finish_rd();
 	// cst_maintain_transformer is stored negative (dataobj/settings.cc), hence
 	// the negation: this books the positive monthly amount.
-	player_t::add_maintenance(get_owner(), -welt->get_settings().get_cost_maintain_transformer(), powerline_wt);
+	player_t::add_maintenance(get_owner(), -(sint64)welt->get_settings().get_cost_maintain_transformer() * MAINTENANCE_MILLI_SCALE, powerline_wt);
 
 	check_industry_connexion();
 #ifdef MULTI_THREAD

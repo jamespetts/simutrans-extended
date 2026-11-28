@@ -21,22 +21,22 @@ uint32 vehicle_desc_t::get_max_running_cost() const
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), max_running_cost, vehicle_maintenance);
 }
 
-uint32 vehicle_desc_t::get_upgrade_price() const
+sint64 vehicle_desc_t::get_upgrade_price() const
 {
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), upgrade_price, vehicle_maintenance);
 }
 
-uint32 vehicle_desc_t::get_initial_overhaul_cost() const
+sint64 vehicle_desc_t::get_initial_overhaul_cost() const
 {
 	return world() ? world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), initial_overhaul_cost, vehicle_maintenance) : initial_overhaul_cost;
 }
 
-uint32 vehicle_desc_t::get_max_overhaul_cost() const
+sint64 vehicle_desc_t::get_max_overhaul_cost() const
 {
 	return world() ? world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), max_overhaul_cost, vehicle_maintenance) : max_overhaul_cost;
 }
 
-uint32 vehicle_desc_t::get_fixed_cost() const
+sint64 vehicle_desc_t::get_fixed_cost() const
 {
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), fixed_cost, vehicle_maintenance);
 }
@@ -97,7 +97,7 @@ sint64 vehicle_desc_t::get_fuel_cost_per_unit() const
 	return world()->get_fuel_cost(world()->get_timeline_year_month(), engine_type);
 }
 
-uint32 vehicle_desc_t::calc_running_cost(uint32 base_cost) const
+sint64 vehicle_desc_t::calc_running_cost(sint64 base_cost) const
 {
 	// Inflation is taken care of before we get here.
 
@@ -117,7 +117,7 @@ uint32 vehicle_desc_t::calc_running_cost(uint32 base_cost) const
 
 	// I am obsolete --> obsolescence cost increase.
 	uint16 running_cost_increase_percent = increase_maintenance_by_percent ? increase_maintenance_by_percent : world()->get_settings().get_obsolete_running_cost_increase_percent();
-	uint32 max_cost = (base_cost * running_cost_increase_percent) / 100;
+	sint64 max_cost = (base_cost * running_cost_increase_percent) / 100;
 	if (max_cost == base_cost)
 	{
 		return max_cost;
@@ -143,20 +143,20 @@ uint32 vehicle_desc_t::calc_running_cost(uint32 base_cost) const
 // @author: jamespetts
 uint16 vehicle_desc_t::get_running_cost(const karte_t *) const
 {
-	return calc_running_cost(get_running_cost());
+	return (uint16)calc_running_cost(get_running_cost());
 }
 
 uint32 vehicle_desc_t::get_max_running_cost(const karte_t* world) const
 {
-	return calc_running_cost(get_max_running_cost());
+	return (uint32)calc_running_cost(get_max_running_cost());
 }
 
-uint32 vehicle_desc_t::get_fixed_cost(karte_t*) const
+sint64 vehicle_desc_t::get_fixed_cost(karte_t*) const
 {
 	return calc_running_cost(get_fixed_cost());
 }
 
-uint32 vehicle_desc_t::get_adjusted_monthly_fixed_cost() const
+sint64 vehicle_desc_t::get_adjusted_monthly_fixed_cost() const
 {
 	return world()->calc_adjusted_monthly_figure(calc_running_cost(get_fixed_cost()));
 }
@@ -563,7 +563,7 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(weight);
 	chk->input(power);
 	chk->input(running_cost);
-	chk->input(base_fixed_cost);
+	chk->input((sint64)base_fixed_cost);
 	chk->input(gear);
 	chk->input(len);
 	chk->input(leader_count);
@@ -584,7 +584,7 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	// Extended settings
 	chk->input(base_upgrade_price);
 	chk->input(overcrowded_capacity);
-	chk->input(base_fixed_cost);
+	chk->input((sint64)base_fixed_cost);
 	chk->input(upgrades);
 	chk->input(is_tilting);
 	chk->input(mixed_load_prohibition);
@@ -619,8 +619,8 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(ar);
 	chk->input(rr);
 	chk->input(livery_image_type);
-	chk->input(base_initial_overhaul_cost);
-	chk->input(base_max_overhaul_cost);
+	chk->input((sint64)base_initial_overhaul_cost);
+	chk->input((sint64)base_max_overhaul_cost);
 	chk->input(overhauls_before_max_cost);
 	chk->input(max_distance_between_overhauls);
 	chk->input(max_takeoffs);

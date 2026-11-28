@@ -131,6 +131,21 @@ void checksum_t::input(sint32 data)
 }
 
 
+void checksum_t::input(uint64 data)
+{
+	// Feed the low and high halves separately so that the byte stream is
+	// identical on every architecture. input(uint32) applies endian().
+	input((uint32)(data & 0xFFFFFFFFu));
+	input((uint32)(data >> 32));
+}
+
+
+void checksum_t::input(sint64 data)
+{
+	input((uint64)data);
+}
+
+
 void checksum_t::input(const char *data)
 {
 	if (data==NULL) {

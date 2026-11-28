@@ -967,7 +967,7 @@ public:
 	* returns the total monthly fixed maintenance cost for all vehicles in convoi
 	* @author Bernd Gabriel
 	*/
-	uint32 get_fixed_cost() const;
+	sint64 get_fixed_cost() const;
 
 	/**
 	 * returns the total new purchase cost for all vehicles in convoy

@@ -155,6 +155,14 @@ void pier_builder_t::register_desc(pier_desc_t *desc){
     desc_table.put(desc->get_name(), desc);
 }
 
+void pier_builder_t::set_scale(uint16 scale_factor)
+{
+    for(auto const & i : desc_table)
+    {
+        i.value->set_scale(scale_factor);
+    }
+}
+
 const pier_desc_t *pier_builder_t::get_desc(const char *name){
     if(name){
         if(desc_table.is_contained(name)){

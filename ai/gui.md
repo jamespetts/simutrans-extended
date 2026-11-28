@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28)
 ---
 # GUI
 
@@ -133,9 +133,11 @@ the same relative order.
   uses to index `config/prices.tab` (for example `buildings` or `infrastructure`).
   `tooltip_adjusted_maintenance` and the text-tooltip helpers
   `tooltip_with_price_maintenance` and `tooltip_with_price_maintenance_level`
-  (simtool.cc) take a `price_type` argument from the calling tool: ways, bridges,
+  (simtool.cc) take a `price_type` argument from the calling tool and a maintenance amount in
+  thousandths of a Simucent, the fixed-point unit described in
+  [scale-factoring](scale-factoring.md): ways, bridges,
   tunnels, way objects and roadsigns pass `infrastructure`; stations, piers,
-  signalboxes, depots and headquarters pass `buildings` [CODE simtool.cc:152,169,2928,
+  signalboxes, depots and headquarters pass `buildings` [CODE simtool.cc:154,172,2931,
   3a648db873]. The infrastructure categories are the ones that
   `finance_t::get_maintenance_with_bits` (player/finance.cc) books with
   `infrastructure`, so the tooltip and the monthly charge use the same series. The finance

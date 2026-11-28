@@ -21,6 +21,10 @@ function check(condition, message)
 
 function start()
 {
+	// Pin the distance scale so the absolute checks below do not depend on the
+	// scale stored in the fixture save.
+	check(set_meters_per_tile_for_testing(125), "setting 125 m/tile was refused")
+
 	local w = way_desc_x("wssri")
 	local l = way_desc_x("wssr_light")
 
@@ -31,7 +35,15 @@ function start()
 	local w_maint_125 = w.get_maintenance()
 	local l_cost_125 = l.get_cost()
 	local l_maint_125 = l.get_maintenance()
-	print("SCALE-CHANGE 125 wssri cost=" + w_cost_125 + " maint=" + w_maint_125 + " wssr_light cost=" + l_cost_125 + " maint=" + l_maint_125)
+	// Piers have no Squirrel descriptor class; the scenario-only hooks return
+	// their scaled price and exact monthly maintenance by name. brickarch is a
+	// pier in the installed pakset whose maintenance is non-zero.
+	local p_cost_125 = get_pier_price_for_testing("brickarch")
+	local p_maint_125 = get_pier_maintenance_milli_for_testing("brickarch")
+	print("SCALE-CHANGE 125 wssri cost=" + w_cost_125 + " maint=" + w_maint_125 + " base_maint=" + w.get_base_maintenance() + " wssr_light cost=" + l_cost_125 + " maint=" + l_maint_125 + " brickarch cost=" + p_cost_125 + " maint_milli=" + p_maint_125)
+
+	check(p_cost_125 > 0, "brickarch pier not found or has no price")
+	check(p_maint_125 > 0, "brickarch pier maintenance is zero at 125 m/tile")
 
 	check(set_meters_per_tile_for_testing(120), "setting 120 m/tile was refused")
 
@@ -39,7 +51,9 @@ function start()
 	local w_maint_120 = w.get_maintenance()
 	local l_cost_120 = l.get_cost()
 	local l_maint_120 = l.get_maintenance()
-	print("SCALE-CHANGE 120 wssri cost=" + w_cost_120 + " maint=" + w_maint_120 + " wssr_light cost=" + l_cost_120 + " maint=" + l_maint_120)
+	local p_cost_120 = get_pier_price_for_testing("brickarch")
+	local p_maint_120 = get_pier_maintenance_milli_for_testing("brickarch")
+	print("SCALE-CHANGE 120 wssri cost=" + w_cost_120 + " maint=" + w_maint_120 + " wssr_light cost=" + l_cost_120 + " maint=" + l_maint_120 + " brickarch cost=" + p_cost_120 + " maint_milli=" + p_maint_120)
 
 	// The stored price is base_cost * meters_per_tile / 1000, so the 120 world
 	// must be 120/125 = 0.96 of the 125 world. Allow for integer rounding in the
@@ -52,6 +66,11 @@ function start()
 	check(l_cost_120 * 100 <= l_cost_125 * 97, "wssr_light 120 m/tile cost is too high")
 	check(w_maint_120 <= w_maint_125, "wssri maintenance rose at 120 m/tile")
 	check(l_maint_120 <= l_maint_125, "wssr_light maintenance rose at 120 m/tile")
+	check(p_cost_120 < p_cost_125, "brickarch pier cost did not fall at 120 m/tile")
+	check(p_cost_120 * 100 >= p_cost_125 * 95, "brickarch 120 m/tile cost is too low")
+	check(p_cost_120 * 100 <= p_cost_125 * 97, "brickarch 120 m/tile cost is too high")
+	check(p_maint_120 > 0, "brickarch pier maintenance is zero at 120 m/tile")
+	check(p_maint_120 < p_maint_125, "brickarch pier maintenance did not fall at 120 m/tile")
 
 	check(set_meters_per_tile_for_testing(125), "restoring 125 m/tile was refused")
 
@@ -59,12 +78,38 @@ function start()
 	local w_maint_125b = w.get_maintenance()
 	local l_cost_125b = l.get_cost()
 	local l_maint_125b = l.get_maintenance()
-	print("SCALE-CHANGE 125b wssri cost=" + w_cost_125b + " maint=" + w_maint_125b + " wssr_light cost=" + l_cost_125b + " maint=" + l_maint_125b)
+	local p_cost_125b = get_pier_price_for_testing("brickarch")
+	local p_maint_125b = get_pier_maintenance_milli_for_testing("brickarch")
+	print("SCALE-CHANGE 125b wssri cost=" + w_cost_125b + " maint=" + w_maint_125b + " wssr_light cost=" + l_cost_125b + " maint=" + l_maint_125b + " brickarch cost=" + p_cost_125b + " maint_milli=" + p_maint_125b)
 
 	check(w_cost_125b == w_cost_125, "wssri cost was not restored at 125 m/tile")
 	check(w_maint_125b == w_maint_125, "wssri maintenance was not restored at 125 m/tile")
 	check(l_cost_125b == l_cost_125, "wssr_light cost was not restored at 125 m/tile")
 	check(l_maint_125b == l_maint_125, "wssr_light maintenance was not restored at 125 m/tile")
+	check(p_cost_125b == p_cost_125, "brickarch pier cost was not restored at 125 m/tile")
+	check(p_maint_125b == p_maint_125, "brickarch pier maintenance was not restored at 125 m/tile")
+
+	// End-to-end charge test. Eight tiles at 125 m/tile are one kilometre.
+	// get_base_maintenance() is the pakset per-kilometre figure after the same
+	// month-length and distance adjustment as the charge, so one kilometre of
+	// wssri must book exactly that figure. Before the fractional part of each
+	// tile was carried, eight truncated 62-unit tiles booked 248 instead of the
+	// exact 250.
+	local pl = player_x(0)
+	check(pl.is_valid(), "player 0 is not valid")
+	check(pl.get_current_maintenance_unadjusted() == 0, "player already had maintenance before the test way was built")
+	local expected_km_maintenance = w.get_base_maintenance()
+	local build_result = command_x.build_way(pl, coord3d(0, 0, 0), coord3d(0, 7, 0), w, true)
+	check(build_result == null || build_result == "", "could not build the test way: " + build_result)
+	print("SCALE-CHANGE charge: expected=" + expected_km_maintenance + " actual=" + pl.get_current_maintenance_unadjusted())
+	check(pl.get_current_maintenance_unadjusted() == expected_km_maintenance, "one kilometre of wssri should book " + expected_km_maintenance + " units per month, got " + pl.get_current_maintenance_unadjusted())
+
+	local remover = command_x(tool_remover)
+	for (local i = 0; i < 8; i++) {
+		local remove_result = remover.work(pl, tile_x(0, i, 0))
+		check(remove_result == null || remove_result == "", "could not remove test way tile " + i + ": " + remove_result)
+	}
+	check(pl.get_current_maintenance_unadjusted() == 0, "maintenance was not removed with the test way")
 
 	print("SCALE-CHANGE PASS")
 }

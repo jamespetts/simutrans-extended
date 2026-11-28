@@ -335,7 +335,7 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->allow_underground = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version > 8)
+			if(extended_version > 9)
 			{
 				dbg->fatal( "building_reader_t::read_node()","Incompatible pak file version for Simutrans-Extended, number %i", extended_version );
 			}
@@ -398,6 +398,16 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				desc->maximum_comfortable_wait = decode_uint16(p);
 				desc->maximum_tolerable_wait = decode_uint16(p);
 				desc->comfort_capacity = decode_uint16(p);
+			}
+			if (extended_version >= 9)
+			{
+				// Extended version 9 appends the full 64-bit price after the
+				// existing layout.
+				if (p + 8 > desc_buf + node.size)
+				{
+					dbg->fatal("building_reader_t::read_node()", "truncated appended price field");
+				}
+				desc->price = decode_sint64(p);
 			}
 		}
 		else
@@ -667,7 +677,18 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->radius = 0;
 	}
 
+	// Old paks store the 32-bit PRICE_MAGIC in the price field. Map it to the
+	// 64-bit sentinel; the appended field of extended version 9 can hold
+	// PRICE_MAGIC as a legitimate price and is not mapped.
+	if(desc->price == PRICE_MAGIC && !(extended && extended_version >= 9))
+	{
+		desc->price = PRICE_MAGIC_64;
+	}
+
 	desc->scaled_maintenance = desc->maintenance;
+	desc->scaled_maintenance_milli = desc->maintenance == PRICE_MAGIC
+		? PRICE_MAGIC
+		: (sint64)desc->maintenance * 1000;
 	desc->scaled_price = desc->price;
 
 	// correct old station buildings ...
@@ -718,7 +739,7 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		" ex-version=%d,"
 		" btyp=%d,"
 		" type=%d,"
-		" price=%d,"
+		" price=%lld,"
 		" maintenance=%d,"
 		" capacity=%d,"
 		" level=%d"
@@ -737,7 +758,7 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		extended_version,
 		btyp,
 		desc->type,
-		desc->price,
+		(long long)desc->price,
 		desc->maintenance,
 		desc->capacity,
 		desc->level,

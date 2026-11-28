@@ -274,7 +274,16 @@ template<typename T> static inline void set_bits_to(T& bits, const T mask, const
 }
 
 // @author: jamespetts, April 2011
-template<class T> static T set_scale_generic(T value, uint16 scale_factor) { return (value * (T)scale_factor) / (T)1000; }
+// Scales a value authored against base_meters_per_tile (1000 m per tile) to
+// the current meters_per_tile. Rounds to the nearest unit (halves round up)
+// instead of truncating, so a scale factor that is not an exact divisor does
+// not bias every scaled value downwards.
+template<class T> static T set_scale_generic(T value, uint16 scale_factor) { return (value * (T)scale_factor + (T)500) / (T)1000; }
+
+// A scaled per-tile maintenance value is held in thousandths of the money
+// unit (the Simucent), so that a value such as 62.5 can be summed over every
+// tile exactly. The player maintenance total uses the same unit.
+static const sint32 MAINTENANCE_MILLI_SCALE = 1000;
 
 template<class T> class average_tpl
 {

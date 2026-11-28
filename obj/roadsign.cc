@@ -158,7 +158,7 @@ roadsign_t::~roadsign_t()
 					if(owner)
 					{
 						// Remove maintenance cost
-						sint32 maint = get_desc()->get_maintenance();
+						sint64 maint = get_desc()->get_maintenance_milli();
 						player_t::add_maintenance(owner, -maint, weg->get_waytype());
 					}
 					if (desc->is_single_way()  ||  desc->is_signal_type()) {
@@ -310,7 +310,7 @@ void roadsign_t::info(cbuffer_t & buf) const
 	if (desc->get_maintenance() > 0)
 	{
 		char maintenance_number[64];
-		money_to_string(maintenance_number, (double)welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(desc->get_maintenance()), infrastructure) / 100.0);
+		money_to_string(maintenance_number, (double)welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(desc->get_maintenance_milli()), infrastructure) / 100000.0);
 		buf.printf("%s%s", translator::translate("maintenance"), ": ");
 		buf.append(maintenance_number);
 	}
@@ -1201,7 +1201,7 @@ const roadsign_desc_t* roadsign_t::find_best_upgrade(bool underground)
 		 return false;
 	 }
 
-	 sint32 diff = new_desc->get_maintenance() - old_desc->get_maintenance();
+	 sint64 diff = new_desc->get_maintenance_milli() - old_desc->get_maintenance_milli();
 	 player_t::add_maintenance(get_owner(), diff, get_waytype());
 	 player_t::book_construction_costs(get_owner(), new_desc->get_way_only_cost(), get_pos().get_2d(), get_waytype());
 

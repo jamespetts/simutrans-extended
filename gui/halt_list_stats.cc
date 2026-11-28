@@ -87,7 +87,7 @@ void gui_halt_stats_t::update_table()
 				lb->set_fixed_width(proportional_string_width("188") + proportional_string_width(translator::translate("tiles,")));
 				lb->update();
 				gui_label_buf_t *maint = new_component<gui_label_buf_t>();
-				maint->buf().append_money((double)world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), world()->calc_adjusted_monthly_figure(halt->calc_maintenance()), buildings) / 100.0, "/");
+				maint->buf().append_money((double)world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), world()->calc_adjusted_monthly_figure(halt->calc_maintenance()), buildings) / 100000.0, "/");
 				maint->buf().append(translator::translate("month"));
 			}
 			end_table();

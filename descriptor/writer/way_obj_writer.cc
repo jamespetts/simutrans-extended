@@ -29,7 +29,7 @@ void way_obj_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& 
 		"nse2", "new2", "nsw2", "sew2", "nsew2",
 	};
 
-	obj_node_t node(this, 23, &parent);
+	obj_node_t node(this, 31, &parent);
 
 
 	// Version needs high bit set as trigger -> this is required
@@ -43,9 +43,11 @@ void way_obj_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& 
 	// Finally, this is the extended version number. This is *added*
 	// to the standard version number, to be subtracted again when read.
 	// Start at 0x100 and increment in hundreds (hex).
-	version += 0x200;
+	// 0x200: way constraints and the is_tall flag.
+	// 0x300: 64-bit price appended after the existing fields.
+	version += 0x300;
 
-	uint32 price       = obj.get_int("cost",        100);
+	sint64 price       = obj.get_int64_exact("cost",        100);
 	uint32 maintenance = obj.get_int("maintenance", 100);
 	sint32 topspeed    = obj.get_int("topspeed",    999);
 
@@ -94,7 +96,7 @@ void way_obj_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& 
 	}
 
 	node.write_uint16(outfp, version,					0);
-	node.write_uint32(outfp, price,						2);
+	node.write_uint32(outfp, (uint32)price,				2);
 	node.write_uint32(outfp, maintenance,				6);
 	node.write_sint32(outfp, topspeed,					10);
 	node.write_uint16(outfp, intro_date,				14);
@@ -104,6 +106,9 @@ void way_obj_writer_t::write_obj(FILE* outfp, obj_node_t& parent, tabfileobj_t& 
 	node.write_uint8(outfp, permissive_way_constraints,	20);
 	node.write_uint8(outfp, prohibitive_way_constraints,21);
 	node.write_uint8(outfp, is_tall,                    22);
+	// Extended version 2 appends the full 64-bit price after the
+	// existing layout.
+	node.write_uint64(outfp, (uint64)price,             23);
 
 	write_head(outfp, node, obj);
 

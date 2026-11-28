@@ -81,9 +81,10 @@ class obj_desc_transport_related_t : public obj_desc_timelined_t {
 
 protected:
 	sint32 base_maintenance;
-	sint32 base_cost;
-	sint32 maintenance;			///< monthly cost for bits_per_month=18
-	sint32 price;				///< cost to build this thing [1/100 credits] per tile/object
+	sint64 base_cost;
+	sint32 maintenance;			///< monthly cost for bits_per_month=18, in Simucents per tile
+	sint64 maintenance_milli;	///< the exact scaled monthly cost per tile, in thousandths of a Simucent
+	sint64 price;				///< cost to build this thing [1/100 credits] per tile/object
 	uint8  wtyp;				///< waytype of this thing
 	uint16 axle_load;			///< up to this load vehicle may pass (default 9999)
 	sint32 topspeed;			///< maximum allowed speed in km/h
@@ -93,8 +94,8 @@ protected:
 	uint8 max_vehicles_on_tile;	///< Maximum number of vehicles permitted on the tile at once. Only used for waterways. Default: 251
 	uint32 wear_capacity;		///< The total number of standard axle passes (*10,000 for precision) that this way can take
 	uint32 monthly_base_wear;	///< The amount of wear (in the same units as above) as the way experienecs monthly from the weather etc. without taking into account vehicles passing upon it. Default 1/12th of 1/50th of the way's total capacity (i.e., will wear out in 50 years with no traffic) unless a waterway.
-	uint32 base_way_only_cost;	///< The cost of upgrading/renewing only the way on the elevated way (without scale factor).
-	uint32 way_only_cost;		///< The cost of upgrading/renewing only the way on the elevated way.
+	sint64 base_way_only_cost;	///< The cost of upgrading/renewing only the way on the elevated way (without scale factor).
+	sint64 way_only_cost;		///< The cost of upgrading/renewing only the way on the elevated way.
 	uint8 upgrade_group;		///< The group of elevated ways between which this can be upgraded for the way only cost.
 
 public:
@@ -103,6 +104,7 @@ public:
 		base_maintenance(0),
 		base_cost(0),
 		maintenance(0),
+		maintenance_milli(0),
 		price(0),
 		wtyp(255),
 		axle_load(9999),
@@ -114,7 +116,22 @@ public:
 	{}
 
 	virtual inline sint64 get_base_maintenance() const { return base_maintenance; }
+
+	/**
+	 * The scaled monthly cost per tile, rounded to a whole Simucent.
+	 * Use this for comparisons and for one-off valuations. Recurring charges
+	 * must use get_maintenance_milli() so that the fractional part of every
+	 * tile is carried into the player's maintenance total.
+	 */
 	virtual inline sint64 get_maintenance() const { return maintenance; }
+
+	/**
+	 * The exact scaled monthly cost per tile, in thousandths of a Simucent.
+	 * The value is base_maintenance * meters_per_tile, so the sum of a
+	 * player's per-tile contributions carries the exact fraction of every
+	 * tile instead of truncating each one.
+	 */
+	virtual inline sint64 get_maintenance_milli() const { return maintenance_milli; }
 
 	virtual inline sint64 get_base_price() const { return base_cost; }
 	virtual inline sint64 get_value() const { return price; }
@@ -143,9 +160,18 @@ public:
 	{
 		price = set_scale_generic<sint64>(base_cost, scale_factor);
 		if (base_cost && !price) price = 1;
-		maintenance = set_scale_generic<sint32>(base_maintenance, scale_factor);
+
+		// Keep the exact product so that per-tile truncation does not
+		// accumulate over every tile the player owns. get_maintenance() is
+		// the rounded value for display and comparison.
+		maintenance_milli = (sint64)base_maintenance * (sint64)scale_factor;
+		const sint64 maintenance_rounded = maintenance_milli >= 0
+			? (maintenance_milli + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE
+			: (maintenance_milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
+		maintenance = (sint32)maintenance_rounded;
 		if (base_maintenance && !maintenance) maintenance = 1;
-		way_only_cost = set_scale_generic<uint64>(base_way_only_cost, scale_factor);
+
+		way_only_cost = set_scale_generic<sint64>(base_way_only_cost, scale_factor);
 		if (base_way_only_cost && !way_only_cost) way_only_cost = 1;
 	}
 

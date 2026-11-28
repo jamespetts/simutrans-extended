@@ -15,6 +15,12 @@
 #include "image_array.h"
 #include "way_desc.h"
 
+/**
+ * The value of tunnel_desc_t::subsea_cost, subwaterline_cost or
+ * subbuilding_cost that means construction in that situation is not allowed.
+ */
+static const uint64 TUNNEL_SUBCOST_DISALLOWED = UINT64_MAX_VALUE;
+
 /*
  * node structure:
  *  0   Name
@@ -50,14 +56,14 @@ private:
 	uint8 broad_portals;
 
 	bool is_half_height;
-	uint32 subsea_cost; //(-1) for subsea construction disalowed
-	uint32 subsea_maintenance;
-	uint32 subwaterline_cost;
-	uint32 subwaterline_maintenance;
-	uint32 subbuilding_cost;
-	uint32 subway_cost;
-	uint32 depth_cost;
-	uint32 depth2_cost;
+	uint64 subsea_cost; ///< TUNNEL_SUBCOST_DISALLOWED if subsea construction is not allowed
+	sint64 subsea_maintenance; ///< pakset monthly maintenance per tile at 1000 m/tile
+	uint64 subwaterline_cost; ///< TUNNEL_SUBCOST_DISALLOWED if construction below the waterline is not allowed
+	sint64 subwaterline_maintenance; ///< pakset monthly maintenance per tile at 1000 m/tile
+	uint64 subbuilding_cost; ///< TUNNEL_SUBCOST_DISALLOWED if construction beneath a building is not allowed
+	sint64 subway_cost;
+	sint64 depth_cost;
+	sint64 depth2_cost;
 	uint8 depth_limit;
 	uint8 underwater_limit;
 	uint16 length_limit;
@@ -186,17 +192,108 @@ public:
 	inline bool has_tunnel_internal_images() const { return has_way == 2 || has_way == 3;  }
 
 	bool get_is_half_height() const {return is_half_height;}
-	bool get_subsea_allowed() const {return subsea_cost!=0xFFFFFFFF;}
-	uint32 get_subsea_cost() const {return subsea_cost;}
-	uint32 get_subsea_maintenance() const {return subsea_maintenance;}
-	bool get_subwaterline_allowed() const {return subwaterline_cost!=0xFFFFFFFF;}
-	uint32 get_subwaterline_cost() const {return subwaterline_cost;}
-	uint32 get_subwaterline_maintenance() const {return subwaterline_maintenance;}
-	bool get_subbuilding_allowed() const {return subbuilding_cost!=0xFFFFFFFF;}
-	uint32 get_subbuilding_cost() const {return subbuilding_cost;}
-	uint32 get_subway_cost() const {return subway_cost;}
-	uint32 get_depth_cost() const {return depth_cost;}
-	uint32 get_depth2_cost() const {return depth2_cost;}
+
+	/*
+	 * The sub-costs and sub-maintenances below are stored as the pakset
+	 * per-tile amounts, authored at 1000 m/tile. The get_*_cost and
+	 * get_*_maintenance getters return those stored amounts. The
+	 * get_scaled_*_cost and get_*_maintenance_milli functions convert them
+	 * for the tile scale in use, with the same conversions that
+	 * obj_desc_transport_related_t::set_scale applies to base_cost and
+	 * base_maintenance.
+	 */
+
+	bool get_subsea_allowed() const {return subsea_cost!=TUNNEL_SUBCOST_DISALLOWED;}
+	uint64 get_subsea_cost() const {return subsea_cost;}
+	sint64 get_subsea_maintenance() const {return subsea_maintenance;}
+
+	/**
+	 * The subsea construction cost per tile at @p meters_per_tile.
+	 * Check get_subsea_allowed() first: a disallowed subsea cost has no
+	 * scaled value.
+	 */
+	sint64 get_scaled_subsea_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>((sint64)subsea_cost, meters_per_tile);
+	}
+
+	/**
+	 * The subsea monthly maintenance per tile at @p meters_per_tile, in
+	 * thousandths of a Simucent.
+	 */
+	sint64 get_subsea_maintenance_milli(uint16 meters_per_tile) const
+	{
+		return subsea_maintenance * (sint64)meters_per_tile;
+	}
+
+	bool get_subwaterline_allowed() const {return subwaterline_cost!=TUNNEL_SUBCOST_DISALLOWED;}
+	uint64 get_subwaterline_cost() const {return subwaterline_cost;}
+	sint64 get_subwaterline_maintenance() const {return subwaterline_maintenance;}
+
+	/**
+	 * The sub-waterline construction cost per tile at @p meters_per_tile.
+	 * Check get_subwaterline_allowed() first: a disallowed sub-waterline
+	 * cost has no scaled value.
+	 */
+	sint64 get_scaled_subwaterline_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>((sint64)subwaterline_cost, meters_per_tile);
+	}
+
+	/**
+	 * The sub-waterline monthly maintenance per tile at @p meters_per_tile,
+	 * in thousandths of a Simucent.
+	 */
+	sint64 get_subwaterline_maintenance_milli(uint16 meters_per_tile) const
+	{
+		return subwaterline_maintenance * (sint64)meters_per_tile;
+	}
+
+	bool get_subbuilding_allowed() const {return subbuilding_cost!=TUNNEL_SUBCOST_DISALLOWED;}
+	uint64 get_subbuilding_cost() const {return subbuilding_cost;}
+
+	/**
+	 * The sub-building construction cost per tile at @p meters_per_tile.
+	 * Check get_subbuilding_allowed() first: a disallowed sub-building cost
+	 * has no scaled value.
+	 */
+	sint64 get_scaled_subbuilding_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>((sint64)subbuilding_cost, meters_per_tile);
+	}
+
+	sint64 get_subway_cost() const {return subway_cost;}
+
+	/**
+	 * The sub-way construction cost per tile at @p meters_per_tile.
+	 */
+	sint64 get_scaled_subway_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>(subway_cost, meters_per_tile);
+	}
+
+	sint64 get_depth_cost() const {return depth_cost;}
+
+	/**
+	 * The construction cost of one tile of depth at @p meters_per_tile.
+	 * The caller multiplies this by the depth.
+	 */
+	sint64 get_scaled_depth_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>(depth_cost, meters_per_tile);
+	}
+
+	sint64 get_depth2_cost() const {return depth2_cost;}
+
+	/**
+	 * The construction cost of one tile of depth squared at
+	 * @p meters_per_tile. The caller multiplies this by the square of the
+	 * depth.
+	 */
+	sint64 get_scaled_depth2_cost(uint16 meters_per_tile) const
+	{
+		return set_scale_generic<sint64>(depth2_cost, meters_per_tile);
+	}
 	uint8 get_depth_limit() const {return depth_limit;}
 	uint8 get_underwater_limit() const {return underwater_limit;}
 	uint16 get_length_limit() const {return length_limit;}

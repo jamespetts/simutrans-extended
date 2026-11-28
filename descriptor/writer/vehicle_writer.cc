@@ -89,7 +89,10 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	int i;
 	uint8  uv8;
 
-	int total_len = 146;
+	// The fixed fields and the 40-byte appended tail occupy 183 bytes. The
+	// per-class data (capacity, comfort and journey times) and the optional
+	// sound name, staff and driver entries are added below.
+	int total_len = 183;
 
 	// must be done here, since it may affect the len of the header!
 	string sound_str = ltrim( obj.get("sound") );
@@ -134,26 +137,17 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 				// keyword defining a single capacity.
 				class_capacities.append(obj.get_int("payload", 0));
 			}
-			else
-			{
-				// Increase the length of the header by 2 for each additional
-				// class capacity stored: one for capacity and one for comfort.
-				total_len += 2;
-			}
 			break;
 		}
 		else
 		{
-			// Increase the length of the header by 2 for each additional
-			// class capacity stored: one for capacity and one for comfort.
-			total_len += 2;
 			class_capacities.append(current_class_capacity);
 		}
 	} while (j++ < 255);
 
-	// Two time values per class: maximum comfortable and maximum tolerable
-	// journey time, in tenths of minutes.
-	total_len += 4 * class_capacities.get_count();
+	// Two capacity bytes, one comfort byte and four journey-time bytes per
+	// class.
+	total_len += 7 * class_capacities.get_count();
 
 	// This must also be done here, as it will affect the length of the header.
 	typedef inthashtable_tpl<uint8, uint32, N_BAGS_SMALL> staff_map;
@@ -242,15 +236,17 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0xA00 - battery round trip efficiency
 	// Standard 11, 0xB00 - fuel cell round trip efficiency
 	// Standard 11, 0xC00 - maximum comfortable/tolerable journey times
-	version += 0xC00;
+	// Standard 11, 0xD00 - 64-bit cost and upgrade price appended at the end
+	// Standard 11, 0xE00 - 64-bit fixed cost and overhaul costs appended at the end
+	version += 0xE00;
 
 	node.write_uint16(fp, version, pos);
 
 	pos += sizeof(uint16);
 
 	// Price of this vehicle in cent
-	uint32 cost = obj.get_int("cost", 0);
-	node.write_uint32(fp, cost, pos);
+	sint64 cost = obj.get_int64_exact("cost", 0);
+	node.write_uint32(fp, (uint32)cost, pos);
 	pos += sizeof(uint32);
 
 	// The number of classes.
@@ -1079,9 +1075,9 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 
 	// This is the cost of upgrading to this vehicle, rather than buying it new.
 	// By default, the cost is the same as a new purchase.
-	uint32 upgrade_price = (obj.get_int("upgrade_price", cost));
-	upgrade_price = (obj.get_int("upgrade_cost", upgrade_price));
-	node.write_uint32(fp, upgrade_price, pos);
+	sint64 upgrade_price = (obj.get_int64_exact("upgrade_price", cost));
+	upgrade_price = (obj.get_int64_exact("upgrade_cost", upgrade_price));
+	node.write_uint32(fp, (uint32)upgrade_price, pos);
 	pos += sizeof(uint32);
 
 	// If this is set to true (is read as a bool), this will only be able to be purchased
@@ -1095,9 +1091,12 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// (The original Extended name was "fixed_maintenance".
 	// The new Standard name is "fixed_cost". It is necessary
 	// to accommodate both.)
-	uint32 fixed_cost = obj.get_int("fixed_maintenance", 0);
-	fixed_cost = obj.get_int("fixed_cost", fixed_cost);
-	node.write_uint32(fp, fixed_cost, pos);
+	// The full value is appended as a signed 64-bit integer at the end of
+	// the node. The old 32-bit field receives the low 32 bits, or zero when
+	// the pak omits the cost, because that field has no sentinel meaning.
+	sint64 fixed_cost = obj.get_int64_exact("fixed_maintenance", SINT64_MAX_VALUE);
+	fixed_cost = obj.get_int64_exact("fixed_cost", fixed_cost);
+	node.write_uint32(fp, fixed_cost == SINT64_MAX_VALUE ? 0 : (uint32)fixed_cost, pos);
 	pos += sizeof(uint32);
 
 	// Tractive effort
@@ -1236,13 +1235,20 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 		pos += sizeof(driver.value);
 	}
 
-	uint32 initial_overhaul_cost = obj.get_int("initial_overhaul_cost", UINT32_MAX_VALUE); // We encode the default as UINT32_MAX_VALUE so that the default can be changed when the main program reads this.
-	node.write_uint32(fp, initial_overhaul_cost, pos);
-	pos += sizeof(initial_overhaul_cost);
+	// The full values are appended as signed 64-bit integers at the end of
+	// the node. An absent initial overhaul cost is stored there as
+	// SINT64_MAX_VALUE, which is distinguishable from every real overhaul
+	// cost and lets the reader derive the default from base_cost. An absent
+	// maximum overhaul cost keeps UINT32_MAX_VALUE, which the reader stores as
+	// a real maximum because its 65535 "copy the initial cost" branch is not
+	// triggered by that value. The old 32-bit fields receive the low 32 bits.
+	sint64 initial_overhaul_cost = obj.get_int64_exact("initial_overhaul_cost", SINT64_MAX_VALUE);
+	node.write_uint32(fp, (uint32)initial_overhaul_cost, pos);
+	pos += sizeof(uint32);
 
-	uint32 max_overhaul_cost = obj.get_int("max_overhaul_cost", UINT32_MAX_VALUE); // We encode the default as UINT32_MAX_VALUE so that the default can be changed when the main program reads this.
-	node.write_uint32(fp, max_overhaul_cost, pos);
-	pos += sizeof(max_overhaul_cost);
+	sint64 max_overhaul_cost = obj.get_int64_exact("max_overhaul_cost", UINT32_MAX_VALUE);
+	node.write_uint32(fp, (uint32)max_overhaul_cost, pos);
+	pos += sizeof(uint32);
 
 	uint16 overhauls_before_max_cost = obj.get_int("overhauls_before_max_cost", 0); // Default of zero for no increase
 	node.write_uint16(fp, overhauls_before_max_cost, pos);
@@ -1328,6 +1334,22 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 		node.write_data_at(fp, sound_str.c_str(), pos, sound_str_len);
 		pos += sound_str_len;
 	}
+
+	// Extended version 12 appends 64-bit cost and upgrade price after the
+	// existing version 11 layout (and after any sound file name).
+	node.write_uint64(fp, (uint64)cost, pos);
+	pos += sizeof(uint64);
+	node.write_uint64(fp, (uint64)upgrade_price, pos);
+	pos += sizeof(uint64);
+
+	// Extended version 13 appends the 64-bit fixed monthly cost and the
+	// 64-bit initial and maximum overhaul costs after the version 12 pair.
+	node.write_sint64(fp, fixed_cost, pos);
+	pos += sizeof(sint64);
+	node.write_sint64(fp, initial_overhaul_cost, pos);
+	pos += sizeof(sint64);
+	node.write_sint64(fp, max_overhaul_cost, pos);
+	pos += sizeof(sint64);
 
 	node.write(fp);
 }

@@ -198,7 +198,7 @@ obj_desc_t * bridge_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			desc->max_weight = decode_uint32(p); // DIFFERENT to axle load.
 			way_constraints.set_permissive(decode_uint8(p));
 			way_constraints.set_prohibitive(decode_uint8(p));
-			if(extended_version == 1)
+			if(extended_version >= 1)
 			{
 				desc->topspeed_gradient_1 = decode_uint16(p);
 				desc->topspeed_gradient_2 = decode_uint16(p);
@@ -207,12 +207,22 @@ obj_desc_t * bridge_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				desc->has_own_way_graphics = decode_uint8(p);
 				desc->has_way = decode_uint8(p);
 			}
-			if(extended_version > 1)
+			if(extended_version > 2)
 			{
 				dbg->fatal("bridge_reader_t::read_node()","Incompatible pak file version for Simutrans-Extended, number %i", extended_version);
 			}
 		}
 		desc->number_of_seasons = decode_uint8(p);
+		if(extended && extended_version >= 2)
+		{
+			// Extended version 2 appends the full 64-bit price after the
+			// existing version 9 layout.
+			if(p + 8 > desc_buf + node.size)
+			{
+				dbg->fatal("bridge_reader_t::read_node()", "truncated appended price field");
+			}
+			desc->price = decode_uint64(p);
+		}
 
 	}
 	else {
@@ -250,10 +260,10 @@ obj_desc_t * bridge_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 	}
 
 	DBG_DEBUG("bridge_reader_t::read_node()",
-		"version=%d, waytype=%d, price=%d, topspeed=%d, pillars=%i, max_length=%i, max_weight%d, axle_load=%i",
+		"version=%d, waytype=%d, price=%lld, topspeed=%d, pillars=%i, max_length=%i, max_weight%d, axle_load=%i",
 		version,
 		desc->wtyp,
-		desc->price,
+		(long long)desc->price,
 		desc->maintenance,
 		desc->topspeed,
 		desc->axle_load,

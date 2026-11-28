@@ -50,9 +50,19 @@ public:
 
 	static const char *remove(player_t *player, koord3d pos, waytype_t wegtyp, bool all);
 
-	static uint32 get_total_cost( koord3d pos, const tunnel_desc_t *desc);
+	static sint64 get_total_cost( koord3d pos, const tunnel_desc_t *desc);
 
-	static uint32 get_total_maintenance (koord3d pos, const tunnel_desc_t *desc);
+	/**
+	 * Returns @p amount adjusted by the infrastructure price index for the
+	 * live world's timeline month. This is the series that
+	 * obj_desc_transport_infrastructure_t::get_value() uses for the tunnel
+	 * base price. get_total_cost passes each distance-scaled sub-cost through
+	 * this function, and the tunnel build tooltip passes its per-kilometre
+	 * sub-costs and sub-maintenances through it for display.
+	 */
+	static sint64 get_inflation_adjusted_amount(sint64 amount);
+
+	static sint64 get_total_maintenance (koord3d pos, const tunnel_desc_t *desc);
 
 	static bool get_is_under_building (koord3d pos, const tunnel_desc_t *desc);
 

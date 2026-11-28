@@ -321,6 +321,7 @@ public:
 public:
 	double to_double() const;
 	sint32 to_sint32() const;
+	sint64 to_sint64() const;
 	//const string to_string() const;
 
 	explicit inline operator sint32 () const { return to_sint32(); }

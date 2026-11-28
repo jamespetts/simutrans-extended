@@ -48,6 +48,7 @@ class obj_node_t {
 		void write_uint8(FILE* fp, uint8 data, int offset);
 		void write_uint16(FILE* fp, uint16 data, int offset);
 		void write_uint32(FILE* fp, uint32 data, int offset);
+		void write_uint64(FILE* fp, uint64 data, int offset);
 
 		void write_sint8(FILE* fp, sint8 data, int offset) {
 			this->write_uint8(fp, (uint8) data, offset);
@@ -57,6 +58,9 @@ class obj_node_t {
 		}
 		void write_sint32(FILE* fp, sint32 data, int offset) {
 			this->write_uint32(fp, (sint32) data, offset);
+		}
+		void write_sint64(FILE* fp, sint64 data, int offset) {
+			this->write_uint64(fp, (uint64) data, offset);
 		}
 
 		// Write the internal node info to the file

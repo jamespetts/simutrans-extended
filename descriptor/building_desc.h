@@ -195,15 +195,17 @@ class building_desc_t : public obj_desc_timelined_t {
 
 
 	/**
-	 * Additional fields for separate capacity/maintenance
-	 * If these are not specified in the .dat file, they are set to
-	 * PRICE_MAGIC then calculated from the "level" in the old way.
+	 * Additional fields for separate capacity/maintenance and price.
+	 * If these are not specified in the .dat file, maintenance is set to
+	 * PRICE_MAGIC and price to PRICE_MAGIC_64, then each is calculated from
+	 * the "level" in the old way.
 	 */
 
-	sint32 price;
-	sint32 scaled_price;
+	sint64 price; // pakset value, or PRICE_MAGIC_64 when the pak omits it
+	sint64 scaled_price;
 	sint32 maintenance;
 	sint32 scaled_maintenance;
+	sint64 scaled_maintenance_milli; // exact scaled value in thousandths of a Simucent
 	uint16 capacity; // For signalboxes, this is the number of signals that it can support.
 
 	uint16 population_and_visitor_demand_capacity; // Population capacity if residential, otherwise visitor demand.
@@ -213,6 +215,10 @@ class building_desc_t : public obj_desc_timelined_t {
 	uint32 radius; // The radius for which this building has effect. For signalboxes, the maximum distance (in meters) that signals operating from here can be placed.
 
 	#define PRICE_MAGIC (2147483647)
+	// Price sentinel for the 64-bit building price. PRICE_MAGIC remains the
+	// sentinel for the 32-bit maintenance field; a building price can equal
+	// PRICE_MAGIC legitimately, so the two sentinels must be distinct.
+	#define PRICE_MAGIC_64 (SINT64_MAX_VALUE)
 
 	climate_bits allowed_climates;
 	uint16 allowed_regions = 65535;
@@ -406,6 +412,11 @@ public:
 	// We must instead adjust for inflation when we debit the player's account with the monthly maintenance.
 	sint64 get_maintenance() const { return scaled_maintenance; }
 
+	// Exact scaled monthly maintenance in thousandths of a Simucent.
+	// See obj_desc_transport_related_t::get_maintenance_milli() for the rule
+	// on when to use this instead of get_maintenance().
+	sint64 get_maintenance_milli() const { return scaled_maintenance_milli; }
+
 	sint64 get_base_maintenance() const { return maintenance; }
 
 	sint64 get_price() const;
@@ -423,10 +434,22 @@ public:
 	void set_scale(uint16 scale_factor)
 	{
 		// BG: 29.08.2009: explicit typecasts avoid warnings
-		const sint32 scaled_price_x = price == PRICE_MAGIC ? price : (sint32) set_scale_generic<sint64>((sint64)price, scale_factor);
-		const sint32 scaled_maintenance_x = maintenance == PRICE_MAGIC ? maintenance : (sint32) set_scale_generic<sint64>((sint64)maintenance, scale_factor);
+		const sint64 scaled_price_x = price == PRICE_MAGIC_64 ? price : set_scale_generic<sint64>(price, scale_factor);
+		if (maintenance == PRICE_MAGIC)
+		{
+			scaled_maintenance_milli = PRICE_MAGIC;
+		}
+		else
+		{
+			scaled_maintenance_milli = (sint64)maintenance * (sint64)scale_factor;
+		}
+		const sint64 scaled_maintenance_x = maintenance == PRICE_MAGIC
+			? PRICE_MAGIC
+			: (scaled_maintenance_milli >= 0
+				? (scaled_maintenance_milli + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE
+				: (scaled_maintenance_milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE);
 		scaled_price = (scaled_price_x < (price > 0 ? 1 : 0) ? 1: scaled_price_x);
-		scaled_maintenance = (scaled_maintenance_x < (maintenance > 0 ? 1 : 0) ? 1: scaled_maintenance_x);
+		scaled_maintenance = (sint32)(scaled_maintenance_x < (maintenance > 0 ? 1 : 0) ? 1 : scaled_maintenance_x);
 	}
 
 	// default tool for building

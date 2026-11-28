@@ -1,0 +1,9 @@
+obj=ground_obj
+name=@NAME@
+copyright=Automated test
+cost=@COST@
+seasons=1
+distributionweight=1
+trees_on_top=0
+climates=temperate
+image[0][0]=./images/test.0

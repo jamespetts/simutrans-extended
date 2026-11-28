@@ -464,6 +464,14 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, player_book_account, "book_cash", true);
+		/**
+		 * Returns the current maintenance [in 1/100 cr] before inflation
+		 * adjustment. Scenario test hook for the scale-change test, which
+		 * compares the charge with the descriptor's uninflated per-kilometre
+		 * figure.
+		 * @ingroup scen_only
+		 */
+		register_method_fv(vm, &finance_t::get_maintenance_with_bits_unadjusted, "get_current_maintenance_unadjusted", freevariable<uint8>(TT_ALL));
 	}
 	/**
 	 * Returns the current account balance.

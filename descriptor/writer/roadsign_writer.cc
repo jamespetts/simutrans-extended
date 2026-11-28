@@ -19,9 +19,9 @@ using std::string;
 
 void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj)
 {
-	obj_node_t node(this, 45, &parent);
+	obj_node_t node(this, 61, &parent);
 
-	uint32                 const price      = obj.get_int("cost",      500) * 100;
+	sint64                 const price      = obj.get_int64_exact("cost",      500) * 100;
 	uint16                 const min_speed = obj.get_int("min_speed",   0);
 	sint8                  const offset_left = obj.get_int("offset_left", 14);
 	uint8                  const wtyp = get_waytype(obj.get("waytype"));
@@ -96,7 +96,11 @@ void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 		working_method = one_train_staff;
 	}
 
-	uint32 signal_upgrade_cost = obj.get_int("signal_upgrade_cost", price);
+	// Both cost and signal_upgrade_cost are authored in the .dat credit
+	// unit and stored in Simucents. The default is the already-converted
+	// price; an explicit value needs the same x100 conversion.
+	sint64 signal_upgrade_cost = obj.get_int64_exact("signal_upgrade_cost", -1);
+	signal_upgrade_cost = signal_upgrade_cost == -1 ? price : signal_upgrade_cost * 100;
 	uint8 upgrade_group = obj.get_int("upgrade_group", 0);
 	uint8 intermediate_block = obj.get_int("intermediate_block", 0);
 	uint8 normal_danger = obj.get_int("normal_danger", 0);
@@ -114,12 +118,13 @@ void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// 0x100: Allow underground
 	// 0x200: New signalling system (major version 12)
 	// 0x300: Double block signals
-	version += 0x300;
+	// 0x400: 64-bit cost and signal_upgrade_cost appended after the existing fields
+	version += 0x400;
 
 	// write version data
 	node.write_uint16(fp, version,     0);
 	node.write_uint16(fp, min_speed,   2);
-	node.write_uint32(fp, price,       4);
+	node.write_uint32(fp, (uint32)price,       4);
 	node.write_uint8 (fp, flags,       8);
 	node.write_uint8 (fp, offset_left, 9);
 	node.write_uint8 (fp, wtyp,        10);
@@ -142,11 +147,15 @@ void roadsign_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	node.write_uint8(fp, working_method, 31);
 	node.write_sint8(fp, permissive, 32);
 	node.write_uint32(fp, max_speed_kmh, 33);
-	node.write_uint32(fp, signal_upgrade_cost, 37);
+	node.write_uint32(fp, (uint32)signal_upgrade_cost, 37);
 	node.write_uint8(fp, upgrade_group, 41);
 	node.write_uint8(fp, intermediate_block, 42);
 	node.write_uint8(fp, normal_danger, 43);
 	node.write_uint8(fp, double_block, 44);
+	// Extended version 3 appends the full 64-bit cost and
+	// signal_upgrade_cost after the existing layout.
+	node.write_uint64(fp, (uint64)price, 45);
+	node.write_uint64(fp, (uint64)signal_upgrade_cost, 53);
 
 	write_head(fp, node, obj);
 

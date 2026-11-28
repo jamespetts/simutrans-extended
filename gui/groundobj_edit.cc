@@ -48,7 +48,7 @@ static bool compare_groundobj_desc_name(const groundobj_desc_t* a, const groundo
 }
 static bool compare_groundobj_desc_cost(const groundobj_desc_t* a, const groundobj_desc_t* b)
 {
-	int diff = a->get_value() - b->get_value();
+	sint64 diff = a->get_value() - b->get_value();
 	if(diff ==0) {
 		diff = strcmp( a->get_name(), b->get_name() );
 	}

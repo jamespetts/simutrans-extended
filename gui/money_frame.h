@@ -116,9 +116,9 @@ private:
 	uint16 tt_convoy_counts[TT_MAX_VEH-1];
 	uint16 tt_inactive_convoy_counts[TT_MAX_VEH-1];
 	uint32 tt_vehicle_counts[TT_MAX_VEH-1];
-	uint32 tt_vehicle_maint[TT_MAX_VEH-1];
+	sint64 tt_vehicle_maint[TT_MAX_VEH-1];
 	uint16 tt_sign_counts[TT_MAX_VEH-1];
-	uint16 tt_sign_maint[TT_MAX_VEH-1];
+	sint64 tt_sign_maint[TT_MAX_VEH-1];
 	gui_label_buf_t lb_station_counts[TT_MAX_VEH-1];
 	gui_label_buf_t lb_way_distances[TT_MAX_VEH-1];
 	gui_label_buf_t lb_way_maintenances[TT_MAX_VEH-1];

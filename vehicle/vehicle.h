@@ -680,8 +680,8 @@ public:
 	* @return fixed maintenance costs in Cr/100months
 	* @author Bernd Gabriel
 	*/
-	uint32 get_fixed_cost() const { return desc->get_fixed_cost(); }
-	uint32 get_fixed_cost(karte_t* welt) const { return desc->get_fixed_cost(welt); }
+	sint64 get_fixed_cost() const { return desc->get_fixed_cost(); }
+	sint64 get_fixed_cost(karte_t* welt) const { return desc->get_fixed_cost(welt); }
 
 	/**
 	* Play sound, when the vehicle is visible on screen
@@ -903,7 +903,7 @@ public:
 	void rdwr(loadsave_t *file) OVERRIDE;
 	virtual void rdwr_from_convoi(loadsave_t *file);
 
-	uint32 calc_sale_value() const;
+	sint64 calc_sale_value() const;
 
 	// true, if this vehicle did not moved for some time
 	bool is_stuck() OVERRIDE;

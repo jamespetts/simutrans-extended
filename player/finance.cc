@@ -190,7 +190,22 @@ void finance_t::calc_finance_history()
 sint64 finance_t::get_maintenance_with_bits(transport_type tt) const
 {
 	assert(tt<TT_MAX);
-	return world->get_inflation_adjusted_price(world->get_timeline_year_month(), world->calc_adjusted_monthly_figure(maintenance[tt]), infrastructure);
+	const sint64 milli = world->get_inflation_adjusted_price(world->get_timeline_year_month(), world->calc_adjusted_monthly_figure(maintenance[tt]), infrastructure);
+	// The accumulator is in thousandths of a Simucent. This is the single
+	// division that converts the whole player's contribution, so the
+	// fractional part of each tile is not discarded separately.
+	return milli >= 0
+		? (milli + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE
+		: (milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
+}
+
+sint64 finance_t::get_maintenance_with_bits_unadjusted(transport_type tt) const
+{
+	assert(tt<TT_MAX);
+	const sint64 milli = world->calc_adjusted_monthly_figure(maintenance[tt]);
+	return milli >= 0
+		? (milli + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE
+		: (milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
 }
 
 void finance_t::new_month()

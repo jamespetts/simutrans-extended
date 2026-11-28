@@ -898,11 +898,18 @@ void gui_convoy_spec_table_t::insert_payload_rows()
 void gui_convoy_spec_table_t::insert_maintenance_rows()
 {
 	const uint16 month_now = world()->get_timeline_year_month();
-	const bool is_aircraft = cnv->front()->get_waytype() == air_wt;
-	uint32 total; // for calculate convoy total
+	sint64 total; // convoy total; a sum of overhaul costs or the least interval
+	sint64 total_months; // least months-based maintenance interval
+	bool overhaul_total_set;
+	bool overhaul_total_uses_takeoffs;
+	bool overhaul_total_mixed;
 
 	for (uint8 i = SPECS_MAINTENANCE_START; i < SPECS_MAINTENANCE_END; i++) {
 		total = 0;
+		total_months = 0;
+		overhaul_total_set = false;
+		overhaul_total_uses_takeoffs = false;
+		overhaul_total_mixed = false;
 
 		new_component<gui_table_header_t>(spec_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
@@ -969,23 +976,56 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					case SPEC_MAINTENANCE_INTERVAL:
 					{
 						const uint32 interval_km = veh_type->get_maintenance_interval_km();
-						lb->buf().printf("%u km", interval_km);
-						if (interval_km > 0) { // ignore "0"
-							total = min(total, interval_km);
+						if (interval_km > 0) {
+							lb->buf().printf("%u km", interval_km);
+							const sint64 interval = interval_km;
+							if (total == 0  ||  interval < total) {
+								total = interval;
+							}
+						}
+						else {
+							// Zero selects the months-based default interval
+							// (vehicle_t::is_maintenance_needed).
+							const uint32 interval_months = world()->get_settings().get_maintenance_interval_months();
+							lb->buf().printf(interval_months < 2 ? translator::translate("%i month") : translator::translate("%i months"), (int)interval_months);
+							const sint64 interval = interval_months;
+							if (total_months == 0  ||  interval < total_months) {
+								total_months = interval;
+							}
 						}
 						break;
 					}
 					case SPEC_OVERHAUL_INTERVAL:
 					{
-						const uint32 interval = veh_type->get_waytype() == air_wt ? veh_type->get_max_takeoffs() : veh_type->get_max_distance_between_overhauls();
-						if (is_aircraft) {
-							lb->buf().printf(translator::translate("%u takeoffs"), interval);
+						// An aircraft with a takeoffs limit shows that limit;
+						// otherwise the distance limit applies. Surface vehicles
+						// use the distance limit (air_vehicle_t::is_overhaul_needed
+						// and vehicle_t::is_overhaul_needed).
+						const bool use_takeoffs = veh_type->get_waytype() == air_wt  &&  veh_type->get_max_takeoffs() > 0;
+						const uint32 interval = use_takeoffs ? veh_type->get_max_takeoffs() : veh_type->get_max_distance_between_overhauls();
+						if (interval > 0) {
+							if (use_takeoffs) {
+								lb->buf().printf(translator::translate("%u takeoffs"), interval);
+							}
+							else {
+								lb->buf().printf("%u km", interval);
+							}
+							const sint64 overhaul_interval = interval;
+							if (!overhaul_total_set) {
+								total = overhaul_interval;
+								overhaul_total_uses_takeoffs = use_takeoffs;
+								overhaul_total_set = true;
+							}
+							else if (overhaul_total_uses_takeoffs != use_takeoffs) {
+								overhaul_total_mixed = true;
+							}
+							else if (overhaul_interval < total) {
+								total = overhaul_interval;
+							}
 						}
 						else {
-							lb->buf().printf("%u km", interval);
-						}
-						if (interval > 0) { // ignore "0"
-							total = min(total, interval);
+							lb->buf().append(translator::translate("no overhauls required"));
+							lb->set_color(SYSCOL_TEXT_WEAK);
 						}
 						break;
 					}
@@ -1028,18 +1068,38 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 				case SPEC_VALUE:
 					td->buf().append_money(cnv->get_purchase_cost() / 100.0); break;
 				case SPEC_MAINTENANCE_INTERVAL:
-				case SPEC_OVERHAUL_INTERVAL:
-					// Convoy min value
-					if (total > 0) {
-						if (i==SPEC_OVERHAUL_INTERVAL  &&  is_aircraft) {
-							td->buf().printf(translator::translate("%u takeoffs"), total);
-						}
-						else {
-							td->buf().printf("%u km", total);
-						}
+					// Convoy min value. Kilometre and month intervals have no
+					// common unit without the convoy's monthly distance, so a
+					// convoy using both is shown as not comparable.
+					if (total > 0  &&  total_months > 0) {
+						td->buf().append("-");
+					}
+					else if (total > 0) {
+						td->buf().printf("%u km", (uint32)total);
+					}
+					else if (total_months > 0) {
+						td->buf().printf(total_months < 2 ? translator::translate("%i month") : translator::translate("%i months"), (int)total_months);
 					}
 					else {
 						td->buf().append("-");
+					}
+					break;
+				case SPEC_OVERHAUL_INTERVAL:
+					// Convoy min value. Takeoffs and kilometres have no common
+					// unit, so a convoy using both is shown as not comparable.
+					if (overhaul_total_mixed) {
+						td->buf().append("-");
+					}
+					else if (overhaul_total_set) {
+						if (overhaul_total_uses_takeoffs) {
+							td->buf().printf(translator::translate("%u takeoffs"), (uint32)total);
+						}
+						else {
+							td->buf().printf("%u km", (uint32)total);
+						}
+					}
+					else {
+						td->buf().append(translator::translate("no overhauls required"));
 					}
 					break;
 
@@ -2059,7 +2119,7 @@ void gui_vehicle_maintenance_t::draw(scr_coord offset)
 
 	if( vehicle->get_overhaul_count()>0  &&  last_overhaul_count!=vehicle->get_overhaul_count() ) {
 		last_overhaul_count = vehicle->get_overhaul_count();
-		const uint32 change = vehicle->get_overhaul_cost() - veh_type->get_initial_overhaul_cost();
+		const sint64 change = vehicle->get_overhaul_cost() - veh_type->get_initial_overhaul_cost();
 		lb_overhaul_cost.buf().append_money(vehicle->get_overhaul_cost() / 100.0);
 		lb_overhaul_cost.update();
 
@@ -2088,7 +2148,7 @@ void gui_vehicle_maintenance_t::draw(scr_coord offset)
 		lb_running_cost_diff.set_visible(false);
 	}
 	if( veh_type->is_obsolete(world()->get_timeline_year_month()) ) {
-		const uint16 change = vehicle->get_fixed_cost(world()) - vehicle->get_fixed_cost();
+		const sint64 change = vehicle->get_fixed_cost(world()) - vehicle->get_fixed_cost();
 		lb_fixed_cost.buf().append_money(vehicle->get_fixed_cost(world()) / 100.0, "/km");
 		lb_fixed_cost.update();
 
@@ -2172,7 +2232,8 @@ void gui_convoy_maintenance_info_t::update_list()
 	if (cnv.is_bound() && cnv->get_vehicle_count()) {
 		any_obsoletes = false;
 		uint32 run_actual = 0, run_nominal = 0, run_percent = 0;
-		uint32 mon_actual = 0, mon_nominal = 0, mon_percent = 0;
+		sint64 mon_actual = 0, mon_nominal = 0;
+		uint32 mon_percent = 0;
 		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++) {
 			const vehicle_desc_t *desc = cnv->get_vehicle(i)->get_desc();
 			run_nominal += desc->get_running_cost();
@@ -2181,7 +2242,7 @@ void gui_convoy_maintenance_info_t::update_list()
 			mon_actual += world()->calc_adjusted_monthly_figure(desc->get_fixed_cost( world() ));
 		}
 		if (run_nominal) run_percent = ((run_actual - run_nominal) * 100) / run_nominal;
-		if (mon_nominal) mon_percent = ((mon_actual - mon_nominal) * 100) / mon_nominal;
+		if (mon_nominal) mon_percent = (uint32)(((mon_actual - mon_nominal) * 100) / mon_nominal);
 
 		if (run_percent || mon_percent) {
 			any_obsoletes = true;

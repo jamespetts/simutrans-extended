@@ -88,15 +88,18 @@ obj_desc_t * tunnel_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			extended_version -=1;
 		}
 
-		desc->subsea_cost=0xFFFFFFFF;
+		desc->subsea_cost=TUNNEL_SUBCOST_DISALLOWED;
+		desc->subsea_maintenance=0;
 		desc->subbuilding_cost=0;
-		desc->subwaterline_cost=0xFFFFFFFF;
+		desc->subwaterline_cost=TUNNEL_SUBCOST_DISALLOWED;
+		desc->subwaterline_maintenance=0;
 		desc->subway_cost=0;
 		desc->depth_cost=0;
 		desc->depth2_cost=0;
 		desc->depth_limit=0;
 		desc->underwater_limit=0;
 		desc->length_limit=0;
+		uint8 flags = 0;
 		if( version == 5 ) {
 			// versioned node, version 5 - axle load
 			desc->topspeed = decode_uint32(p);
@@ -120,20 +123,23 @@ obj_desc_t * tunnel_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 					desc->max_altitude = decode_sint8(p);
 					desc->max_vehicles_on_tile = decode_uint8(p);
 				}
-				if(extended_version == 2){
-					uint8 flags = decode_uint8(p);
+				if(extended_version >= 2){
+					flags = decode_uint8(p);
 					desc->is_half_height = flags & 0x01;
 					if(flags & 0x02){
-						desc->subsea_cost = decode_uint32(p);
+						uint32 subsea_cost = decode_uint32(p);
+						desc->subsea_cost = subsea_cost == 0xFFFFFFFF ? TUNNEL_SUBCOST_DISALLOWED : subsea_cost;
 						desc->subsea_maintenance = decode_uint32(p);
 						desc->subwaterline_cost = 0;
 					}
 
 					if(flags & 0x04){
-						desc->subbuilding_cost = decode_uint32(p);
+						uint32 subbuilding_cost = decode_uint32(p);
+						desc->subbuilding_cost = subbuilding_cost == 0xFFFFFFFF ? TUNNEL_SUBCOST_DISALLOWED : subbuilding_cost;
 					}
 					if(flags & 0x08){
-						desc->subwaterline_cost = decode_uint32(p);
+						uint32 subwaterline_cost = decode_uint32(p);
+						desc->subwaterline_cost = subwaterline_cost == 0xFFFFFFFF ? TUNNEL_SUBCOST_DISALLOWED : subwaterline_cost;
 						desc->subwaterline_maintenance = decode_uint32(p);
 					}
 					if(flags & 0x10){
@@ -155,9 +161,82 @@ obj_desc_t * tunnel_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				}else{
 					desc->is_half_height=false;
 				}
-				if(extended_version > 2)
+				if(extended_version > 4)
 				{
 					dbg->fatal("tunnel_reader_t::read_node()","Incompatible pak file version for Simutrans-Ex, number %i", extended_version);
+				}
+			}
+			if(extended && extended_version >= 3)
+			{
+				// Extended version 3 appends 64-bit price and sub-costs
+				// after the existing version 5 layout. A sub-cost is present
+				// only when its flag is set in the flags byte, in the same
+				// order as the corresponding 32-bit fields.
+				uint32 tail_size = 8;
+				if(flags & 0x02)
+				{
+					tail_size += 8;
+				}
+				if(flags & 0x04)
+				{
+					tail_size += 8;
+				}
+				if(flags & 0x08)
+				{
+					tail_size += 8;
+				}
+				if(flags & 0x10)
+				{
+					tail_size += 24;
+				}
+				if(p + tail_size > desc_buf + node.size)
+				{
+					dbg->fatal("tunnel_reader_t::read_node()", "truncated appended price fields");
+				}
+				desc->price = decode_uint64(p);
+				if(flags & 0x02)
+				{
+					desc->subsea_cost = decode_uint64(p);
+				}
+				if(flags & 0x04)
+				{
+					desc->subbuilding_cost = decode_uint64(p);
+				}
+				if(flags & 0x08)
+				{
+					desc->subwaterline_cost = decode_uint64(p);
+				}
+				if(flags & 0x10)
+				{
+					desc->subway_cost = decode_sint64(p);
+					desc->depth_cost = decode_sint64(p);
+					desc->depth2_cost = decode_sint64(p);
+				}
+			}
+			if(extended && extended_version >= 4)
+			{
+				// Extended version 4 appends the signed 64-bit subsea and
+				// subwaterline maintenance after the version 3 tail.
+				uint32 tail_size = 0;
+				if(flags & 0x02)
+				{
+					tail_size += 8;
+				}
+				if(flags & 0x08)
+				{
+					tail_size += 8;
+				}
+				if(p + tail_size > desc_buf + node.size)
+				{
+					dbg->fatal("tunnel_reader_t::read_node()", "truncated appended maintenance fields");
+				}
+				if(flags & 0x02)
+				{
+					desc->subsea_maintenance = decode_sint64(p);
+				}
+				if(flags & 0x08)
+				{
+					desc->subwaterline_maintenance = decode_sint64(p);
 				}
 			}
 		}
@@ -275,10 +354,10 @@ obj_desc_t * tunnel_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->base_cost = desc->price;
 		desc->base_maintenance = desc->maintenance;
 		DBG_DEBUG("tunnel_reader_t::read_node()",
-			"version=%d, waytype=%d, price=%d, maintenance=%d, topspeed=%d, intro=%d/%d, retire=%d/%d, axle_load=%d, has_way=%i, seasons=%i, b_portals=%i",
+			"version=%d, waytype=%d, price=%lld, maintenance=%d, topspeed=%d, intro=%d/%d, retire=%d/%d, axle_load=%d, has_way=%i, seasons=%i, b_portals=%i",
 			version,
 			desc->wtyp,
-			desc->price,
+			(long long)desc->price,
 			desc->maintenance,
 			desc->topspeed,
 			(desc->intro_date % 12) + 1,

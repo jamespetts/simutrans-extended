@@ -224,7 +224,11 @@ static int compare_engine(const vehicle_desc_t* a, const vehicle_desc_t* b) {
 	const vehicle_desc_t::engine_t b_engine = (b->get_capacity() + b->get_power() == 0) ? vehicle_desc_t::steam : b->get_engine_type();
 	return (int)a_engine - (int)b_engine;
 }
-static int compare_price(const vehicle_desc_t* a, const vehicle_desc_t* b) { return a->get_base_price() - b->get_base_price(); }
+static int compare_price(const vehicle_desc_t* a, const vehicle_desc_t* b) {
+	const sint64 a_price = a->get_base_price();
+	const sint64 b_price = b->get_base_price();
+	return a_price < b_price ? -1 : a_price > b_price ? 1 : 0;
+}
 static int compare_topspeed(const vehicle_desc_t* a, const vehicle_desc_t* b) { return a->get_topspeed() - b->get_topspeed(); }
 static int compare_power(const vehicle_desc_t* a, const vehicle_desc_t* b) {return (a->get_power() == 0 ? 0x7FFFFFF : (int)a->get_power()) - (b->get_power() == 0 ? 0x7FFFFFF : (int)b->get_power());}
 static int compare_tractive_effort(const vehicle_desc_t* a, const vehicle_desc_t* b) { return (a->get_power() == 0 ? 0x7FFFFFF : (int)a->get_tractive_effort()) - (b->get_power() == 0 ? 0x7FFFFFF : (int)b->get_tractive_effort()); }

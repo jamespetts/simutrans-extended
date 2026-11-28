@@ -144,11 +144,11 @@ gebaeude_t::gebaeude_t(koord3d pos, player_t *player, const building_tile_desc_t
 		sint64 maint;
 		if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
 		{
-			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level();
+			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
 		}
 		else
 		{
-			maint = tile->get_desc()->get_maintenance();
+			maint = tile->get_desc()->get_maintenance_milli();
 		}
 		player_t::add_maintenance(get_owner(), maint, tile->get_desc()->get_finance_waytype());
 	}
@@ -283,11 +283,11 @@ gebaeude_t::~gebaeude_t()
 		sint64 maint;
 		if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
 		{
-			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level();
+			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
 		}
 		else
 		{
-			maint = tile->get_desc()->get_maintenance();
+			maint = tile->get_desc()->get_maintenance_milli();
 		}
 		player_t::add_maintenance(get_owner(), -maint);
 	}
@@ -1451,10 +1451,10 @@ void gebaeude_t::rdwr(loadsave_t *file)
 void gebaeude_t::finish_rd()
 {
 	calc_image();
-	sint64 maint = tile->get_desc()->get_maintenance();
+	sint64 maint = tile->get_desc()->get_maintenance_milli();
 	if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
 	{
-		maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level();
+		maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
 	}
 	player_t::add_maintenance(get_owner(), maint, tile->get_desc()->get_finance_waytype());
 
@@ -1505,7 +1505,7 @@ void gebaeude_t::cleanup(player_t *player)
 
 	if (desc->is_transport_building() || desc->is_signalbox())
 	{
-		if (desc->get_base_price() != PRICE_MAGIC)
+		if (desc->get_base_price() != PRICE_MAGIC_64)
 		{
 			cost = -desc->get_price() / 2;
 		}
@@ -1535,8 +1535,8 @@ void gebaeude_t::cleanup(player_t *player)
 
 		// tearing down halts is always single costs only
 		cost = desc->get_price();
-		// This check is necessary because the number of PRICE_MAGIC is used if no price is specified.
-		if (desc->get_base_price() == PRICE_MAGIC)
+		// This check is necessary because PRICE_MAGIC_64 is used if no price is specified.
+		if (desc->get_base_price() == PRICE_MAGIC_64)
 		{
 			if (desc->is_city_building()) {
 				cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), (welt->get_settings().get_cost_multiply_remove_house() * (desc->get_level())), buildings);

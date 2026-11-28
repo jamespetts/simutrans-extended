@@ -105,7 +105,11 @@ sint64 get_scaled_base_maintenance(const obj_desc_transport_related_t* desc)
 
 sint64 get_scaled_maintenance(const obj_desc_transport_related_t* desc)
 {
-	return desc ? welt->calc_adjusted_monthly_figure(desc->get_maintenance()) : 0;
+	if (!desc)
+	{
+		return 0;
+	}
+	return (welt->calc_adjusted_monthly_figure(desc->get_maintenance_milli()) + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
 }
 
 sint64 get_scaled_maintenance_vehicle(const vehicle_desc_t* desc)
@@ -120,7 +124,11 @@ uint32 get_vehicle_running_cost(const vehicle_desc_t* desc)
 
 sint64 get_scaled_maintenance_building(const building_desc_t* desc)
 {
-	return desc ? welt->scale_with_month_length(desc->get_maintenance()) : 0;
+	if (!desc)
+	{
+		return 0;
+	}
+	return (welt->scale_with_month_length(desc->get_maintenance_milli()) + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
 }
 
 
@@ -218,7 +226,15 @@ const vector_tpl<const building_desc_t*>& get_available_stations(building_desc_t
 
 sint64 building_get_cost(const building_desc_t* desc)
 {
-	return desc->get_price() * desc->get_x() * desc->get_y();
+	const sint64 price = desc->get_price();
+	if (price == PRICE_MAGIC_64)
+	{
+		// Keep the sentinel as it is rather than multiplying it by the
+		// building size, which would overflow sint64 for a multi-tile
+		// building that omits cost.
+		return price;
+	}
+	return price * desc->get_x() * desc->get_y();
 }
 
 bool building_is_terminus(const building_desc_t *desc)

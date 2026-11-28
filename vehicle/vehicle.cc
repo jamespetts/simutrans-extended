@@ -3536,7 +3536,7 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 }
 
 
-uint32 vehicle_t::calc_sale_value() const
+sint64 vehicle_t::calc_sale_value() const
 {
 	// Use float32e8 for reliable and accurate computation
 	float32e8_t value ( desc->get_value() );
@@ -3556,7 +3556,7 @@ uint32 vehicle_t::calc_sale_value() const
 	value *= pow(base_of_exponent, age_in_months);
 
 	// Convert back to integer
-	return value.to_sint32();
+	return value.to_sint64();
 }
 
 
@@ -4659,7 +4659,7 @@ void vehicle_t::mothball()
 
 	// Monthly fixed costs are no longer charged for a mothballed vehicle (depot_t::new_month skips it),
 	// but charge the player one month's maintenance for doing so.
-	owner->book_vehicle_maintenance(-(sint64)get_fixed_cost(welt), get_waytype());
+	owner->book_vehicle_maintenance(-get_fixed_cost(welt), get_waytype());
 }
 
 void vehicle_t::un_mothball()
@@ -4674,7 +4674,7 @@ void vehicle_t::un_mothball()
 
 	if (player_t* owner = get_owner())
 	{
-		owner->book_vehicle_maintenance(-(sint64)get_fixed_cost(welt), get_waytype()); // Charge the player for unmothballing the same as for mothballing
+		owner->book_vehicle_maintenance(-get_fixed_cost(welt), get_waytype()); // Charge the player for unmothballing the same as for mothballing
 	}
 }
 

@@ -254,7 +254,8 @@ class finance_t {
 	sint64 veh_month[TT_MAX][MAX_PLAYER_HISTORY_MONTHS][ATV_MAX];
 
 	/**
-	 * Monthly maintenance cost
+	 * Monthly maintenance cost, in thousandths of a Simucent.
+	 * See get_maintenance_with_bits() for the conversion to money.
 	 */
 	sint64 maintenance[TT_MAX];
 
@@ -337,7 +338,8 @@ public:
 
 	/**
 	 * Adds maintenance into/from finance stats.
-	 * @param change monthly maintenance cost difference
+	 * @param change monthly maintenance cost difference, in thousandths of a
+	 * Simucent (the unit of the scaled descriptor value).
 	 * @param wt - waytype for accounting purposes
 	 */
 	inline sint64 book_maintenance(sint64 change, waytype_t const wt)
@@ -834,15 +836,25 @@ public:
 	sint32 get_account_overdrawn() const { return account_overdrawn; }
 
 	/**
-	 * @returns maintenance
+	 * @returns maintenance in the internal unit (thousandths of a Simucent).
+	 * Used to transfer the accumulator between players unchanged.
 	 * @param tt transport type (Truck, Ship Aircraft, ...)
 	 */
 	sint64 get_maintenance(transport_type tt=TT_ALL) const { assert(tt<TT_MAX); return maintenance[tt]; }
 
 	/**
-	 * @returns maintenance scaled with bits_per_month
+	 * @returns maintenance scaled with bits_per_month and converted to
+	 * whole Simucents
 	 */
 	sint64 get_maintenance_with_bits(transport_type tt=TT_ALL) const;
+
+	/**
+	 * @returns maintenance scaled with bits_per_month, converted to whole
+	 * Simucents, and not adjusted for inflation. Used by the scale-change
+	 * scenario to compare the charge with the descriptor's per-kilometre
+	 * figure at a known price level.
+	 */
+	sint64 get_maintenance_with_bits_unadjusted(transport_type tt=TT_ALL) const;
 
 	sint64 get_netwealth() const
 	{

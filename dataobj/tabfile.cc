@@ -221,6 +221,23 @@ sint64 tabfileobj_t::get_int64(const char *key, sint64 def)
 }
 
 
+sint64 tabfileobj_t::get_int64_exact(const char *key, sint64 def)
+{
+	const char *value = get_string(key,NULL);
+
+	if(!value) {
+		return def;
+	}
+
+	// skip spaces/tabs
+	while ( *value>0  &&  *value<=32  ) {
+		value ++;
+	}
+
+	return strtoll(value, NULL, 0);
+}
+
+
 int *tabfileobj_t::get_ints(const char *key)
 {
 	const char *value = get_string(key,NULL);

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 (city growth); ex-15 @ 422122533 (private cars)
+verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 (city growth); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28)
 ---
 # Economy, finance & passengers
 
@@ -25,6 +25,20 @@ verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 
   `player/finance.h` `finance_t::account_balance` and `convert_money`;
   `dataobj/settings.h` `settings_t::starting_money`; `vehicle/vehicle.h`
   `vehicle_t::get_running_cost`]
+- The capital prices (purchase or construction costs) in the transport descriptors, and
+  every vehicle amount that recurs monthly or is charged at an overhaul, are `sint64`:
+  `base_cost` and `price`, `base_way_only_cost`
+  and `way_only_cost` in `obj_desc_transport_related_t`, and `base_upgrade_price` and
+  `upgrade_price`, `base_fixed_cost` and `fixed_cost`, `base_initial_overhaul_cost` and
+  `initial_overhaul_cost`, and `base_max_overhaul_cost` and `max_overhaul_cost` in
+  `vehicle_desc_t`. The corresponding vehicle getters return `sint64`, as does
+  `vehicle_desc_t::calc_running_cost`, which applies the obsolescence increase to those
+  amounts. The pakset can therefore declare values above `SINT32_MAX` (2,147,483,647) for
+  any of them; see [data-and-pak](data-and-pak.md). `vehicle_t::calc_sale_value` returns
+  `sint64`. The per-kilometre `running_cost` and `max_running_cost` remain `uint16` because
+  they are charges per kilometre rather than monthly or overhaul amounts. [CODE ex-15 @
+  aae28118f2 plus working-tree 64-bit money changes (2026-11-28):
+  `descriptor/obj_base_desc.h`, `descriptor/vehicle_desc.h`, `vehicle/vehicle.h`]
 - Display conversion: `convert_money(value)` returns `(value + 50) / 100`, which rounds a stored
   Simucent amount to whole Simucredits. GUI code that needs decimals divides by 100.0.
   `money_to_string` formats the resulting double and appends `$`. The `$` is the game's money
@@ -96,8 +110,9 @@ display. All money paths work in Simucents. [CODE]
 - the history arrays `com_month[26][ATC_MAX]`, `com_year[26][ATC_MAX]` for company-wide
   entries and `veh_month[TT_MAX][26][ATV_MAX]`, `veh_year[TT_MAX][26][ATV_MAX]` for entries
   distinguished by transport type (`finance_t::transport_type`, not `waytype_t`);
-- `maintenance[TT_MAX]`, the recurring infrastructure cost, rebuilt from the map objects on
-  load rather than saved ([way-maintenance-accounting](way-maintenance-accounting.md));
+- `maintenance[TT_MAX]`, the recurring infrastructure cost in thousandths of a Simucent,
+  rebuilt from the map objects on load rather than saved
+  ([way-maintenance-accounting](way-maintenance-accounting.md));
 - the Asset Ledger, Tax Written-Down Pool and Term Instruments described in
   [cost-of-capital](cost-of-capital.md).
 

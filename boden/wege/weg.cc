@@ -190,7 +190,7 @@ void weg_t::book_maintenance_amount(player_t* player, const way_desc_t* way_desc
 	{
 		return;
 	}
-	sint32 maint = way_desc->get_maintenance();
+	sint64 maint = way_desc->get_maintenance_milli();
 	if(diagonal)
 	{
 		// maint /= sqrt(2)

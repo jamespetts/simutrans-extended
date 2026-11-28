@@ -4,6 +4,7 @@
  */
 
 #include "pier_reader.h"
+#include "../../simdebug.h"
 #include "../../simtypes.h"
 #include "../pier_desc.h"
 #include "../../bauer/pier_builder.h"
@@ -99,6 +100,16 @@ obj_desc_t * pier_reader_t::read_node(FILE *fp, obj_node_info_t &node){
         desc->auto_group = decode_uint32(p);
         decode_uint32(p);
     }
+    if(sub_version>=4){
+        // Extended version 4 appends the full 64-bit price after the
+        // existing layout.
+        if(p + 8 > desc_buf + node.size){
+            dbg->fatal("pier_reader_t::read_node()", "truncated appended price field");
+        }
+        desc->price = decode_uint64(p);
+    }
+    desc->base_cost = desc->price;
+    desc->base_maintenance = desc->maintenance;
 
     shufflemask(desc->support_mask);
     shufflemask(desc->middle_mask);

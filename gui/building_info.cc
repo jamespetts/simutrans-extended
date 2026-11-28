@@ -368,13 +368,13 @@ building_info_t::building_info_t(gebaeude_t* gb, player_t* owner) :
 			if( owner == welt->get_active_player() ) {
 				cont_signalbox_info.new_component<gui_table_header_t>("Fixed Costs", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_flexible(true, false);
 				gui_table_cell_buf_t *td = cont_signalbox_info.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right, true);
-				sint64 maintenance = building->get_tile()->get_desc()->get_maintenance();
+				sint64 maintenance = building->get_tile()->get_desc()->get_maintenance_milli();
 				if (maintenance == PRICE_MAGIC)
 				{
-					maintenance = building->get_tile()->get_desc()->get_level() * welt->get_settings().get_maint_building();
+					maintenance = (sint64)building->get_tile()->get_desc()->get_level() * welt->get_settings().get_maint_building() * MAINTENANCE_MILLI_SCALE;
 				}
 				char maintenance_number[64];
-				money_to_string(maintenance_number, (double)welt->calc_adjusted_monthly_figure(welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), maintenance, buildings)) / 100.0);
+				money_to_string(maintenance_number, (double)welt->calc_adjusted_monthly_figure(welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), maintenance, buildings)) / 100000.0);
 				td->buf().printf("%s ", maintenance_number);
 				td->update();
 				cont_signalbox_info.new_component<gui_fill_t>();

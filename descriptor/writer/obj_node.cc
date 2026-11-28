@@ -114,3 +114,10 @@ void obj_node_t::write_uint32(FILE* fp, uint32 data, int offset)
 	uint32 data2 = endian(data);
 	this->write_data_at(fp, &data2, offset, 4);
 }
+
+
+void obj_node_t::write_uint64(FILE* fp, uint64 data, int offset)
+{
+	uint64 data2 = endian(data);
+	this->write_data_at(fp, &data2, offset, 8);
+}

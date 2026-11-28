@@ -185,6 +185,7 @@ public:
 		chk->input(allow_underground);
 		chk->input(signal_group);
 		chk->input(base_maintenance);
+		chk->input(base_way_only_cost);
 		chk->input(max_distance_to_signalbox);
 		chk->input(aspects);
 		chk->input(has_call_on);
