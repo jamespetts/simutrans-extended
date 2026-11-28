@@ -13,10 +13,49 @@
 #include "../sys/simsys.h"
 #include "../dataobj/environment.h"
 #include "../dataobj/tabfile.h"
+#include "../utils/simstring.h"
 #include "components/gui_button.h"
 #include "components/gui_tab_panel.h"
 #include "../descriptor/skin_desc.h"
 #include "../descriptor/reader/obj_reader.h"
+
+#include <string>
+
+/**
+ * Returns the directory containing a theme .tab file, made absolute when
+ * possible. Theme fonts are resolved against this directory so that a font
+ * installed beside the .tab is found.
+ */
+static std::string get_theme_directory(const char *file_name)
+{
+	std::string file(file_name);
+	std::string directory;
+	size_t separator = file.find_last_of("/\\");
+	if(  separator == std::string::npos  ) {
+		directory = ".";
+	}
+	else if(  separator == 0  ) {
+		directory = file.substr(0, 1);
+	}
+	else {
+		directory = file.substr(0, separator);
+	}
+
+	bool absolute = false;
+#ifdef _WIN32
+	absolute = (directory.size() > 1  &&  directory[1] == ':')  ||
+		(directory.size() > 1  &&  directory[0] == '\\'  &&  directory[1] == '\\');
+#else
+	absolute = !directory.empty()  &&  directory[0] == '/';
+#endif
+	if(  !absolute  ) {
+		char cwd[1024];
+		if(  dr_getcwd(cwd, sizeof(cwd)) != NULL  ) {
+			directory = (directory == ".") ? std::string(cwd) : std::string(cwd) + "/" + directory;
+		}
+	}
+	return directory;
+}
 
 /**
  * Colours
@@ -513,6 +552,16 @@ bool gui_theme_t::themes_init(const char *file_name, bool init_fonts, bool init_
 	if(  init_fonts  &&  new_size!=0  &&  LINESPACE!=new_size  ) {
 		if(  display_load_font( env_t::fontname.c_str() )  ) {
 			env_t::fontsize = new_size;
+		}
+	}
+
+	// A theme may ship its own font. Resolve the name against the theme file's
+	// directory so that a font installed beside the theme is found.
+	std::string theme_font = trim(contents.get("font_name"));
+	if(  init_fonts  &&  !theme_font.empty()  ) {
+		const std::string font_path = get_theme_directory(file_name) + "/" + theme_font;
+		if(  !display_load_font( font_path.c_str() )  ) {
+			dbg->warning("gui_theme_t::themes_init", "Cannot load theme font %s", font_path.c_str() );
 		}
 	}
 

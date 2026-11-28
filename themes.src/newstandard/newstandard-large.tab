@@ -3,6 +3,9 @@
 # name of the theme (will be shown with file selector)
 name=Simutrans New (large size)
 
+# Theme font, resolved relative to this .tab.
+font_name = fonts/LiberationSans-Bold.ttf
+
 # show tooltips (default 1=show)
 show_tooltips = 1
 

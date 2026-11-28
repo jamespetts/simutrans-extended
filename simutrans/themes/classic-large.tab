@@ -3,6 +3,9 @@
 # name of the theme (will be shown with file selector)
 name=Simutrans classic (large size)
 
+# The original Simutrans bitmap font (fixed size).
+font_name = fonts/Prop-Latin1.bdf
+
 # show tooltips (default 1=show)
 show_tooltips = 1
 
@@ -47,8 +50,8 @@ gui_scrollbar_height = 22
 # and a matching edit field height
 gui_edit_height = 22
 
-# request larger font size (the resulting spacing is about 15% larger due to decent)
-font_size = 16
+# The classic bitmap font is fixed-size; a larger font_size cannot scale it.
+# font_size = 16
 
 #################################colour stuff#################################
 

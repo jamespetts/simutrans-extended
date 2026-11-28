@@ -429,6 +429,8 @@ void button_t::draw(scr_coord offset)
 						}
 						else {
 							area_img.x += area_text.w;
+							// Leave a clear gap between the text and a right-hand icon.
+							area_img.x += D_H_SPACE;
 						}
 					}
 					if( type&box && pressed ) {

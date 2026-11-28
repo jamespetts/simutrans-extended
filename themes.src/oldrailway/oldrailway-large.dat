@@ -1,0 +1,282 @@
+# Old Railway theme skin definitions
+# Images are non-zoomable and packed from 64x64 cells.
+# Button rows are normal, pressed, disabled and colour mask;
+# each row holds the nine 3x3 tiles from left to right, top to bottom.
+
+--
+Obj=menu
+name=Button
+Image[0]=> button-large.0.0
+Image[1]=> button-large.0.1
+Image[2]=> button-large.0.2
+Image[3]=> button-large.0.3
+Image[4]=> button-large.0.4
+Image[5]=> button-large.0.5
+Image[6]=> button-large.0.6
+Image[7]=> button-large.0.7
+Image[8]=> button-large.0.8
+Image[9]=> button-large.1.0
+Image[10]=> button-large.1.1
+Image[11]=> button-large.1.2
+Image[12]=> button-large.1.3
+Image[13]=> button-large.1.4
+Image[14]=> button-large.1.5
+Image[15]=> button-large.1.6
+Image[16]=> button-large.1.7
+Image[17]=> button-large.1.8
+Image[18]=> button-large.2.0
+Image[19]=> button-large.2.1
+Image[20]=> button-large.2.2
+Image[21]=> button-large.2.3
+Image[22]=> button-large.2.4
+Image[23]=> button-large.2.5
+Image[24]=> button-large.2.6
+Image[25]=> button-large.2.7
+Image[26]=> button-large.2.8
+Image[27]=> button-large.3.0
+Image[28]=> button-large.3.1
+Image[29]=> button-large.3.2
+Image[30]=> button-large.3.3
+Image[31]=> button-large.3.4
+Image[32]=> button-large.3.5
+Image[33]=> button-large.3.6
+Image[34]=> button-large.3.7
+Image[35]=> button-large.3.8
+--
+Obj=menu
+name=Roundbutton
+Image[0]=> button-large.0.0
+Image[1]=> button-large.0.1
+Image[2]=> button-large.0.2
+Image[3]=> button-large.0.3
+Image[4]=> button-large.0.4
+Image[5]=> button-large.0.5
+Image[6]=> button-large.0.6
+Image[7]=> button-large.0.7
+Image[8]=> button-large.0.8
+Image[9]=> button-large.1.0
+Image[10]=> button-large.1.1
+Image[11]=> button-large.1.2
+Image[12]=> button-large.1.3
+Image[13]=> button-large.1.4
+Image[14]=> button-large.1.5
+Image[15]=> button-large.1.6
+Image[16]=> button-large.1.7
+Image[17]=> button-large.1.8
+Image[18]=> button-large.2.0
+Image[19]=> button-large.2.1
+Image[20]=> button-large.2.2
+Image[21]=> button-large.2.3
+Image[22]=> button-large.2.4
+Image[23]=> button-large.2.5
+Image[24]=> button-large.2.6
+Image[25]=> button-large.2.7
+Image[26]=> button-large.2.8
+--
+Obj=menu
+name=Editfield
+Image[0]=> editfield-large.0.0
+Image[1]=> editfield-large.0.1
+Image[2]=> editfield-large.0.2
+Image[3]=> editfield-large.1.0
+Image[4]=> editfield-large.1.1
+Image[5]=> editfield-large.1.2
+Image[6]=> editfield-large.2.0
+Image[7]=> editfield-large.2.1
+Image[8]=> editfield-large.2.2
+--
+Obj=menu
+name=Listbox
+Image[0]=> listbox-large.0.0
+Image[1]=> listbox-large.0.1
+Image[2]=> listbox-large.0.2
+Image[3]=> listbox-large.1.0
+Image[4]=> listbox-large.1.1
+Image[5]=> listbox-large.1.2
+Image[6]=> listbox-large.2.0
+Image[7]=> listbox-large.2.1
+Image[8]=> listbox-large.2.2
+--
+Obj=menu
+name=Back
+Image[0]=> back-large.0.0
+Image[1]=> back-large.0.1
+Image[2]=> back-large.0.2
+Image[3]=> back-large.1.0
+Image[4]=> back-large.1.1
+Image[5]=> back-large.1.2
+Image[6]=> back-large.2.0
+Image[7]=> back-large.2.1
+Image[8]=> back-large.2.2
+--
+Obj=menu
+name=Checkbutton
+Image[0]=> checkbutton.0.0
+Image[1]=> checkbutton.0.1
+Image[2]=> checkbutton.0.2
+--
+Obj=menu
+name=Posbutton
+Image[0]=> posbutton.0.0
+Image[1]=> posbutton.0.1
+Image[2]=> posbutton.0.2
+--
+Obj=menu
+name=Scrollbar
+Image[0]=> scrollbar.0.0
+Image[1]=> scrollbar.0.1
+Image[2]=> scrollbar.0.2
+Image[3]=> scrollbar.0.3
+Image[4]=> scrollbar.0.4
+Image[5]=> scrollbar.0.5
+Image[6]=> -
+Image[7]=> scrollbar.1.6
+Image[8]=> -
+Image[9]=> scrollbar.1.0
+Image[10]=> scrollbar.1.2
+Image[11]=> scrollbar.1.1
+Image[12]=> scrollbar.2.0
+Image[13]=> scrollbar.2.1
+Image[14]=> scrollbar.2.2
+Image[15]=> scrollbar.2.3
+Image[16]=> scrollbar.2.4
+Image[17]=> scrollbar.2.5
+Image[18]=> -
+Image[19]=> scrollbar.3.6
+Image[20]=> -
+Image[21]=> scrollbar.3.0
+Image[22]=> scrollbar.3.2
+Image[23]=> scrollbar.3.1
+--
+Obj=menu
+name=Gadget
+Image[0]=> gadget-large.0.0
+Image[1]=> gadget-large.0.1
+Image[2]=> gadget-large.0.2
+Image[3]=> gadget-large.0.3
+Image[4]=> gadget-large.0.4
+Image[5]=> gadget-large.0.5
+Image[6]=> gadget-large.0.6
+Image[7]=> gadget-large.0.7
+Image[8]=> gadget-large.0.8
+Image[9]=> gadget-large.0.9
+Image[10]=> gadget-large.0.10
+--
+Obj=menu
+name=Divider
+Image[0]=> -
+Image[1]=> divider-large.0.0
+Image[2]=> -
+--
+Obj=menu
+name=Alerts
+Image[0]=> symbols-large.0.0
+Image[1]=> symbols-large.0.1
+Image[2]=> symbols-large.0.2
+Image[3]=> symbols-large.0.3
+Image[4]=> symbols-large.0.4
+--
+Obj=menu
+name=WaitingTime
+Image[0]=> symbols-large.2.0
+--
+Obj=menu
+name=TravelTime
+Image[0]=> symbols-large.2.1
+--
+Obj=menu
+name=ServiceFrequency
+Image[0]=> symbols-large.2.2
+--
+Obj=menu
+name=MissingScheduledSlot
+Image[0]=> symbols-large.2.3
+--
+Obj=menu
+name=OnFoot
+Image[0]=> symbols-large.2.4
+--
+Obj=menu
+name=Comfort
+Image[0]=> symbols-large.6.0
+--
+Obj=menu
+name=Upgradable
+Image[0]=> symbols-large.0.5
+Image[1]=> symbols-large.0.6
+--
+Obj=menu
+name=ReverseArrows
+Image[0]=> symbols-large.2.5
+Image[1]=> symbols-large.2.6
+--
+Obj=menu
+name=InputOutput
+Image[0]=> symbols-large.4.0
+Image[1]=> symbols-large.4.1
+--
+Obj=menu
+name=InTransit
+Image[0]=> symbols-large.4.2
+--
+Obj=menu
+name=Refuel
+Image[0]=> symbols-large.4.3
+Image[1]=> symbols-large.4.4
+--
+Obj=menu
+name=Layover
+Image[0]=> symbols-large.4.5
+Image[1]=> symbols-large.4.4
+--
+Obj=menu
+name=Search
+Image[0]=> symbols-large.6.1
+--
+Obj=menu
+name=OpenWindow
+Image[0]=> button-symbols-large.0.0
+--
+Obj=menu
+name=TooltipCost
+Image[0]=> tooltip-symbols-large.0.0
+--
+Obj=menu
+name=TooltipForge
+Image[0]=> tooltip-symbols-large.0.1
+--
+Obj=menu
+name=TooltipMaintenance
+Image[0]=> tooltip-symbols-large.0.2
+--
+Obj=menu
+name=TooltipSpeed
+Image[0]=> tooltip-symbols-large.0.3
+--
+Obj=menu
+name=TooltipWeight
+Image[0]=> tooltip-symbols-large.1.0
+--
+Obj=menu
+name=TooltipDurability
+Image[0]=> tooltip-symbols-large.1.1
+--
+Obj=menu
+name=TooltipTrees
+Image[0]=> tooltip-symbols-large.1.2
+--
+Obj=menu
+name=TooltipStructures
+Image[0]=> tooltip-symbols-large.1.3
+--
+Obj=menu
+name=TooltipTotal
+Image[0]=> tooltip-symbols-large.2.0
+--
+Obj=menu
+name=TooltipLand
+Image[0]=> tooltip-symbols-large.2.1
+--
+Obj=menu
+name=TooltipRestriction
+Image[0]=> tooltip-symbols-large.2.2
