@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ea93b6f8ef
+verified: ex-15 @ 3a648db873
 ---
 # GUI
 
@@ -126,6 +126,20 @@ the same relative order.
   when the active language does not define it, the helper falls back to the
   `Maintenance` key. The `Maintenance` key itself stays paired with
   `Inf. maintenance` for the finance window and any other caller that uses it.
+- Maintenance amounts use the price series that the finance booking uses for the same
+  object. A price series is the `price_type` row that `karte_t::get_inflation_adjusted_price`
+  uses to index `config/prices.tab` (for example `buildings` or `infrastructure`).
+  `tooltip_adjusted_maintenance` and the text-tooltip helpers
+  `tooltip_with_price_maintenance` and `tooltip_with_price_maintenance_level`
+  (simtool.cc) take a `price_type` argument from the calling tool: ways, bridges,
+  tunnels, way objects and roadsigns pass `infrastructure`; stations, piers,
+  signalboxes, depots and headquarters pass `buildings` [CODE simtool.cc:152,169,2928,
+  3a648db873]. The infrastructure categories are the ones that
+  `finance_t::get_maintenance_with_bits` (player/finance.cc) books with
+  `infrastructure`, so the tooltip and the monthly charge use the same series. The finance
+  window's way-maintenance row (gui/money_frame.cc) uses `infrastructure` for the same
+  reason [CODE 3a648db873]. The two series share the same value at 1900 and diverge at
+  other dates.
 - `tool_build_way_t::mark_tiles` (simtool.cc) builds the drag estimate from
   `way_cost_breakdown_t`, returned by `way_builder_t::calc_costs` (bauer/wegbauer.cc).
   The breakdown has `way`, `forge`, `land`, `trees`, `objects`, `terraforming`,

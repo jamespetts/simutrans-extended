@@ -183,10 +183,12 @@ Rank on discovery; re-rank on triage.
 
 - `settings_t::parse_simuconf` can set `meters_per_tile` (from `meters_per_tile` or the legacy
   `distance_per_tile` key), and the load-time simuconf override block in
-  `karte_t::rdwr_gamestate` applies it after `settings.rdwr(file)`. `karte_t::load` then calls
-  `karte_t::set_scale()` if the value differs from the pre-load scale. `set_scale()` re-scales
-  the vehicle, way, tunnel, bridge, way-object, station, goods, industry and sign descriptors
-  and `settings_t`'s own scale-derived values, but it does not request a path-explorer refresh.
+  `karte_t::rdwr_gamestate` applies it after `settings.rdwr(file)`. `karte_t::rdwr_gamestate`
+  then calls `karte_t::set_scale()` unconditionally, and `settings_t::set_meters_per_tile`
+  notifies the live world, so the process-global object descriptors and settings-derived
+  values follow the loaded scale [CODE ex-15 @ 2a60e66159]. Descriptor scaling:
+  [scale-factoring](scale-factoring.md#descriptor-scaling). `set_scale()` does not, however,
+  request a path-explorer refresh.
 - The path explorer tables are loaded later by `path_explorer_t::rdwr` and are reused as-is
   when their saved `refresh_requested` flag is false. Their times were computed under the scale
   in force when the tables were built (walking times from
@@ -194,28 +196,29 @@ Rank on discovery; re-rank on triage.
   at that scale. The comfort-routing load hook compares only the comfort model, so a
   scale-only override does not trigger it
   [CODE ex-15 @ 8a2d2b988 plus working-tree comfort-routing changes].
-- The settings window's "Simuconf.tab" reset has a second path:
-  `settings_frame_t::action_triggered` replaces the settings with a default-constructed
-  `settings_t` and then parses simuconf, but never calls `karte_t::set_scale()`. The
-  `settings_t` constructor sets `meters_per_tile` to 250; `parse_simuconf` leaves that value in
-  place when the simuconf does not set `meters_per_tile` or `distance_per_tile`. The scale can
-  therefore change even without an explicit key, while the descriptors remain at the old scale.
-- Effect: route times and next-transfer choices continue to reflect the old scale while vehicle
-  movement and other scale-derived values use the new scale; on the settings-window reset path
-  the descriptors themselves are also stale and can keep the old scale's speed, cost and
-  maintenance figures. No crash or save corruption is known.
+- The settings window's "Simuconf.tab" and "Default.sve" resets replace the live settings and
+  then call `karte_t::set_scale()` (as does the window's close action), so the descriptors are
+  re-derived when the reset changes `meters_per_tile` [CODE ex-15 @ 2a60e66159]. A reset can
+  still change the scale to the `settings_t` constructor default 250 when the simuconf does
+  not set `meters_per_tile` or `distance_per_tile`; the descriptors follow, but the route
+  tables do not.
+- Effect: route times and next-transfer choices continue to reflect the old scale while
+  vehicle movement and other scale-derived values use the new scale. The descriptors and
+  monthly figures are consistent with the live settings. No crash or save corruption is known.
 - To investigate / decide: whether `meters_per_tile` should be changeable for an existing
   world at all. It feeds distance, speed and walking-time calculations, descriptor scaling,
   the goods multiplier, cost and maintenance scaling, and route recording; the full set of
   caches derived from it has not been audited. Candidate remedies are (a) reject or ignore
   `meters_per_tile` changes in the load-time override and the settings-frame reset for an
-  existing world, or (b) require a full scale re-application plus a path-explorer refresh, and
-  audit every scale-derived cache, whenever it changes. This needs a user decision; recorded
-  2026-11-11 during the comfort-routing load-hook review.
+  existing world, or (b) request a path-explorer refresh and audit every scale-derived cache
+  whenever it changes. The descriptor scaling itself is now handled at all of these entry
+  points. This needs a user decision; recorded 2026-11-11 during the comfort-routing load-hook
+  review.
 - Ranked 2: real functional defect with gameplay impact, no crash or data loss. On the load
-  path the trigger requires a simuconf that sets `meters_per_tile` or `distance_per_tile`
-  explicitly (the shipped simuconf sets only `base_meters_per_tile`); the settings-window reset
-  path can change the scale to the constructor default 250 even without such a key.
+  path the trigger requires the save's stored scale to differ from the world it replaces, or
+  an enabled simuconf override that changes it (the shipped game config disables the overrides
+  with `pak_overrides_savegame_settings = 0`); the settings-window reset path can change the
+  scale to the constructor default 250 even without such a key.
 
 ### `float32e8_t` numeric edge cases — priority 3
 

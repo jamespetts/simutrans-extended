@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15-industry-growth-test @ 7c379b4
+verified: ex-15 @ 2a60e66159
 ---
 # Scale factoring (months and tiles)
 
@@ -28,6 +28,50 @@ its supplier's output) are invariant to these settings; only absolute magnitudes
 `ticks_per_world_month_shift` is set from `settings.get_bits_per_month()` when a world is
 created or loaded [CODE simworld.cc:1491,8932]. `scale_for_distance_only` applies the distance
 ratio alone (e.g. where a quantity is per tile, not per month) [CODE simworld.h:1582-1612].
+
+## Descriptor scaling
+
+Transport infrastructure and vehicle descriptors (ways, bridges, tunnels, way objects,
+roadsigns, stations, depots and vehicles) are process-global tables: the object reader that
+loads the pak files creates them once, and every world in the process shares them. Each such
+descriptor stores the pakset value in `base_cost`, `base_maintenance` and
+`base_way_only_cost`, and the value for the current `meters_per_tile` in `price`,
+`maintenance` and `way_only_cost` [CODE descriptor/obj_base_desc.h:116-150, 2a60e66159].
+`obj_desc_transport_related_t::set_scale` recomputes the scaled fields from the base fields,
+so calling it repeatedly with the same factor does not change them. Industry descriptors are
+also process-global and scale their distance caps in `factory_desc_t::set_scale`; goods
+descriptors have no scaled fields (`goods_desc_t::set_scale` is empty).
+
+`karte_t::set_scale` (simworld.cc) passes `settings_t::get_meters_per_tile()` to every such
+table, to `settings_t`'s scale-derived reverse times, and to the staff salary table
+[CODE simworld.cc:3519, 2a60e66159]. It runs from the `karte_t` constructor, from
+`karte_t::init` after the new world's settings are assigned, from `karte_t::rdwr_gamestate`
+after the save's settings and the load-time simuconf overrides, and from
+`settings_t::set_meters_per_tile` when the changed object is the live world's settings (the
+world currently loaded in the process) [CODE simworld.cc:1565,9251;
+dataobj/settings.cc:3828, 2a60e66159]. The last path also covers the settings window's
+"Simuconf.tab" and "Default.sve" buttons, which replace the live settings in place, and the
+window's close action [CODE gui/settings_frame.cc:159,185, 2a60e66159].
+
+The salary table is the only value that `karte_t::set_scale` converts in place from its
+current value instead of from a stored base value. `karte_t::set_scale` therefore records
+the factor it last used and converts salaries only when the factor changes; repeated calls
+at the same factor leave them alone [CODE simworld.cc:3598-3620, 2a60e66159].
+
+The engine's start-up search for a demo game (`simu_main`, section "search for demo games")
+loads `env_t::data_dir + env_t::objfilename + "demo.sve"` before the main menu
+[CODE simmain.cc:1500-1512]. That save carries its own `meters_per_tile`, which need not
+equal the pakset's `simuconf.tab` value; pak128.Britain-Ex's bundled `demo.sve` stores
+120 m/tile while its simuconf sets 125. Starting a new game afterwards uses
+`env_t::default_settings`, so the two scales can differ. The `karte_t::init` call to
+`karte_t::set_scale` is what makes the new game's descriptors follow the new settings.
+
+The scenario test `tests/scale-change/scenario.nut` uses the scenario-only
+`set_meters_per_tile_for_testing` hook to change a 125 m/tile world to 120 and back, and
+asserts that the prices and maintenance of the pakset's `wssri` (Steel track 95lb/yard) and
+`wssr_light` (Steel track 70lb/yard) ways follow in both directions
+[CODE tests/scale-change/scenario.nut, 2a60e66159]. Run it with
+`scripts/run-scale-change-test.ps1`.
 
 ## The figures are pakset/user settings, not code constants
 
