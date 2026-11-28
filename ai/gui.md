@@ -1,6 +1,6 @@
 ---
-status: draft
-verified: ex-15 @ 3a648db873
+status: reviewed
+verified: ex-15 @ 5914b1924
 ---
 # GUI
 
@@ -59,6 +59,8 @@ for planned accessibility, first-run and explanation work see
   new-map or load action from replacing the map in the middle of a step.
 - components/ holds the widget library: buttons, labels, checkboxes, combo boxes, scroll
   panes, tab panels, charts, list rows, the convoy assembler, and so on.
+- `button_t::draw` (components/gui_button.cc) adds `D_H_SPACE` to the gap between the
+  text area and a button image placed on the right.
 
 ## Settings dialogue tabs
 
@@ -186,6 +188,22 @@ the same relative order.
   `D_TITLEBAR_HEIGHT`, …) are the sanctioned way to size and position dialogue elements for a
   scalable interface; raw pixel constants are discouraged. `themes_init` reads `theme.tab`;
   `init_gui_defaults`/`init_gui_from_images` populate sizes from skin images.
+- A theme `.tab` file may set `font_name` and `font_size`. `themes_init` resolves
+  `font_name` against the directory containing the `.tab` file and loads the named font with
+  `display_load_font`, which makes it the active font (`env_t::fontname`). A theme without
+  `font_name` leaves the active font unchanged.
+- `themes_init` applies `font_size` before loading the theme font, so a theme that sets both
+  uses the requested size for its own font. The active font size (`env_t::fontsize`) persists
+  between themes; a theme without `font_size` uses the active size.
+- The shared theme fonts are in `themes.src/fonts/`; `themes.src/build_themes.sh` installs
+  them to `simutrans/themes/fonts/` beside the theme tabs. The Modern, Aero, Flat, High
+  Contrast, Simutrans New, Purple Night and Silver themes use
+  `fonts/LiberationSans-Bold.ttf`. Simutrans Classic uses `fonts/Prop-Latin1.bdf`, the
+  original Simutrans bitmap font; its fixed-size bitmap means the large Simutrans Classic
+  theme keeps the same text size, and its `.tab` comments out `font_size`. Old Railway uses
+  `fonts/LiberationSerif-Bold.ttf`; its large variant sets `font_size = 16`. Liberation Sans
+  and Liberation Serif are licensed under the SIL Open Font License; `Prop-Latin1.bdf` is
+  covered by the project's Artistic License.
 
 ## Tooling
 
