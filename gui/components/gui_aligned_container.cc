@@ -467,6 +467,10 @@ scr_size gui_aligned_container_t::get_max_size() const
 		return scr_size(0,0);
 	}
 
+	if (shrink_to_min) {
+		return get_min_size();
+	}
+
 	vector_tpl<scr_coord_val> row_h, col_w;
 
 	compute_sizes(col_w, row_h, true);

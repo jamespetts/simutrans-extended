@@ -224,89 +224,89 @@ Image[2]=-
 Obj=menu
 name=Alerts
 copyright=Ranran
-Image[0]=> ../symbols.0.0
-Image[1]=> ../symbols.0.1
-Image[2]=> ../symbols.0.2
-Image[3]=> ../symbols.0.3
-Image[4]=> ../symbols.0.4
+Image[0]=> symbols.0.0
+Image[1]=> symbols.0.1
+Image[2]=> symbols.0.2
+Image[3]=> symbols.0.3
+Image[4]=> symbols.0.4
 --
 Obj=menu
 name=WaitingTime
 copyright=Ranran
 # for average waiting time at the stop
-Image[0]=> ../symbols.2.0
+Image[0]=> symbols.2.0
 -------
 Obj=menu
 name=TravelTime
 copyright=Ranran
 # for display the average travering time to the distination
-Image[0]=> ../symbols.2.1
+Image[0]=> symbols.2.1
 -------
 Obj=menu
 name=ServiceFrequency
 copyright=Ranran
 # for display the line service frequency
-Image[0]=> ../symbols.2.2
+Image[0]=> symbols.2.2
 -------
 Obj=menu
 name=MissingScheduledSlot
 copyright=Ranran
 # for line missing scheduled slot
-Image[0]=> ../symbols.2.3
+Image[0]=> symbols.2.3
 -------
 Obj=menu
 name=OnFoot
 copyright=Ranran
-Image[0]=> ../symbols.2.4
+Image[0]=> symbols.2.4
 -------
 Obj=menu
 name=Comfort
 copyright=Ranran
-Image[0]=> ../symbols.6.0
+Image[0]=> symbols.6.0
 -------
 Obj=menu
 name=Comfort
 copyright=Ranran
-Image[0]=> ../symbols.6.0
+Image[0]=> symbols.6.0
 -------
 Obj=menu
 name=Upgradable
 copyright=Ranran
 # for vehicle which has upgrade target
-Image[0]=> ../symbols.0.5
-Image[1]=> ../symbols.0.6
+Image[0]=> symbols.0.5
+Image[1]=> symbols.0.6
 -------
 Obj=menu
 name=ReverseArrows
 copyright=Ranran
 # arrows representing the reverse order of the schedule
-Image[0]=> ../symbols.2.5
-Image[1]=> ../symbols.2.6
+Image[0]=> symbols.2.5
+Image[1]=> symbols.2.6
 -------
 Obj=menu
 name=InputOutput
 copyright=Ranran
 # for industry input/output
-Image[0]=> ../symbols.4.0
-Image[1]=> ../symbols.4.1
+Image[0]=> symbols.4.0
+Image[1]=> symbols.4.1
 -------
 Obj=menu
 name=InTransit
 copyright=Ranran
 # for goods in transit for industry information
-Image[0]=> ../symbols.4.2
+Image[0]=> symbols.4.2
 -------
 #################################################################
 -------
 Obj=menu
 name=Search
 copyright=Ranran
-Image[0]=> ../symbols.6.1
+Image[0]=> symbols.6.1
 -------
 Obj=menu
 name=OpenWindow
 copyright=Ranran
-Image[0]=> ../button-../symbols.0.0
+Image[0]=> button-symbols.0.0
 -------
 
 #################################################################
@@ -372,3 +372,94 @@ Obj=menu
 name=StaffCost
 copyright=Simutrans-Extended
 Image[0]=> symbols.7.7
+--
+Obj=menu
+name=VehiclePrice
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.0
+--
+Obj=menu
+name=VehicleMaintenance
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.1
+--
+Obj=menu
+name=VehicleStaff
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.2
+--
+Obj=menu
+name=VehicleFuel
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.3
+--
+Obj=menu
+name=VehicleAvailability
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.4
+--
+Obj=menu
+name=VehicleOverhaul
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.5
+--
+Obj=menu
+name=VehicleRange
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.6
+--
+Obj=menu
+name=VehicleReplenishment
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.7
+--
+Obj=menu
+name=VehicleFuelSteam
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.2
+--
+Obj=menu
+name=VehicleFuelDiesel
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.3
+--
+Obj=menu
+name=VehicleFuelPetrol
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.4
+--
+Obj=menu
+name=VehicleFuelTurbine
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.5
+--
+Obj=menu
+name=VehicleFuelBio
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.6
+--
+Obj=menu
+name=VehicleFuelHydrogen
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.7
+--
+Obj=menu
+name=VehicleFuelBattery
+copyright=Simutrans-Extended
+Image[0]=> symbols.7.2
+--
+Obj=menu
+name=VehicleFuelFuelCell
+copyright=Simutrans-Extended
+Image[0]=> symbols.7.3
+--
+Obj=menu
+name=V
+copyright=Simutrans-Extended
+Image[0]=> symbols.e
+--
+Obj=menu
+name=7
+copyright=Simutrans-Extended
+Image[0]=> symbols..
+--

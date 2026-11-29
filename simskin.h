@@ -20,6 +20,13 @@
 
 template<class T> class slist_tpl;
 class skin_desc_t;
+class vehicle_desc_t;
+
+/**
+ * Returns the fuel symbol for a vehicle's traction type. Electric traction uses
+ * the existing Electricity bolt; sailing traction has no fuel symbol.
+ */
+const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh);
 
 
 class skinverwaltung_t {
@@ -123,6 +130,24 @@ public:
 	/// @}
 
 	static const skin_desc_t *staff_cost;
+	/// small symbols used in the depot vehicle specification
+	static const skin_desc_t *vehicle_price;
+	static const skin_desc_t *vehicle_maintenance;
+	static const skin_desc_t *vehicle_staff;
+	static const skin_desc_t *vehicle_fuel;
+	static const skin_desc_t *vehicle_fuel_steam;
+	static const skin_desc_t *vehicle_fuel_diesel;
+	static const skin_desc_t *vehicle_fuel_petrol;
+	static const skin_desc_t *vehicle_fuel_turbine;
+	static const skin_desc_t *vehicle_fuel_bio;
+	static const skin_desc_t *vehicle_fuel_hydrogen;
+	static const skin_desc_t *vehicle_fuel_battery;
+	static const skin_desc_t *vehicle_fuel_fuel_cell;
+	static const skin_desc_t *vehicle_fuel_electric;
+	static const skin_desc_t *vehicle_availability;
+	static const skin_desc_t *vehicle_overhaul;
+	static const skin_desc_t *vehicle_range;
+	static const skin_desc_t *vehicle_replenishment;
 
 	/// images used to alert in line with message text
 	static const skin_desc_t *alerts;

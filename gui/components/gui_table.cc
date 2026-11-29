@@ -40,6 +40,31 @@ void gui_table_header_t::draw(scr_coord offset)
 }
 
 
+void gui_table_header_with_symbol_t::draw(scr_coord offset)
+{
+	if (border_top_left) {
+		display_fillbox_wh_clip_rgb(pos.x + offset.x, pos.y + offset.y, get_size().w, 1, border_color, true);
+		display_fillbox_wh_clip_rgb(pos.x + offset.x, pos.y + offset.y, 1, get_size().h, border_color, true);
+	}
+
+	display_fillbox_wh_clip_rgb(pos.x + offset.x, pos.y + offset.y, get_size().w, get_size().h, bgcolor, true);
+	if (border_bottom_right) {
+		display_fillbox_wh_clip_rgb(pos.x + offset.x, pos.y + offset.y + get_size().h - 1, get_size().w, 1, border_color, true);
+		display_fillbox_wh_clip_rgb(pos.x + offset.x + get_size().w - 1, pos.y + offset.y, 1, get_size().h, border_color, true);
+	}
+
+	if (imageid != IMG_EMPTY) {
+		scr_coord_val xoff, yoff, image_w, image_h;
+		display_get_image_offset(imageid, &xoff, &yoff, &image_w, &image_h);
+		const scr_coord icon_pos = pos + offset + scr_coord(1 - xoff, (get_size().h - image_h) / 2 - yoff);
+		display_color_img(imageid, icon_pos.x, icon_pos.y, 0, false, false);
+	}
+
+	// The cell padding reserves the symbol column; the text is drawn after it.
+	gui_label_t::draw(offset);
+}
+
+
 void gui_table_cell_buf_t::draw(scr_coord offset)
 {
 	// background

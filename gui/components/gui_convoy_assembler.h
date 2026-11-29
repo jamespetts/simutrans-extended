@@ -48,14 +48,15 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 
 	// update spac
 	// current_livery=65535 means not convoy vehicle => use depot's value
-	void update(uint8 action, sint64 value, uint16 current_livery=65535);
+	// availability=255 means use the descriptor's starting availability
+	void update(uint8 action, sint64 value, uint16 current_livery=65535, uint8 availability=255);
 public:
 	gui_vehicle_spec_t(const vehicle_desc_t* v=NULL);
 
 	// NULL=clear, resale value is used only in va_sell mode
-	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0)
+	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0, uint8 availability=255)
 	{
-		veh_type = v; update(action, resale_value, current_livery);
+		veh_type = v; update(action, resale_value, current_livery, availability);
 	}
 
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
@@ -88,6 +89,29 @@ class gui_vehicle_bar_legends_t : public gui_aligned_container_t
 {
 public:
 	gui_vehicle_bar_legends_t();
+};
+
+
+/**
+ * Scroll pane with a fixed viewport height for the vehicle specification below
+ * the depot vehicle list. The height does not follow the hovered vehicle, so
+ * showing a taller specification cannot push the depot window past the screen;
+ * the specification scrolls vertically inside this viewport instead. Horizontal
+ * scrolling is disabled; the frame's minimum width is derived from the
+ * specification content so the three columns fit instead of scrolling sideways.
+ */
+class gui_vehicle_spec_scrollpane_t : public gui_scrollpane_t
+{
+	scr_coord_val fixed_height;
+
+public:
+	gui_vehicle_spec_scrollpane_t(gui_component_t *comp) : gui_scrollpane_t(comp, false, true)
+	{
+		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 20);
+	}
+
+	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }
+	scr_size get_max_size() const OVERRIDE { return scr_size(gui_scrollpane_t::get_max_size().w, fixed_height); }
 };
 
 /**
@@ -159,6 +183,8 @@ private:
 	gui_table_cell_buf_t lb_convoi_axle_load;
 	gui_table_cell_buf_t lb_convoi_rolling_resistance;
 	gui_table_cell_buf_t lb_convoi_way_wear;
+	gui_table_cell_buf_t lb_convoi_range;
+	gui_table_cell_buf_t lb_convoi_replenishment;
 
 
 	// [VEHICLE LIST]
@@ -218,6 +244,7 @@ private:
 
 	// cache old values
 	const vehicle_desc_t *old_veh_type;
+	uint8 old_availability = 255;
 
 	// add a single vehicle (helper function)
 	void add_to_vehicle_list(const vehicle_desc_t *info);
@@ -231,6 +258,7 @@ private:
 	gui_label_t lb_too_heavy_notice;
 
 	gui_vehicle_spec_t cont_vspec;
+	gui_vehicle_spec_scrollpane_t scroll_vspec;
 
 	vector_tpl<uint16> livery_scheme_indices;
 	gui_combobox_t livery_selector;
@@ -281,6 +309,9 @@ private:
 	// ** do not call this from depot frame! ** //
 	void update_data();
 	void update_tabs();
+	// Show the first vehicle of the active tab after the lists are rebuilt, so
+	// the specification panel always reserves its layout space.
+	void set_default_spec();
 
 	// just update vehicle livery image
 	void update_livery();

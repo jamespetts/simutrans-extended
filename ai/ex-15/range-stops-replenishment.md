@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture)
+verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display)
 ---
 # ex-15 range stops and replenishment
 
@@ -152,8 +152,9 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   existing `vehicle_t::depot_release_time` to record its replenishment completion
   time, so an assembled convoy can tell whether it has been in the depot long
   enough.
-- The depot window shows the remaining replenishment time and the range the
-  convoy would have if started immediately.
+- The depot window shows the range the convoy would have if started immediately
+  and its limiting replenishment time. Showing the remaining replenishment time
+  of a storage visit is not implemented.
 
 ### Replacement on replenishment
 

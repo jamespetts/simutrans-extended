@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs (2026-11-29)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -74,7 +74,9 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   vehicles_to_maintain; convoy states OVERHAUL / MAINTENANCE.
 - GUI: convoy detail maintenance tab — per-vehicle rows (last overhaul date/count, km/takeoffs
   since, three-segment overhaul bar, cost + delta %, do_not_overhaul and do_not_auto_upgrade
-  toggles, auto-upgrade target).
+  toggles, auto-upgrade target). The
+  [depot vehicle specification](../gui.md#depot-vehicle-specification) shows the initial
+  overhaul cost and the overhaul interval.
 - Gaps: the open question whether to track a specific conditional depot when a schedule has
   more than one, the per-line depot limit and the open calibration question about
   independently timed vehicles are detailed in [depot-maintenance](depot-maintenance.md).
@@ -146,6 +148,8 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   `ATV_STAFF_COST`; `convoi_t::get_salaries` returns `sint64`. The salary period is closed
   before a consist's vehicle set changes (`convoi_t::add_vehicle`, `remove_vehicle` and
   `remove_vehicle_at` call `book_salaries`), and new consists start their period at creation.
+  The [depot vehicle specification](../gui.md#depot-vehicle-specification) expands the
+  monthly staff cost into one row per staff type with the paid headcount and monthly wage.
 - Building staff: `building_desc_t::staff_hundredths` reads `.dat` keys `staff[N]` and
   `staff_hundredths[N]` for the whole building (not per tile). `gebaeude_t::book_staff`
   books the descriptor counts once into `finance_t::staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`;

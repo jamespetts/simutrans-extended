@@ -14,6 +14,7 @@
 #include "components/gui_vehicle_cargoinfo.h"
 
 #include "../simconvoi.h"
+#include "../simskin.h"
 #include "../simcolor.h"
 #include "../simunits.h"
 #include "../simworld.h"
@@ -136,7 +137,7 @@ static char const* const spec_table_first_col_text[gui_convoy_spec_table_t::MAX_
 	"maintenance_interval",
 	"max_overhauls_interval",
 	"initial_overhaul_cost",
-	"Staffing Needs",
+	"Staff cost",
 	"Restwert:",
 	"Too tall for low bridges",
 	"tilting_vehicle_equipment"
@@ -154,6 +155,42 @@ static char const* const payload_table_first_col_text[gui_convoy_spec_table_t::M
 };
 
 static scr_coord_val spec_table_first_col_width = LINEASCENT*7;
+
+
+// Row-label symbols for the consist specification table. Rows without a
+// meaningful small symbol keep the text-only header.
+static const skin_desc_t *get_spec_row_symbol(uint8 row)
+{
+	switch (row) {
+		case gui_convoy_spec_table_t::SPEC_RANGE:               return skinverwaltung_t::vehicle_range;
+		case gui_convoy_spec_table_t::SPEC_REPLENSHMENT_SEC:    return skinverwaltung_t::vehicle_replenishment;
+		case gui_convoy_spec_table_t::SPEC_POWER:               return skinverwaltung_t::vehicle_fuel_electric;
+		case gui_convoy_spec_table_t::SPEC_FUEL_PER_KM:         return skinverwaltung_t::vehicle_fuel;
+		case gui_convoy_spec_table_t::SPEC_RUNNING_COST:
+		case gui_convoy_spec_table_t::SPEC_FIXED_COST:
+		case gui_convoy_spec_table_t::SPEC_MAINTENANCE_INTERVAL: return skinverwaltung_t::vehicle_maintenance;
+		case gui_convoy_spec_table_t::SPEC_OVERHAUL_INTERVAL:
+		case gui_convoy_spec_table_t::SPEC_OVERHAUL_COST:       return skinverwaltung_t::vehicle_overhaul;
+		case gui_convoy_spec_table_t::SPEC_NEED_STAFF:          return skinverwaltung_t::vehicle_staff;
+		case gui_convoy_spec_table_t::SPEC_VALUE:               return skinverwaltung_t::vehicle_price;
+		default:                                                return NULL;
+	}
+}
+
+
+void gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor)
+{
+	const skin_desc_t *symbol = get_spec_row_symbol(row);
+	gui_table_header_t *header;
+	if (symbol != NULL && symbol->get_image_id(0) != IMG_EMPTY) {
+		header = new_component<gui_table_header_with_symbol_t>(spec_table_first_col_text[row], symbol->get_image_id(0), bgcolor, gui_label_t::left);
+	}
+	else {
+		header = new_component<gui_table_header_t>(spec_table_first_col_text[row], bgcolor, gui_label_t::left);
+	}
+	header->set_padding(scr_size(22, 2));
+	header->set_fixed_width(spec_table_first_col_width);
+}
 
 
 
@@ -324,13 +361,16 @@ gui_convoy_spec_table_t::gui_convoy_spec_table_t(convoihandle_t c)
 	set_spacing(scr_size(D_H_SPACE, D_V_SPACE/2));
 
 	// First, calculate the width of the first column. Include the payload
-	// table labels: they are wider than the specification labels.
+	// table labels: they are wider than the specification labels. Reserve
+	// space for the row symbol where one is shown.
+	scr_coord_val first_col_width = LINEASCENT * 7;
 	for (uint8 i=SPEC_FREIGHT_TYPE; i<MAX_SPECS; i++) {
-		spec_table_first_col_width = max(spec_table_first_col_width, proportional_string_width(spec_table_first_col_text[i]));
+		first_col_width = max(first_col_width, proportional_string_width(spec_table_first_col_text[i]));
 	}
 	for (uint8 i=0; i<MAX_PAYLOAD_ROW; i++) {
-		spec_table_first_col_width = max(spec_table_first_col_width, proportional_string_width(translator::translate(payload_table_first_col_text[i])));
+		first_col_width = max(first_col_width, proportional_string_width(translator::translate(payload_table_first_col_text[i])));
 	}
+	spec_table_first_col_width = first_col_width;
 
 	if( cnv.is_bound() ) {
 		update_seed = cnv->get_vehicle_count() + world()->get_current_month() + cnv->get_current_schedule_order() + spec_table_mode + show_sideview;
@@ -351,7 +391,7 @@ void gui_convoy_spec_table_t::update()
 		for (uint8 j=0; j < cnv->get_vehicle_count()+1+(cnv->get_vehicle_count()>1); j++) {
 			// Row label
 			if (j == 0) {
-				new_component<gui_table_header_t>(spec_table_first_col_text[i], i==0 ? SYSCOL_TH_BACKGROUND_TOP:SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
+				add_spec_table_header(i, i==0 ? SYSCOL_TH_BACKGROUND_TOP : SYSCOL_TH_BACKGROUND_LEFT);
 				continue;
 			}
 
@@ -457,7 +497,7 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 			continue;
 		}
 
-		new_component<gui_table_header_t>(spec_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
+		add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
@@ -466,6 +506,28 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 			// Whether the cell component is in buf text format or not?
 			if (i == SPEC_FREIGHT_TYPE) {
 				new_component<gui_image_t>()->set_image((veh_type->get_total_capacity() || veh_type->get_overcrowded_capacity()) ? veh_type->get_freight_type()->get_catg_symbol() : IMG_EMPTY, true);
+			}
+			else if (i == SPEC_FUEL_PER_KM) {
+				add_table(2,1)->set_spacing(scr_size(2,1));
+				{
+					const skin_desc_t *fuel = get_vehicle_fuel_symbol(veh_type);
+					if (fuel != NULL) {
+						new_component<gui_image_t>(fuel->get_image_id(0), 0, ALIGN_CENTER_V, true);
+					}
+					else {
+						new_component<gui_empty_t>();
+					}
+					gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+					if (veh_type->get_power() && veh_type->get_fuel_per_km()) {
+						lb->buf().printf("%u %s", veh_type->get_fuel_per_km(), translator::translate("km/L"));
+					}
+					else {
+						lb->buf().append("-");
+						lb->set_color(SYSCOL_TEXT_WEAK);
+					}
+					lb->update();
+				}
+				end_table();
 			}
 			else {
 				gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::centered);
@@ -493,9 +555,7 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 					if( veh_type->get_range()!=0 ) {
 						char time_as_clock[32];
 						world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
-						gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::centered);
 						lb->buf().append(time_as_clock);
-						lb->update();
 					}
 					else {
 						lb->buf().append("-");
@@ -519,11 +579,6 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 				case SPEC_TRACTIVE_FORCE:
 					if( veh_type->get_power() ) {
 						lb->buf().printf("%u kN", veh_type->get_tractive_effort());
-					}
-					break;
-				case SPEC_FUEL_PER_KM:
-					if( veh_type->get_power() && veh_type->get_fuel_per_km() ) {
-						lb->buf().printf("%u %s", veh_type->get_fuel_per_km(), translator::translate("km/L"));
 					}
 					break;
 				case SPEC_RATED_SPEED:
@@ -771,7 +826,9 @@ void gui_convoy_spec_table_t::insert_payload_rows()
 			continue;  // skip the comfort time rows for convoys without passenger accommodation
 		}
 
-		new_component<gui_table_header_t>(payload_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
+		gui_table_header_t *payload_header = new_component<gui_table_header_t>(payload_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		payload_header->set_padding(scr_size(22, 2));
+		payload_header->set_fixed_width(spec_table_first_col_width);
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
 
@@ -911,7 +968,7 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 		overhaul_total_uses_takeoffs = false;
 		overhaul_total_mixed = false;
 
-		new_component<gui_table_header_t>(spec_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
+		add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
 
@@ -924,10 +981,28 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					new_component<gui_label_t>("-");
 				}
 			}
-			else if( i==SPEC_NEED_STAFF  && skinverwaltung_t::staff_cost ) {
-				// use symbol cell
-				if (veh_type->get_total_staff_hundredths()) {
-					new_component<gui_image_t>(skinverwaltung_t::staff_cost->get_image_id(0), 0, ALIGN_CENTER_V, true);
+			else if( i==SPEC_NEED_STAFF ) {
+				if (veh_type->get_total_staff_hundredths() || veh_type->get_total_drivers()) {
+					sint64 staff_cost = 0;
+					const sint32 monthyear = world()->get_timeline_year_month();
+					for (uint16 k = 0; k < MAX_STAFF_TYPES; k++) {
+						const uint32 staff_this_type = ((veh_type->get_staff_hundredths((uint8)k) + 99) / 100) + veh_type->get_drivers((uint8)k);
+						staff_cost += (sint64)world()->get_staff_salary(monthyear, (uint8)k) * staff_this_type;
+					}
+					staff_cost = world()->calc_adjusted_monthly_figure(staff_cost);
+					add_table(2,1)->set_spacing(scr_size(2,1));
+					{
+						if (skinverwaltung_t::vehicle_staff) {
+							new_component<gui_image_t>(skinverwaltung_t::vehicle_staff->get_image_id(0), 0, ALIGN_CENTER_V, true);
+						}
+						else {
+							new_component<gui_empty_t>();
+						}
+						gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+						lb->buf().append_money((double)staff_cost / 100.0, "/month");
+						lb->update();
+					}
+					end_table();
 				}
 				else {
 					new_component<gui_label_t>("-");
@@ -1144,7 +1219,7 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 void gui_convoy_spec_table_t::insert_constraints_rows()
 {
 	for (uint8 i = SPECS_CONSTRAINTS_START; i < MAX_SPECS; i++) {
-		new_component<gui_table_header_t>(spec_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(spec_table_first_col_width);
+		add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
 
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
@@ -1920,8 +1995,7 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 	// availability
 	add_table(2,1);
 	{
-		availability_indicator.init(COL_LIME,scr_size(D_INDICATOR_BOX_WIDTH, LINEASCENT/2+2),true,false);
-		availability_indicator.set_tooltip(translator::translate("Availability"));
+		availability_indicator.set_size(scr_size(D_BUTTON_WIDTH, max(4, LINEASCENT/2+2)));
 		add_component(&availability_indicator);
 		add_component(&lb_availability);
 	}
@@ -2073,11 +2147,7 @@ void gui_vehicle_maintenance_t::draw(scr_coord offset)
 {
 	const vehicle_desc_t *veh_type = vehicle->get_desc();
 	// availability
-	PIXVAL color = COL_LIME;
-	if(vehicle->get_availability()<veh_type->get_minimum_availability()){
-		color = COL_CAUTION;
-	}
-	availability_indicator.set_color(color);
+	availability_indicator.set_availability(vehicle->get_availability());
 	lb_availability.buf().printf("%3u%%", vehicle->get_availability());
 	//if( !world()->get_settings().get_simplified_maintenance() ) {
 		if (veh_type->get_max_distance_between_overhauls()) {

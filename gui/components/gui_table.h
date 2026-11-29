@@ -50,6 +50,7 @@ public:
 
 class gui_table_header_t: public gui_table_cell_t
 {
+protected:
 	bool border_top_left;
 public:
 	gui_table_header_t(const char *text, PIXVAL bgcolor = SYSCOL_TH_BACKGROUND_TOP, align_t align = centered, bool border_tl=false, bool border_br = true) : gui_table_cell_t(text, bgcolor, align, border_br)
@@ -59,6 +60,25 @@ public:
 		set_color(bgcolor==SYSCOL_TH_BACKGROUND_TOP ? SYSCOL_TH_TEXT_TOP : SYSCOL_TH_TEXT_LEFT);
 		set_border_color(SYSCOL_TH_BORDER);
 	}
+
+	void draw(scr_coord offset) OVERRIDE;
+};
+
+
+/**
+ * Table header with a small symbol to the left of the text. The symbol occupies
+ * the left part of the fixed header width; the text is drawn after it.
+ */
+class gui_table_header_with_symbol_t: public gui_table_header_t
+{
+protected:
+	image_id imageid;
+
+public:
+	gui_table_header_with_symbol_t(const char *text, image_id image, PIXVAL bgcolor = SYSCOL_TH_BACKGROUND_TOP, align_t align = centered, bool border_tl = false, bool border_br = true)
+		: gui_table_header_t(text, bgcolor, align, border_tl, border_br), imageid(image) {}
+
+	void set_image(image_id image) { imageid = image; }
 
 	void draw(scr_coord offset) OVERRIDE;
 };

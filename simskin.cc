@@ -5,6 +5,7 @@
 
 #include "descriptor/skin_desc.h"
 #include "descriptor/spezial_obj_tpl.h"
+#include "descriptor/vehicle_desc.h"
 #include "simskin.h"
 
 #include "tpl/slist_tpl.h"
@@ -88,6 +89,23 @@ const skin_desc_t* skinverwaltung_t::layover            = NULL;
 const skin_desc_t* skinverwaltung_t::refuel             = NULL;
 const skin_desc_t* skinverwaltung_t::ignore_choose      = NULL;
 const skin_desc_t* skinverwaltung_t::staff_cost         = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_price      = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_maintenance = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_staff      = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel       = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_steam = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_diesel = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_petrol = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_turbine = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_bio  = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_hydrogen = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_battery = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_fuel_cell = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_fuel_electric = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_availability = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_overhaul   = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_range      = NULL;
+const skin_desc_t* skinverwaltung_t::vehicle_replenishment = NULL;
 
 const skin_desc_t* skinverwaltung_t::tooltip_cost       = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_forge      = NULL;
@@ -116,6 +134,27 @@ const skin_desc_t* skinverwaltung_t::senke              = NULL;
 const skin_desc_t* skinverwaltung_t::tunnel_texture     = NULL;
 
 slist_tpl<const skin_desc_t *>skinverwaltung_t::extra_obj;
+
+
+const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh)
+{
+	if (veh == NULL || veh->get_power() == 0) {
+		return NULL;
+	}
+	switch (veh->get_engine_type()) {
+		case vehicle_desc_t::steam:   return skinverwaltung_t::vehicle_fuel_steam;
+		case vehicle_desc_t::diesel:  return skinverwaltung_t::vehicle_fuel_diesel;
+		case vehicle_desc_t::petrol:  return skinverwaltung_t::vehicle_fuel_petrol;
+		case vehicle_desc_t::turbine: return skinverwaltung_t::vehicle_fuel_turbine;
+		case vehicle_desc_t::bio:     return skinverwaltung_t::vehicle_fuel_bio;
+		case vehicle_desc_t::fuel_cell: return skinverwaltung_t::vehicle_fuel_fuel_cell;
+		case vehicle_desc_t::hydrogene: return skinverwaltung_t::vehicle_fuel_hydrogen;
+		case vehicle_desc_t::electric: return skinverwaltung_t::vehicle_fuel_electric;
+		case vehicle_desc_t::battery: return skinverwaltung_t::vehicle_fuel_battery;
+		case vehicle_desc_t::sail:    return NULL;
+		default:                      return skinverwaltung_t::vehicle_fuel;
+	}
+}
 
 
 static special_obj_tpl<skin_desc_t> const misc_objekte[] = {
@@ -158,6 +197,24 @@ static special_obj_tpl<skin_desc_t> const menu_objekte[] = {
 	{ &skinverwaltung_t::search,             "Search"         },
 	{ &skinverwaltung_t::open_window,        "OpenWindow"     },
 	{ &skinverwaltung_t::staff_cost,         "StaffCost"      },
+
+	{ &skinverwaltung_t::vehicle_price,      "VehiclePrice"   },
+	{ &skinverwaltung_t::vehicle_maintenance,"VehicleMaintenance" },
+	{ &skinverwaltung_t::vehicle_staff,      "VehicleStaff"   },
+	{ &skinverwaltung_t::vehicle_fuel,       "VehicleFuel"    },
+	{ &skinverwaltung_t::vehicle_fuel_steam, "VehicleFuelSteam" },
+	{ &skinverwaltung_t::vehicle_fuel_diesel,"VehicleFuelDiesel" },
+	{ &skinverwaltung_t::vehicle_fuel_petrol,"VehicleFuelPetrol" },
+	{ &skinverwaltung_t::vehicle_fuel_turbine,"VehicleFuelTurbine" },
+	{ &skinverwaltung_t::vehicle_fuel_bio,   "VehicleFuelBio" },
+	{ &skinverwaltung_t::vehicle_fuel_hydrogen, "VehicleFuelHydrogen" },
+	{ &skinverwaltung_t::vehicle_fuel_battery, "VehicleFuelBattery" },
+	{ &skinverwaltung_t::vehicle_fuel_fuel_cell, "VehicleFuelFuelCell" },
+	{ &skinverwaltung_t::vehicle_fuel_electric, "VehicleElectric" },
+	{ &skinverwaltung_t::vehicle_availability, "VehicleAvailability" },
+	{ &skinverwaltung_t::vehicle_overhaul,   "VehicleOverhaul" },
+	{ &skinverwaltung_t::vehicle_range,      "VehicleRange"   },
+	{ &skinverwaltung_t::vehicle_replenishment, "VehicleReplenishment" },
 
 	{ &skinverwaltung_t::tooltip_cost,       "TooltipCost"      },
 	{ &skinverwaltung_t::tooltip_forge,      "TooltipForge"     },

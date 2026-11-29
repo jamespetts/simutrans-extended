@@ -104,7 +104,7 @@ private:
 	uint16 last_overhaul_count = 0;
 
 	button_t bt_do_not_overhaul, bt_do_not_auto_upgrade;
-	gui_colorbox_t availability_indicator;
+	gui_availability_bar_t availability_indicator;
 	gui_speedbar_fixed_length_t next_overhaul_indicator;
 	gui_label_buf_t lb_availability, lb_km_since_last_maint_, lb_upgrade_vehicle;
 	gui_label_buf_t lb_running_cost, lb_running_cost_diff;
@@ -146,6 +146,8 @@ class gui_convoy_spec_table_t : public gui_aligned_container_t
 
 	void update();
 
+	// Add the first-column row header, with a theme symbol where one applies.
+	void add_spec_table_header(uint8 row, PIXVAL bgcolor);
 	// Insert rows that make up the spec table
 	void insert_spec_rows();
 	void insert_payload_rows();

@@ -117,6 +117,28 @@ public:
 	scr_size get_max_size() const OVERRIDE;
 };
 
+/**
+ * Availability gauge for vehicle descriptors and vehicle instances.
+ *
+ * The bar is filled to the supplied availability percentage in one colour:
+ * red below 25 percent, orange below 50, yellow below 75 and green at or above
+ * 75. The caller displays the numeric value next to the bar; the bar itself
+ * carries no text.
+ */
+class gui_availability_bar_t : public gui_component_t
+{
+private:
+	uint8 availability = 100;
+
+public:
+	scr_size get_min_size() const OVERRIDE { return size; }
+	scr_size get_max_size() const OVERRIDE { return size; }
+
+	void set_availability(uint8 value) { availability = min(value, (uint8)100); }
+
+	void draw(scr_coord offset) OVERRIDE;
+};
+
 class gui_bandgraph_t : public gui_component_t
 {
 private:

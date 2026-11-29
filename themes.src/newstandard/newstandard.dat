@@ -418,3 +418,94 @@ Obj=menu
 name=StaffCost
 copyright=Simutrans-Extended
 Image[0]=> symbols.7.7
+--
+Obj=menu
+name=VehiclePrice
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.0
+--
+Obj=menu
+name=VehicleMaintenance
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.1
+--
+Obj=menu
+name=VehicleStaff
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.2
+--
+Obj=menu
+name=VehicleFuel
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.3
+--
+Obj=menu
+name=VehicleAvailability
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.4
+--
+Obj=menu
+name=VehicleOverhaul
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.5
+--
+Obj=menu
+name=VehicleRange
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.6
+--
+Obj=menu
+name=VehicleReplenishment
+copyright=Simutrans-Extended
+Image[0]=> symbols.5.7
+--
+Obj=menu
+name=VehicleFuelSteam
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.2
+--
+Obj=menu
+name=VehicleFuelDiesel
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.3
+--
+Obj=menu
+name=VehicleFuelPetrol
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.4
+--
+Obj=menu
+name=VehicleFuelTurbine
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.5
+--
+Obj=menu
+name=VehicleFuelBio
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.6
+--
+Obj=menu
+name=VehicleFuelHydrogen
+copyright=Simutrans-Extended
+Image[0]=> symbols.6.7
+--
+Obj=menu
+name=VehicleFuelBattery
+copyright=Simutrans-Extended
+Image[0]=> symbols.7.2
+--
+Obj=menu
+name=VehicleFuelFuelCell
+copyright=Simutrans-Extended
+Image[0]=> symbols.7.3
+--
+Obj=menu
+name=V
+copyright=Simutrans-Extended
+Image[0]=> symbols.e
+--
+Obj=menu
+name=7
+copyright=Simutrans-Extended
+Image[0]=> symbols..
+--

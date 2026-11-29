@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29)
 ---
 # GUI
 
@@ -34,6 +34,9 @@ for planned accessibility, first-run and explanation work see
   `set_size` derives column widths and row heights from children's min sizes, distributes
   extra space only into cells whose `get_max_size()` is unbounded, then recursively assigns
   each child's `pos`/`size`. Spanned cells use an internal `placeholder`.
+  `set_shrink_to_min(true)` makes `get_max_size()` return the table's minimum size, so a
+  table placed in a larger cell keeps its rows compact instead of distributing the spare
+  height between them.
 - **Draw order is reverse child order.** `gui_container_t::draw` visits
   `components[n-1] … components[0]`, so **index 0 is drawn last (topmost)** and also receives
   mouse events first (`infowin_event` scans forward). There is no z-index field. The focused
@@ -61,6 +64,95 @@ for planned accessibility, first-run and explanation work see
   panes, tab panels, charts, list rows, the convoy assembler, and so on.
 - `button_t::draw` (components/gui_button.cc) adds `D_H_SPACE` to the gap between the
   text area and a button image placed on the right.
+
+## Depot vehicle specification
+
+The specification below the depot vehicle list is `gui_vehicle_spec_t`
+(gui/components/gui_convoy_assembler.*). The main view has three columns:
+technical data on the left, prices in the middle and operational data on the
+right. The prices column shows the purchase price, or the upgrade price or
+resale value according to the selected action, then running and fixed
+maintenance, fuel cost, the staff cost and the initial overhaul cost. The staff cost is followed by one row per staff type with the paid
+headcount and monthly wage. Headcount is
+`vehicle_desc_t::get_staff_hundredths()` rounded up per type plus
+`vehicle_desc_t::get_drivers()`, matching the per-type rounding in
+`convoi_t::get_salaries`.
+
+The operational column shows the introduction and retirement dates, an
+availability bar with the numeric availability, the way constraints and, when
+the descriptor provides them, the minimum availability, the overhaul and
+maintenance intervals and the replenishment time for vehicles with a non-zero
+range. For a vehicle hovered in a depot convoy,
+availability is the vehicle instance's `vehicle_t::get_availability()`; for a
+vehicle in the purchase list it is
+`vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
+the capacity, loading time and catering table span the full width below the three
+columns, because their text is wider than any one column should be.
+
+`gui_availability_bar_t` (gui/components/gui_speedbar.*) fills the whole track
+to the supplied availability percentage in one colour: red below 25 percent,
+orange below 50, yellow below 75 and green at or above 75. At 100 percent the
+whole bar is green. The caller draws the numeric value beside the bar; the bar
+itself carries no text.
+
+The price table and the operational availability and interval rows use small
+theme symbols in a separate icon column; the range row places its symbol beside
+the value. The symbols are `VehiclePrice`, `VehicleMaintenance`, `VehicleStaff`,
+the fuel symbols, `VehicleAvailability`, `VehicleOverhaul`, `VehicleRange` and
+`VehicleReplenishment`, registered in `simskin.cc`. They are backed by cells 5.0
+to 5.7, 6.2 to 6.7 and 7.2 to 7.4 of the theme's `symbols.png`; the large Old
+Railway theme uses `symbols-large.png`. `VehiclePrice` and `VehicleStaff` reuse reduced
+versions of the existing `TooltipCost` and `StaffCost` artwork.
+`VehicleMaintenance` is a dedicated spanner. `VehicleOverhaul` is a gear inside
+a circular arrow, representing the recurring overhaul cycle.
+
+The fuel row selects its symbol from the vehicle's traction type:
+`VehicleFuelSteam` is a coal pile; `VehicleFuelDiesel`, `VehicleFuelPetrol` and
+`VehicleFuelTurbine` are black, dark brown and kerosene-coloured drops;
+`VehicleFuelBio` is a hay pile; `VehicleFuelFuelCell` is a fuel-cell stack;
+`VehicleFuelHydrogen` is a pale blue drop; `VehicleFuelBattery` is a battery;
+electric traction uses `VehicleElectric`, a reduced table-size version of the
+existing red `Electricity` bolt. `VehicleFuel` is
+the generic amber drop for a powered vehicle with an unrecognised traction type;
+sailing traction shows no fuel symbol.
+
+The general themes use a modern palette, the two Old Railway themes a brass and
+sepia palette, and the two high-contrast themes a black, white and yellow
+palette. A theme without a symbol shows the text without it, and rows without a
+symbol keep an empty icon cell so the columns stay aligned.
+
+`gui_vehicle_spec_scrollpane_t` wraps the specification in a fixed-height
+vertical scroll pane. Its height is `max(D_DEFAULT_HEIGHT/2, D_LABEL_HEIGHT*20)`,
+so a taller specification scrolls instead of increasing the depot window's
+minimum height or overflowing its bottom. It does not show a horizontal
+scrollbar. Its minimum width is the specification content width plus `D_H_SPACE`,
+so the frame widens to fit the three columns instead of clipping or scrolling
+sideways.
+`gui_convoy_assembler_t::set_default_spec` shows the first vehicle of the active
+tab after the vehicle lists are rebuilt, so the frame's minimum size is
+calculated with a populated specification from the start. The convoy
+specification table also shows the selected convoy's remaining range
+(`convoi_t::get_min_remaining_range()`), the smallest non-zero
+`vehicle_desc_t::get_range()` in the convoy, and its limiting replenishment time
+(`convoi_t::get_limiting_replenishment_time()`) when the convoy contains a
+vehicle with a non-zero range. The term limiting replenishment time is defined
+in [range-stops-replenishment](ex-15/range-stops-replenishment.md).
+
+## Consist details window
+
+`gui_convoy_spec_table_t` (gui/convoi_detail_t.*) uses
+`gui_table_header_with_symbol_t` for the first-column row labels that have a
+specification symbol: range, replenishment time, power, fuel per km, running and
+fixed cost, maintenance interval, overhaul interval, overhaul cost, staff cost
+and value. The fuel per km row also draws the traction-specific fuel symbol in
+each vehicle cell. The staff cost row shows each vehicle's monthly wage and the
+convoy total in the summary column. `gui_vehicle_maintenance_t` uses
+`gui_availability_bar_t` for the per-vehicle availability bar, beside the
+numeric percentage.
+
+The fuel-symbol choice is shared with the depot specification through
+`get_vehicle_fuel_symbol` (simskin.*), so both windows use the same
+traction-to-symbol mapping.
 
 ## Settings dialogue tabs
 

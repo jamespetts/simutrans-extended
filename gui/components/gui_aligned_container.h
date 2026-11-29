@@ -31,6 +31,7 @@ private:
 
 	uint8 alignment;    ///< alignment of cells
 	bool force_equal_columns; ///< if true, all columns will be of same size
+	bool shrink_to_min = false; ///< if true, get_max_size() is the minimum size
 
 	gui_aligned_container_t* child;  ///< new components will be appended to child
 
@@ -81,6 +82,13 @@ public:
 	 * will be aligned according to @r alignement.
 	 */
 	void set_alignment(uint8 a);
+
+	/**
+	 * Keep the table at its minimum size when it is placed in a larger cell.
+	 * Without this, the table receives the cell's spare height and distributes
+	 * it among its rows, which can leave large gaps between labels and values.
+	 */
+	void set_shrink_to_min(bool yesno) { shrink_to_min = yesno; }
 
 	bool is_table() const { return columns !=0  ||  rows != 0; }
 

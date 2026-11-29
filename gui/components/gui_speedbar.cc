@@ -69,6 +69,26 @@ void gui_speedbar_t::draw(scr_coord offset)
 }
 
 
+void gui_availability_bar_t::draw(scr_coord offset)
+{
+	offset += pos;
+
+	if (size.w < 4 || size.h < 2) {
+		return;
+	}
+
+	const PIXVAL color = availability >= 75 ? COL_SAFETY
+		: availability >= 50 ? COL_CAUTION
+		: availability >= 25 ? color_idx_to_rgb(COL_ORANGE)
+		: COL_DANGER;
+
+	const scr_coord_val filled_width = (size.w * availability) / 100;
+	display_fillbox_wh_clip_rgb(offset.x, offset.y, size.w, size.h, SYSCOL_EMPTY, true);
+	display_fillbox_wh_clip_rgb(offset.x, offset.y, filled_width, size.h, color, true);
+	display_ddd_box_clip_rgb(offset.x, offset.y, size.w, size.h, SYSCOL_TEXT, SYSCOL_SHADOW);
+}
+
+
 void gui_tile_occupancybar_t::set_base_convoy_length(uint32 convoy_length, uint8 last_veh_length)
 {
 	this->convoy_length = convoy_length;
