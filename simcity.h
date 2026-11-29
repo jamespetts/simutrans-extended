@@ -407,6 +407,12 @@ public:
 private:
 
 	/**
+	 * Checks whether extending the city border to include k would overlap
+	 * another city. Used for buildings built in the growth margin outside
+	 * the current border.
+	 */
+	bool can_extend_border_to(koord k) const;
+	/**
 	 * Enlarges city borders (after being unable to build a building, before trying again)
 	 * Returns false if there are other cities on all four sides
 	 */

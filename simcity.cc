@@ -358,6 +358,13 @@ static sint16 edge_avoidance = 8;
  */
 static uint32 min_building_density = 25;
 
+/**
+ * Number of tiles beyond the city border in which the city may build buildings
+ * alongside roads that already exist. The city builds roads only inside its
+ * border. 0 disables the margin.
+ */
+static uint32 city_growth_margin = 0;
+
 // the following are the scores for the different building types
 static sint16 ind_start_score =   0;
 static sint16 com_start_score = -10;
@@ -719,9 +726,11 @@ uint8 stadt_t::get_loc_flags(koord k)
 void stadt_t::activate_loc_cache()
 {
 	// Rules read up to 3 tiles beyond the candidate position in every direction.
-	const koord origin(lo.x - 3, lo.y - 3);
-	const sint32 w = (sint32)ur.x - (sint32)lo.x + 7;
-	const sint32 h = (sint32)ur.y - (sint32)lo.y + 7;
+	// Candidates may also lie in the growth margin outside the city border.
+	const sint32 margin = (sint32)city_growth_margin;
+	const koord origin(lo.x - margin - 3, lo.y - margin - 3);
+	const sint32 w = (sint32)ur.x - (sint32)lo.x + 2 * margin + 7;
+	const sint32 h = (sint32)ur.y - (sint32)lo.y + 2 * margin + 7;
 	if (loc_cache_active  &&  loc_cache_origin == origin  &&  loc_cache_w == w  &&  loc_cache_h == h) {
 		// Entries remain valid: any tile mutation during a sweep deactivates the cache.
 		return;
@@ -950,6 +959,8 @@ bool stadt_t::cityrules_init(const std::string &objfilename)
 	// This has the result that cities are all square on flat terrain, which is unfortunate.
 	min_building_density = (uint32)contents.get_int("minimum_building_desity", 25);
 	min_building_density = (uint32)contents.get_int("minimum_building_density", min_building_density);
+
+	city_growth_margin = (uint32)contents.get_int_clamped("city_growth_margin", 0, 0, 8);
 
 	// init the building value tables
 	ind_start_score = contents.get_int("ind_start_score", 0);
@@ -1201,6 +1212,10 @@ void stadt_t::cityrules_rdwr(loadsave_t *file)
 		road_rules[i]->rdwr(file);
 	}
 
+	if (file->is_version_ex_atleast(15, 25))
+	{
+		file->rdwr_long(city_growth_margin);
+	}
 }
 
 /**
@@ -1571,6 +1586,25 @@ bool stadt_t::enlarge_city_borders() {
 bool stadt_t::is_within_city_limits(koord k) const
 {
 	return lo.x <= k.x  &&  ur.x >= k.x  &&  lo.y <= k.y  &&  ur.y >= k.y;
+}
+
+
+bool stadt_t::can_extend_border_to(koord k) const
+{
+	const koord new_lo(min(lo.x, k.x), min(lo.y, k.y));
+	const koord new_ur(max(ur.x, k.x), max(ur.y, k.y));
+	for (const stadt_t* const city : welt->get_cities()) {
+		if (city == this) {
+			continue;
+		}
+		const koord city_lo = city->get_linksoben();
+		const koord city_ur = city->get_rechtsunten();
+		if (new_lo.x <= city_ur.x  &&  new_ur.x >= city_lo.x
+			&&  new_lo.y <= city_ur.y  &&  new_ur.y >= city_lo.y) {
+			return false;
+		}
+	}
+	return true;
 }
 
 
@@ -4579,6 +4613,12 @@ void stadt_t::build_city_building(const koord k, bool new_town, bool map_generat
 #endif
 		return;
 	}
+	const bool building_outside_border = !is_within_city_limits(k);
+	// A building outside the border extends the border to its tile; refuse if
+	// that would make the border overlap another city.
+	if(  building_outside_border  &&  !can_extend_border_to(k)  ) {
+		return;
+	}
 	// test ownership of all objects that can block construction
 	for(  uint8 i = 0;  i < gr->obj_count();  i++  ) {
 		obj_t *const obj = gr->obj_bei(i);
@@ -4695,10 +4735,16 @@ void stadt_t::build_city_building(const koord k, bool new_town, bool map_generat
 
 	// we have something to built here ...
 	if (h != NULL) {
-		// check for pavement
+		// Check for pavement. For a building in the growth margin, roads outside
+		// the city border are left alone: the city builds buildings there, not
+		// roads. A building inside the border keeps the existing pavement rules.
 		for (int i = 0; i < 8; i++) {
 			// Neighbors goes through these in 'preferred' order, orthogonal first
-			gr = welt->lookup_kartenboden(k + neighbors[i]);
+			const koord neighbour = k + neighbors[i];
+			if (building_outside_border  &&  !is_within_city_limits(neighbour)) {
+				continue;
+			}
+			gr = welt->lookup_kartenboden(neighbour);
 			if(gr && gr->get_weg_hang() == gr->get_grund_hang())
 			{
 				process_city_street(*gr, welt->get_city_road());
@@ -5785,7 +5831,8 @@ void stadt_t::build(bool new_town, bool map_generation)
 
 		// checks only make sense on empty ground
 		if(gr->ist_natur()) {
-			if (maybe_build_road(k, map_generation)) {
+			const bool in_city_border = is_within_city_limits(k);
+			if (in_city_border  &&  maybe_build_road(k, map_generation)) {
 				INT_CHECK("simcity 5095");
 				return;
 			}
@@ -5885,14 +5932,28 @@ void stadt_t::build(bool new_town, bool map_generation)
 #endif
 	do {
 
-		// firstly, determine all potential candidate coordinates
-		vector_tpl<koord> candidates( (ur.x - lo.x + 1) * (ur.y - lo.y + 1) );
-		for(  sint16 j=lo.y;  j<=ur.y;  ++j  ) {
-			for(  sint16 i=lo.x;  i<=ur.x;  ++i  ) {
+		// Firstly, determine all potential candidate coordinates. The city may
+		// also build buildings in a margin around its border, but only alongside
+		// roads that already exist there. Roads are built only inside the border.
+		const sint16 margin = (sint16)city_growth_margin;
+		vector_tpl<koord> candidates( (uint32)((ur.x - lo.x + 1 + 2 * margin) * (ur.y - lo.y + 1 + 2 * margin)) );
+		for(  sint16 j=lo.y - margin;  j<=ur.y + margin;  ++j  ) {
+			for(  sint16 i=lo.x - margin;  i<=ur.x + margin;  ++i  ) {
 				const koord k(i, j);
-				// do not build on any border tile
+				const bool in_city_border = i >= lo.x  &&  i <= ur.x  &&  j >= lo.y  &&  j <= ur.y;
+				// do not build on any map border tile
 				if(  !welt->is_within_limits( k+koord(1,1) )  ||  k.x<=0  ||  k.y<=0  ) {
 					continue;
+				}
+
+				// Do not build in another city's territory, and do not let the
+				// border expansion caused by a margin building overlap another
+				// city's border.
+				if(  !in_city_border  ) {
+					const planquadrat_t* const pl = welt->access(k);
+					if(  pl == NULL  ||  (pl->get_city() != NULL  &&  pl->get_city() != this)  ||  !can_extend_border_to(k)  ) {
+						continue;
+					}
 				}
 
 				// checks only make sense on empty ground
@@ -5932,11 +5993,14 @@ void stadt_t::build(bool new_town, bool map_generation)
 			growth_diag.candidates_checked++;
 #endif
 
-			if (maybe_build_road(k, map_generation)) {
+			const bool in_city_border = k.x >= lo.x  &&  k.x <= ur.x  &&  k.y >= lo.y  &&  k.y <= ur.y;
+			if (in_city_border  &&  maybe_build_road(k, map_generation)) {
 				INT_CHECK("simcity 5095");
 				return;
 			}
-			// not good for road => test for house
+			// Outside the city border, only buildings are allowed: evaluate the
+			// house rules directly. Inside, a failed road test falls through to
+			// the house rules as before.
 
 			// Do not build next to a runway
 			karte_t::runway_info ri = welt->check_nearby_runways(k);
