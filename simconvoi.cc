@@ -301,6 +301,9 @@ convoi_t::convoi_t(player_t* player) : vehicle(max_vehicle, NULL)
 
 	self = convoihandle_t(this);
 	init(player);
+	// Start the first salary period at the moment the convoy is created. Loading
+	// restores the saved point in rdwr().
+	last_salary_point_ticks = welt->get_ticks();
 	cached_max_physical_speed = 0;
 	cached_max_physical_weight.clear();
 	set_name( "Unnamed" );
@@ -2650,7 +2653,9 @@ void convoi_t::step()
 			if (state == REPLENISHING)
 			{
 				// step() returns early while wait_lock > 0, so the replenishment
-				// dwell has expired. Apply the ordinary loading and departure rules.
+				// dwell has expired. Restore the counters at completion, then
+				// apply the ordinary loading and departure rules.
+				complete_replenishment();
 				state = LOADING;
 			}
 			laden();
@@ -2992,10 +2997,16 @@ void convoi_t::advance_schedule(bool lookahead)
 		}
 		else
 		{
-			// Is this convoy empty? If so, skip a non-depot stop.
+			// Is this convoy empty and does it have nothing else to do? If so,
+			// skip a non-depot stop. A forced range stop is never skipped, and a
+			// facility stop is not skipped when the convoy needs to replenish
+			// there: replenishment is something to do even with no cargo.
 			// Conditional skip has no effect at a reversing stop: skipping it
 			// would move the turning point of the schedule.
-			if (get_loading_level() == 0 && !schedule->is_reversing_stop(schedule->get_current_stop()))
+			if (get_loading_level() == 0
+				&& !schedule->is_reversing_stop(schedule->get_current_stop())
+				&& !schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop)
+				&& !needs_replenishment_here())
 			{
 				advance_schedule_internal(lookahead);
 				skip = schedule->get_current_entry().is_flag_set(schedule_entry_t::conditional_skip);
@@ -3767,6 +3778,8 @@ vehicle_t* convoi_t::substitute_vehicle(vehicle_t* new_vehicle, uint8 index)
 
 bool convoi_t::add_vehicle(vehicle_t *v, uint8 pos)
 {
+	// Close the salary period at the old staffing before the vehicle set changes.
+	book_salaries();
 	pos = min(pos, vehicle_count);
 
 	vehicle_t* const previous_leading_vehicle = front();
@@ -3860,11 +3873,15 @@ uint8 convoi_t::get_vehicle_index(vehicle_t* v) const
 
 void convoi_t::remove_vehicle(vehicle_t* v)
 {
+	// Close the salary period at the old staffing before the vehicle set changes.
+	book_salaries();
 	remove_vehicle_at(get_vehicle_index(v));
 }
 
 vehicle_t *convoi_t::remove_vehicle_at(uint16 i)
 {
+	// Close the salary period at the old staffing before the vehicle set changes.
+	book_salaries();
 	const bool update_name = i == vehicle_count - 1;
 	vehicle_t* previous_leading_vehicle = front();
 
@@ -6599,6 +6616,19 @@ void convoi_t::laden() //"load" (Babelfish)
 	if(wait_lock == 0)
 	{
 		wait_lock = WTT_LOADING;
+	}
+
+	// Replenishment runs alongside loading: the stop lasts at least the
+	// limiting replenishment time, and the ordinary loading rules still apply.
+	if (state == LOADING && needs_replenishment_here())
+	{
+		const uint32 replenishment_seconds = get_limiting_replenishment_time();
+		if (replenishment_seconds > 0)
+		{
+			state = REPLENISHING;
+			const sint64 replenishment_ticks = welt->get_seconds_to_ticks(replenishment_seconds);
+			wait_lock = max(wait_lock, (sint32)min(replenishment_ticks, (sint64)SINT32_MAX_VALUE));
+		}
 	}
 }
 
@@ -9431,8 +9461,111 @@ void convoi_t::calc_min_range()
 	min_range = min;
 }
 
+uint16 convoi_t::get_min_remaining_range() const
+{
+	bool found = false;
+	uint16 min = 0;
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		const uint32 range = vehicle[i]->get_desc()->get_range();
+		if (range == 0)
+		{
+			continue;
+		}
+		const uint32 since = vehicle[i]->get_km_since_last_replenish();
+		const uint16 remaining = since < range ? (uint16)(range - since) : 0;
+		if (!found || remaining < min)
+		{
+			min = remaining;
+			found = true;
+		}
+	}
+	return min;
+}
+
+uint32 convoi_t::get_limiting_replenishment_time() const
+{
+	uint32 longest = 0;
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		if (vehicle[i]->get_desc()->get_range() == 0)
+		{
+			continue;
+		}
+		const uint32 time = vehicle[i]->get_desc()->get_replenishment_seconds();
+		if (time > longest)
+		{
+			longest = time;
+		}
+	}
+	return longest;
+}
+
+bool convoi_t::all_ranged_vehicles_replenished() const
+{
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		if (vehicle[i]->get_desc()->get_range() > 0 && vehicle[i]->get_km_since_last_replenish() != 0)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool convoi_t::needs_replenishment_here() const
+{
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0)
+	{
+		return false;
+	}
+	const uint8 index = schedule->get_current_stop();
+	const waytype_t wt = front()->get_waytype();
+	if (!schedule->is_replenishment_point(index, owner, wt))
+	{
+		return false;
+	}
+	if (schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop))
+	{
+		return !all_ranged_vehicles_replenished();
+	}
+	if (get_min_range() == 0)
+	{
+		return false;
+	}
+	uint8 next_index;
+	bool next_reversed;
+	uint64 distance;
+	if (!schedule->find_next_replenishment_point(owner, wt, index, reverse_schedule, next_index, next_reversed, distance))
+	{
+		// No further facility is reachable; replenish here rather than leave
+		// the convoy without a point.
+		return true;
+	}
+	return distance > (uint64)get_min_remaining_range() * 1000;
+}
+
+void convoi_t::complete_replenishment()
+{
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		if (vehicle[i]->get_desc()->get_range() > 0)
+		{
+			vehicle[i]->reset_replenishment();
+		}
+	}
+}
+
 void convoi_t::calc_direction_steps()
 {
+	// A save can contain a convoy whose vehicles have all been removed; such a
+	// convoy is deleted after loading, but rdwr() calculates its direction steps
+	// first.
+	if (vehicle_count == 0 || vehicle[0] == NULL)
+	{
+		return;
+	}
+
 	const waytype_t wt = vehicle[0]->get_waytype();
 
 	const sint32 top_speed_kmh = speed_to_kmh(get_min_top_speed());
@@ -10487,7 +10620,13 @@ void convoi_t::check_departure(halthandle_t halt)
 	const sint64 reversing_time = schedule->get_current_entry().reverse > 0 ? (sint64)calc_reverse_delay() : 0ll;
 	bool running_late = false;
 	sint64 go_on_ticks_waiting = WAIT_INFINITE;
-	const sint64 earliest_departure_time = arrival_time + ((sint64)current_loading_time - reversing_time);
+	// Replenishment overlaps loading: the stop lasts at least the limiting
+	// replenishment time, so the departure deadline is the later of the two.
+	const sint64 replenishment_time = state == REPLENISHING
+		? welt->get_seconds_to_ticks(get_limiting_replenishment_time())
+		: 0;
+	const sint64 service_time = max((sint64)current_loading_time, replenishment_time);
+	const sint64 earliest_departure_time = arrival_time + (service_time - reversing_time);
 	if(go_on_ticks == WAIT_INFINITE)
 	{
 		if(haltestelle_t::get_halt(get_pos(), get_owner()) != haltestelle_t::get_halt(schedule->get_current_entry().pos, get_owner()))
@@ -10971,21 +11110,37 @@ void convoi_t::book_salaries()
 	// in the convoy even if different players own individual vehicles. This is probably a
 	// necessary assumption.
 
+	if (welt->is_destroying() || get_owner() == NULL)
+	{
+		return;
+	}
+	if (last_salary_point_ticks == 0 || get_vehicle_count() == 0)
+	{
+		last_salary_point_ticks = welt->get_ticks();
+		return;
+	}
+
 	const sint64 delta_ticks = (welt->get_ticks() - last_salary_point_ticks) + 1000; // + 1000 to prevent rounding down for trivial differences.
 	const sint64 percentage_of_month = (delta_ticks * 100ll) / welt->ticks_per_world_month;
 
-	book(-(sint64)get_salaries(percentage_of_month), convoi_t::CONVOI_OPERATIONS);
+	const sint64 salaries = get_salaries(percentage_of_month);
+	book(-salaries, convoi_t::CONVOI_OPERATIONS);
+
+	const waytype_t wt = get_schedule() != NULL
+		? get_schedule()->get_waytype()
+		: front()->get_desc()->get_waytype();
+	get_owner()->book_staff_costs(-salaries, wt);
 
 	last_salary_point_ticks = welt->get_ticks();
 }
 
-uint32 convoi_t::get_salaries(sint64 percentage_of_month)
+sint64 convoi_t::get_salaries(sint64 percentage_of_month)
 {
 	if (!get_vehicle_count()) {
 		return 0;
 	}
 
-	uint32 sum=0;
+	sint64 sum=0;
 
 	for (uint8 i = 0; i < 255; i++)
 	{

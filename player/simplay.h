@@ -125,6 +125,14 @@ protected:
 	sint64 add_maintenance(sint64 change, maintenance_series series, waytype_t const wt=ignore_wt);
 
 	/**
+	 * Adds or removes building staff headcount.
+	 * @param change staff change in hundredths of a person
+	 * @param staff_type pakset staff type index
+	 * @param wt type of transport used for accounting statistics
+	 */
+	void add_staff(sint64 change, uint8 staff_type, waytype_t const wt=ignore_wt);
+
+	/**
 	 * Is this player an AI player?
 	 */
 	bool active;
@@ -212,6 +220,13 @@ public:
 	 * @param wt type of transport used for accounting statistics
 	 */
 	void book_running_costs(const sint64 amount, const waytype_t wt=ignore_wt);
+
+	/**
+	 * Adds vehicle staff costs to accounting statistics and the cash balance.
+	 * @param amount How much does it cost
+	 * @param wt type of transport used for accounting statistics
+	 */
+	void book_staff_costs(const sint64 amount, const waytype_t wt=ignore_wt);
 
 	/**
 	 * Adds traveled distance of convoy/vehicle to player statistics.
@@ -355,6 +370,16 @@ public:
 			return player->add_maintenance(change, series, wt);
 		}
 		return 0;
+	}
+
+	/**
+	 * This is safe to be called with player==NULL.
+	 */
+	static void add_staff(player_t *player, sint64 const change, uint8 staff_type, waytype_t const wt=ignore_wt)
+	{
+		if(player) {
+			player->add_staff(change, staff_type, wt);
+		}
 	}
 
 	/**

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29)
+verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29); building staff booking separated from maintenance (2026-11-29)
 ---
 # Way maintenance accounting
 
@@ -119,6 +119,10 @@ capability measures, the reference-descriptor search and the callers are in
   contribute only to `MS_BUILDINGS`; a way, bridge, tunnel, wayobject, road sign, pier or
   powerline contributes only to `MS_INFRASTRUCTURE`. No contribution may be added to both
   totals.
+- Building staff is a separate recurring cost and is **not** part of this array.
+  `gebaeude_t::book_staff` records the whole building's staff once in
+  `finance_t::staff_hundredths`; `finance_t::get_staff_costs_with_bits` charges it from
+  `staff.tab`. Do not add a staff value to `MS_BUILDINGS`.
 - Only bridge and tunnel construction and removal change which object books a tile: the two
   way transfer operations above, and the powerline suppression above (tunnels only). A way
   whose ground can no longer be found is treated as having no bridge or tunnel.

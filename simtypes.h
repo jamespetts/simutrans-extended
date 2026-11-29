@@ -45,6 +45,10 @@
 #define DELETED = delete
 #define OVERRIDE override
 
+/// Staff types are pakset-defined uint8 indices. The salary table and every
+/// staffing map use the same range, so 255 is the largest usable type count.
+#define MAX_STAFF_TYPES 255
+
 #include <stdint.h> // intptr_t (standard)
 #include <stddef.h> // ptrdiff_t, intptr_t (Microsoft)
 

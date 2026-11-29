@@ -1520,6 +1520,43 @@ public:
 
 	void calc_min_range();
 	inline uint16 get_min_range() const { return min_range; }
+	// Scenario-only test hook; see script/api/api_convoy.cc.
+	void set_min_range_for_testing(uint16 range) { min_range = range; }
+
+	/**
+	 * Smallest remaining range among the convoy's vehicles with a non-zero
+	 * descriptor range, in kilometres, saturating at zero. Returns zero when no
+	 * vehicle has a non-zero range.
+	 */
+	uint16 get_min_remaining_range() const;
+
+	/**
+	 * Longest replenishment time among the convoy's vehicles with a non-zero
+	 * descriptor range, in seconds. Returns zero when no vehicle has a range.
+	 */
+	uint32 get_limiting_replenishment_time() const;
+
+	/**
+	 * True when every vehicle with a non-zero descriptor range has a zero
+	 * km_since_last_replenish counter. A convoy with no ranged vehicle is
+	 * vacuously replenished.
+	 */
+	bool all_ranged_vehicles_replenished() const;
+
+	/**
+	 * True when the convoy should replenish at its current schedule visit. A
+	 * forced range stop replenishes unless every ranged vehicle is already
+	 * replenished. Otherwise the convoy replenishes at a facility when the
+	 * schedule distance to the next replenishment point exceeds its limiting
+	 * remaining range.
+	 */
+	bool needs_replenishment_here() const;
+
+	/**
+	 * Resets km_since_last_replenish on every vehicle with a non-zero range.
+	 * Called when the replenishment dwell completes.
+	 */
+	void complete_replenishment();
 
 	//@author: jamespetts
 	uint32 calc_longest_min_loading_time();
@@ -1680,7 +1717,7 @@ protected:
 public:
 
 	// Also used in UI as a reference value
-	uint32 get_salaries(sint64 percentage_of_month);
+	sint64 get_salaries(sint64 percentage_of_month);
 
 	bool check_triggered_condition(uint16 value) const { return value & conditions_bitfield; }
 	void set_triggered_conditions(uint16 value) { conditions_bitfield |= value; }

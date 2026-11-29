@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29)
+verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29)
 ---
 # Economy, finance & passengers
 
@@ -102,6 +102,14 @@ display. All money paths work in Simucents. [CODE]
   `MS_BUILDINGS` and `MS_INFRASTRUCTURE` price series; the month change applies each series
   once. It is rebuilt from the map objects on load rather than saved
   ([way-maintenance-accounting](way-maintenance-accounting.md));
+- `staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`, the building staff headcount in hundredths
+  of a person per transport type and staff type. `player_t::add_staff` updates it when a
+  building is constructed, loaded, removed or transferred. The month change calls
+  `finance_t::get_staff_costs_with_bits`, which multiplies each nonzero entry by
+  `karte_t::get_staff_salary`, applies `karte_t::calc_adjusted_monthly_figure` and divides
+  by 100 to whole Simucents; it does not apply a `prices.tab` series. Vehicle staff is booked directly to
+  `ATV_STAFF_COST` by `convoi_t::book_salaries`. Both are described in
+  [ex-15 economy](ex-15/economy-and-vehicles.md);
 - the Asset Ledger, Tax Written-Down Pool and Term Instruments described in
   [cost-of-capital](cost-of-capital.md).
 
@@ -116,13 +124,15 @@ Money Message ([cost-of-capital](cost-of-capital.md)) or an asset update. [CODE]
 `finance_t::new_month` performs, in order: `calc_finance_history` (derives the aggregate
 entries: revenue, expenditure, operating profit, profit, margin, net wealth), the monthly
 history roll, the yearly roll in January, the Term Instrument interest and principal, the
-Overdraft interest, corporation tax, infrastructure maintenance, asset depreciation and the tax
-allowance. `player_t::new_month` then recomputes the vehicle value with `player_t::calc_assets`,
+Overdraft interest, corporation tax, infrastructure maintenance, building staff cost, asset
+depreciation and the tax allowance. Vehicle staff is booked by each consist's
+`convoi_t::book_salaries` after the player month change. `player_t::new_month` then recomputes the
+vehicle value with `player_t::calc_assets`,
 recalculates the Credit Limits and the Credit Rating, and raises the insolvency warnings.
 [CODE]
 
-Interest, tax and maintenance are booked as negative amounts, so an expense reduces
-`account_balance` and the profit entries directly. [CODE]
+Interest, tax, maintenance and staff costs are booked as negative amounts, so an expense
+reduces `account_balance` and the profit entries directly. [CODE]
 
 **Credit Limits.** `finance_t::calc_credit_limits` sets a negative hard limit as the worse
 (more negative) of `credit_limit_by_profits` and `credit_limit_by_assets`, and a soft limit at

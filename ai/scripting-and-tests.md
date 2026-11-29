@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29)
 ---
 # Scripting & tests
 
@@ -40,7 +40,8 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   schedule, consist-order, convoy-observation, maintenance-read-model, player-finance-history and
   signalling API tests.
   [EXECUTION-VERIFIED:2026-11-14, 81 of 81 tests; 2026-11-24, 82 of 82 tests; 2026-11-27, 83 of
-  83 tests then 84 of 84 tests; all run with `-nomidi`].
+  83 tests then 84 of 84 tests; 2026-11-29, 84 of 84 after the building and vehicle staff changes; all run
+  with `-nomidi`].
 - The API was ported from Standard. Extended schedule entries and complete consist orders are
   script-accessible, but other Extended fields remain incomplete, including parts of the
   line/convoy/replacement read model. Use the exported declarations in `script/api/` as the
@@ -415,6 +416,8 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
 - [consist-recombination](scripting-and-tests/consist-recombination.md) — read when running,
   extending or debugging the recombination runtime fixture (`tests/pending-runtime/`), its harnesses,
   cases or reload runners.
+- [staff-costs](scripting-and-tests/staff-costs.md) — read when running, extending or debugging the
+  building staff cost test, its synthetic building pak or its accumulator assertions.
 - [road-vehicle-operations implementation](road-vehicle-operations/implementation.md#tests) — read
   when running the `road-cases/` group of the pending-runtime fixture (`single-run`,
   `trigger-wait`, `trigger-timeout`, `moving-gap`, `overtake`, `junction`, `crossroads`, `queue`, `stop-release`,

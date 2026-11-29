@@ -387,6 +387,38 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	uint8 number_of_classes_jobs = min(255, class_proportions_jobs.get_count());
 	total_len += 1;
 
+	// Staff. The count is for the whole building, not per tile. staff[N] is a
+	// whole-person count and is stored in hundredths; staff_hundredths[N] is
+	// stored directly and takes precedence for the same type.
+	typedef inthashtable_tpl<uint8, uint32, N_BAGS_SMALL> staff_map;
+	staff_map staff_types;
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+	{
+		char buf[40];
+		sprintf(buf, "staff_hundredths[%u]", (uint32)staff_type);
+		sint32 staff_hundredths = obj.get_int(buf, -1);
+		if (staff_hundredths < 0)
+		{
+			sprintf(buf, "staff[%u]", (uint32)staff_type);
+			const sint32 staff = obj.get_int(buf, -1);
+			if (staff >= 0)
+			{
+				staff_hundredths = staff * 100;
+			}
+		}
+		if (staff_hundredths > 0)
+		{
+			staff_types.put((uint8)staff_type, (uint32)staff_hundredths);
+			total_len += 5;
+		}
+	}
+	const uint8 staff_type_count = (uint8)staff_types.get_count();
+	const bool has_staff = staff_type_count != 0;
+	if (has_staff)
+	{
+		total_len += 1;
+	}
+
 	//pier interactions
 	uint32 pier_deck_mask = obj.get_int("pier_deck_mask",0xFFFF0000);
 	uint32 pier_sub_1_mask = obj.get_int("pier_sub_1_mask",0);
@@ -503,7 +535,10 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// 0x800: 15x - time-based stop comfort and comfort capacity
 	// 0xA00: 64-bit price appended after the existing fields. The reader
 	// derives Extended object version 9 from this step count.
-	version += 0xA00;
+	// 0xB00: staff count and staff entries appended after the price. Emitted
+	// only for buildings that declare staff, so staff-free paks stay readable
+	// by older engines.
+	version += has_staff ? 0xB00 : 0xA00;
 
 	int pos = 0;
 
@@ -632,6 +667,23 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// layout.
 	node.write_uint64(fp, (uint64)price, pos);
 	pos += sizeof(uint64);
+
+	if (has_staff)
+	{
+		// Extended version 10 appends the staff count and the staff entries.
+		node.write_uint8(fp, staff_type_count, pos);
+		pos += sizeof(uint8);
+		for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+		{
+			if (staff_types.is_contained((uint8)staff_type))
+			{
+				node.write_uint8(fp, (uint8)staff_type, pos);
+				pos += sizeof(uint8);
+				node.write_uint32(fp, staff_types.get((uint8)staff_type), pos);
+				pos += sizeof(uint32);
+			}
+		}
+	}
 
 	// probably add some icons, if defined
 	slist_tpl<string> cursorkeys;

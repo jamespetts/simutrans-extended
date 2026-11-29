@@ -305,6 +305,11 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 	 */
 	register_method_fv(vm, &get_player_stat, "get_vehicle_maintenance", freevariable<sint32,sint32,bool>(ATV_VEHICLE_MAINTENANCE, TT_ALL, true), true);
 	/**
+	 * Get monthly statistics of building and vehicle staff costs.
+	 * @returns array, index [0] corresponds to current month, in credits
+	 */
+	register_method_fv(vm, &get_player_stat, "get_staff_costs",       freevariable<sint32,sint32,bool>(ATV_STAFF_COST, TT_ALL, true), true);
+	/**
 	 * Get monthly statistics of costs for vehicle purchase.
 	 * @returns array, index [0] corresponds to current month, in credits
 	 */
@@ -472,6 +477,13 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method_fv(vm, &finance_t::get_maintenance_with_bits_unadjusted, "get_current_maintenance_unadjusted", freevariable<uint8>(TT_ALL));
+		/**
+		 * Returns the current monthly staff cost [in 1/100 cr] after the
+		 * month-length adjustment and before any prices.tab index. Building and
+		 * vehicle staff are both included.
+		 * @ingroup scen_only
+		 */
+		register_method_fv(vm, &finance_t::get_staff_costs_with_bits, "get_current_staff_cost", freevariable<uint8>(TT_ALL));
 	}
 	/**
 	 * Returns the current account balance.

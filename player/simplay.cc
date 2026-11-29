@@ -151,6 +151,18 @@ sint64 player_t::add_maintenance(sint64 change, maintenance_series series, wayty
 }
 
 
+void player_t::add_staff(sint64 change, uint8 staff_type, waytype_t const wt)
+{
+#ifdef MULTI_THREAD
+		pthread_mutex_lock( &load_mutex  );
+#endif
+	finance->book_staff(change, staff_type, wt);
+#ifdef MULTI_THREAD
+		pthread_mutex_unlock( &load_mutex  );
+#endif
+}
+
+
 void player_t::add_money_message(const sint64 amount, const koord pos)
 {
 	if(amount != 0  &&  player_nr != 1) {
@@ -213,6 +225,11 @@ void player_t::book_way_length(const sint64 len, const waytype_t wt)
 void player_t::book_running_costs(const sint64 amount, const waytype_t wt)
 {
 	finance->book_running_costs(amount, wt);
+}
+
+void player_t::book_staff_costs(const sint64 amount, const waytype_t wt)
+{
+	finance->book_staff_costs(amount, wt);
 }
 
 void player_t::book_convoy_distance(const sint64 distance, const waytype_t wt, uint8 vehicle_count)
@@ -593,8 +610,9 @@ bool player_t::new_month()
 		}
 	}
 
-	// subtract maintenance after insolvency check
-	finance->book_account( -finance->get_maintenance_with_bits(TT_ALL) );
+	// subtract maintenance and building staff costs after the insolvency check
+	finance->book_account( -(finance->get_maintenance_with_bits(TT_ALL)
+		+ finance->get_staff_costs_with_bits(TT_ALL)) );
 
 	// company gets older ...
 	player_age ++;
@@ -1467,6 +1485,14 @@ void player_t::take_over(player_t* target_player)
 				target_player->get_finance()->get_maintenance(tt, (maintenance_series)series),
 				(maintenance_series)series,
 				finance_t::translate_tt_to_waytype(tt));
+		}
+		for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+		{
+			const sint64 staff_hundredths = target_player->get_finance()->get_staff_hundredths(tt, (uint8)staff_type);
+			if (staff_hundredths != 0)
+			{
+				finance->book_staff(staff_hundredths, (uint8)staff_type, finance_t::translate_tt_to_waytype(tt));
+			}
 		}
 		if (i >= TT_MAX_VEH) continue;
 		finance->book_convoi_number(

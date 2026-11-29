@@ -56,6 +56,7 @@ static image_id get_symbol_image(tooltip_symbol_t symbol)
 				return skinverwaltung_t::tooltip_restriction->get_image_id(0);
 			}
 			return skinverwaltung_t::alerts != NULL ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY;
+		case TOOLTIP_SYMBOL_STAFF:        desc = skinverwaltung_t::staff_cost; break;
 		case TOOLTIP_SYMBOL_TOTAL:        desc = skinverwaltung_t::tooltip_total != NULL ? skinverwaltung_t::tooltip_total : skinverwaltung_t::tooltip_cost; break;
 		default: break;
 	}

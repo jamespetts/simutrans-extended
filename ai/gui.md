@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); floating chart readout boxes (2026-11-29)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29)
 ---
 # GUI
 
@@ -157,6 +157,17 @@ the same relative order.
   by the affordability check in `tool_build_way_t::do_work`. The bridge, tunnel, way
   object and road sign drag estimates use the same bubble; the bridge and road sign
   estimates build their own component lists because they do not use `calc_costs`.
+- Building staff tooltips use `tooltip_add_staff_breakdown` (simtool.cc). It
+  adds a plain `Staff` title line, one indented `add_money` line per staff type
+  using the short `Staff type N` name and headcount, then that type's monthly
+  wage, and a final `Total staff wages` line with `total = true`. Each staff
+  type line uses `TOOLTIP_SYMBOL_STAFF`; the title does not. The engine has one
+  generic `StaffCost` glyph, not per-grade artwork, so every staff type line
+  repeats that glyph. The long `staff_type_N_description` text is reserved for
+  the prices table tooltip, where the reader needs the grade definition. Staff
+  is a whole-building value, so it is not multiplied by the tile count. The symbol
+  resolves to `skinverwaltung_t::staff_cost`, the theme key `StaffCost`; a theme
+  without that image shows a text-only line.
 - The line symbols that have dedicated theme images are theme `menu` images
   registered in `simskin.cc` as `TooltipCost`, `TooltipForge`,
   `TooltipMaintenance`, `TooltipSpeed`, `TooltipWeight`, `TooltipDurability`,
@@ -167,6 +178,8 @@ the same relative order.
   `TooltipForge`, `TooltipMaintenance`, `TooltipSpeed`, `TooltipWeight`,
   `TooltipDurability`, `TooltipTrees`, `TooltipStructures`,
   `TooltipRestriction`, `TooltipTotal` and `TooltipLand`, to cells of the sheet.
+  `StaffCost` is a separate `menu` image in `symbols.png` (cell `symbols.7.7`
+  in the shipped theme sources), not in `tooltip-symbols.png`.
   The cost symbol is a gold coin with a low-contrast cent sign. The restriction
   symbol is a red warning triangle; its visible area is slightly larger than the
   24-pixel round symbols, so it remains legible in a large theme.

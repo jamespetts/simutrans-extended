@@ -763,6 +763,10 @@ gebaeude_t* hausbauer_t::build(player_t* player, koord3d pos, int org_layout, co
 	if(desc->get_type()==building_desc_t::monument) {
 		unbuilt_monuments.remove( desc );
 	}
+	if (first_building != NULL)
+	{
+		first_building->book_staff();
+	}
 	return first_building;
 }
 
@@ -929,6 +933,7 @@ gebaeude_t *hausbauer_t::build_station_extension_depot(player_t *player, koord3d
 
 	// update minimap
 	minimap_t::get_instance()->calc_map_pixel(gb->get_pos().get_2d());
+	gb->book_staff();
 
 	return gb;
 }

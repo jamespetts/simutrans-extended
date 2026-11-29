@@ -380,3 +380,9 @@ name=TooltipRestriction
 copyright=Simutrans-Extended
 Image[0]=> tooltip-symbols.2.2
 -------
+
+-------
+Obj=menu
+name=StaffCost
+copyright=Simutrans-Extended
+Image[0]=> symbols.7.7

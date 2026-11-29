@@ -280,3 +280,9 @@ Image[0]=> tooltip-symbols-large.2.1
 Obj=menu
 name=TooltipRestriction
 Image[0]=> tooltip-symbols-large.2.2
+
+-------
+Obj=menu
+name=StaffCost
+copyright=Simutrans-Extended
+Image[0]=> symbols-large.7.7

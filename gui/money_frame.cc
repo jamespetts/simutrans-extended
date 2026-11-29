@@ -57,7 +57,7 @@ static vector_tpl<sint32> bFilterStates;
 
 #define BUTTONSPACE max(D_BUTTON_HEIGHT, LINESPACE)
 
-#define FINANCE_TABLE_ROWS 13
+#define FINANCE_TABLE_ROWS 14
 
 static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 {
@@ -79,7 +79,8 @@ static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 	"Overdraft solvency limit",
 	"Margin (%%)",
 	"Mail-km",
-	"Freight-km"
+	"Freight-km",
+	"Staff"
 };
 
 static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
@@ -102,7 +103,8 @@ static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
   "The overdraft at which the company would be insolvent",
   "Percentage of revenue retained as profit",
   "A measure of the amount of mail transported, expressed in tonne-kilometre",
-  "A measure of the amount of freight transported, expressed in tonne-kilometre"
+  "A measure of the amount of freight transported, expressed in tonne-kilometre",
+  "Staff costs per month"
 };
 
 
@@ -126,7 +128,8 @@ static const uint8 cost_type_color[MAX_PLAYER_COST_BUTTON] =
 	COL_HARD_CREDIT_LIMIT,
 	COL_MARGIN,
 	COL_TRANSPORTED,
-	COL_BROWN
+	COL_BROWN,
+	COL_DARK_SLATEBLUE
 };
 
 
@@ -151,6 +154,7 @@ static const uint8 cost_type[3*MAX_PLAYER_COST_BUTTON] =
 	ATV_PROFIT_MARGIN,              TT_ALL, gui_chart_t::PERCENT,
 	ATV_TRANSPORTED_MAIL,           TT_ALL, gui_chart_t::TON_KM_MAIL,  // all transported mail
 	ATV_TRANSPORTED_GOOD,           TT_ALL, gui_chart_t::TON_KM,   // all transported goods
+	ATV_STAFF_COST,                 TT_ALL, gui_chart_t::MONEY,    // Staff costs
 };
 
 static const sint8 cell_to_buttons[] =
@@ -159,6 +163,7 @@ static const sint8 cell_to_buttons[] =
 	1,  -1,  -1,  -1,  -1,
 	2,  -1,  -1,  -1,  -1,
 	3,  -1,  -1,  -1,  -1,
+	19,  -1,  -1,  -1,  -1,
 	4,  -1,  -1,  -1,  -1,
 	5,  -1,  -1,  -1,  -1,
 	6,  -1,  -1,  11,  -1,
@@ -214,6 +219,7 @@ static const sint8 cell_to_moneylabel[] =
 	-1,   2,   3,  -1,  -1,
 	-1,   4,   5,  -1,  -1,
 	-1,   6,   7,  -1,  -1,
+	-1,  -1,  -1,  -1,  -1,
 	-1,   8,   9,  -1,  -1,
 	-1,  10,  11,  -1,  -1,
 	-1,  12,  13,  -1,  26,

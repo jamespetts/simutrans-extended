@@ -13,6 +13,7 @@
 #include "skin_desc.h"
 //#include "../obj/gebaeude.h"
 #include "../dataobj/koord.h"
+#include "../tpl/inthashtable_tpl.h"
 #include "../tpl/vector_tpl.h"
 
 class building_desc_t;
@@ -251,6 +252,14 @@ class building_desc_t : public obj_desc_timelined_t {
 
 	uint32 class_proportions_sum_jobs;
 
+	/**
+	 * Staff required by the whole building, keyed by pakset staff type and
+	 * measured in hundredths of a person. A building with no staff has an empty
+	 * map and contributes nothing to the player's staff accumulator.
+	 */
+	typedef inthashtable_tpl<uint8, uint32, N_BAGS_SMALL> staff_map;
+	staff_map staff_hundredths;
+
 	uint32 pier_deck_mask; //(future use) can be put on top of pier
 	uint32 pier_sub_1_mask; //piers preexisting for first (ground) floor
 	uint32 pier_sub_2_mask; //piers prexisting for sencond floor
@@ -428,6 +437,36 @@ public:
 	sint64 get_maintenance_milli_nominal() const;
 
 	sint64 get_base_maintenance() const { return maintenance; }
+
+	/**
+	 * Whether this building declares any staff.
+	 */
+	bool has_staff() const { return staff_hundredths.get_count() != 0; }
+
+	/**
+	 * Staff of one type required by the whole building, in hundredths of a
+	 * person. Zero when the descriptor does not declare that type.
+	 */
+	uint32 get_staff_hundredths(uint8 staff_type) const
+	{
+		return staff_hundredths.is_contained(staff_type)
+			? staff_hundredths.get(staff_type)
+			: 0;
+	}
+
+	/**
+	 * Raw monthly wage of one staff type, in hundredths of a Simucent:
+	 * staff_hundredths * salary. The caller applies the month-length
+	 * adjustment and divides by 100 for display.
+	 */
+	sint64 get_staff_cost_hundredths(sint32 monthyear, uint8 staff_type) const;
+
+	/**
+	 * Raw monthly wage of all staff in the building, in hundredths of a
+	 * Simucent. The caller applies the month-length adjustment and divides by
+	 * 100 for display.
+	 */
+	sint64 get_staff_cost_hundredths(sint32 monthyear) const;
 
 	sint64 get_price() const;
 

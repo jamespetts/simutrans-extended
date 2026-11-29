@@ -157,11 +157,14 @@ enum accounting_type_vehicles {
 	ATV_CONVOY_DISTANCE,       ///< Travel distance of convoys
 	ATV_VEHICLE_DISTANCE,      ///< Travel distance of vehicles
 
-	// == The records below must carry over the previous month's data to the new month.
+	// == The records below must carry over the previous month's data to the new month,
+	// except ATV_STAFF_COST, which is reset explicitly in roll_history_month() and
+	// roll_history_year().
 	ATV_CONVOIS,               ///< Number of convois
 	ATV_CARRY_OVER_DATA_TO_NEXT_MON = ATV_CONVOIS,
 	ATV_VEHICLES,              ///< Number of vehicles
 	ATV_WAY_LENGTH,            ///< tile base length for Way kilometreage
+	ATV_STAFF_COST,            ///< Monthly staff cost of owned buildings and vehicles
 
 	ATV_MAX
 };
@@ -264,6 +267,14 @@ class finance_t {
 	sint64 maintenance[TT_MAX][MS_COUNT];
 
 	/**
+	 * Staff required by the player's buildings, in hundredths of a person, per
+	 * transport type and staff type. The month change multiplies each nonzero
+	 * entry by the current salary from staff.tab; no building is visited.
+	 * This array is rebuilt from the map on load, like maintenance[].
+	 */
+	sint64 staff_hundredths[TT_MAX][MAX_STAFF_TYPES];
+
+	/**
 	 * Book value of the fixed assets used for the credit assessment, pooled
 	 * per transport type. Excludes vehicles, which are valued separately by
 	 * their sale value.
@@ -355,6 +366,20 @@ public:
 		maintenance[tt][series] += change;
 		maintenance[TT_ALL][series] += change;
 		return maintenance[tt][MS_BUILDINGS] + maintenance[tt][MS_INFRASTRUCTURE];
+	}
+
+	/**
+	 * Adds or removes building staff headcount.
+	 * @param change staff change in hundredths of a person
+	 * @param staff_type pakset staff type index
+	 * @param wt waytype for accounting purposes
+	 */
+	inline void book_staff(sint64 change, uint8 staff_type, waytype_t const wt = ignore_wt)
+	{
+		assert(staff_type < MAX_STAFF_TYPES);
+		const transport_type tt = translate_waytype_to_tt(wt);
+		staff_hundredths[tt][staff_type] += change;
+		staff_hundredths[TT_ALL][staff_type] += change;
 	}
 
 	/**
@@ -499,6 +524,18 @@ public:
 		const transport_type tt = translate_waytype_to_tt(wt);
 		veh_year[tt][0][ATV_RUNNING_COST] += amount;
 		veh_month[tt][0][ATV_RUNNING_COST] += amount;
+		account_balance += amount;
+	}
+
+	/**
+	 * Accounts vehicle staff salaries. Building staff is instead accumulated as
+	 * headcount in staff_hundredths[] and charged once by new_month().
+	 */
+	inline void book_staff_costs(const sint64 amount, const waytype_t wt)
+	{
+		const transport_type tt = translate_waytype_to_tt(wt);
+		veh_year[tt][0][ATV_STAFF_COST] += amount;
+		veh_month[tt][0][ATV_STAFF_COST] += amount;
 		account_balance += amount;
 	}
 
@@ -879,6 +916,24 @@ public:
 	 * figure at a known price level.
 	 */
 	sint64 get_maintenance_with_bits_unadjusted(transport_type tt=TT_ALL) const;
+
+	/**
+	 * @returns building staff headcount in hundredths for one transport type
+	 * and staff type. Used by takeover and by tests.
+	 */
+	sint64 get_staff_hundredths(transport_type tt, uint8 staff_type) const
+	{
+		assert(tt < TT_MAX);
+		assert(staff_type < MAX_STAFF_TYPES);
+		return staff_hundredths[tt][staff_type];
+	}
+
+	/**
+	 * @returns the monthly building staff cost in whole Simucents, after the
+	 * month-length adjustment. Staff.tab already contains absolute wages, so no
+	 * prices.tab series is applied.
+	 */
+	sint64 get_staff_costs_with_bits(transport_type tt=TT_ALL) const;
 
 	sint64 get_netwealth() const
 	{

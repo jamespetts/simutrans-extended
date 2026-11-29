@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29)
 ---
 # Project general notes
 
@@ -32,6 +32,10 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 only) Policy amounts with no dedicated prices.tab series use `general`: the private car toll,
   the non-revenue component of player way tolls, and powerline revenue. Tolls apportioned from actual
   fare revenue are not indexed again. [CODE ex-15 plus working-tree toll and powerline indexing, 2026-11-29]
+- (ex-15 only) Building staff is a per-player headcount accumulator
+  (`finance_t::staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`), charged from `staff.tab` by
+  `finance_t::get_staff_costs_with_bits` without a prices.tab index. Vehicle and building staff
+  both book to `ATV_STAFF_COST`. [CODE ex-15 plus working-tree staff costs, 2026-11-29]
 
 - (ex-15 only) Vehicle purchases are capital expenditure; all later vehicle work (maintenance,
   overhauls, automatic upgrades) is revenue expenditure, never capitalised. Rule:

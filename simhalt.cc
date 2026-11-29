@@ -4056,6 +4056,19 @@ sint64 haltestelle_t::calc_maintenance() const
 }
 
 
+/**
+ * The staff part of the make-public compensation, in whole Simucents, for the
+ * given number of months. Maintenance is indexed by the buildings price series;
+ * staff wages are absolute and must not be.
+ */
+static sint64 calc_make_public_staff_charge(karte_t *world, const building_desc_t *desc, sint64 months)
+{
+	const sint64 hundredths = desc->get_staff_cost_hundredths(world->get_timeline_year_month());
+	const sint64 adjusted = world->calc_adjusted_monthly_figure(hundredths * months);
+	return adjusted >= 0 ? (adjusted + 50) / 100 : (adjusted - 50) / 100;
+}
+
+
 // changes this to a public transfer exchange stop
 bool haltestelle_t::make_public_and_join(player_t *player)
 {
@@ -4082,6 +4095,13 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 					welt->get_timeline_year_month(),
 					welt->calc_adjusted_monthly_figure(costs * months),
 					price_type::buildings);
+				if (gb->is_staff_booked())
+				{
+					// Staff is a whole-building cost; only the booking tile adds it.
+					// Keep the running total in thousandths of a Simucent so the
+					// maintenance part is not rounded per building.
+					total_charge += calc_make_public_staff_charge(welt, desc, months) * MAINTENANCE_MILLI_SCALE;
+				}
 				if(!player->can_afford(total_charge / MAINTENANCE_MILLI_SCALE))
 				{
 					// We can't afford this.  Bail out.
@@ -4102,13 +4122,15 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 				const sint64 costs = desc->get_maintenance_milli_nominal();
 				const sint64 months = compensate ? 1 : welt->get_settings().cst_make_public_months;
 				player_t::add_maintenance( gb_player, -costs, MS_BUILDINGS, gb->get_waytype() );
+				gb->transfer_staff(gb_player, public_owner);
 				gb->set_owner(public_owner);
 				gb->set_flag(obj_t::dirty);
 				player_t::add_maintenance(public_owner, costs, MS_BUILDINGS, gb->get_waytype() );
 				const sint64 charge = welt->get_inflation_adjusted_price(
 					welt->get_timeline_year_month(),
 					welt->calc_adjusted_monthly_figure(costs * months),
-					price_type::buildings) / MAINTENANCE_MILLI_SCALE;
+					price_type::buildings) / MAINTENANCE_MILLI_SCALE
+					+ (gb->is_staff_booked() ? calc_make_public_staff_charge(welt, desc, months) : 0);
 				if(!compensate)
 				{
 					// Player is voluntarily turning this over to the public player:
@@ -4178,15 +4200,18 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 				// there are also water tiles, which may not have a building
 				player_t *gb_player=gb->get_owner();
 				if(public_owner!=gb_player) {
-					const sint64 costs = gb->get_tile()->get_desc()->get_maintenance_milli_nominal();
+					const building_desc_t *desc = gb->get_tile()->get_desc();
+					const sint64 costs = desc->get_maintenance_milli_nominal();
 					const sint64 months = welt->get_settings().cst_make_public_months;
 
 					player_t::add_maintenance( gb_player, -costs, MS_BUILDINGS, gb->get_waytype() );
+					gb->transfer_staff(gb_player, public_owner);
 
 					const sint64 charge = welt->get_inflation_adjusted_price(
 						welt->get_timeline_year_month(),
 						welt->calc_adjusted_monthly_figure(costs * months),
-						price_type::buildings) / MAINTENANCE_MILLI_SCALE;
+						price_type::buildings) / MAINTENANCE_MILLI_SCALE
+						+ (gb->is_staff_booked() ? calc_make_public_staff_charge(welt, desc, months) : 0);
 					player_t::book_construction_costs(gb_player,         charge, gr->get_pos().get_2d(), gb->get_waytype());
 					player_t::book_construction_costs(public_owner, -charge, koord::invalid, gb->get_waytype());
 
@@ -7417,6 +7442,24 @@ bool haltestelle_t::is_using() const {
 	for (uint8 i = 0; i < 3; i++) {
 		count += financial_history[i][HALT_CONVOIS_ARRIVED];
 		if (count > 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool haltestelle_t::can_replenish(waytype_t wt) const
+{
+	for (tile_t const &tile : tiles)
+	{
+		const gebaeude_t *building = tile.grund->get_building();
+		if (building == NULL)
+		{
+			continue;
+		}
+		const building_desc_t *desc = building->get_tile()->get_desc();
+		if (desc->replenish_enable() && desc->get_finance_waytype() == wt)
+		{
 			return true;
 		}
 	}

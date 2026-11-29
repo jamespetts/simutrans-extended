@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs (2026-11-29)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -135,11 +135,26 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 
 ## Staff costs — IMPLEMENTED
 
-- staff.tab: wages per staff type per year with linear interpolation; read and salary deduction
-  implemented (Jun 2022 [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg200693.html]).
-- Model: drivers + staff_hundredths (fractional staff in hundredths, rounded up per convoy);
-  multiple_working_type lets multiple powered units need one driver (`convoi_t::book_salaries` /
-  get_salaries); layover time discounts salaries (last_salary_point_ticks).
+- staff.tab: wages per staff type per year with linear interpolation; read by
+  `karte_t::staff_init` and returned by `karte_t::get_staff_salary` (Jun 2022
+  [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg200693.html]).
+- Vehicle staff: `vehicle_desc_t::staff_hundredths` and `drivers` (fractional staff in
+  hundredths, rounded up per consist); `multiple_working_type` lets multiple powered units
+  need one driver; layover time discounts salaries (`last_salary_point_ticks`).
+  `convoi_t::book_salaries` prorates by elapsed ticks, calls
+  `player_t::book_staff_costs` to debit the owner, and records the cost in
+  `ATV_STAFF_COST`; `convoi_t::get_salaries` returns `sint64`. The salary period is closed
+  before a consist's vehicle set changes (`convoi_t::add_vehicle`, `remove_vehicle` and
+  `remove_vehicle_at` call `book_salaries`), and new consists start their period at creation.
+- Building staff: `building_desc_t::staff_hundredths` reads `.dat` keys `staff[N]` and
+  `staff_hundredths[N]` for the whole building (not per tile). `gebaeude_t::book_staff`
+  books the descriptor counts once into `finance_t::staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`;
+  `finance_t::get_staff_costs_with_bits` multiplies each nonzero type by
+  `karte_t::get_staff_salary`, applies `karte_t::calc_adjusted_monthly_figure` and divides
+  by 100 to whole Simucents. Staff.tab is absolute, so no prices.tab series is applied. The monthly charge is
+  booked to `ATV_STAFF_COST`; construction, load, demolition, ownership transfer and
+  headquarters upgrade move the booking through `gebaeude_t::book_staff`,
+  `unbook_staff` and `transfer_staff`.
 - Open: Matthew's staff-as-objects alternative has no recorded resolution
   [FORUM:https://forum.simutrans.com/index.php/topic,16980.msg200606.html].
 

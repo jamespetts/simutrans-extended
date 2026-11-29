@@ -137,6 +137,15 @@ bool building_enables(const building_desc_t* desc, uint8 which)
 	return desc ? desc->get_enabled() & which : 0;
 }
 
+
+SQInteger building_get_staff_hundredths(HSQUIRRELVM vm)
+{
+	const building_desc_t* desc = param<const building_desc_t*>::get(vm, 1);
+	const uint8 staff_type = param<uint8>::get(vm, 2);
+	sq_pushinteger(vm, desc ? desc->get_staff_hundredths(staff_type) : 0);
+	return 1;
+}
+
 SQInteger building_get_size(HSQUIRRELVM vm)
 {
 	const building_desc_t* desc = param<const building_desc_t*>::get(vm, 1);
@@ -621,6 +630,11 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 * @typemask coord(integer)
 	 */
 	register_function(vm, building_get_size, "get_size", 2,  "x i");
+	/**
+	 * @return staff of one type required by the whole building, in hundredths
+	 * of a person
+	 */
+	register_function(vm, building_get_staff_hundredths, "get_staff_hundredths", 2, "x i");
 	/**
 	 * @return monthly maintenance cost
 	 */

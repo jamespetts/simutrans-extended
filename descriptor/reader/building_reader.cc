@@ -335,7 +335,7 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->allow_underground = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version > 9)
+			if(extended_version > 10)
 			{
 				dbg->fatal( "building_reader_t::read_node()","Incompatible pak file version for Simutrans-Extended, number %i", extended_version );
 			}
@@ -408,6 +408,29 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 					dbg->fatal("building_reader_t::read_node()", "truncated appended price field");
 				}
 				desc->price = decode_sint64(p);
+			}
+			if (extended_version >= 10)
+			{
+				// Extended version 10 appends the staff count and entries.
+				if (p + 1 > desc_buf + node.size)
+				{
+					dbg->fatal("building_reader_t::read_node()", "truncated staff count field");
+				}
+				const uint8 staff_type_count = decode_uint8(p);
+				for (uint8 i = 0; i < staff_type_count; i++)
+				{
+					if (p + 5 > desc_buf + node.size)
+					{
+						dbg->fatal("building_reader_t::read_node()", "truncated staff entry");
+					}
+					const uint8 staff_type = decode_uint8(p);
+					const uint32 staff_hundredths = decode_uint32(p);
+					if (staff_type >= MAX_STAFF_TYPES)
+					{
+						dbg->fatal("building_reader_t::read_node()", "staff type %i is outside the supported range", (sint32)staff_type);
+					}
+					desc->staff_hundredths.put(staff_type, staff_hundredths);
+				}
 			}
 		}
 		else

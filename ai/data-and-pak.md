@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29)
+verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29)
 ---
 # Data, descriptors & pak format
 
@@ -124,8 +124,19 @@ descriptor/reader/*_reader.cc].
 | Way object | 1 | 2 | `price64` at offset 23; node 31 bytes |
 | Roads sign | 4 | 3 | `base_cost64` at offset 45, `signal_upgrade_cost64` at offset 53; node 61 bytes |
 | Pier | 9 | 4 | `price64` at offset 76; node 84 bytes |
-| Building | 9 | 9 | `price64` after the existing variable-length layout; the node is 82 bytes plus 2 bytes per passenger or job class proportion |
+| Building | 9 | 9, or 10 when staff is declared | `price64` after the existing variable-length layout; version 10 then appends a staff count and `count` pairs of one-byte staff type and four-byte hundredths. The node is 82 bytes plus 2 bytes per passenger or job class proportion, plus the staff tail |
 | Ground object | 1 | 1 | `price64` at offset 16; node 24 bytes |
+
+**Buildings.** `building_writer_t` emits extended version 10 only when the
+descriptor declares staff; otherwise it keeps extended version 9. The staff tail
+follows the appended 64-bit `price`: one `uint8` staff-type count, then for each
+entry one `uint8` staff type and one `uint32` hundredths of a person.
+`building_reader_t` reads the tail when the derived extended version is at least
+10 and rejects a higher version. The count is for the whole building, not per
+tile. The `.dat` keys are `staff[N]` (whole people, multiplied by 100 by the
+writer) and `staff_hundredths[N]` (used directly); `staff_hundredths[N]` takes
+precedence when both are present for the same type. `building_desc_t::calc_checksum`
+includes the staff map.
 
 The **base version** column is the standard Simutrans object version carried in
 the low 11 bits of the version stamp, before `EX_VER` and the Extended steps are

@@ -255,6 +255,70 @@ void gui_building_stats_t::init_stats_table()
 		end_table();
 	}
 
+	const building_desc_t *const desc = building->get_tile()->get_desc();
+	if (desc->has_staff())
+	{
+		new_component<gui_heading_t>("Staff", SYSCOL_TEXT, frame_color, 3)->set_width(D_DEFAULT_WIDTH-D_MARGINS_X-D_H_SPACE);
+		gui_aligned_container_t *staff_table = add_table(3, 0);
+		staff_table->set_spacing(scr_size(1, 1));
+		staff_table->set_table_frame(true, true);
+		new_component<gui_table_header_t>("Type", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		new_component<gui_table_header_t>("Number", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::right);
+		new_component<gui_table_header_t>("Wages", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::right);
+
+		const sint32 monthyear = world()->get_timeline_year_month();
+		sint64 total_hundredths = 0;
+		for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+		{
+			const uint32 hundredths = desc->get_staff_hundredths((uint8)staff_type);
+			if (hundredths == 0)
+			{
+				continue;
+			}
+			const sint64 raw = desc->get_staff_cost_hundredths(monthyear, (uint8)staff_type);
+			total_hundredths += raw;
+			const sint64 adjusted = world()->calc_adjusted_monthly_figure(raw);
+			const sint64 cost = adjusted >= 0 ? (adjusted + 50) / 100 : (adjusted - 50) / 100;
+
+			gui_label_buf_t *lb = new_component<gui_label_buf_t>();
+			char key[32];
+			snprintf(key, sizeof(key), "Staff type %i", (sint32)staff_type);
+			lb->buf().append(translator::translate(key));
+			lb->update();
+
+			lb = new_component<gui_label_buf_t>();
+			if ((hundredths % 100) == 0)
+			{
+				lb->buf().printf("%u", hundredths / 100);
+			}
+			else
+			{
+				lb->buf().printf("%u.%02u", hundredths / 100, hundredths % 100);
+			}
+			lb->set_align(gui_label_t::right);
+			lb->update();
+
+			lb = new_component<gui_label_buf_t>();
+			lb->buf().append_money((double)cost / 100.0);
+			lb->buf().append(translator::translate("/ month"));
+			lb->set_align(gui_label_t::right);
+			lb->update();
+		}
+
+		const sint64 adjusted_total = world()->calc_adjusted_monthly_figure(total_hundredths);
+		const sint64 total = adjusted_total >= 0 ? (adjusted_total + 50) / 100 : (adjusted_total - 50) / 100;
+		new_component<gui_table_header_t>("Total", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		new_component<gui_label_buf_t>();
+		gui_label_buf_t *total_lb = new_component<gui_label_buf_t>();
+		total_lb->buf().append_money((double)total / 100.0);
+		total_lb->buf().append(translator::translate("/ month"));
+		total_lb->set_align(gui_label_t::right);
+		total_lb->update();
+		end_table();
+
+		new_component<gui_margin_t>(0, D_V_SPACE);
+	}
+
 	new_component<gui_margin_t>(0, D_V_SPACE);
 	new_component<gui_divider_t>();
 

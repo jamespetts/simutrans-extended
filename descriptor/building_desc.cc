@@ -163,6 +163,24 @@ sint64 building_desc_t::get_maintenance_milli_nominal() const
 }
 
 
+sint64 building_desc_t::get_staff_cost_hundredths(sint32 monthyear, uint8 staff_type) const
+{
+	return (sint64)get_staff_hundredths(staff_type)
+		* world()->get_staff_salary(monthyear, staff_type);
+}
+
+
+sint64 building_desc_t::get_staff_cost_hundredths(sint32 monthyear) const
+{
+	sint64 total = 0;
+	for (auto const &entry : staff_hundredths)
+	{
+		total += (sint64)entry.value * world()->get_staff_salary(monthyear, entry.key);
+	}
+	return total;
+}
+
+
 sint64 building_desc_t::get_price() const
 {
 	if (scaled_price == PRICE_MAGIC_64)
@@ -222,6 +240,22 @@ void building_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(radius);
 	chk->input(class_proportions.get_count());
 	chk->input(class_proportions_jobs.get_count());
+
+	// Input the staff map in staff-type order so the checksum does not depend on
+	// the hash table's iteration order. Buildings without staff keep the checksum
+	// they had before the staff fields existed.
+	if (has_staff())
+	{
+		chk->input(staff_hundredths.get_count());
+		for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+		{
+			if (staff_hundredths.is_contained((uint8)staff_type))
+			{
+				chk->input((uint8)staff_type);
+				chk->input(staff_hundredths.get((uint8)staff_type));
+			}
+		}
+	}
 }
 
 uint8 building_desc_t::city_building_max_size = 1;

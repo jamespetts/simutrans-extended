@@ -54,6 +54,9 @@ private:
 
 	uint8 remove_ground:1;  // true if ground image can go
 
+	/// True on the one tile object that holds this building's staff booking.
+	uint8 staff_booked:1;
+
 	uint8 anim_frame;
 
 	sint64 construction_start;  // Time in ticks. "Pit" under-construction graphics handled by sync_step()
@@ -264,6 +267,24 @@ public:
 	const gebaeude_t* get_first_tile() const;
 
 	gebaeude_t* access_first_tile();
+
+	/**
+	 * The tile object that owns this building's single staff booking. Unlike
+	 * get_first_tile(), this does not skip tiles without an image, so docks and
+	 * buildings with holes still have exactly one booking tile.
+	 */
+	const gebaeude_t* get_first_tile_for_staff() const;
+
+	/// Book this building's descriptor staff in the owner's accumulator.
+	void book_staff();
+
+	/// Remove this building's descriptor staff from the owner's accumulator.
+	void unbook_staff();
+
+	/// Move the staff booking between owners without changing the headcount.
+	void transfer_staff(player_t *old_owner, player_t *new_owner);
+
+	bool is_staff_booked() const { return staff_booked != 0; }
 
 
 	uint16 get_passengers_generated_visiting() const { return passengers_generated_visiting; }

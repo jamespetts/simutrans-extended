@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29)
+verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29)
 ---
 # Scale factoring (months and tiles)
 
@@ -112,7 +112,10 @@ window's close action [CODE gui/settings_frame.cc:159,185, 2a60e66159].
 The salary table is the only value that `karte_t::set_scale` converts in place from its
 current value instead of from a stored base value. `karte_t::set_scale` therefore records
 the factor it last used and converts salaries only when the factor changes; repeated calls
-at the same factor leave them alone [CODE simworld.cc:3598-3620, 2a60e66159].
+at the same factor leave them alone [CODE simworld.cc:3598-3620, 2a60e66159]. Vehicle and
+building staff both read the same converted table; building headcounts are not scaled
+because they are counts rather than prices [CODE ex-15 plus working-tree building staff
+costs, 2026-11-29].
 
 The engine's start-up search for a demo game (`simu_main`, section "search for demo games")
 loads `env_t::data_dir + env_t::objfilename + "demo.sve"` before the main menu

@@ -157,6 +157,7 @@ static special_obj_tpl<skin_desc_t> const menu_objekte[] = {
 	{ &skinverwaltung_t::reverse_arrows,     "ReverseArrows"  },
 	{ &skinverwaltung_t::search,             "Search"         },
 	{ &skinverwaltung_t::open_window,        "OpenWindow"     },
+	{ &skinverwaltung_t::staff_cost,         "StaffCost"      },
 
 	{ &skinverwaltung_t::tooltip_cost,       "TooltipCost"      },
 	{ &skinverwaltung_t::tooltip_forge,      "TooltipForge"     },
@@ -219,7 +220,6 @@ static special_obj_tpl<skin_desc_t> const fakultative_objekte[] = {
 	{ &skinverwaltung_t::mail_evaluation_icons, "MailEvaluation" },
 	{ &skinverwaltung_t::goods_categories,   "GoodsCategories"},
 	{ &skinverwaltung_t::ind_sector_symbol,  "IndustrySectors" },
-	{ &skinverwaltung_t::staff_cost,         "StaffCost"      },
 	{ NULL, NULL }
 };
 

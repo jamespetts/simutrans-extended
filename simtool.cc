@@ -2953,6 +2953,58 @@ static const char *tooltip_maintenance_label()
 }
 
 
+/**
+ * Adds the building staff breakdown to a structured tooltip: one indented line
+ * per staff type with its headcount and total wage, then the whole-building
+ * total. Staff values are per building, not per tile, and are not indexed by
+ * prices.tab.
+ */
+static void tooltip_add_staff_breakdown(tooltip_t &tooltip, karte_t *world, const building_desc_t *desc)
+{
+	if (desc == NULL || !desc->has_staff())
+	{
+		return;
+	}
+	const sint32 monthyear = world->get_timeline_year_month();
+	tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Staff")).title = true;
+
+	sint64 total_hundredths = 0;
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+	{
+		const uint32 hundredths = desc->get_staff_hundredths((uint8)staff_type);
+		if (hundredths == 0)
+		{
+			continue;
+		}
+		const sint64 raw = desc->get_staff_cost_hundredths(monthyear, (uint8)staff_type);
+		total_hundredths += raw;
+		const sint64 adjusted = world->calc_adjusted_monthly_figure(raw);
+		const sint64 cost = adjusted >= 0 ? (adjusted + 50) / 100 : (adjusted - 50) / 100;
+
+		cbuffer_t label;
+		// The tooltip is a summary. Use the short grade name; the long
+		// staff_type_N_description text belongs in the prices table tooltip.
+		char key[32];
+		snprintf(key, sizeof(key), "Staff type %i", (sint32)staff_type);
+		label.append(translator::translate(key));
+		label.append(" x ");
+		if ((hundredths % 100) == 0)
+		{
+			label.printf("%u", hundredths / 100);
+		}
+		else
+		{
+			label.printf("%u.%02u", hundredths / 100, hundredths % 100);
+		}
+		tooltip.add_money(TOOLTIP_SYMBOL_STAFF, label.get_str(), cost, translator::translate("/ month")).indent = 1;
+	}
+
+	const sint64 adjusted_total = world->calc_adjusted_monthly_figure(total_hundredths);
+	const sint64 total = adjusted_total >= 0 ? (adjusted_total + 50) / 100 : (adjusted_total - 50) / 100;
+	tooltip.add_money(TOOLTIP_SYMBOL_TOTAL, translator::translate("Total staff wages"), total, translator::translate("/ month")).total = true;
+}
+
+
 static void tooltip_add_restrictions(tooltip_t &tooltip, const way_constraints_of_way_t &constraints, waytype_t wt)
 {
 	cbuffer_t restrictions;
@@ -6487,6 +6539,7 @@ void tool_build_station_t::build_tooltip(tooltip_t &tooltip, const player_t *pla
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price, NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, maint, buildings), translator::translate("/ month"));
+	tooltip_add_staff_breakdown(tooltip, welt, desc);
 
 	if(  desc->get_enabled() & 1  ) {
 		tooltip.add_value(TOOLTIP_SYMBOL_PASSENGERS, translator::translate("Passengers"), cap, NULL);
@@ -8167,6 +8220,7 @@ void tool_signalbox_t::build_tooltip(tooltip_t &tooltip, const player_t *player)
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), get_tooltip_price(desc), NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, maintenance, buildings), translator::translate("/ month"));
+	tooltip_add_staff_breakdown(tooltip, welt, desc);
 	tooltip.add_value(TOOLTIP_SYMBOL_DISTANCE, translator::translate("Radius"), desc->get_radius(), translator::translate("m"));
 	tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Max. signals"), desc->get_capacity(), NULL);
 }
@@ -8373,6 +8427,7 @@ void tool_build_depot_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price * level, NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli_nominal(), buildings), translator::translate("/ month"));
+	tooltip_add_staff_breakdown(tooltip, welt, desc);
 }
 
 waytype_t tool_build_depot_t::get_waytype() const
@@ -8961,6 +9016,7 @@ void tool_headquarter_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(tip)).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), factor * s.get_cost_multiply_headquarter(), NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, maint, buildings), translator::translate("/ month"));
+	tooltip_add_staff_breakdown(tooltip, welt, desc);
 	tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Level"), desc->get_level(), NULL);
 }
 
@@ -9045,9 +9101,18 @@ DBG_MESSAGE("tool_headquarter()", "building headquarters at (%d,%d)", pos.x, pos
 										if(  gebaeude_t *gb = gr2->find<gebaeude_t>()  ) {
 											if(  gb  &&  gb->get_owner() == player  &&  prev_desc == gb->get_tile()->get_desc()  ) {
 												player_t::add_maintenance( player, -prev_desc->get_maintenance_milli_nominal(), MS_BUILDINGS, prev_desc->get_finance_waytype() );
+												const bool had_staff = gb->is_staff_booked();
+												if (had_staff)
+												{
+													gb->unbook_staff();
+												}
 												gb->set_tile( tile, true );
 												gb->calc_image();
 												player_t::add_maintenance( player, desc->get_maintenance_milli_nominal(), MS_BUILDINGS, desc->get_finance_waytype() );
+												if (had_staff)
+												{
+													gb->book_staff();
+												}
 											}
 										}
 									}
@@ -10261,6 +10326,35 @@ static bool scenario_check_schedule(karte_t *welt, player_t *player, schedule_t 
 }
 
 
+static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedule_t *schedule, uint16 range_km, bool local)
+{
+	if (range_km == 0)
+	{
+		return true;
+	}
+	uint8 failing_index = 0;
+	uint64 gap_metres = 0;
+	if (schedule->check_replenishment_range(player, schedule->get_waytype(), range_km, failing_index, gap_metres))
+	{
+		return true;
+	}
+	if (local)
+	{
+		cbuffer_t buf;
+		if (gap_metres > 0)
+		{
+			buf.printf(translator::translate("The schedule cannot be applied: a gap of %u km between replenishment points exceeds the convoy's range of %u km."), (uint32)((gap_metres + 999) / 1000), range_km);
+		}
+		else
+		{
+			buf.printf(translator::translate("The schedule cannot be applied: it has no replenishment point and the convoy's range is %u km."), range_km);
+		}
+		welt->get_message()->add_message(buf, koord::invalid, message_t::warnings, PLAYER_FLAG | player->get_player_nr(), IMG_EMPTY);
+	}
+	return false;
+}
+
+
 /* Handles all action of convois in depots. Needs a default param:
  * [function],[convoi_id],addition stuff
  * following simple command exists:
@@ -10405,7 +10499,8 @@ bool tool_change_convoi_t::init( player_t *player )
 			{
 				schedule_t *schedule = cnv->create_schedule()->copy();
 				schedule->finish_editing();
-				if (schedule->sscanf_schedule(p) && scenario_check_schedule(welt, player, schedule, is_local_execution())) {
+				if (schedule->sscanf_schedule(p) && scenario_check_schedule(welt, player, schedule, is_local_execution())
+					&& check_schedule_replenishment(welt, player, schedule, cnv->get_min_range(), is_local_execution())) {
 					cnv->set_schedule(schedule);
 				}
 				else {
@@ -10432,6 +10527,10 @@ bool tool_change_convoi_t::init( player_t *player )
 					if (count == 1) {
 						// current_stop was not supplied -> take it from line schedule
 						current_stop = l->get_schedule()->get_current_stop();
+					}
+					if (!check_schedule_replenishment(welt, player, l->get_schedule(), cnv->get_min_range(), is_local_execution()))
+					{
+						return false;
 					}
 					cnv->set_line(l);
 					cnv->get_schedule()->set_current_stop((uint8)current_stop);
@@ -10721,6 +10820,9 @@ bool tool_change_line_t::init( player_t *player )
 				line->get_schedule()->sscanf_schedule( p );
 				line->get_schedule()->finish_editing();	// just in case ...
 				if(  is_local_execution()  ) {
+					cbuffer_t buf;
+					buf.printf(translator::translate("The line has no convoys yet. The range check will run when a convoy is assigned."));
+					welt->get_message()->add_message(buf, koord::invalid, message_t::warnings, PLAYER_FLAG | player->get_player_nr(), IMG_EMPTY);
 					schedule_gui_t *fg = dynamic_cast<schedule_gui_t *>(win_get_magic((ptrdiff_t)t));
 					if(  fg  ) {
 						fg->set_new_line(line);
@@ -10754,10 +10856,17 @@ bool tool_change_line_t::init( player_t *player )
 			{
 				if (line.is_bound()) {
 					schedule_t *schedule = line->get_schedule()->copy();
-					if(schedule->sscanf_schedule( p )  && schedule->get_count() > 1 && scenario_check_schedule(welt, player, schedule, is_local_execution()) ) {
+					if(schedule->sscanf_schedule( p )  && schedule->get_count() > 1 && scenario_check_schedule(welt, player, schedule, is_local_execution())
+						&& check_schedule_replenishment(welt, player, schedule, line->get_min_range(), is_local_execution()) ) {
 						schedule->finish_editing();
 						line->set_schedule( schedule );
 						simlinemgmt_t::update_line(line);
+						if (line->count_convoys() == 0 && is_local_execution())
+						{
+							cbuffer_t buf;
+							buf.printf(translator::translate("The line has no convoys yet. The range check will run when a convoy is assigned."));
+							welt->get_message()->add_message(buf, koord::invalid, message_t::warnings, PLAYER_FLAG | player->get_player_nr(), IMG_EMPTY);
+						}
 						if (line->is_fleet_spacing_sync()) {
 							line->sync_spacing_to_fleet();
 						}

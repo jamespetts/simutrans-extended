@@ -82,6 +82,9 @@ finance_t::finance_t(player_t * _player, karte_t * _world) :
 		for(int series=0; series<MS_COUNT; ++series){
 			maintenance[i][series] = 0;
 		}
+		for(uint16 staff_type=0; staff_type<MAX_STAFF_TYPES; ++staff_type){
+			staff_hundredths[i][staff_type] = 0;
+		}
 		asset_value[i] = 0;
 		tax_pool[i] = 0;
 	}
@@ -129,6 +132,10 @@ void finance_t::calc_finance_history()
 			mexpenditure += veh_month[tt][0][i];
 			expenditure  += veh_year[ tt][0][i];
 		}
+		// Staff costs sit after the carry-over records, so the loop above cannot
+		// reach them. They are operating expenditure all the same.
+		mexpenditure += veh_month[tt][0][ATV_STAFF_COST];
+		expenditure  += veh_year[ tt][0][ATV_STAFF_COST];
 		veh_month[tt][0][ATV_EXPENDITURE] = mexpenditure;
 		veh_year[ tt][0][ATV_EXPENDITURE] = expenditure;
 		veh_month[tt][0][ATV_OPERATING_PROFIT] = veh_month[tt][0][ATV_REVENUE] + mexpenditure;
@@ -221,6 +228,28 @@ sint64 finance_t::get_maintenance_with_bits_unadjusted(transport_type tt) const
 		: (milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;
 }
 
+
+sint64 finance_t::get_staff_costs_with_bits(transport_type tt) const
+{
+	assert(tt<TT_MAX);
+	const sint32 monthyear = world->get_timeline_year_month();
+	sint64 hundredths_cost = 0;
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+	{
+		const sint64 count = staff_hundredths[tt][staff_type];
+		if (count != 0)
+		{
+			hundredths_cost += count * world->get_staff_salary(monthyear, (uint8)staff_type);
+		}
+	}
+	// staff.tab already contains the absolute wage series. Do not apply a
+	// prices.tab index here; the month-length adjustment is the only scaling.
+	const sint64 adjusted = world->calc_adjusted_monthly_figure(hundredths_cost);
+	return adjusted >= 0
+		? (adjusted + 50) / 100
+		: (adjusted - 50) / 100;
+}
+
 void finance_t::new_month()
 {
 	// First, make sure everything is recorded right, before changing the month.
@@ -247,6 +276,11 @@ void finance_t::new_month()
 	for(int i=0; i<TT_MAX; ++i){
 		veh_month[i][0][ATV_INFRASTRUCTURE_MAINTENANCE] -= get_maintenance_with_bits((transport_type)i);
 		veh_year [i][0][ATV_INFRASTRUCTURE_MAINTENANCE] -= get_maintenance_with_bits((transport_type)i);
+		// Building staff is a monthly cost. Vehicle staff is booked by each
+		// convoy as it accrues; both share ATV_STAFF_COST.
+		const sint64 staff_cost = get_staff_costs_with_bits((transport_type)i);
+		veh_month[i][0][ATV_STAFF_COST] -= staff_cost;
+		veh_year [i][0][ATV_STAFF_COST] -= staff_cost;
 	}
 
 	// update the pooled asset values and the tax allowance
@@ -1157,6 +1191,7 @@ void finance_t::roll_history_month()
 				veh_month[tt][0][accounting_type] = 0;
 			}
 		}
+		veh_month[tt][0][ATV_STAFF_COST] = 0;
 	}
 }
 
@@ -1186,6 +1221,7 @@ void finance_t::roll_history_year()
 				veh_year[tt][0][accounting_type] = 0;
 			}
 		}
+		veh_year[tt][0][ATV_STAFF_COST] = 0;
 	}
 }
 
@@ -1305,7 +1341,8 @@ void finance_t::export_to_cost_month(sint64 finance_history_month[][OLD_MAX_PLAY
 		finance_history_month[i][COST_VEHICLE_RUN]  = veh_month[TT_ALL][i][ATV_RUNNING_COST] + veh_month[TT_ALL][i][ATV_VEHICLE_MAINTENANCE];
 		finance_history_month[i][COST_NEW_VEHICLE]  = veh_month[TT_ALL][i][ATV_NEW_VEHICLE];
 		finance_history_month[i][COST_INCOME]       = veh_month[TT_ALL][i][ATV_REVENUE_TRANSPORT];
-		finance_history_month[i][COST_MAINTENANCE]  = veh_month[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE];
+		finance_history_month[i][COST_MAINTENANCE]  = veh_month[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE]
+			+ veh_month[TT_ALL][i][ATV_STAFF_COST];
 		finance_history_month[i][COST_ASSETS]       = veh_month[TT_ALL][i][ATV_NON_FINANCIAL_ASSETS];
 		finance_history_month[i][COST_CASH]         = com_month[i][ATC_CASH];
 		finance_history_month[i][COST_NETWEALTH]    = com_month[i][ATC_NETWEALTH];
@@ -1334,7 +1371,8 @@ void finance_t::export_to_cost_year( sint64 finance_history_year[][OLD_MAX_PLAYE
 		finance_history_year[i][COST_VEHICLE_RUN]  = veh_year[TT_ALL][i][ATV_RUNNING_COST] + veh_month[TT_ALL][i][ATV_VEHICLE_MAINTENANCE];
 		finance_history_year[i][COST_NEW_VEHICLE]  = veh_year[TT_ALL][i][ATV_NEW_VEHICLE];
 		finance_history_year[i][COST_INCOME]       = veh_year[TT_ALL][i][ATV_REVENUE_TRANSPORT];
-		finance_history_year[i][COST_MAINTENANCE]  = veh_year[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE];
+		finance_history_year[i][COST_MAINTENANCE]  = veh_year[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE]
+			+ veh_year[TT_ALL][i][ATV_STAFF_COST];
 		finance_history_year[i][COST_ASSETS]       = veh_year[TT_ALL][i][ATV_NON_FINANCIAL_ASSETS];
 		finance_history_year[i][COST_CASH]         = com_year[i][ATC_CASH];
 		finance_history_year[i][COST_NETWEALTH]    = com_year[i][ATC_NETWEALTH];

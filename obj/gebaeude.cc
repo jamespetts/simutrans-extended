@@ -78,6 +78,7 @@ void gebaeude_t::init()
 	mail_delivery_succeeded = 0;
 	mail_delivery_success_percent_last_year = 65535;
 	is_in_world_list = 0;
+	staff_booked = 0;
 	loaded_passenger_and_mail_figres = false;
 }
 
@@ -282,6 +283,7 @@ gebaeude_t::~gebaeude_t()
 			get_owner(),
 			-tile->get_desc()->get_maintenance_milli_nominal(),
 			MS_BUILDINGS);
+		unbook_staff();
 	}
 
 	const weighted_vector_tpl<stadt_t*>& staedte = welt->get_cities();
@@ -938,6 +940,110 @@ gebaeude_t* gebaeude_t::access_first_tile()
 	return this;
 }
 
+
+const gebaeude_t* gebaeude_t::get_first_tile_for_staff() const
+{
+	if (tile)
+	{
+		const building_desc_t* const building_desc = tile->get_desc();
+		const uint8 layout = tile->get_layout();
+		koord k;
+		for (k.x = 0; k.x < building_desc->get_x(layout); k.x++)
+		{
+			for (k.y = 0; k.y < building_desc->get_y(layout); k.y++)
+			{
+				const building_tile_desc_t *staff_tile = building_desc->get_tile(layout, k.x, k.y);
+				if (staff_tile == NULL)
+				{
+					continue;
+				}
+				if (grund_t *gr = welt->lookup(get_pos() - get_tile()->get_offset() + k))
+				{
+					gebaeude_t* gb;
+					if (staff_tile->get_desc()->is_signalbox())
+					{
+						gb = gr->get_signalbox();
+					}
+					else
+					{
+						gb = gr->find<gebaeude_t>();
+					}
+					if (gb && gb->get_tile() == staff_tile)
+					{
+						return gb;
+					}
+				}
+			}
+		}
+	}
+	return NULL;
+}
+
+
+void gebaeude_t::book_staff()
+{
+	if (staff_booked || tile == NULL)
+	{
+		return;
+	}
+	const building_desc_t *desc = tile->get_desc();
+	if (!desc->has_staff())
+	{
+		return;
+	}
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+	{
+		const uint32 hundredths = desc->get_staff_hundredths((uint8)staff_type);
+		if (hundredths != 0)
+		{
+			player_t::add_staff(get_owner(), (sint64)hundredths, (uint8)staff_type, desc->get_finance_waytype());
+		}
+	}
+	staff_booked = 1;
+}
+
+
+void gebaeude_t::unbook_staff()
+{
+	if (!staff_booked)
+	{
+		return;
+	}
+	if (tile != NULL)
+	{
+		const building_desc_t *desc = tile->get_desc();
+		for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+		{
+			const uint32 hundredths = desc->get_staff_hundredths((uint8)staff_type);
+			if (hundredths != 0)
+			{
+				player_t::add_staff(get_owner(), -(sint64)hundredths, (uint8)staff_type, desc->get_finance_waytype());
+			}
+		}
+	}
+	staff_booked = 0;
+}
+
+
+void gebaeude_t::transfer_staff(player_t *old_owner, player_t *new_owner)
+{
+	if (!staff_booked || old_owner == new_owner || tile == NULL)
+	{
+		return;
+	}
+	const building_desc_t *desc = tile->get_desc();
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; ++staff_type)
+	{
+		const uint32 hundredths = desc->get_staff_hundredths((uint8)staff_type);
+		if (hundredths != 0)
+		{
+			player_t::add_staff(old_owner, -(sint64)hundredths, (uint8)staff_type, desc->get_finance_waytype());
+			player_t::add_staff(new_owner,  (sint64)hundredths, (uint8)staff_type, desc->get_finance_waytype());
+		}
+	}
+}
+
+
 void gebaeude_t::get_description(cbuffer_t & buf) const
 {
 	if(is_factory  &&  ptr.fab != NULL) {
@@ -1448,6 +1554,11 @@ void gebaeude_t::finish_rd()
 		tile->get_desc()->get_maintenance_milli_nominal(),
 		MS_BUILDINGS,
 		tile->get_desc()->get_finance_waytype());
+
+	if (tile->get_desc()->has_staff() && this == get_first_tile_for_staff())
+	{
+		book_staff();
+	}
 
 	// citybuilding, but no town?
 	if (tile->get_offset() == koord(0, 0))
