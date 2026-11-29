@@ -56,7 +56,8 @@ preserve all necessary data.
 - Target ≤ 300 lines per doc; when exceeded, split into multiple linked documents.
 - For complex topics, documents should be nested (e.g. Index > topic > subtopic 1 | subtopic 2 | subtopic 3 > sub-subtopic 1A | sub-subtopic 1B, etc.).
 - Filenames: lowercase-kebab-case.
-- Agents propose doc changes; the user approves before commit (AGENTS.md hard rule).
+- Agents propose doc changes by editing the affected documents or creating new documents
+  in the working tree; the user approves before commit (AGENTS.md hard rule).
 - Do not use references to other docments that might change as the documents are edited.
 - Prefer an open question over an unverified claim, always.
 

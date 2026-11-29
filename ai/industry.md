@@ -4,7 +4,7 @@ verified: ex-15 @ 743973b30 plus working-tree industry availability gate (2026-1
 ---
 # Industry (factories, chains, generation)
 
-**Covers:** simfab.*, bauer/fabrikbauer.*, descriptor/factory_desc.*, descriptor/goods_desc.h, the industry-density state and factory stepping in simworld.h/simworld.cc, `stadt_t::check_bau_factory` (simcity.cc), `tool_increase_industry_t` (simtool.cc). NOT covered here: cities/city growth, passenger/mail generation, players/finance → [economy-and-passengers](economy-and-passengers.md); descriptor/pak loading, makeobj, settings mechanics → [data-and-pak](data-and-pak.md); place-finding, ground, climates, regions → [world-and-ground](world-and-ground.md).
+**Covers:** simfab.*, bauer/fabrikbauer.*, descriptor/factory_desc.*, descriptor/goods_desc.h, the industry-density state and factory stepping in simworld.h/simworld.cc, `stadt_t::check_bau_factory` (simcity.cc), `tool_increase_industry_t` (simtool.cc). NOT covered here: city growth ([city-growth](city-growth.md)); passenger/mail generation, players/finance → [economy-and-passengers](economy-and-passengers.md); descriptor/pak loading, makeobj, settings mechanics → [data-and-pak](data-and-pak.md); place-finding, ground, climates, regions → [world-and-ground](world-and-ground.md).
 
 ## Overview & architecture
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); rest @ ex-15-industry-growth-test @ 7c379b4
+verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); rest @ ex-15-industry-growth-test @ 7c379b4; city growth mapgen oracle note @ ex-15 @ 61e6505a46 (2026-11-29)
 ---
 # Performance & profiling
 
@@ -201,6 +201,13 @@ Canonical profiling case: `-generate_map -map_size 1024,1024 -map_seed 42 -map_t
 `Profile (server)|x64`. Invariant line at mapgen-perf-fixes @ 652568623:
 `MAP-GEN: PASS size=1024x1024 seed=42 towns=50 (cities=42 factories=13)`.
 
+The line is an output-invariance oracle only when the map-generation inputs are
+unchanged. City growth settings in `cityrules.tab` are part of those inputs and change the
+city-growth output. The canonical case uses `city_growth_margin = 0`, the engine fallback.
+Set it to 0 when comparing against the invariant line, or record a new baseline for the
+pakset under test. City growth settings and the growth margin:
+[city-growth](city-growth.md).
+
 Runner hygiene [EXECUTION-VERIFIED:2026-09-18]:
 - Delete `settings-extended.xml` from the working directory before every run (map settings
   persist between runs); DEBUG-config builds use `settings-extended-debug.xml` instead (simmain.cc).
@@ -226,18 +233,22 @@ Current cost structure (canonical case; init ≈ 69 s) [EXECUTION-VERIFIED:2026-
   9.0 (runs on every building success), `stadt_t::compute_loc_flags` 6.1, `grund_t::get_weg` 5.5.
 - Next targets in that order: the candidate-collection sweep, then `reset_city_borders` batching.
 
-City-growth structure needed to work on it safely [CODE mapgen-perf-fixes @ 652568623]:
+City-growth structure needed to work on it safely [CODE ex-15 @ 61e6505a46; base structure at mapgen-perf-fixes @ 652568623]:
 - Growth uses an exhaustive candidate sweep with enlarge-bounds-on-failure — the deliberate
   Extended divergence (7bd1947ea). Standard's `build()` (checked at its current master, 2026-09)
   is the single-random-tile algorithm, which survives in Extended only as the
   `quick_city_growth=1` path; no upstream port of the sweep exists.
 - The `bewerte_loc` tile predicates (public road, fundament/house, natur, slope, stop) are
-  memoised per sweep (`stadt_t::loc_cache_*`, rect = bounds+3, sweeps with ≥ 64 candidates).
+  memoised per sweep (`stadt_t::loc_cache_*`, rect = bounds + city_growth_margin + 3,
+  sweeps with ≥ 64 candidates).
   INVARIANT for anyone touching `build()`/`build_road`: the cache is valid only while no tile
   mutates — any tile mutation during a sweep (terraformation, excess-road removal, road/bridge
   construction) must deactivate it for the rest of the call; the current deactivation points are
   the flatten/water-remediation block and the head of the `connection_roads` mutation cluster in
   `build_road`.
+- `city_growth_margin` widens the candidate sweep and the `loc_cache` rectangle by the margin
+  on each side (see `stadt_t::activate_loc_cache()`), so a non-zero value raises both costs.
+  The margin's placement rules are in [city-growth](city-growth.md).
 - Failed sweeps enlarge the bounds (up to 4× per `build()`); enlarged rows are marked
   `set_city(this)` and only unmarked on building *success* (`reset_city_borders`) — the resulting
   bounds leak is open (→ [known-bugs](known-bugs.md)). Mild stalls at hilly sites (≈1–2 s per
@@ -245,7 +256,7 @@ City-growth structure needed to work on it safely [CODE mapgen-perf-fixes @ 6525
   design intent.
 - Rule gating: a rule is evaluated when `simrand(8 + distribution_weight) == 0`; weight −8 =
   guaranteed and consumes no RNG (`simrand(0)` draws nothing). Pakset `.chance` and
-  `.distribution_weight` keys are both read (→ [economy-and-passengers](economy-and-passengers.md)).
+  `.distribution_weight` keys are both read (→ [city-growth](city-growth.md)).
 - Output caveats: generated town/factory counts differ from the requested numbers
   (→ [known-bugs](known-bugs.md)); two `bewerte_loc` legend-vs-code mismatches are cosmetic and
   fixing them would change output: 'S' passes private-road tiles, and 'U'/'u' are inverted

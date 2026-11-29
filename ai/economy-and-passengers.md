@@ -1,10 +1,10 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 (city growth); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29)
+verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29)
 ---
 # Economy, finance & passengers
 
-**Covers:** simcity.*, simware.*, player/, bauer/hausbauer.* (shared with [objects](objects.md)), gui city/money frames (→ [gui](gui.md)). NOT covered here: factories/industries, factory & goods descriptors, industry density, chain building, contracts, closure/upgrade, industry generation → [industry](industry.md).
+**Covers:** passenger/mail generation and private-car demand (`simworld.cc`, `vehicle/simroadtraffic.cc`); `simware.*`; `player/`; `bauer/hausbauer.*` (shared with [objects](objects.md)); gui city/money frames (see [gui](gui.md)). City growth, city borders and `cityrules.tab` are in [city-growth](city-growth.md). NOT covered here: factories/industries, factory & goods descriptors, industry density, chain building, contracts, closure/upgrade, industry generation (see [industry](industry.md)).
 
 ## Initial facts
 
@@ -68,24 +68,10 @@ verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 
 
 ## Planned sections
 
-- Cities & growth (simcity; city buildings; passenger demand origins).
 - Passenger generation: Extended-specific mechanics & the efficiency work above [PRIOR → verify; ask the user].
 - Goods shipments (`simware_t`) in transit; the goods *descriptor* and category system live with the industry domain → [industry](industry.md).
 - Fares: how they are set and calibrated [TODO → verify].
 - Load/save coupling → [savegame-versioning](savegame-versioning.md).
-
-## Verified facts (city growth config)
-
-- City road/house placement is driven by pattern rules in the pakset's `config/cityrules.tab`
-  (`stadt_t::cityrules_init`; a `<user_dir>/cityrules.tab` overrides the pakset copy). Each rule's
-  evaluation weight gates it at `simrand(8 + weight) == 0`: negative = more likely; `-8` → `rd=0`
-  → guaranteed AND consumes no RNG draw (`simrand` early-returns when `max<=1`, utils/simrandom.cc).
-  [CODE master @ 206db8379]
-- Property names: the weight key is `.distribution_weight`; the legacy `house_N.chance`/
-  `road_N.chance` spelling is also read, `.distribution_weight` overriding `.chance` where
-  present (Extended paksets write `.chance`). Weights stay network-synced via the
-  unchanged `rule_t::rdwr`/`stadt_t::cityrules_rdwr` path.
-  [CODE master @ 206db8379; EXECUTION-VERIFIED:2026-09-18]
 
 ## Private cars
 
@@ -176,7 +162,7 @@ for costs that accrue per tick rather than once per month
 Measured on the gargantuan fixture (method and full inventory: [performance](performance.md))
 [EXECUTION-VERIFIED:2026-09-10 master @ d40847e90]: passenger generation is a moderate,
 monthly-cadence cost — `karte_t::generate_passengers_or_mail` 4.8% incl, `karte_t::find_destination`
-3.0% incl of in-game CPU. City *growth* is not hot. City traffic (private cars) is much hotter:
+3.0% incl of in-game CPU. City traffic (private cars) is much hotter:
 [objects](objects.md).
 
 ## Open questions
