@@ -137,13 +137,13 @@ void player_t::book_construction_costs(player_t * const player, const sint64 amo
 }
 
 
-sint64 player_t::add_maintenance(sint64 change, waytype_t const wt)
+sint64 player_t::add_maintenance(sint64 change, maintenance_series series, waytype_t const wt)
 {
 	sint64 tmp = 0;
 #ifdef MULTI_THREAD
 		pthread_mutex_lock( &load_mutex  );
 #endif
-	tmp = finance->book_maintenance(change, wt);
+	tmp = finance->book_maintenance(change, series, wt);
 #ifdef MULTI_THREAD
 		pthread_mutex_unlock( &load_mutex  );
 #endif
@@ -1454,14 +1454,27 @@ void player_t::take_over(player_t* target_player)
 		// TODO: Add any liability for longer term loans here whenever longer term loans come to be implemented.
 	}
 */
-	// Transfer finance history of this month
-	for (uint32 i = 0; i < transport_type::TT_MAX; i++)
+	// Transfer finance history of this month. Skip TT_ALL: book_maintenance()
+	// and the count methods add to TT_ALL themselves, and
+	// translate_tt_to_waytype(TT_ALL) would otherwise map the total to
+	// TT_OTHER and count it twice.
+	for (uint32 i = TT_ROAD; i < transport_type::TT_MAX; i++)
 	{
 		transport_type tt = (transport_type)i;
-		finance->book_maintenance(target_player->get_finance()->get_maintenance(tt), finance_t::translate_tt_to_waytype(tt));
+		for (uint8 series = 0; series < MS_COUNT; series++)
+		{
+			finance->book_maintenance(
+				target_player->get_finance()->get_maintenance(tt, (maintenance_series)series),
+				(maintenance_series)series,
+				finance_t::translate_tt_to_waytype(tt));
+		}
 		if (i >= TT_MAX_VEH) continue;
-		finance->book_convoi_number(target_player->get_finance()->get_history_veh_month(tt, 0, ATV_CONVOIS), finance_t::translate_tt_to_waytype(tt));
-		finance->book_vehicle_number(target_player->get_finance()->get_history_veh_month(tt,0, ATV_VEHICLES), finance_t::translate_tt_to_waytype(tt));
+		finance->book_convoi_number(
+			target_player->get_finance()->get_history_veh_month(tt, 0, ATV_CONVOIS),
+			finance_t::translate_tt_to_waytype(tt));
+		finance->book_vehicle_number(
+			target_player->get_finance()->get_history_veh_month(tt, 0, ATV_VEHICLES),
+			finance_t::translate_tt_to_waytype(tt));
 	}
 	finance->book_stop_number(target_player->get_finance()->get_history_com_month(0, ATC_HALTS));
 

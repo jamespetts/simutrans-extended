@@ -159,7 +159,7 @@ roadsign_t::~roadsign_t()
 					{
 						// Remove maintenance cost
 						sint64 maint = get_desc()->get_maintenance_milli();
-						player_t::add_maintenance(owner, -maint, weg->get_waytype());
+						player_t::add_maintenance(owner, -maint, MS_INFRASTRUCTURE, weg->get_waytype());
 					}
 					if (desc->is_single_way()  ||  desc->is_signal_type()) {
 						// signal removed, remove direction mask
@@ -1202,7 +1202,7 @@ const roadsign_desc_t* roadsign_t::find_best_upgrade(bool underground)
 	 }
 
 	 sint64 diff = new_desc->get_maintenance_milli() - old_desc->get_maintenance_milli();
-	 player_t::add_maintenance(get_owner(), diff, get_waytype());
+	 player_t::add_maintenance(get_owner(), diff, MS_INFRASTRUCTURE, get_waytype());
 	 player_t::book_construction_costs(get_owner(), new_desc->get_way_only_cost(), get_pos().get_2d(), get_waytype());
 
 	 desc = new_desc;

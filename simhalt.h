@@ -817,7 +817,8 @@ public:
 	player_t *get_owner() const {return owner;}
 	void set_owner(player_t* value) { owner = value; }
 
-	// just for info so far
+	// Nominal monthly maintenance of the halt's buildings, in thousandths of a
+	// Simucent, before the buildings index is applied by the caller.
 	sint64 calc_maintenance() const;
 
 	bool make_public_and_join( player_t *player );

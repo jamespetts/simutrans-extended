@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 (city growth); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28)
+verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 (city growth); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29)
 ---
 # Economy, finance & passengers
 
@@ -93,6 +93,7 @@ verified: cost-of-capital @ d80af444a (players and finance); master @ 206db8379 
 - `karte_t::generate_passengers_or_mail` draws one car type per packet that has access to a private car, before the mode choice, from the era-filtered, distribution-weighted pool for the packet's class (`private_car_t::pick_citycar_desc(g_class)`). A class whose pool is empty makes no private car journeys, whatever its ownership percentage. [CODE ex-15 @ 422122533 plus working-tree private-car class changes]
 - The pools are rebuilt monthly by `private_car_t::build_timeline_list` from the city-car descriptors the timeline makes available. Each descriptor's available classes come from the `class` key of its `.dat` file (comma-separated integer class indices, 0 lowest); a descriptor without the key is available to every class. [CODE ex-15 @ 422122533 plus working-tree private-car class changes]
 - Private car journey times are per class: a journey whose destination is the origin city uses the generic road time per tile at that class's average speed, and a routed journey to another city or to an industry or attraction uses the time recorded for each class along the actual road route. The model and its storage: [comfort-routing-integration](path-explorer-optimisation/comfort-routing-integration.md).
+- A private car pays the road owner `settings_t::get_private_car_toll_per_km()` once per kilometre, indexed with the `general` price series (`private_car_t::hop`, `vehicle/simroadtraffic.cc`). [CODE ex-15 plus working-tree toll indexing, 2026-11-29]
 
 ## Players and finance
 
@@ -110,8 +111,10 @@ display. All money paths work in Simucents. [CODE]
 - the history arrays `com_month[26][ATC_MAX]`, `com_year[26][ATC_MAX]` for company-wide
   entries and `veh_month[TT_MAX][26][ATV_MAX]`, `veh_year[TT_MAX][26][ATV_MAX]` for entries
   distinguished by transport type (`finance_t::transport_type`, not `waytype_t`);
-- `maintenance[TT_MAX]`, the recurring infrastructure cost in thousandths of a Simucent,
-  rebuilt from the map objects on load rather than saved
+- `maintenance[TT_MAX][MS_COUNT]` (`maintenance_series` in `player/maintenance_series.h`), the
+  recurring map-object maintenance in nominal thousandths of a Simucent, split into the
+  `MS_BUILDINGS` and `MS_INFRASTRUCTURE` price series; the month change applies each series
+  once. It is rebuilt from the map objects on load rather than saved
   ([way-maintenance-accounting](way-maintenance-accounting.md));
 - the Asset Ledger, Tax Written-Down Pool and Term Instruments described in
   [cost-of-capital](cost-of-capital.md).

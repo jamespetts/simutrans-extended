@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29)
 ---
 # GUI
 
@@ -135,15 +135,20 @@ the same relative order.
   `tooltip_with_price_maintenance` and `tooltip_with_price_maintenance_level`
   (simtool.cc) take a `price_type` argument from the calling tool and a maintenance amount in
   thousandths of a Simucent, the fixed-point unit described in
-  [scale-factoring](scale-factoring.md): ways, bridges,
-  tunnels, way objects and roadsigns pass `infrastructure`; stations, piers,
-  signalboxes, depots and headquarters pass `buildings` [CODE simtool.cc:154,172,2931,
-  3a648db873]. The infrastructure categories are the ones that
-  `finance_t::get_maintenance_with_bits` (player/finance.cc) books with
-  `infrastructure`, so the tooltip and the monthly charge use the same series. The finance
-  window's way-maintenance row (gui/money_frame.cc) uses `infrastructure` for the same
-  reason [CODE 3a648db873]. The two series share the same value at 1900 and diverge at
-  other dates.
+  [scale-factoring](scale-factoring.md).
+- Every building passes `buildings`, including bus stops, station platforms, bus terminals,
+  docks, station extensions, signalboxes, depots and headquarters. `building_desc_t` resolves
+  a descriptor that omits maintenance (`PRICE_MAGIC`) through
+  `building_desc_t::get_maintenance_milli_nominal()`, so callers pass the nominal amount and
+  apply the index once. Ways, bridges, tunnels, way objects, roadsigns, piers and powerlines
+  pass `infrastructure`; transformers pass `buildings` [CODE simtool.cc:154,172,2931]. The
+  station, dock, roadstop, air terminal and post office construction multipliers also use
+  `buildings`.
+- `finance_t::get_maintenance_with_bits` (player/finance.cc) applies `buildings` to the
+  `MS_BUILDINGS` total and `infrastructure` to the `MS_INFRASTRUCTURE` total. The finance
+  window's halt, depot and signalbox rows (gui/money_frame.cc) use `buildings`; its way,
+  electrification and sign rows use `infrastructure`. The two series share the same value at
+  1900 and diverge at other dates.
 - `tool_build_way_t::mark_tiles` (simtool.cc) builds the drag estimate from
   `way_cost_breakdown_t`, returned by `way_builder_t::calc_costs` (bauer/wegbauer.cc).
   The breakdown has `way`, `forge`, `land`, `trees`, `objects`, `terraforming`,

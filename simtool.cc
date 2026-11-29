@@ -1771,7 +1771,9 @@ const char *tool_setslope_t::tool_set_slope_work( player_t *player, koord3d pos,
 
 			// check funds
 			settings_t const& s = welt->get_settings();
-			sint64 const cost = new_slope == RESTORE_SLOPE ? s.cst_alter_land : s.cst_set_slope;
+			// Use the same adjusted amounts as the booking below, so the
+			// affordability check and the charge agree.
+			sint64 const cost = new_slope == RESTORE_SLOPE ? s.get_cost_alter_land() : s.get_cost_set_slope();
 			if(  !player->can_afford(cost)  ) {
 				return NOTICE_INSUFFICIENT_FUNDS;
 			}
@@ -2012,8 +2014,9 @@ const char* tool_transformer_t::get_tooltip(const player_t *) const
 {
 	settings_t const& s = welt->get_settings();
 	char cost[64], maintenance[64];
-	money_to_string(cost, (double)(welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), s.get_cost_transformer(), infrastructure) / -100l), false);
-	money_to_string(maintenance, (double)(welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(s.get_cost_maintain_transformer()), infrastructure) / -100l), false);
+	// get_cost_transformer() already applies the buildings index.
+	money_to_string(cost, (double)(s.get_cost_transformer() / -100l), false);
+	money_to_string(maintenance, (double)(welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(s.get_cost_maintain_transformer_nominal()), price_type::buildings) / -100l), false);
 	sprintf(toolstr, "%s, %s (%s)", translator::translate("Build drain"), cost, maintenance);
 	return toolstr;
 }
@@ -2119,7 +2122,7 @@ const char *tool_transformer_t::work( player_t *player, koord3d pos )
 		welt->access(pos.get_2d())->boden_hinzufuegen(tunnel);
 		tunnel_t* tunnel_obj = new tunnel_t(pos, player, tunnel_desc);
 		tunnel->obj_add(tunnel_obj);
-		player_t::add_maintenance( player, tunnel_obj->get_maintenance_amount(), tunnel_desc->get_finance_waytype() );
+		player_t::add_maintenance( player, tunnel_obj->get_maintenance_amount(), MS_INFRASTRUCTURE, tunnel_desc->get_finance_waytype() );
 		gr = tunnel;
 	}
 	else {
@@ -2258,9 +2261,9 @@ const char *tool_buy_house_t::work( player_t *player, koord3d pos)
 					{
 						return NOTICE_INSUFFICIENT_FUNDS;
 					}
-					sint64 const maint = (sint64)welt->get_settings().get_maint_building() * bdsc->get_level() * MAINTENANCE_MILLI_SCALE;
-					player_t::add_maintenance(old_owner, -maint, gb->get_waytype());
-					player_t::add_maintenance(player, +maint, gb->get_waytype());
+					const sint64 maint = bdsc->get_maintenance_milli_nominal();
+					player_t::add_maintenance(old_owner, -maint, MS_BUILDINGS, gb->get_waytype());
+					player_t::add_maintenance(player, +maint, MS_BUILDINGS, gb->get_waytype());
 					gb->set_owner(player);
 					player_t::book_construction_costs(player, cost, k + pos.get_2d(), gb->get_waytype());
 				}
@@ -5349,7 +5352,8 @@ const char *tool_build_station_t::tool_station_building_aux(player_t *player, bo
 	sint32 const factor = desc->get_level() * desc->get_x() * desc->get_y();
 	if(desc->get_base_price() == PRICE_MAGIC_64)
 	{
-		cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), (s.get_cost_multiply_post() * factor), buildings);
+		// get_cost_multiply_post() already applies the infrastructure index.
+		cost = s.get_cost_multiply_post() * factor;
 	}
 	else
 	{
@@ -5361,9 +5365,13 @@ const char *tool_build_station_t::tool_station_building_aux(player_t *player, bo
 
 	if(player != halt->get_owner() && halt->get_owner()==welt->get_public_player() && player != welt->get_public_player())
 	{
-		// public stops are expensive!
-		// (Except for the public player itself)
-		cost -= (s.get_maint_building() * factor * 60);
+		// Public stops are expensive! The surcharge is 60 months of the
+		// nominal building maintenance, with the buildings index applied once.
+		const sint64 stop_maint = desc->get_maintenance_milli_nominal() * (sint64)desc->get_x() * (sint64)desc->get_y() * 60;
+		cost -= welt->get_inflation_adjusted_price(
+			welt->get_timeline_year_month(),
+			welt->calc_adjusted_monthly_figure(stop_maint),
+			price_type::buildings) / MAINTENANCE_MILLI_SCALE;
 	}
 
 	// Check for elevated ways above if this building is above the elevated prohibition level.
@@ -5629,17 +5637,13 @@ DBG_MESSAGE("tool_build_station_t::tool_station_dock_aux()","building dock from 
 	if(  player!=halt->get_owner() && player != welt->get_public_player()  ) {
 		// public stops are expensive!
 		// (Except for the public player itself)
-		sint64 maint;
-		if(desc->get_base_maintenance() == PRICE_MAGIC)
-		{
-			maint = welt->get_settings().get_maint_building() * desc->get_level();
-		}
-		else
-		{
-			maint = desc->get_maintenance();
-		}
-
-		costs -= (maint * 60);
+		// 60 months of the nominal building maintenance, with the buildings
+		// index applied once.
+		const sint64 maint_milli = desc->get_maintenance_milli_nominal();
+		costs -= welt->get_inflation_adjusted_price(
+			welt->get_timeline_year_month(),
+			welt->calc_adjusted_monthly_figure(maint_milli * 60),
+			price_type::buildings) / MAINTENANCE_MILLI_SCALE;
 	}
 	for(  int i=0;  i<=len;  i++  ) {
 		koord p=k-dx*i;
@@ -5896,17 +5900,13 @@ const char *tool_build_station_t::tool_station_flat_dock_aux(player_t *player, k
 	if(  player!=halt->get_owner() && player != welt->get_public_player()  ) {
 		// public stops are expensive!
 		// (Except for the public player itself)
-		sint64 maint;
-		if(desc->get_base_maintenance() == PRICE_MAGIC)
-		{
-			maint = welt->get_settings().get_maint_building() * desc->get_level();
-		}
-		else
-		{
-			maint = desc->get_maintenance();
-		}
-
-		costs -= (maint * 60);
+		// 60 months of the nominal building maintenance, with the buildings
+		// index applied once.
+		const sint64 maint_milli = desc->get_maintenance_milli_nominal();
+		costs -= welt->get_inflation_adjusted_price(
+			welt->get_timeline_year_month(),
+			welt->calc_adjusted_monthly_figure(maint_milli * 60),
+			price_type::buildings) / MAINTENANCE_MILLI_SCALE;
 	}
 	for(  int i=0;  i<=len;  i++  ) {
 		koord p=k-dx*i;
@@ -6244,16 +6244,13 @@ DBG_MESSAGE("tool_station_aux()", "building %s on square %d,%d for waytype %x", 
 	{
 		// public stops are expensive!
 		// (Except for the public player itself, of course)
-		sint64 maint;
-		if(desc->get_base_maintenance() == PRICE_MAGIC)
-		{
-			maint = welt->get_settings().get_maint_building() * desc->get_level();
-		}
-		else
-		{
-			maint = desc->get_maintenance();
-		}
-		adjusted_cost -= welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(maint * 60), buildings);
+		// 60 months of the nominal building maintenance, with the buildings
+		// index applied once.
+		const sint64 maint_milli = desc->get_maintenance_milli_nominal();
+		adjusted_cost -= welt->get_inflation_adjusted_price(
+			welt->get_timeline_year_month(),
+			welt->calc_adjusted_monthly_figure(maint_milli * 60),
+			price_type::buildings) / MAINTENANCE_MILLI_SCALE;
 	}
 	player_t::book_construction_costs(player,  adjusted_cost, pos.get_2d(), wegtype);
 	if(  env_t::station_coverage_show  &&  welt->get_zeiger()->get_pos().get_2d()==pos.get_2d()  ) {
@@ -6395,14 +6392,7 @@ static bool get_station_tooltip_values(const karte_t *welt, const building_desc_
 	cap = desc->get_capacity();
 	if(  desc->get_type() == building_desc_t::generic_stop  )
 	{
-		if(desc->get_base_maintenance() != PRICE_MAGIC)
-		{
-			maint = desc->get_maintenance_milli();
-		}
-		else
-		{
-			maint = (sint64)welt->get_settings().get_maint_building() * desc->get_level() * MAINTENANCE_MILLI_SCALE;
-		}
+		maint = desc->get_maintenance_milli_nominal();
 		if(desc->get_base_price() != PRICE_MAGIC_64)
 		{
 			price = -desc->get_price();
@@ -6437,14 +6427,7 @@ static bool get_station_tooltip_values(const karte_t *welt, const building_desc_
 	}
 	else if(  desc->get_type() == building_desc_t::generic_extension  ||  desc->get_type() == building_desc_t::dock  ||  desc->get_type() == building_desc_t::flat_dock  )
 	{
-		if(desc->get_base_maintenance() != PRICE_MAGIC)
-		{
-			maint = desc->get_maintenance_milli();
-		}
-		else
-		{
-			maint = (sint64)welt->get_settings().get_maint_building() * desc->get_level() * MAINTENANCE_MILLI_SCALE;
-		}
+		maint = desc->get_maintenance_milli_nominal();
 		if(desc->get_base_price() != PRICE_MAGIC_64)
 		{
 			price = -desc->get_price();
@@ -6714,7 +6697,7 @@ image_id tool_build_pier_t::get_icon(player_t *) const {
 
 const char *tool_build_pier_t::get_tooltip(const player_t *) const{
 	if(const pier_desc_t *desc = get_desc()){
-		tooltip_with_price_maintenance(welt,desc->get_name(),-desc->get_value(),desc->get_maintenance_milli(), buildings);
+		tooltip_with_price_maintenance(welt,desc->get_name(),-desc->get_value(),desc->get_maintenance_milli(), infrastructure);
 		size_t n = strlen(toolstr);
 		n += sprintf(toolstr+n, " %s", translator::translate("per tile"));
 		if(desc->get_topspeed()!=0xFFFF){
@@ -6753,7 +6736,7 @@ void tool_build_pier_t::build_tooltip(tooltip_t &tooltip, const player_t *player
 	}
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), desc->get_value(), translator::translate("per tile"));
-	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli(), buildings), translator::translate("per tile / month"));
+	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli(), infrastructure), translator::translate("per tile / month"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_SPEED, translator::translate("Speed"), desc->get_topspeed(), translator::translate("km/h"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_WEIGHT, translator::translate("Axle load"), desc->get_max_axle_load(), translator::translate("t"));
 	if(  desc->get_max_altitude()  ) {
@@ -6927,7 +6910,7 @@ const char* tool_build_pier_auto_t::get_tooltip(const player_t *) const{
 		strcpy(name, translator::translate(tdesc->get_name()));
 		strcat(name, " ");
 		strcat(name, translator::translate("elevated support"));
-		tooltip_with_price_maintenance(welt,name,-tdesc->get_value(),tdesc->get_maintenance_milli(), buildings);
+		tooltip_with_price_maintenance(welt,name,-tdesc->get_value(),tdesc->get_maintenance_milli(), infrastructure);
 		size_t n = strlen(toolstr);
 		n += sprintf(toolstr+n, " %s", translator::translate("per tile apprx."));
 		if(tdesc->get_topspeed()!=0xFFFF){
@@ -6978,7 +6961,7 @@ void tool_build_pier_auto_t::build_tooltip(tooltip_t &tooltip, const player_t *p
 	title.printf("%s %s", translator::translate(tdesc->get_name()), translator::translate("elevated support"));
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), title.get_str()).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), tdesc->get_value(), translator::translate("per tile apprx."));
-	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, tdesc->get_maintenance_milli(), buildings), translator::translate("per tile / month"));
+	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, tdesc->get_maintenance_milli(), infrastructure), translator::translate("per tile / month"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_SPEED, translator::translate("Speed"), tdesc->get_topspeed(), translator::translate("km/h"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_WEIGHT, translator::translate("Axle load"), tdesc->get_max_axle_load(), translator::translate("t"));
 	if(  tdesc->get_max_altitude()  ) {
@@ -7282,7 +7265,7 @@ const char* tool_build_roadsign_t::check_pos_intern(player_t *player, koord3d po
 			if( is_shift_pressed() ){
 				weg_t *weg = gr->get_weg( desc->get_wtyp()!=tram_wt ? desc->get_wtyp() : track_wt);
 				//control key is pressed: force to delete the existing signal. next step is same as placing a new signal.
-				player_t::add_maintenance(player, -s->get_desc()->get_maintenance_milli(), weg->get_waytype());
+				player_t::add_maintenance(player, -s->get_desc()->get_maintenance_milli(), MS_INFRASTRUCTURE, weg->get_waytype());
 				s->cleanup(player);
 				delete s;
 				error = NULL;
@@ -7790,14 +7773,14 @@ const char *tool_build_roadsign_t::place_sign_intern( player_t *player, grund_t*
 						{
 							// This type can be built bidirectionally, but it costs twice as much to do so.
 							player_t::book_construction_costs(player, -desc->get_value(), gr->get_pos().get_2d(), weg->get_waytype());
-							player_t::add_maintenance(player, desc->get_maintenance_milli(), weg->get_waytype());
+							player_t::add_maintenance(player, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, weg->get_waytype());
 						}
 					}
 					else if(old_direction_was_double)
 					{
 						// Reduce the maintenance cost and refund the price (refunding is necessary, as cycling through a bidirectional type is unavoidable).
 						player_t::book_construction_costs(player, desc->get_value(), gr->get_pos().get_2d(), weg->get_waytype());
-						player_t::add_maintenance(player, -desc->get_maintenance_milli(), weg->get_waytype());
+						player_t::add_maintenance(player, -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, weg->get_waytype());
 					}
 					sig->set_dir(dir);
 				}
@@ -7896,7 +7879,7 @@ built_sign:
 					rs->finish_rd(); // to make them visible
 					weg->count_sign();
 					player_t::book_construction_costs(player, -desc->get_value(), gr->get_pos().get_2d(), weg->get_waytype());
-					player_t::add_maintenance(player, desc->get_maintenance_milli(), weg->get_waytype());
+					player_t::add_maintenance(player, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, weg->get_waytype());
 				}
 			}
 			if(desc->get_wtyp() == road_wt)
@@ -8128,7 +8111,7 @@ const char* tool_signalbox_t::tool_signalbox_aux(player_t* player, koord3d pos, 
 		welt->access(placement.build_pos.get_2d())->boden_hinzufuegen(tunnel);
 		tunnel_t* tunnel_obj = new tunnel_t(placement.build_pos, player, tunnel_desc);
 		tunnel->obj_add(tunnel_obj);
-		player_t::add_maintenance(player, tunnel_obj->get_maintenance_amount(), tunnel_desc->get_finance_waytype());
+		player_t::add_maintenance(player, tunnel_obj->get_maintenance_amount(), MS_INFRASTRUCTURE, tunnel_desc->get_finance_waytype());
 	}
 
 	gebaeude_t* gb = hausbauer_t::build(player, placement.build_pos, placement.layout, desc);
@@ -8166,12 +8149,7 @@ char const* tool_signalbox_t::get_tooltip(player_t const*) const
 	sprintf(tip, "%s, %s: %i%s, %s: %i", translator::translate(desc->get_name()), translator::translate("Radius"), desc->get_radius(), translator::translate("m"), translator::translate("Max. signals"), desc->get_capacity());
 
 	const sint64 price = get_tooltip_price(desc);
-	sint64 maintenance = desc->get_maintenance_milli();
-
-	if (maintenance == PRICE_MAGIC)
-	{
-		maintenance = (sint64)desc->get_level() * world()->get_settings().get_maint_building() * MAINTENANCE_MILLI_SCALE;
-	}
+	const sint64 maintenance = desc->get_maintenance_milli_nominal();
 
 	return tooltip_with_price_maintenance(welt, tip, price, maintenance, buildings);
 }
@@ -8184,10 +8162,7 @@ void tool_signalbox_t::build_tooltip(tooltip_t &tooltip, const player_t *player)
 	if(  desc == NULL  ) {
 		return;
 	}
-	sint64 maintenance = desc->get_maintenance_milli();
-	if(  maintenance == PRICE_MAGIC  ) {
-		maintenance = (sint64)desc->get_level() * world()->get_settings().get_maint_building() * MAINTENANCE_MILLI_SCALE;
-	}
+	const sint64 maintenance = desc->get_maintenance_milli_nominal();
 
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), get_tooltip_price(desc), NULL);
@@ -8371,7 +8346,7 @@ const char* tool_build_depot_t::get_tooltip(const player_t *) const
 		default:             return 0;
 	}
 	const uint16 level =  desc->get_level();
-	return tooltip_with_price_maintenance(welt, tip, price * level, (sint64)settings.get_maint_building() * level * MAINTENANCE_MILLI_SCALE, buildings);
+	return tooltip_with_price_maintenance(welt, tip, price * level, desc->get_maintenance_milli_nominal(), buildings);
 }
 
 
@@ -8397,7 +8372,7 @@ void tool_build_depot_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	const uint16 level = desc->get_level();
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price * level, NULL);
-	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, (sint64)settings.get_maint_building() * level * MAINTENANCE_MILLI_SCALE, buildings), translator::translate("/ month"));
+	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli_nominal(), buildings), translator::translate("/ month"));
 }
 
 waytype_t tool_build_depot_t::get_waytype() const
@@ -8961,8 +8936,9 @@ const char* tool_headquarter_t::get_tooltip(const player_t *player) const
 		settings_t  const& s      = welt->get_settings();
 		char const* const  tip    = player->get_headquarters_level() == 0 ? "build HQ" : "upgrade HQ";
 		sint64      const  factor = (sint64)desc->get_level() * desc->get_x() * desc->get_y();
+		const sint64 maint = desc->get_maintenance_milli_nominal() * (sint64)desc->get_x() * (sint64)desc->get_y();
 
-		strcpy( my_toolstr, tooltip_with_price_maintenance(welt, tip, factor * s.get_cost_multiply_headquarter(), factor * s.get_maint_building() * MAINTENANCE_MILLI_SCALE, buildings) );
+		strcpy( my_toolstr, tooltip_with_price_maintenance(welt, tip, factor * s.get_cost_multiply_headquarter(), maint, buildings) );
 		tstrncpy(tool_t::toolstr, old_toolstr, 1024);
 
 		return my_toolstr;
@@ -8980,10 +8956,11 @@ void tool_headquarter_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	const settings_t &s = welt->get_settings();
 	const char *tip = player->get_headquarters_level() == 0 ? "build HQ" : "upgrade HQ";
 	const sint64 factor = (sint64)desc->get_level() * desc->get_x() * desc->get_y();
+	const sint64 maint = desc->get_maintenance_milli_nominal() * (sint64)desc->get_x() * (sint64)desc->get_y();
 
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(tip)).title = true;
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), factor * s.get_cost_multiply_headquarter(), NULL);
-	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, factor * s.get_maint_building() * MAINTENANCE_MILLI_SCALE, buildings), translator::translate("/ month"));
+	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, maint, buildings), translator::translate("/ month"));
 	tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Level"), desc->get_level(), NULL);
 }
 
@@ -9067,10 +9044,10 @@ DBG_MESSAGE("tool_headquarter()", "building headquarters at (%d,%d)", pos.x, pos
 									if(  grund_t *gr2 = welt->lookup_kartenboden(k_hq + koord(x, y))  ) {
 										if(  gebaeude_t *gb = gr2->find<gebaeude_t>()  ) {
 											if(  gb  &&  gb->get_owner() == player  &&  prev_desc == gb->get_tile()->get_desc()  ) {
-												player_t::add_maintenance( player, -prev_desc->get_maintenance_milli(), prev_desc->get_finance_waytype() );
+												player_t::add_maintenance( player, -prev_desc->get_maintenance_milli_nominal(), MS_BUILDINGS, prev_desc->get_finance_waytype() );
 												gb->set_tile( tile, true );
 												gb->calc_image();
-												player_t::add_maintenance( player, desc->get_maintenance_milli(), desc->get_finance_waytype() );
+												player_t::add_maintenance( player, desc->get_maintenance_milli_nominal(), MS_BUILDINGS, desc->get_finance_waytype() );
 											}
 										}
 									}
@@ -9772,7 +9749,7 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 					return NOTICE_UNSUITABLE_GROUND;
 				}
 				// change maintenance and ownership
-				sint64 maintenance_cost = w->get_desc()->get_maintenance();
+				sint64 maintenance_cost = w->get_desc()->get_maintenance_milli();
 				sint64 construction_cost;
 				if(player == psplayer)
 				{
@@ -9780,7 +9757,10 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 				}
 				else
 				{
-					construction_cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months), buildings);
+					construction_cost = welt->get_inflation_adjusted_price(
+						welt->get_timeline_year_month(),
+						welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months),
+						price_type::infrastructure) / MAINTENANCE_MILLI_SCALE;
 				}
 
 #ifdef MULTI_THREAD_CONVOYS
@@ -9796,14 +9776,17 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 				if(gr->ist_im_tunnel())
 				{
 					tunnel_t *t = gr->find<tunnel_t>();
-					maintenance_cost = t->get_desc()->get_maintenance();
+					maintenance_cost = t->get_desc()->get_maintenance_milli();
 					if(player == psplayer)
 					{
 						construction_cost = t->get_desc()->get_value();
 					}
 					else
 					{
-						construction_cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months), buildings);
+						construction_cost = welt->get_inflation_adjusted_price(
+						welt->get_timeline_year_month(),
+						welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months),
+						price_type::infrastructure) / MAINTENANCE_MILLI_SCALE;
 					}
 					if(t->get_owner() == psplayer)
 					{
@@ -9818,14 +9801,17 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 				if(gr->ist_bruecke())
 				{
 					bruecke_t* b = gr->find<bruecke_t>();
-					maintenance_cost = b->get_desc()->get_maintenance();
+					maintenance_cost = b->get_desc()->get_maintenance_milli();
 					if(player == psplayer)
 					{
 						construction_cost = b->get_desc()->get_value();
 					}
 					else
 					{
-						construction_cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months), buildings);
+						construction_cost = welt->get_inflation_adjusted_price(
+						welt->get_timeline_year_month(),
+						welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months),
+						price_type::infrastructure) / MAINTENANCE_MILLI_SCALE;
 					}
 					if(b->get_owner() == psplayer)
 					{
@@ -9858,7 +9844,7 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 				{
 					if(wayobj_t *wo = obj_cast<wayobj_t>(gr->obj_bei(i)))
 					{
-						maintenance_cost = wo->get_desc()->get_maintenance();
+						maintenance_cost = wo->get_desc()->get_maintenance_milli();
 
 						if(player == psplayer)
 						{
@@ -9868,8 +9854,12 @@ const char *tool_make_stop_public_t::work( player_t *player, koord3d p )
 						}
 						else
 						{
-							// Price is based on 60 months' maintenance
-							construction_cost = maintenance_cost * 60;
+							// Price is based on the configured months of maintenance,
+							// with the infrastructure index applied once.
+							construction_cost = welt->get_inflation_adjusted_price(
+								welt->get_timeline_year_month(),
+								welt->calc_adjusted_monthly_figure(maintenance_cost * welt->get_settings().cst_make_public_months),
+								price_type::infrastructure) / MAINTENANCE_MILLI_SCALE;
 						}
 						player_t::book_construction_costs(player, -construction_cost, gr->get_pos().get_2d(), wo->get_waytype());
 						// change_owner() moves the maintenance booking with the ownership

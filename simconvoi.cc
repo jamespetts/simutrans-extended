@@ -896,10 +896,15 @@ void convoi_t::add_running_cost(sint64 cost, const weg_t *weg)
 
 	if(weg && weg->get_owner() != get_owner() && weg->get_owner() != NULL && (!welt->get_settings().get_toll_free_public_roads() || (weg->get_waytype() != road_wt || weg->get_owner_nr() != 1)))
 	{
-		// running on non-public way costs toll (since running costs are positive => invert)
-		sint32 toll = -(cost * welt->get_settings().get_way_toll_runningcost_percentage()) / 100l;
-		if(welt->get_settings().get_way_toll_waycost_percentage())
+		// Running on a non-public way costs a toll. The running-cost component
+		// is already based on the inflation-adjusted running cost; the
+		// way-cost component is a nominal policy amount and is indexed with
+		// the general series once.
+		sint64 toll = -(cost * welt->get_settings().get_way_toll_runningcost_percentage()) / 100ll;
+		const sint32 waycost_percentage = welt->get_settings().get_way_toll_waycost_percentage();
+		if(waycost_percentage)
 		{
+			sint64 waycost_milli = 0;
 			if(weg->is_electrified() && needs_electrification())
 			{
 				// toll for using electricity
@@ -908,14 +913,17 @@ void convoi_t::add_running_cost(sint64 cost, const weg_t *weg)
 					obj_t *d=gr->obj_bei(i);
 					if(  wayobj_t const* const wo = obj_cast<wayobj_t>(d)  )  {
 						if(  wo->get_waytype()==weg->get_waytype()  ) {
-							toll += (wo->get_desc()->get_maintenance()*welt->get_settings().get_way_toll_waycost_percentage())/100l;
+							waycost_milli += wo->get_desc()->get_maintenance_milli();
 							break;
 						}
 					}
 				}
 			}
-			// now add normal way toll be maintenance
-			toll += (weg->get_desc()->get_maintenance() * welt->get_settings().get_way_toll_waycost_percentage()) / 100l;
+			// now add normal way toll by maintenance
+			waycost_milli += weg->get_desc()->get_maintenance_milli();
+			const sint64 waycost = (waycost_milli * (sint64)waycost_percentage) / (100ll * MAINTENANCE_MILLI_SCALE);
+			toll += welt->get_inflation_adjusted_price(
+				welt->get_timeline_year_month(), waycost, price_type::general);
 		}
 		weg->get_owner()->book_toll_received( toll, get_schedule()->get_waytype() );
 		get_owner()->book_toll_paid(         -toll, get_schedule()->get_waytype() );

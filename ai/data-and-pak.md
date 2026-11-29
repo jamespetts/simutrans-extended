@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28)
+verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29)
 ---
 # Data, descriptors & pak format
 
@@ -36,6 +36,15 @@ shares [CODE descriptor/obj_desc.h, descriptor/reader/obj_reader.cc].
 `bridge_desc_t`, `tunnel_desc_t`, `way_obj_desc_t`, `roadsign_desc_t` and `pier_desc_t`
 derive from `obj_desc_transport_infrastructure_t` [CODE descriptor/obj_base_desc.h,
 descriptor/*_desc.h].
+
+Building descriptors use the `buildings` price series for their prices, including every halt
+type and station extension. The station, dock, roadstop, air terminal and post office
+construction multipliers (`settings_t::get_cost_multiply_*`) also use `buildings`.
+`building_desc_t::get_maintenance_milli_nominal()` resolves a descriptor that omits
+maintenance (`PRICE_MAGIC`) to the nominal per-level
+`settings_t::get_maint_building_nominal()` value. Recurring maintenance is stored as a nominal
+total per price series and the month change applies each series once; see
+[way-maintenance-accounting](way-maintenance-accounting.md).
 
 ## Money storage in descriptors
 

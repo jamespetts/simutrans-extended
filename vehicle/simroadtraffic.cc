@@ -1700,7 +1700,12 @@ void private_car_t::hop(grund_t* to)
 		player_t *player = way->get_owner();
 		if(player && player->get_player_nr() != 1)
 		{
-			const sint64 toll = welt->get_settings().get_private_car_toll_per_km();
+			// The private car toll is a policy amount per kilometre, not
+			// revenue, so index it with the general price series.
+			const sint64 toll = welt->get_inflation_adjusted_price(
+				welt->get_timeline_year_month(),
+				welt->get_settings().get_private_car_toll_per_km(),
+				price_type::general);
 			player->book_toll_received(toll, road_wt);
 		}
 	}

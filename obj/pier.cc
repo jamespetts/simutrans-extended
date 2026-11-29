@@ -138,13 +138,13 @@ void pier_t::finish_rd(){
 	}
 
 	player_t *player=get_owner();
-	player_t::add_maintenance( player,  desc->get_maintenance_milli(), waytype_t::any_wt);
+	player_t::add_maintenance( player,  desc->get_maintenance_milli(), MS_INFRASTRUCTURE, waytype_t::any_wt);
 }
 
 void pier_t::cleanup(player_t *player2){
 	player_t *player = get_owner();
 
-	player_t::add_maintenance( player,  -desc->get_maintenance_milli(), waytype_t::any_wt );
+	player_t::add_maintenance( player,  -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, waytype_t::any_wt );
 	player_t::book_construction_costs( player2, -desc->get_value(), get_pos().get_2d(), waytype_t::any_wt );
 }
 

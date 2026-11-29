@@ -12,6 +12,7 @@
 #include "../simtypes.h"
 #include "../simworld.h"
 #include "loan.h"
+#include "maintenance_series.h"
 
  /****************************************** notification strings **************************************/
 
@@ -254,10 +255,13 @@ class finance_t {
 	sint64 veh_month[TT_MAX][MAX_PLAYER_HISTORY_MONTHS][ATV_MAX];
 
 	/**
-	 * Monthly maintenance cost, in thousandths of a Simucent.
-	 * See get_maintenance_with_bits() for the conversion to money.
+	 * Nominal monthly maintenance cost, in thousandths of a Simucent, stored
+	 * separately for each price series.
+	 * See get_maintenance_with_bits() for the conversion to money. The month
+	 * change applies the buildings index to the MS_BUILDINGS total and the
+	 * infrastructure index to the MS_INFRASTRUCTURE total.
 	 */
-	sint64 maintenance[TT_MAX];
+	sint64 maintenance[TT_MAX][MS_COUNT];
 
 	/**
 	 * Book value of the fixed assets used for the credit assessment, pooled
@@ -339,15 +343,18 @@ public:
 	/**
 	 * Adds maintenance into/from finance stats.
 	 * @param change monthly maintenance cost difference, in thousandths of a
-	 * Simucent (the unit of the scaled descriptor value).
+	 * Simucent, before the prices.tab adjustment.
+	 * @param series price series that will be applied to this amount at the
+	 * month change.
 	 * @param wt - waytype for accounting purposes
 	 */
-	inline sint64 book_maintenance(sint64 change, waytype_t const wt)
+	inline sint64 book_maintenance(sint64 change, maintenance_series series, waytype_t const wt = ignore_wt)
 	{
+		assert(series < MS_COUNT);
 		transport_type tt = translate_waytype_to_tt(wt);
-		maintenance[tt] += change;
-		maintenance[TT_ALL] += change;
-		return maintenance[tt];
+		maintenance[tt][series] += change;
+		maintenance[TT_ALL][series] += change;
+		return maintenance[tt][MS_BUILDINGS] + maintenance[tt][MS_INFRASTRUCTURE];
 	}
 
 	/**
@@ -836,15 +843,32 @@ public:
 	sint32 get_account_overdrawn() const { return account_overdrawn; }
 
 	/**
-	 * @returns maintenance in the internal unit (thousandths of a Simucent).
+	 * @returns the nominal maintenance total for this transport type, in the
+	 * internal unit (thousandths of a Simucent), summed over both price series.
 	 * Used to transfer the accumulator between players unchanged.
 	 * @param tt transport type (Truck, Ship Aircraft, ...)
 	 */
-	sint64 get_maintenance(transport_type tt=TT_ALL) const { assert(tt<TT_MAX); return maintenance[tt]; }
+	sint64 get_maintenance(transport_type tt=TT_ALL) const
+	{
+		assert(tt<TT_MAX);
+		return maintenance[tt][MS_BUILDINGS] + maintenance[tt][MS_INFRASTRUCTURE];
+	}
+
+	/**
+	 * @returns the nominal maintenance for one price series, in thousandths of
+	 * a Simucent. Used by the takeover transfer so that both series survive.
+	 */
+	sint64 get_maintenance(transport_type tt, maintenance_series series) const
+	{
+		assert(tt<TT_MAX);
+		assert(series<MS_COUNT);
+		return maintenance[tt][series];
+	}
 
 	/**
 	 * @returns maintenance scaled with bits_per_month and converted to
-	 * whole Simucents
+	 * whole Simucents, with the buildings index applied to the buildings total
+	 * and the infrastructure index applied to the infrastructure total
 	 */
 	sint64 get_maintenance_with_bits(transport_type tt=TT_ALL) const;
 

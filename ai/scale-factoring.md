@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28)
+verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29)
 ---
 # Scale factoring (months and tiles)
 
@@ -57,6 +57,16 @@ after the month-length and inflation adjustments
 [CODE descriptor/obj_base_desc.h, descriptor/building_desc.h, player/finance.cc].
 Building descriptors follow the same rule in `scaled_maintenance_milli` and
 `building_desc_t::get_maintenance_milli()` [CODE descriptor/building_desc.h].
+`building_desc_t::get_maintenance_milli_nominal()` additionally resolves the `PRICE_MAGIC`
+case to the nominal per-level `settings_t::get_maint_building_nominal()` value, so every
+building caller receives the amount before the `buildings` index is applied.
+
+`finance_t::maintenance[]` stores the nominal total separately for `MS_BUILDINGS` and
+`MS_INFRASTRUCTURE`. `finance_t::get_maintenance_with_bits()` applies the month-length
+adjustment to each series, applies `buildings` to the buildings total and `infrastructure` to
+the infrastructure total, adds the two adjusted totals, and divides by 1000 once. The series
+assignment is documented in [way-maintenance-accounting](way-maintenance-accounting.md).
+[CODE player/finance.cc]
 
 Tunnel descriptors also carry per-tile sub-costs and subsea and subwaterline
 sub-maintenances whose pakset values are authored at 1000 m/tile. These are not

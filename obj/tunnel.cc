@@ -209,7 +209,7 @@ void tunnel_t::finish_rd()
 		// books it instead (see weg_t::charges_own_maintenance()). A powerline
 		// on the tile is suppressed in the same way (see
 		// leitung_t::charges_own_maintenance()).
-		player_t::add_maintenance( player,  get_maintenance_amount(), desc->get_finance_waytype() );
+		player_t::add_maintenance( player,  get_maintenance_amount(), MS_INFRASTRUCTURE, desc->get_finance_waytype() );
 	}
 }
 
@@ -246,7 +246,7 @@ void tunnel_t::cleanup( player_t *player2 )
 			// is being removed.
 			weg->start_charging_own_maintenance();
 		}
-		player_t::add_maintenance( player,  -get_maintenance_amount(), desc->get_finance_waytype() );
+		player_t::add_maintenance( player,  -get_maintenance_amount(), MS_INFRASTRUCTURE, desc->get_finance_waytype() );
 	}
 	player_t::book_construction_costs(player2, -desc->get_value(), get_pos().get_2d(), desc->get_finance_waytype() );
 }
@@ -266,9 +266,9 @@ void tunnel_t::change_owner(player_t* new_owner)
 		return;
 	}
 	const sint64 maint = get_maintenance_amount();
-	player_t::add_maintenance(old_owner, -maint, desc->get_finance_waytype());
+	player_t::add_maintenance(old_owner, -maint, MS_INFRASTRUCTURE, desc->get_finance_waytype());
 	obj_t::set_owner(new_owner);
-	player_t::add_maintenance(new_owner, maint, desc->get_finance_waytype());
+	player_t::add_maintenance(new_owner, maint, MS_INFRASTRUCTURE, desc->get_finance_waytype());
 }
 
 
@@ -305,12 +305,12 @@ void tunnel_t::set_desc(const tunnel_desc_t *_desc)
 	if(desc)
 	{
 		// Remove the old maintenance cost
-		player_t::add_maintenance(get_owner(), -get_maintenance_amount(), get_desc()->get_finance_waytype());
+		player_t::add_maintenance(get_owner(), -get_maintenance_amount(), MS_INFRASTRUCTURE, get_desc()->get_finance_waytype());
 	}
 
 	desc = _desc;
 	// Add the new maintenance cost
-	player_t::add_maintenance(get_owner(), get_maintenance_amount(), get_desc()->get_finance_waytype());
+	player_t::add_maintenance(get_owner(), get_maintenance_amount(), MS_INFRASTRUCTURE, get_desc()->get_finance_waytype());
 }
 
 bool tunnel_t::get_is_half_height() const{

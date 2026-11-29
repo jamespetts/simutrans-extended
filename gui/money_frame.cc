@@ -1207,8 +1207,9 @@ void money_frame_t::update_stats()
 		if (depot->get_owner_nr() == player->get_player_nr()) {
 			const uint8 tt_idx = finance_t::translate_waytype_to_tt(depot->get_waytype())-1;
 			tt_depot_counts[tt_idx]++;
-			total_depot_maintenance += (sint64)welt->get_settings().get_maint_building() * depot->get_tile()->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
-			tt_depot_maint[tt_idx] += (sint64)welt->get_settings().get_maint_building() * depot->get_tile()->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
+			const sint64 depot_maint = depot->get_tile()->get_desc()->get_maintenance_milli_nominal();
+			total_depot_maintenance += depot_maint;
+			tt_depot_maint[tt_idx] += depot_maint;
 			total_depots++;
 			// all vehicles stored in depot not part of a convoi
 			tt_vehicle_counts[tt_idx] += depot->get_vehicle_list().get_count();
@@ -1237,7 +1238,7 @@ void money_frame_t::update_stats()
 	// - signalboxes
 	for(signalbox_t* const sigb : signalbox_t::all_signalboxes) {
 		if (sigb->get_owner() == player && sigb->get_first_tile() == sigb) {
-			total_signalbox_maintenance += welt->lookup(sigb->get_pos())->get_building()->get_tile()->get_desc()->get_maintenance_milli();
+			total_signalbox_maintenance += welt->lookup(sigb->get_pos())->get_building()->get_tile()->get_desc()->get_maintenance_milli_nominal();
 			total_own_signalboxes++;
 		}
 	}
@@ -1412,7 +1413,7 @@ void money_frame_t::update_stats()
 	// update total values
 	lb_total_halts.buf().append(total_halts,0);
 	lb_total_halts.update();
-	lb_total_halt_maint.buf().append_money((double)welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(total_halt_maint), infrastructure) / 100000.0);
+	lb_total_halt_maint.buf().append_money((double)welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(total_halt_maint), buildings) / 100000.0);
 	lb_total_halt_maint.update();
 
 	lb_total_way_maint.buf().append_money((double)welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(total_way_maintenance), infrastructure) / 100000.0);

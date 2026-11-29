@@ -10,6 +10,7 @@
 #include "../network/pwd_hash.h"
 #include "../simtypes.h"
 #include "../simlinemgmt.h"
+#include "maintenance_series.h"
 
 #include "../halthandle_t.h"
 #include "../convoihandle_t.h"
@@ -115,10 +116,13 @@ protected:
 
 	/**
 	 * Adds some amount to the maintenance costs.
-	 * @param change the change
-	 * @return the new maintenance costs
+	 * @param change the change, in thousandths of a Simucent before the
+	 * prices.tab adjustment
+	 * @param series the prices.tab series that the month change applies to
+	 * this amount
+	 * @return the new nominal maintenance total for the waytype
 	 */
-	sint64 add_maintenance(sint64 change, waytype_t const wt=ignore_wt);
+	sint64 add_maintenance(sint64 change, maintenance_series series, waytype_t const wt=ignore_wt);
 
 	/**
 	 * Is this player an AI player?
@@ -345,10 +349,10 @@ public:
 	/**
 	 * This is safe to be called with player==NULL
 	 */
-	static sint64 add_maintenance(player_t *player, sint64 const change, waytype_t const wt=ignore_wt)
+	static sint64 add_maintenance(player_t *player, sint64 const change, maintenance_series series, waytype_t const wt=ignore_wt)
 	{
 		if(player) {
-			return player->add_maintenance(change, wt);
+			return player->add_maintenance(change, series, wt);
 		}
 		return 0;
 	}

@@ -4039,22 +4039,17 @@ void haltestelle_t::show_detail()
 }
 
 
+/**
+ * The nominal monthly maintenance of the buildings in this halt, in
+ * thousandths of a Simucent. Every halt building uses the buildings price
+ * series; the caller applies that index once.
+ */
 sint64 haltestelle_t::calc_maintenance() const
 {
 	sint64 maintenance = 0;
 	for(tile_t const& i : tiles ) {
 		if(  gebaeude_t* const gb = i.grund->find<gebaeude_t>()  ) {
-			const building_desc_t* desc = gb->get_tile()->get_desc();
-			if(desc->get_base_maintenance() == PRICE_MAGIC)
-			{
-				// Default value - no specific maintenance set. Use the old method
-				maintenance += (sint64)welt->get_settings().get_maint_building() * desc->get_level() * MAINTENANCE_MILLI_SCALE;
-			}
-			else
-			{
-				// New method - get the specified factor.
-				maintenance += desc->get_maintenance_milli();
-			}
+			maintenance += gb->get_tile()->get_desc()->get_maintenance_milli_nominal();
 		}
 	}
 	return maintenance;
@@ -4079,28 +4074,14 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 			if(gb)
 			{
 				const building_desc_t* desc = gb->get_tile()->get_desc();
-				sint64 costs;
-				if(desc->get_base_maintenance() == PRICE_MAGIC)
-				{
-					// Default value - no specific maintenance set. Use the old method
-					costs = (sint64)welt->get_settings().get_maint_building() * desc->get_level() * MAINTENANCE_MILLI_SCALE;
-				}
-				else
-				{
-					// New method - get the specified factor.
-					costs = desc->get_maintenance_milli();
-				}
-
-				if(!compensate)
-				{
-					// Sixty months of maintenance is the payment to the public player for this
-					total_charge += welt->calc_adjusted_monthly_figure(costs * 60);
-				}
-				else
-				{
-					// If the public player itself is doing this, it pays a normal price.
-					total_charge += welt->calc_adjusted_monthly_figure(costs);
-				}
+				// Every building uses the buildings series. The amount is
+				// nominal, so apply the index once for the charge estimate.
+				const sint64 costs = desc->get_maintenance_milli_nominal();
+				const sint64 months = compensate ? 1 : welt->get_settings().cst_make_public_months;
+				total_charge += welt->get_inflation_adjusted_price(
+					welt->get_timeline_year_month(),
+					welt->calc_adjusted_monthly_figure(costs * months),
+					price_type::buildings);
 				if(!player->can_afford(total_charge / MAINTENANCE_MILLI_SCALE))
 				{
 					// We can't afford this.  Bail out.
@@ -4118,33 +4099,26 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 			{
 				player_t *gb_player = gb->get_owner();
 				const building_desc_t* desc = gb->get_tile()->get_desc();
-				sint64 costs;
-				if(desc->get_base_maintenance() == PRICE_MAGIC)
-				{
-					// Default value - no specific maintenance set. Use the old method
-					costs = (sint64)welt->get_settings().get_maint_building() * desc->get_level() * MAINTENANCE_MILLI_SCALE;
-				}
-				else
-				{
-					// New method - get the specified factor.
-					costs = desc->get_maintenance_milli();
-				}
-				player_t::add_maintenance( gb_player, -costs, gb->get_waytype() );
+				const sint64 costs = desc->get_maintenance_milli_nominal();
+				const sint64 months = compensate ? 1 : welt->get_settings().cst_make_public_months;
+				player_t::add_maintenance( gb_player, -costs, MS_BUILDINGS, gb->get_waytype() );
 				gb->set_owner(public_owner);
 				gb->set_flag(obj_t::dirty);
-				player_t::add_maintenance(public_owner, costs, gb->get_waytype() );
+				player_t::add_maintenance(public_owner, costs, MS_BUILDINGS, gb->get_waytype() );
+				const sint64 charge = welt->get_inflation_adjusted_price(
+					welt->get_timeline_year_month(),
+					welt->calc_adjusted_monthly_figure(costs * months),
+					price_type::buildings) / MAINTENANCE_MILLI_SCALE;
 				if(!compensate)
 				{
 					// Player is voluntarily turning this over to the public player:
 					// pay a fee for the public player for future maintenance.
-					const sint64 charge = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(costs * welt->get_settings().cst_make_public_months), buildings) / MAINTENANCE_MILLI_SCALE;
 					player_t::book_construction_costs(player,         -charge, get_basis_pos(), gb->get_waytype());
 					player_t::book_construction_costs(public_owner, charge, koord::invalid, gb->get_waytype());
 				}
 				else
 				{
 					// The public player itself is acquiring this stop compulsorily, so pay compensation.
-					sint64 charge = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->calc_adjusted_monthly_figure(costs), buildings) / MAINTENANCE_MILLI_SCALE;
 					player_t::book_construction_costs(player, -charge, get_basis_pos(), gb->get_waytype());
 					player_t::book_construction_costs(owner, charge, koord::invalid, gb->get_waytype());
 				}
@@ -4204,27 +4178,21 @@ bool haltestelle_t::make_public_and_join(player_t *player)
 				// there are also water tiles, which may not have a building
 				player_t *gb_player=gb->get_owner();
 				if(public_owner!=gb_player) {
-					sint64 costs;
+					const sint64 costs = gb->get_tile()->get_desc()->get_maintenance_milli_nominal();
+					const sint64 months = welt->get_settings().cst_make_public_months;
 
-					if(gb->get_tile()->get_desc()->get_base_maintenance() == PRICE_MAGIC)
-					{
-						// Default value - no specific maintenance set. Use the old method
-						costs = (sint64)welt->get_settings().get_maint_building() * gb->get_tile()->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
-					}
-					else
-					{
-						// New method - get the specified factor.
-						costs = gb->get_tile()->get_desc()->get_maintenance_milli();
-					}
+					player_t::add_maintenance( gb_player, -costs, MS_BUILDINGS, gb->get_waytype() );
 
-					player_t::add_maintenance( gb_player, -costs, gb->get_waytype() );
-
-					player_t::book_construction_costs(gb_player,         costs * 60 / MAINTENANCE_MILLI_SCALE, gr->get_pos().get_2d(), gb->get_waytype());
-					player_t::book_construction_costs(public_owner, -costs * 60 / MAINTENANCE_MILLI_SCALE, koord::invalid, gb->get_waytype());
+					const sint64 charge = welt->get_inflation_adjusted_price(
+						welt->get_timeline_year_month(),
+						welt->calc_adjusted_monthly_figure(costs * months),
+						price_type::buildings) / MAINTENANCE_MILLI_SCALE;
+					player_t::book_construction_costs(gb_player,         charge, gr->get_pos().get_2d(), gb->get_waytype());
+					player_t::book_construction_costs(public_owner, -charge, koord::invalid, gb->get_waytype());
 
 					gb->set_owner(public_owner);
 					gb->set_flag(obj_t::dirty);
-					player_t::add_maintenance(public_owner, costs, gb->get_waytype() );
+					player_t::add_maintenance(public_owner, costs, MS_BUILDINGS, gb->get_waytype() );
 				}
 			}
 			// transfer tiles to us

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 plus working-tree maintenance precision changes (2026-11-28)
+verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29)
 ---
 # Way maintenance accounting
 
@@ -14,26 +14,35 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
 
 ## The maintenance array and the way contribution
 
-- `finance_t::maintenance[]` is a per-player array, one entry per
-  transport type plus a total. It holds thousandths of a Simucent, matching
-  `get_maintenance_milli()` on the object descriptor (the fixed-point unit described in
-  [scale-factoring](scale-factoring.md)), so that a per-tile value with a
-  fractional part (such as 62.5 Simucents at 125 m per tile) is summed exactly over every
-  tile. `player_t::add_maintenance()` adds or removes an amount in that unit; the
-  month change charges the total (`finance_t::new_month()`, `player_t::new_month()`), and
-  `finance_t::get_maintenance_with_bits` applies the month-length and inflation adjustments
-  before dividing the total by 1000 once. Contributions that come from settings rather than a
-  descriptor (the transformer maintenance and the per-level building maintenance used for
-  buildings whose descriptor sets no explicit maintenance, marked by the `PRICE_MAGIC`
-  constant) are multiplied by 1000 when booked so that the array stays in one unit.
+- `finance_t::maintenance[]` is a per-player array, one entry per transport type and per
+  price series (`MS_BUILDINGS` and `MS_INFRASTRUCTURE`), plus a total for each series. It
+  holds nominal thousandths of a Simucent, matching `get_maintenance_milli()` on the object
+  descriptor and `building_desc_t::get_maintenance_milli_nominal()` for buildings (the
+  fixed-point unit described in [scale-factoring](scale-factoring.md)). A per-tile value with
+  a fractional part (such as 62.5 Simucents at 125 m per tile) is therefore summed exactly over
+  every tile.
+- `player_t::add_maintenance(change, series, waytype)` adds or removes an amount in that unit
+  and records which series will be applied. The month change charges the total
+  (`finance_t::new_month()`, `player_t::new_month()`).
+  `finance_t::get_maintenance_with_bits()` applies the month-length adjustment to each series,
+  applies the `buildings` index to the `MS_BUILDINGS` total and the `infrastructure` index to
+  the `MS_INFRASTRUCTURE` total, adds the two adjusted totals, and divides by 1000 once.
+- The series assignment is by object kind:
+  - `MS_BUILDINGS`: every building, including bus stops, station platforms, bus terminals,
+    docks, station extensions, depots, headquarters and signalboxes; and transformers.
+  - `MS_INFRASTRUCTURE`: ways, bridges, tunnels, wayobjects, roadsigns, piers and powerlines.
+  A building whose descriptor omits maintenance (the `PRICE_MAGIC` constant) uses the
+  per-level `settings_t::get_maint_building_nominal()`; a transformer uses
+  `settings_t::get_cost_maintain_transformer_nominal()`. Both are multiplied by 1000 when
+  booked, and the month change applies the `buildings` index once.
 - The array is **not saved**. On load, `karte_t::plans_finish_rd()` calls `finish_rd()` on
-  every map object, and each object re-adds its contribution, so the array is rebuilt from the
-  map rather than loaded.
-- A way tile contributes its desc's `get_maintenance()` (×10/14 when the tile is diagonal) and
-  its way length (10, or 7 when diagonal).
+  every map object, and each object re-adds its contribution to the correct series, so the
+  array is rebuilt from the map rather than loaded.
+- A way tile contributes its desc's `get_maintenance_milli()` to `MS_INFRASTRUCTURE` (×10/14
+  when the tile is diagonal) and its way length (10, or 7 when diagonal).
 - `weg_t::book_maintenance(player, way_desc, sign)` centralises that arithmetic, including the
-  diagonal correction. It books the maintenance only if `charges_own_maintenance()`; the
-  way-length statistic is always booked.
+  diagonal correction, and passes `MS_INFRASTRUCTURE`. It books the maintenance only if
+  `charges_own_maintenance()`; the way-length statistic is always booked.
 
 ## Which object books a tile's way maintenance
 
@@ -51,9 +60,13 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
   `finish_rd()` and the destructor. `stop_charging_own_maintenance()` removes the current
   booking when its ground is replaced (bridge ramp, tunnel portal, powerline desc change), and
   `change_owner()` transfers the booking. Transformers (`pumpe_t`, `senke_t`) are `leitung_t`
-  subclasses and keep their separate transformer-cost booking.
-- A wayobject (`wayobj_t`, e.g. a catenary) books its own desc maintenance unconditionally;
-  `wayobj_t::change_owner()` transfers the booking, and the make-public tool uses it.
+  subclasses; they book their separate transformer maintenance to `MS_BUILDINGS`, not
+  `MS_INFRASTRUCTURE`. Powerline revenue is booked separately with
+  `player_t::book_revenue` and is indexed with `general`, not `infrastructure`; it is a policy
+  return on delivered power, not part of the maintenance booking.
+- A wayobject (`wayobj_t`, e.g. a catenary) books its own desc maintenance to
+  `MS_INFRASTRUCTURE` unconditionally; `wayobj_t::change_owner()` transfers the booking, and
+  the make-public tool uses it.
 
 ## Booking paths
 
@@ -97,11 +110,15 @@ capability measures, the reference-descriptor search and the callers are in
 
 ## Invariant and special cases
 
-- For each (tile, waytype) where a way runs, `finance_t::maintenance[]` contains exactly one
+- For each (tile, waytype) where a way runs, the `MS_INFRASTRUCTURE` total contains exactly one
   way-side amount: the way's, or, when a bridge or tunnel of that waytype occupies the tile,
   the bridge's or tunnel's. The load rebuild restores this; in-session operations maintain it
   through the entry points above. A powerline follows its own rule (above): it books in
   addition to a bridge's charge and is suppressed on tunnel grounds.
+- Every `add_maintenance` call records exactly one series. A building and a transformer
+  contribute only to `MS_BUILDINGS`; a way, bridge, tunnel, wayobject, road sign, pier or
+  powerline contributes only to `MS_INFRASTRUCTURE`. No contribution may be added to both
+  totals.
 - Only bridge and tunnel construction and removal change which object books a tile: the two
   way transfer operations above, and the powerline suppression above (tunnels only). A way
   whose ground can no longer be found is treated as having no bridge or tunnel.

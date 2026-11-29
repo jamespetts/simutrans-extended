@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29)
 ---
 # Project general notes
 
@@ -25,6 +25,13 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 only) No booking of cost or revenue may use base-level .dat prices, or any function of them, that
   bypasses inflation adjustment (`karte_t::get_inflation_adjusted_price`, config/prices.tab; the API does not
   exist on master). [RECOLLECTION:2026-09-07; mechanism CODE ex-15 @ 91d9b252e] Status/audit: [ex-15 economy registry](ex-15/economy-and-vehicles.md).
+- (ex-15 only) `finance_t::maintenance[]` stores nominal totals per price series: every building, including
+  all halt types and station extensions, and transformers use `buildings`; ways, bridges, tunnels, wayobjects,
+  roadsigns, piers and powerlines use `infrastructure`. The month change applies each series once.
+  [CODE ex-15 plus working-tree maintenance series split, 2026-11-29]
+- (ex-15 only) Policy amounts with no dedicated prices.tab series use `general`: the private car toll,
+  the non-revenue component of player way tolls, and powerline revenue. Tolls apportioned from actual
+  fare revenue are not indexed again. [CODE ex-15 plus working-tree toll and powerline indexing, 2026-11-29]
 
 - (ex-15 only) Vehicle purchases are capital expenditure; all later vehicle work (maintenance,
   overhauls, automatic upgrades) is revenue expenditure, never capitalised. Rule:

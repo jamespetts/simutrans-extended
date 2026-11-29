@@ -151,6 +151,18 @@ void building_desc_t::fix_number_of_classes()
 	}
 }
 
+sint64 building_desc_t::get_maintenance_milli_nominal() const
+{
+	if (maintenance == PRICE_MAGIC)
+	{
+		// No explicit maintenance was set; use the per-level setting. The
+		// value is nominal, so the caller applies the buildings index once.
+		return (sint64)world()->get_settings().get_maint_building_nominal() * (sint64)level * MAINTENANCE_MILLI_SCALE;
+	}
+	return scaled_maintenance_milli;
+}
+
+
 sint64 building_desc_t::get_price() const
 {
 	if (scaled_price == PRICE_MAGIC_64)

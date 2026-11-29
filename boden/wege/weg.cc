@@ -197,7 +197,7 @@ void weg_t::book_maintenance_amount(player_t* player, const way_desc_t* way_desc
 		maint *= 10;
 		maint /= 14;
 	}
-	player_t::add_maintenance(player, sign * maint, way_desc->get_finance_waytype());
+	player_t::add_maintenance(player, sign * maint, MS_INFRASTRUCTURE, way_desc->get_finance_waytype());
 }
 
 

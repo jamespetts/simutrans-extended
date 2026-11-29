@@ -79,7 +79,9 @@ finance_t::finance_t(player_t * _player, karte_t * _world) :
 	}
 
 	for(int i=0; i<TT_MAX; ++i){
-		maintenance[i] = 0;
+		for(int series=0; series<MS_COUNT; ++series){
+			maintenance[i][series] = 0;
+		}
 		asset_value[i] = 0;
 		tax_pool[i] = 0;
 	}
@@ -190,7 +192,17 @@ void finance_t::calc_finance_history()
 sint64 finance_t::get_maintenance_with_bits(transport_type tt) const
 {
 	assert(tt<TT_MAX);
-	const sint64 milli = world->get_inflation_adjusted_price(world->get_timeline_year_month(), world->calc_adjusted_monthly_figure(maintenance[tt]), infrastructure);
+	// Each contribution is stored before the prices.tab adjustment. Apply the
+	// series assigned to each total once, then add the adjusted totals.
+	const sint64 buildings_milli = world->get_inflation_adjusted_price(
+		world->get_timeline_year_month(),
+		world->calc_adjusted_monthly_figure(maintenance[tt][MS_BUILDINGS]),
+		price_type::buildings);
+	const sint64 infrastructure_milli = world->get_inflation_adjusted_price(
+		world->get_timeline_year_month(),
+		world->calc_adjusted_monthly_figure(maintenance[tt][MS_INFRASTRUCTURE]),
+		price_type::infrastructure);
+	const sint64 milli = buildings_milli + infrastructure_milli;
 	// The accumulator is in thousandths of a Simucent. This is the single
 	// division that converts the whole player's contribution, so the
 	// fractional part of each tile is not discarded separately.
@@ -202,7 +214,8 @@ sint64 finance_t::get_maintenance_with_bits(transport_type tt) const
 sint64 finance_t::get_maintenance_with_bits_unadjusted(transport_type tt) const
 {
 	assert(tt<TT_MAX);
-	const sint64 milli = world->calc_adjusted_monthly_figure(maintenance[tt]);
+	const sint64 milli = world->calc_adjusted_monthly_figure(maintenance[tt][MS_BUILDINGS])
+		+ world->calc_adjusted_monthly_figure(maintenance[tt][MS_INFRASTRUCTURE]);
 	return milli >= 0
 		? (milli + MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE
 		: (milli - MAINTENANCE_MILLI_SCALE / 2) / MAINTENANCE_MILLI_SCALE;

@@ -640,7 +640,7 @@ void tunnel_builder_t::build_tunnel_portal(player_t *player, koord3d end, koord 
 		}
 	}
 
-	player_t::add_maintenance( player,  get_total_maintenance(end,desc), desc->get_finance_waytype() );
+	player_t::add_maintenance( player,  get_total_maintenance(end,desc), MS_INFRASTRUCTURE, desc->get_finance_waytype() );
 	cost += (sint64)get_total_cost(end,desc);
 }
 

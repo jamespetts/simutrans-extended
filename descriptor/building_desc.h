@@ -417,6 +417,16 @@ public:
 	// on when to use this instead of get_maintenance().
 	sint64 get_maintenance_milli() const { return scaled_maintenance_milli; }
 
+	/**
+	 * The nominal monthly maintenance of this building in thousandths of a
+	 * Simucent, before the prices.tab adjustment. A descriptor that omits its
+	 * maintenance (PRICE_MAGIC) resolves to the per-level setting. Every
+	 * building uses the buildings price series; the caller applies that index
+	 * once, either at the month change for recurring maintenance or at the
+	 * booking for a one-off compensation.
+	 */
+	sint64 get_maintenance_milli_nominal() const;
+
 	sint64 get_base_maintenance() const { return maintenance; }
 
 	sint64 get_price() const;

@@ -82,7 +82,7 @@ wayobj_t::~wayobj_t()
 	if(!desc) {
 		return;
 	}
-	player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), get_waytype());
+	player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, get_waytype());
 	if(desc->is_overhead_line() && !welt->is_destroying()) {
 		grund_t *gr=welt->lookup(get_pos());
 		weg_t *weg=NULL;
@@ -295,7 +295,7 @@ void wayobj_t::finish_rd()
 		}
 	}
 
-	player_t::add_maintenance(get_owner(), desc->get_maintenance_milli(), desc->get_wtyp());
+	player_t::add_maintenance(get_owner(), desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_wtyp());
 }
 
 
@@ -307,12 +307,12 @@ void wayobj_t::change_owner(player_t* new_owner)
 	}
 	if(desc)
 	{
-		player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), get_waytype());
+		player_t::add_maintenance(get_owner(), -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, get_waytype());
 	}
 	obj_t::set_owner(new_owner);
 	if(desc)
 	{
-		player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), get_waytype());
+		player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, get_waytype());
 	}
 }
 

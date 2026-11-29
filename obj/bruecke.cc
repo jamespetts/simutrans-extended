@@ -265,7 +265,7 @@ void bruecke_t::finish_rd()
 		// while this bridge is on its tile (see weg_t::charges_own_maintenance())
 		weg->set_owner(player);
 	}
-	player_t::add_maintenance( player,  desc->get_maintenance_milli(), desc->get_finance_waytype());
+	player_t::add_maintenance( player,  desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
 
 	// with double heights may need to correct image on load (not all desc have double images)
 	// at present only start images have 2 height variants, others to follow...
@@ -323,7 +323,7 @@ void bruecke_t::cleanup( player_t *player2 )
 		}
 	}
 
-	player_t::add_maintenance( player,  -desc->get_maintenance_milli(), desc->get_finance_waytype() );
+	player_t::add_maintenance( player,  -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype() );
 	player_t::book_construction_costs( player2, -desc->get_value(), get_pos().get_2d(), desc->get_waytype() );
 }
 
@@ -335,9 +335,9 @@ void bruecke_t::change_owner(player_t* new_owner)
 	{
 		return;
 	}
-	player_t::add_maintenance(old_owner, -desc->get_maintenance_milli(), desc->get_finance_waytype());
+	player_t::add_maintenance(old_owner, -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
 	obj_t::set_owner(new_owner);
-	player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), desc->get_finance_waytype());
+	player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
 }
 
 

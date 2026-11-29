@@ -1496,9 +1496,20 @@ public:
 	sint64 get_forge_cost(waytype_t wt) const;
 	sint64 get_parallel_ways_forge_cost_percentage(waytype_t wt) const;
 
-	// These apply inflation
+	// These apply inflation. Use them only for a one-off valuation or display;
+	// recurring maintenance must use get_maint_building_nominal() and let the
+	// month change apply the buildings index once.
 	sint64 get_maint_building() const;
 
+	/**
+	 * The nominal per-level monthly building maintenance, before the prices.tab
+	 * adjustment. Use this when booking into finance_t::maintenance[], which
+	 * applies the buildings index at the month change.
+	 */
+	sint64 get_maint_building_nominal() const { return maint_building; }
+
+	// Station-related construction multipliers; all use the buildings price
+	// series, matching the buildings they construct.
 	sint64 get_cost_multiply_dock() const;
 	sint64 get_cost_multiply_station() const;
 	sint64 get_cost_multiply_roadstop() const;
@@ -1520,7 +1531,19 @@ public:
 	sint64 get_cost_multiply_remove_house() const;
 	sint64 get_cost_mutliply_remove_field() const;
 	sint64 get_cost_transformer() const;
+
+	// Applies inflation. Use only for a one-off valuation or display; recurring
+	// maintenance must use get_cost_maintain_transformer_nominal() and let the
+	// month change apply the buildings index once.
 	sint64 get_cost_maintain_transformer() const;
+
+	/**
+	 * The nominal monthly transformer maintenance, before the prices.tab
+	 * adjustment. The value is stored negative, matching the adjusted getter.
+	 * Use this when booking into finance_t::maintenance[], which applies the
+	 * buildings index at the month change.
+	 */
+	sint64 get_cost_maintain_transformer_nominal() const { return cst_maintain_transformer; }
 
 	uint32 get_max_diversion_tiles() const { return max_diversion_tiles; }
 

@@ -141,16 +141,14 @@ gebaeude_t::gebaeude_t(koord3d pos, player_t *player, const building_tile_desc_t
 	init();
 	if(t) {
 		set_tile(t,true); // this will set init time etc.
-		sint64 maint;
-		if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
-		{
-			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
-		}
-		else
-		{
-			maint = tile->get_desc()->get_maintenance_milli();
-		}
-		player_t::add_maintenance(get_owner(), maint, tile->get_desc()->get_finance_waytype());
+		// Every building uses the buildings price series. The value is nominal;
+		// finance_t::get_maintenance_with_bits() applies the index at the month
+		// change.
+		player_t::add_maintenance(
+			get_owner(),
+			tile->get_desc()->get_maintenance_milli_nominal(),
+			MS_BUILDINGS,
+			tile->get_desc()->get_finance_waytype());
 	}
 
 	const building_desc_t::btype type = tile->get_desc()->get_type();
@@ -280,16 +278,10 @@ gebaeude_t::~gebaeude_t()
 
 	if (tile)
 	{
-		sint64 maint;
-		if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
-		{
-			maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
-		}
-		else
-		{
-			maint = tile->get_desc()->get_maintenance_milli();
-		}
-		player_t::add_maintenance(get_owner(), -maint);
+		player_t::add_maintenance(
+			get_owner(),
+			-tile->get_desc()->get_maintenance_milli_nominal(),
+			MS_BUILDINGS);
 	}
 
 	const weighted_vector_tpl<stadt_t*>& staedte = welt->get_cities();
@@ -1451,12 +1443,11 @@ void gebaeude_t::rdwr(loadsave_t *file)
 void gebaeude_t::finish_rd()
 {
 	calc_image();
-	sint64 maint = tile->get_desc()->get_maintenance_milli();
-	if (tile->get_desc()->get_base_maintenance() == PRICE_MAGIC)
-	{
-		maint = welt->get_settings().get_maint_building() * tile->get_desc()->get_level() * MAINTENANCE_MILLI_SCALE;
-	}
-	player_t::add_maintenance(get_owner(), maint, tile->get_desc()->get_finance_waytype());
+	player_t::add_maintenance(
+		get_owner(),
+		tile->get_desc()->get_maintenance_milli_nominal(),
+		MS_BUILDINGS,
+		tile->get_desc()->get_finance_waytype());
 
 	// citybuilding, but no town?
 	if (tile->get_offset() == koord(0, 0))
@@ -1511,7 +1502,8 @@ void gebaeude_t::cleanup(player_t *player)
 		}
 		else
 		{
-			cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), (welt->get_settings().get_cost_multiply_remove_house() * (desc->get_level())), buildings);
+			// get_cost_multiply_remove_house() already applies the buildings index.
+			cost = welt->get_settings().get_cost_multiply_remove_house() * desc->get_level();
 		}
 
 		// If the player does not own the building, the land is not bought by bulldozing, so do not add the purchase cost.
@@ -1539,11 +1531,13 @@ void gebaeude_t::cleanup(player_t *player)
 		if (desc->get_base_price() == PRICE_MAGIC_64)
 		{
 			if (desc->is_city_building()) {
-				cost = welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), (welt->get_settings().get_cost_multiply_remove_house() * (desc->get_level())), buildings);
+				// get_cost_multiply_remove_house() already applies the buildings index.
+				cost = welt->get_settings().get_cost_multiply_remove_house() * desc->get_level();
 			}
 			else {
 				// TODO: find a way of checking what *kind* of stop that this is. This assumes railway.
-				cost = welt->get_settings().cst_multiply_station * desc->get_level();
+				// get_cost_multiply_station() already applies the infrastructure index.
+				cost = welt->get_settings().get_cost_multiply_station() * desc->get_level();
 				// Should be cheaper to bulldoze than build.
 				cost /= 2;
 			}

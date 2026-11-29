@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -218,10 +218,33 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   rather than the whole consist. Implemented (Jun 2022
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg200693.html]).
 
-## Open questions
+## Inflation audit — 2026-11-29
 
-- Inflation audit: starting-money paths are done — company endowment, takeover refund (on the
-  target's founding-year basis, derived from company age), net-wealth warning threshold and the
-  server-announce figure are all inflation-adjusted; founding month/year is shown in the finance
-  window and player list (derived from company age, no stored datum). Every other cost/revenue
-  booking path still needs verification against the requirement above [CODE ex-15 @ fd60082b6].
+The audit of every cost and revenue booking path found the following maintenance defects and
+fixed them [CODE ex-15 @ d06ca65d09 plus working-tree maintenance series split]:
+
+- Recurring map-object maintenance was stored as one net total and multiplied by the
+  `infrastructure` index at the month change, while settings-derived building and transformer
+  maintenance had already been multiplied by `buildings` at booking. `finance_t::maintenance[]`
+  now stores a nominal total per price series; the month change applies `buildings` to the
+  buildings total and `infrastructure` to the infrastructure total once. All buildings,
+  including every halt type and station extension, and transformers use `buildings`; ways,
+  bridges, tunnels, wayobjects, roadsigns, piers and powerlines use `infrastructure`.
+- One-off building compensation and surcharge paths now use
+  `building_desc_t::get_maintenance_milli_nominal()` and apply the `buildings` index once.
+- Way, bridge, tunnel and wayobject make-public compensation now uses the `infrastructure`
+  index; it previously used `buildings` or applied no index.
+- The station, dock, roadstop, air terminal and post office construction multipliers now use
+  `buildings`; they previously used `infrastructure`.
+- The transformer construction tooltip, station/post-office removal costs and headquarters
+  maintenance no longer apply a second index.
+- The takeover transfer copies both maintenance series and no longer adds the source `TT_ALL`
+  total to `TT_OTHER` and `TT_ALL` as well.
+- The private car toll (`settings_t::get_private_car_toll_per_km()`) and powerline revenue
+  (`leitung_t`'s `einkommen` booking) now use the `general` price series.
+- The way toll's way-cost component now uses the `general` price series. The running-cost
+  component is already based on the inflation-adjusted running cost and is not indexed again.
+  The tolls apportioned from actual fare revenue and the port charges are also not indexed
+  again because that revenue is already inflated.
+- The separate calibration question of whether a monthly way-maintenance amount should be used
+  as a per-kilometre toll remains; the series decision is now settled as `general`.

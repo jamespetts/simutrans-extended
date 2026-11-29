@@ -4140,27 +4140,27 @@ sint64 settings_t::get_maint_building() const
 
 sint64 settings_t::get_cost_multiply_dock() const
 {
-	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_dock, infrastructure);
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_dock, buildings);
 }
 
 sint64 settings_t::get_cost_multiply_station() const
 {
-	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_station, infrastructure);
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_station, buildings);
 }
 
 sint64 settings_t::get_cost_multiply_roadstop() const
 {
-	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_roadstop, infrastructure);
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_roadstop, buildings);
 }
 
 sint64 settings_t::get_cost_multiply_airterminal() const
 {
-	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_airterminal, infrastructure);
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_airterminal, buildings);
 }
 
 sint64 settings_t::get_cost_multiply_post() const
 {
-	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_post, infrastructure);
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_multiply_post, buildings);
 }
 
 sint64 settings_t::get_cost_multiply_headquarter() const
