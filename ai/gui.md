@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29)
 ---
 # GUI
 
@@ -144,6 +144,10 @@ the same relative order.
   pass `infrastructure`; transformers pass `buildings` [CODE simtool.cc:154,172,2931]. The
   station, dock, roadstop, air terminal and post office construction multipliers also use
   `buildings`.
+- `tool_build_depot_t` uses the `cost` of a depot's `building_desc_t` for the construction
+  price when the pakset sets one, and otherwise `settings_t::get_cost_depot_*()` multiplied by
+  `building_desc_t::get_level()`. The same value is used by both tooltips, the affordability
+  check and the booking.
 - `finance_t::get_maintenance_with_bits` (player/finance.cc) applies `buildings` to the
   `MS_BUILDINGS` total and `infrastructure` to the `MS_INFRASTRUCTURE` total. The finance
   window's halt, depot and signalbox rows (gui/money_frame.cc) use `buildings`; its way,

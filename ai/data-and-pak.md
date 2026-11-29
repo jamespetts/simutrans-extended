@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29)
+verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29)
 ---
 # Data, descriptors & pak format
 
@@ -38,7 +38,12 @@ derive from `obj_desc_transport_infrastructure_t` [CODE descriptor/obj_base_desc
 descriptor/*_desc.h].
 
 Building descriptors use the `buildings` price series for their prices, including every halt
-type and station extension. The station, dock, roadstop, air terminal and post office
+type, station extension and depot. A depot's `cost` sets its construction price directly;
+when the `building_desc_t` for a depot omits `cost`, `tool_build_depot_t` falls back to
+`settings_t::get_cost_depot_*()` multiplied by `building_desc_t::get_level()`. Depot prices
+are not multiplied by `meters_per_tile`: depots are absent from
+`hausbauer_t::modifiable_station_buildings`, so `building_desc_t::set_scale()` does not adjust
+them. The station, dock, roadstop, air terminal and post office
 construction multipliers (`settings_t::get_cost_multiply_*`) also use `buildings`.
 `building_desc_t::get_maintenance_milli_nominal()` resolves a descriptor that omits
 maintenance (`PRICE_MAGIC`) to the nominal per-level

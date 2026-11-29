@@ -8379,53 +8379,75 @@ bool tool_build_depot_t::init( player_t * )
 	return false;
 }
 
+/**
+ * Returns the construction cost of a depot in the sign convention used by
+ * tool_depot_aux() and tooltip_with_price_maintenance(): negative when the
+ * player pays. A cost set on the building descriptor takes precedence; a
+ * descriptor without one falls back to the per-waytype setting multiplied by
+ * the level. Returns false if the descriptor's waytype has no depot setting.
+ */
+static bool get_depot_price(const karte_t *welt, const building_desc_t *desc, sint64 &price)
+{
+	if (desc->get_base_price() != PRICE_MAGIC_64)
+	{
+		price = -desc->get_price();
+		return true;
+	}
+
+	settings_t const &settings = welt->get_settings();
+	switch (desc->get_extra())
+	{
+		case road_wt:
+			price = settings.get_cost_depot_road() * desc->get_level();
+			return true;
+		case track_wt:
+		case monorail_wt:
+		case maglev_wt:
+		case narrowgauge_wt:
+		case tram_wt:
+			price = settings.get_cost_depot_rail() * desc->get_level();
+			return true;
+		case water_wt:
+			price = settings.get_cost_depot_ship() * desc->get_level();
+			return true;
+		case air_wt:
+			price = settings.get_cost_depot_air() * desc->get_level();
+			return true;
+		default:
+			return false;
+	}
+}
+
 const char* tool_build_depot_t::get_tooltip(const player_t *) const
 {
-	settings_t   const& settings = welt->get_settings();
-	building_desc_t const* desc    = hausbauer_t::find_tile(default_param, 0)->get_desc();
-	if (desc == NULL) {
+	building_desc_t const* desc = hausbauer_t::find_tile(default_param, 0)->get_desc();
+	if (desc == NULL)
+	{
 		return NULL;
 	}
-	char         const* tip      = translator::translate(desc->get_name());
-	sint64              price;
-	switch (desc->get_extra()) {
-		case road_wt:        price = settings.get_cost_depot_road(); break;
-		case track_wt:       price = settings.get_cost_depot_rail(); break;
-		case monorail_wt:    price = settings.get_cost_depot_rail(); break;
-		case maglev_wt:      price = settings.get_cost_depot_rail(); break;
-		case narrowgauge_wt: price = settings.get_cost_depot_rail(); break;
-		case tram_wt:        price = settings.get_cost_depot_rail(); break;
-		case water_wt:       price = settings.get_cost_depot_ship(); break;
-		case air_wt:         price = settings.get_cost_depot_air(); break;
-		default:             return 0;
+	sint64 price;
+	if (!get_depot_price(welt, desc, price))
+	{
+		return NULL;
 	}
-	const uint16 level =  desc->get_level();
-	return tooltip_with_price_maintenance(welt, tip, price * level, desc->get_maintenance_milli_nominal(), buildings);
+	char const* tip = translator::translate(desc->get_name());
+	return tooltip_with_price_maintenance(welt, tip, price, desc->get_maintenance_milli_nominal(), buildings);
 }
 
 
 void tool_build_depot_t::build_tooltip(tooltip_t &tooltip, const player_t *player) const
 {
-	settings_t const &settings = welt->get_settings();
 	const building_desc_t *desc = hausbauer_t::find_tile(default_param, 0)->get_desc();
 	if(  desc == NULL  ) {
 		return;
 	}
 	sint64 price;
-	switch (desc->get_extra()) {
-		case road_wt:        price = settings.get_cost_depot_road(); break;
-		case track_wt:
-		case monorail_wt:
-		case maglev_wt:
-		case narrowgauge_wt:
-		case tram_wt:        price = settings.get_cost_depot_rail(); break;
-		case water_wt:       price = settings.get_cost_depot_ship(); break;
-		case air_wt:         price = settings.get_cost_depot_air(); break;
-		default:             return;
+	if (!get_depot_price(welt, desc, price))
+	{
+		return;
 	}
-	const uint16 level = desc->get_level();
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
-	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price * level, NULL);
+	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price, NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli_nominal(), buildings), translator::translate("/ month"));
 	tooltip_add_staff_breakdown(tooltip, welt, desc);
 }
@@ -8446,16 +8468,21 @@ const char *tool_build_depot_t::work( player_t *player, koord3d pos )
 #endif
 
 	building_desc_t const* const desc = hausbauer_t::find_tile(default_param,0)->get_desc();
-	settings_t   const&       s     = welt->get_settings();
+	sint64 cost;
+	if (!get_depot_price(welt, desc, cost))
+	{
+		dbg->warning("tool_build_depot()", "called with unknown desc %s", desc->get_name());
+		return "Unknown depot object";
+	}
 	switch(desc->get_extra()) {
 		case road_wt:
-			return tool_build_depot_t::tool_depot_aux( player, pos, desc, road_wt, s.get_cost_depot_road() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux( player, pos, desc, road_wt, cost);
 		case track_wt:
-			return tool_build_depot_t::tool_depot_aux( player, pos, desc, track_wt, s.get_cost_depot_rail() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux( player, pos, desc, track_wt, cost);
 		case monorail_wt:
 			{
 				// since it needs also a foundation, this is slightly more complex ...
-				char const* const err = tool_build_depot_t::tool_depot_aux(player, pos, desc, monorail_wt, s.get_cost_depot_rail());
+				char const* const err = tool_build_depot_t::tool_depot_aux(player, pos, desc, monorail_wt, cost);
 				if(err==NULL) {
 					grund_t *bd = welt->lookup_kartenboden(pos.get_2d());
 					if(hausbauer_t::elevated_foundation_desc  &&  pos.z-bd->get_pos().z==1  &&  bd->ist_natur()) {
@@ -8465,15 +8492,15 @@ const char *tool_build_depot_t::work( player_t *player, koord3d pos )
 				return err;
 			}
 		case tram_wt:
-			return tool_build_depot_t::tool_depot_aux(player, pos, desc, track_wt, s.get_cost_depot_rail() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux(player, pos, desc, track_wt, cost);
 		case water_wt:
-			return tool_build_depot_t::tool_depot_aux(player, pos, desc, water_wt, s.get_cost_depot_ship() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux(player, pos, desc, water_wt, cost);
 		case air_wt:
-			return tool_build_depot_t::tool_depot_aux(player, pos, desc, air_wt, s.get_cost_depot_air() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux(player, pos, desc, air_wt, cost);
 		case maglev_wt:
-			return tool_build_depot_t::tool_depot_aux(player, pos, desc, maglev_wt, s.get_cost_depot_rail() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux(player, pos, desc, maglev_wt, cost);
 		case narrowgauge_wt:
-			return tool_build_depot_t::tool_depot_aux(player, pos, desc, narrowgauge_wt, s.get_cost_depot_rail() * desc->get_level());
+			return tool_build_depot_t::tool_depot_aux(player, pos, desc, narrowgauge_wt, cost);
 
 		default:
 			dbg->warning("tool_build_depot()","called with unknown desc %s",desc->get_name() );
