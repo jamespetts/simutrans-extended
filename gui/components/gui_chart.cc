@@ -18,6 +18,36 @@
 
 static char tooltip[64];
 
+struct chart_value_box_t {
+	scr_coord_val x, y;
+	sint16 width;
+	PIXVAL color;
+	char text[128];
+};
+
+static slist_tpl<chart_value_box_t> chart_value_boxes;
+
+static int compare_chart_value_boxes(const chart_value_box_t &a, const chart_value_box_t &b)
+{
+	return a.y - b.y;
+}
+
+
+/**
+ * Draws the current-value boxes registered by gui_chart_t::draw. The frame
+ * calls this at the end of its draw, after the window border and drop shadow,
+ * so neither can cover the boxes.
+ */
+void draw_chart_value_boxes()
+{
+	for (chart_value_box_t const &box : chart_value_boxes) {
+		display_ddd_proportional(box.x, box.y, box.width, 0, box.color,
+			is_dark_color(box.color) ? color_idx_to_rgb(COL_WHITE) : color_idx_to_rgb(COL_BLACK),
+			box.text, true);
+	}
+	chart_value_boxes.clear();
+}
+
 /**
  * Set background color. -1 means no background
  */
@@ -129,6 +159,7 @@ void gui_chart_t::draw(scr_coord offset)
 	offset += chart_offset;
 	scr_size chart_size = size-chart_offset-scr_size(10,4+LINESPACE);
 
+	slist_tpl<chart_value_box_t> value_boxes;
 	sint64 last_year=0, tmp=0;
 	char cmin[128] = "0", cmax[128] = "0", digit[11];
 
@@ -298,8 +329,13 @@ void gui_chart_t::draw(scr_coord offset)
 						}
 
 						if(  left_to_right_graph  ) {
-							const sint16 width = proportional_string_width(cmin)+7;
-							display_ddd_proportional( tmpx + 8, (scr_coord_val)(offset.y+baseline-(int)(tmp/scale)-4), width, 0, c.color, is_dark_color(c.color) ? color_idx_to_rgb(COL_WHITE) : color_idx_to_rgb(COL_BLACK), cmin, true);
+							chart_value_box_t box;
+							box.x = tmpx + 8;
+							box.y = (scr_coord_val)(offset.y+baseline-(int)(tmp/scale)-4);
+							box.width = proportional_string_width(cmin)+7;
+							box.color = c.color;
+							strcpy(box.text, cmin);
+							value_boxes.append(box);
 						}
 						else if(  (baseline-tmp/scale-8) > 0  &&  (baseline-tmp/scale+8) < chart_size.h  &&  abs((int)(tmp/scale)) > 9  ) {
 							display_proportional_rgb(tmpx - 4, (scr_coord_val)(offset.y+baseline-(int)(tmp/scale)-4), cmin, ALIGN_RIGHT, c.color, true );
@@ -310,6 +346,32 @@ void gui_chart_t::draw(scr_coord offset)
 			}
 		}
 		last_year=tmp=0;
+	}
+
+	// Sort the value boxes by their natural position and move each one down
+	// when it would overlap the box above it. The boxes are queued for
+	// drawing after the frame and its shadow.
+	value_boxes.sort(compare_chart_value_boxes);
+	const scr_coord_val halfheight = LINESPACE/2+1;
+	const scr_coord_val box_height = 2*halfheight+2;
+	scr_coord_val last_bottom = -0x7FFFFFFF;
+	for (chart_value_box_t &box : value_boxes) {
+		const scr_coord_val natural_top = box.y - halfheight - 1;
+		const scr_coord_val top = max(natural_top, last_bottom + 3);
+		box.y += top - natural_top;
+		last_bottom = top + box_height - 1;
+	}
+	// If pushing the boxes down carried the group past the bottom of the
+	// chart, move the group back up so that all boxes stay visible.
+	const scr_coord_val chart_bottom = offset.y + chart_size.h - 1;
+	if (last_bottom > chart_bottom) {
+		const scr_coord_val shift = last_bottom - chart_bottom;
+		for (chart_value_box_t &box : value_boxes) {
+			box.y -= shift;
+		}
+	}
+	for (chart_value_box_t const &box : value_boxes) {
+		chart_value_boxes.append(box);
 	}
 }
 

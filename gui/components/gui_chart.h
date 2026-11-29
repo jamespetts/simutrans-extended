@@ -149,4 +149,11 @@ private:
 	scr_size min_size;
 };
 
+/**
+ * Draws the current-value boxes registered by gui_chart_t::draw. The frame
+ * calls this at the end of its draw, after the window border and drop shadow,
+ * so neither can cover the boxes.
+ */
+void draw_chart_value_boxes();
+
 #endif

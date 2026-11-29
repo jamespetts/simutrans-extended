@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "gui_frame.h"
+#include "components/gui_chart.h"
 #include "../simcolor.h"
 #include "../dataobj/environment.h"
 #include "../display/simgraph.h"
@@ -198,6 +199,10 @@ void gui_frame_t::draw(scr_coord pos, scr_size size)
 		display_blend_wh_rgb( pos.x+size.w, pos.y+1, 2, size.h, color_idx_to_rgb(COL_BLACK), 50 );
 		display_blend_wh_rgb( pos.x+1, pos.y+size.h, size.w, 2, color_idx_to_rgb(COL_BLACK), 50 );
 	}
+
+	// Chart value boxes are collected while the content is drawn. Draw them
+	// after the border and shadow so those cannot cover them.
+	draw_chart_value_boxes();
 }
 
 

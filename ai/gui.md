@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); floating chart readout boxes (2026-11-29)
 ---
 # GUI
 
@@ -180,6 +180,34 @@ the same relative order.
   `skinverwaltung_t::mail`, `skinverwaltung_t::goods` and
   `skinverwaltung_t::electricity` respectively.
 
+## Charts
+
+- `gui_chart_t` (components/gui_chart.h, components/gui_chart.cc) draws one or more curves
+  from caller-owned value arrays. `add_curve` receives the value array and the stride, offset
+  and element count that select one series from it, together with the curve's colour, unit
+  type, marker shape and conversion procedure. The `show_value` argument enables the
+  current-value readout: the label that shows the value at the first displayed point of a curve.
+- `gui_chart_t::draw` reserves `chart_offset.x` at the left for the y-axis values: 100 pixels,
+  or one sixth of the component width when the width is below `D_DEFAULT_WIDTH`. It reserves
+  10 pixels at the right and `4 + LINESPACE` pixels below the framed plotting rectangle, which
+  is `chart_size`.
+- The `ltr` setting selects whether the chart follows `env_t::left_to_right_graphs`; the
+  default value 1 follows the setting. In right-to-left orientation the first displayed point
+  is at the left edge of `chart_size`, so the readout is drawn in the left margin outside the
+  frame. In left-to-right orientation the first displayed point is at the right edge, so the
+  readout is anchored 8 pixels to the right of the point and stays at the point's vertical
+  position.
+- The left-to-right readout boxes are collected by `gui_chart_t::draw` and drawn by
+  `draw_chart_value_boxes()` (components/gui_chart.cc). `gui_frame_t::draw` calls that function
+  at the end of the frame's draw, after the drop shadow; the window border is drawn before the
+  frame content, so both are below the boxes. Because the call belongs to the owning frame's
+  draw pass, a window drawn later still covers them.
+- Boxes that would overlap are sorted by their natural vertical position and each is moved
+  down until there is a 2-pixel gap below the previous box. The boxes keep their natural
+  positions where possible. If the resulting column would pass the bottom of `chart_size`, the
+  whole column is moved up to end at the chart bottom; a column taller than the chart therefore
+  extends above it. This keeps the readouts from covering each other.
+
 ## Actions
 
 - Widgets derive from `gui_action_creator_t` and hold `action_listener_t*` listeners. On
@@ -268,6 +296,10 @@ the source usability report are already addressed in Extended.
 
 ## Open questions
 
+- `gui_chart_t::set_ltr`: the comment above the declaration in `gui_chart.h` describes value 2
+  as left-to-right, but the condition in `gui_chart_t::draw` maps value 2 to right-to-left. No
+  caller passes 2. Decide whether value 2 should follow the comment or the code, or remove the
+  unused values.
 - Cross-window stacking, draw order and hit-testing in gui/simwin.* — document.
 - Conventions of the list-frame/*_stats pattern (many `*list_frame_t` + `*_stats_t` pairs).
 - themes.src → skin_desc pipeline (→ [data-and-pak](data-and-pak.md)).
