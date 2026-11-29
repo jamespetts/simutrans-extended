@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -184,8 +184,9 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - (b) Replacement without depot visits / staggered — PARTIAL: replace_data_t::replacement_time
   enum (immediate, on_replenish, on_maintenance, on_overhaul, manual, automatic), rdwr ≥ 15; all
   execution paths require the convoy to be in a depot (convoi_t::step INITIAL,
-  depot_t::convoi_arrived, manual send); on_replenish has no trigger code and its intended
-  location is unresolved → [range-stops-replenishment](range-stops-replenishment.md); the replace
+  depot_t::convoi_arrived, manual send); on_replenish has a settled trigger: the replenishment
+  stop starts the process, the convoy unloads, and the exchange takes place at the next depot on
+  its schedule → [range-stops-replenishment](range-stops-replenishment.md); the replace
   window sets `manual` through the temporary `bt_mark` path; staggering exists only as the
   replace/sell/skip "Replace cycle" across matching convoys.
 - (c) Order-insensitive matching of identical consists — ABSENT: `convoi_t::has_same_vehicles`

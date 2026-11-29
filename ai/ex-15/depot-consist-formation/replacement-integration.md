@@ -59,8 +59,9 @@ The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `s
 - `on_overhaul` applies it when at least one vehicle is due for an overhaul.
 - `immediate`, `manual` and `automatic` send the Convoy to its home depot and apply the order on
   arrival.
-- `on_replenish` remains deferred with the
-  [range-stop runtime](../range-stops-replenishment.md).
+- `on_replenish` starts the replacement process at the next replenishment and applies the order at
+  the next depot on the Convoy's schedule, or at the home depot when `use_home_depot` is set. The
+  settled behaviour is in the [range-stop runtime](../range-stops-replenishment.md).
 
 ## Policy choices
 
@@ -131,5 +132,6 @@ gains:
 - Does the replacement's `use_home_depot` flag interact with a line-level Target Fleet Size that
   holds the replaced Convoy as a spare in the home depot? The replacement still happens at the
   home depot; the target check applies at departure.
-- Should `on_replenish` be re-expressed as a condition on a Depot Consist Order once the range-stop
-  runtime exists? The current enum remains; the mapping is future work.
+- Should `on_replenish` be re-expressed as a condition on a Depot Consist Order once the
+  replacement integration is implemented? The settled trigger uses `convoi_t::replace_now()` at the
+  next depot on the schedule; the one-shot order mapping remains future work.
