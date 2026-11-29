@@ -535,6 +535,12 @@ void export_halt(HSQUIRRELVM vm)
 	 */
 	register_method(vm, &haltestelle_t::get_tiles, "get_tile_list");
 	/**
+	 * @param wt way type
+	 * @returns true if the halt has a building that replenishes convoys of that
+	 * way type
+	 */
+	register_method(vm, &haltestelle_t::can_replenish, "can_replenish");
+	/**
 	 * Get list of factories connected to this station.
 	 */
 	register_method(vm, &haltestelle_t::get_fab_list, "get_factory_list");

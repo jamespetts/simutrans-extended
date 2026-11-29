@@ -973,6 +973,7 @@ public:
 	uint16 get_overhaul_count() const { return overhauls; }
 	uint32 get_km_since_last_overhaul() const { return km_since_last_overhaul; }
 	uint32 get_km_since_last_maintenance() const { return km_since_last_maintenance; }
+	uint32 get_km_since_last_replenish() const { return km_since_last_replenish; }
 	// Scenario-only test hook: sets the distance counters that decide when
 	// routine maintenance and overhauls are due. Normal gameplay advances them
 	// through vehicle_t::step_km(). See the convoy_x method
@@ -990,9 +991,19 @@ public:
 	// be made due with the configured interval.
 	bool set_maintenance_due_for_testing(bool urgent);
 
+	// Scenario-only test hook: sets the distance since the last replenishment.
+	// Normal gameplay advances it in vehicle_t::step_km(). See the convoy_x
+	// method set_replenishment_distance_for_testing.
+	void set_replenishment_distance_for_testing(uint32 km)
+	{
+		km_since_last_replenish = km;
+	}
+
 	virtual uint8 get_availability() const;
 
-	void replenish();
+	// Restore the vehicle's range after a replenishment dwell. The Convoy owns
+	// the dwell time and state.
+	void reset_replenishment() { km_since_last_replenish = 0; }
 	// Apply routine maintenance to the vehicle. The caller owns the wait time
 	// through the depot job fields.
 	void maintain();

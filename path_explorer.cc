@@ -1239,11 +1239,11 @@ bool path_explorer_t::compartment_t::through_predicate_allows(const schedule_t *
 	{
 		return false;
 	}
-	if (source_coupling.is_flag_set(schedule_entry_t::lay_over) || source_coupling.is_flag_set(schedule_entry_t::discharge_payload) || source_coupling.is_flag_set(schedule_entry_t::force_range_stop))
+	if (source_coupling.is_flag_set(schedule_entry_t::lay_over) || source_coupling.is_flag_set(schedule_entry_t::discharge_payload))
 	{
 		return false;
 	}
-	if (destination_coupling.is_flag_set(schedule_entry_t::lay_over) || destination_coupling.is_flag_set(schedule_entry_t::discharge_payload) || destination_coupling.is_flag_set(schedule_entry_t::force_range_stop))
+	if (destination_coupling.is_flag_set(schedule_entry_t::lay_over) || destination_coupling.is_flag_set(schedule_entry_t::discharge_payload))
 	{
 		return false;
 	}
@@ -1335,7 +1335,7 @@ void path_explorer_t::compartment_t::collect_downstream_stops(const linkage_t &l
 		}
 		const schedule_entry_t &next_entry = schedule->entries[next];
 		// A portion that forces discharge cannot continue as a through movement.
-		if (next_entry.is_flag_set(schedule_entry_t::lay_over) || next_entry.is_flag_set(schedule_entry_t::discharge_payload) || next_entry.is_flag_set(schedule_entry_t::force_range_stop))
+		if (next_entry.is_flag_set(schedule_entry_t::lay_over) || next_entry.is_flag_set(schedule_entry_t::discharge_payload))
 		{
 			break;
 		}

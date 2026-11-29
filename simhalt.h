@@ -336,6 +336,13 @@ public:
 
 	const slist_tpl<tile_t> &get_tiles() const { return tiles; }
 
+	/**
+	 * True if this halt contains a building that replenishes convoys of the
+	 * given waytype. The building descriptor must have replenish_enable() set
+	 * and a matching get_finance_waytype().
+	 */
+	bool can_replenish(waytype_t wt) const;
+
 	bool is_within_walking_distance_of(halthandle_t halt) const;
 
 	// Sorted array of direct connexions, keyed by destination halt ID. This

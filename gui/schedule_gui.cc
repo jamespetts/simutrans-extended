@@ -2078,7 +2078,24 @@ void schedule_gui_t::update_selection()
 			}
 			lb_consist_order_modified.set_visible(schedule->orders.get(schedule->entries[schedule->get_current_stop()].unique_entry_id).get_count());
 			bt_lay_over.enable(halt->can_lay_over());
-			bt_range_stop.enable();
+			const bool halt_can_replenish = halt->can_replenish(schedule->get_waytype());
+			const bool forced_range_stop = schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop);
+			// Keep the control enabled for an existing flag so that the player
+			// can clear it after the facility has been removed.
+			bt_range_stop.enable(halt_can_replenish || forced_range_stop);
+			if (halt_can_replenish || forced_range_stop)
+			{
+				bt_range_stop.set_tooltip("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop");
+			}
+			else
+			{
+				bt_range_stop.set_tooltip("This stop has no building that replenishes this transport type.");
+			}
+			if (forced_range_stop)
+			{
+				bt_conditional_skip.disable();
+				bt_conditional_skip.set_tooltip("A forced range stop cannot be conditionally skipped.");
+			}
 			if (schedule->get_current_entry().condition_bitfield_receiver > 0)
 			{
 				conditional_depart.set_value(schedule->get_current_entry().condition_bitfield_receiver);
@@ -2522,6 +2539,7 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 			if (bt_range_stop.pressed)
 			{
 				schedule->entries[schedule->get_current_stop()].set_flag(schedule_entry_t::force_range_stop);
+				schedule->entries[schedule->get_current_stop()].clear_flag(schedule_entry_t::conditional_skip);
 			}
 			else
 			{
@@ -2532,6 +2550,7 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 			if (bt_conditional_skip.pressed)
 			{
 				schedule->entries[schedule->get_current_stop()].set_flag(schedule_entry_t::conditional_skip);
+				schedule->entries[schedule->get_current_stop()].clear_flag(schedule_entry_t::force_range_stop);
 			}
 			else
 			{

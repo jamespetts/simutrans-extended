@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29)
 ---
 # Scripting & tests
 
@@ -40,17 +40,18 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   schedule, consist-order, convoy-observation, maintenance-read-model, player-finance-history and
   signalling API tests.
   [EXECUTION-VERIFIED:2026-11-14, 81 of 81 tests; 2026-11-24, 82 of 82 tests; 2026-11-27, 83 of
-  83 tests then 84 of 84 tests; 2026-11-29, 84 of 84 after the building and vehicle staff changes; all run
-  with `-nomidi`].
+  83 tests then 84 of 84 tests; 2026-11-29, 84 of 84 after the building and vehicle staff changes,
+  then 85 of 85 after the replenishment commit guard; all run with `-nomidi`].
 - The API was ported from Standard. Extended schedule entries and complete consist orders are
   script-accessible, but other Extended fields remain incomplete, including parts of the
   line/convoy/replacement read model. Use the exported declarations in `script/api/` as the
   authority for what each object exposes.
 - The convoy maintenance read model is script-accessible:
   `convoy_x.get_vehicle_snapshot()` includes `km_since_last_maintenance`,
-  `km_since_last_overhaul`, `availability`, `overhaul_count`, `overhaul_cost` (the
-  amount an overhaul or automatic upgrade would book), `do_not_overhaul`,
-  `do_not_auto_upgrade`, `mothballed`, `maintenance_needed` and `overhaul_needed`;
+  `km_since_last_overhaul`, `km_since_last_replenish`, `availability`,
+  `overhaul_count`, `overhaul_cost` (the amount an overhaul or automatic upgrade
+  would book), `do_not_overhaul`, `do_not_auto_upgrade`, `mothballed`,
+  `maintenance_needed` and `overhaul_needed`;
   `convoy_x.get_service_wait_ticks()` returns the remaining
   maintenance, overhaul or replenishment wait and -1 in other states.
   `convoy_x.set_maintenance_distances_for_testing(index, km_maintenance, km_overhaul)`
@@ -66,7 +67,13 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   hook that makes routine maintenance due now. It uses the descriptor's
   kilometre interval when it has one and the saved `last_maintenance_month`
   otherwise; `urgent` selects the overdue threshold. It refuses in the same
-  network circumstances as the distance hook. The scenario-only global
+  network circumstances as the distance hook.
+  `convoy_x.set_min_range_for_testing(range_km)` sets the cached full range that
+  the schedule commit guard reads, and
+  `convoy_x.set_replenishment_distance_for_testing(index, km)` sets one vehicle's
+  distance since the last replenishment, the counter that normal gameplay
+  advances in `vehicle_t::step_km()`. Both are scenario-only and refuse in the
+  same network circumstances. The scenario-only global
   `set_simplified_maintenance_for_testing(value)` toggles
   `settings_t::simplified_maintenance`; pre-15 saves load with that setting
   forced true, and it suppresses every `convoi_t::is_maintenance_needed()`
@@ -220,14 +227,16 @@ described in the read/write split above. The injected packet is ordinary saved h
   cargo units, happy, unhappy, no-route, too-slow and too-waiting passengers, convoys arrived,
   mail delivered, mail no-route, mail handling volume and goods handling volume) through named
   getters and `get_stat` with the `halt_stats` constants; line list, convoy list, read-only
-  laid-over convoy list, tile list, factory list, freight to destination, capacity.
+  laid-over convoy list, tile list, factory list, freight to destination, capacity and
+  `can_replenish(waytype)`.
   `add_cargo` places a normal cargo packet with an explicit routing and arrival time, and
   `clear_cargo` discards the halt's waiting cargo; both are scenario-setup calls.
 - Line: name, owner, schedule, goods category, capacity, convoy count, revenue, cost, profit,
   distance, way tolls, convoy list, waytype.
 - Convoy: name, position, owner, waytype, schedule and current entry, state, reversal, capacity,
   revenue, cost, profit, distance, tolls, line, speed, loading level, home depot, obsolete vehicles,
-  withdrawal, depot state, waiting state and tile length. `get_vehicle_snapshot` returns value
+  withdrawal, depot state, waiting state, tile length and `get_min_remaining_range`.
+  `get_vehicle_snapshot` returns value
   objects containing each slot's descriptor, owner, reversal, cargo quantity, capacity, `pos`,
   `route_index`, `steps`, `steps_next` and `speed` (the convoy's current speed in km/h), plus the
   road-specific `stand_mask` (the four-bit stop-stand reservation, or zero), `pulled_over`
@@ -255,13 +264,14 @@ described in the read/write split above. The injected packet is ordinary saved h
 - Descriptors: vehicles, buildings, ways, bridges, tunnels, goods, signals, way objects; costs,
   capacities, availability, intro/retire dates. A vehicle descriptor exposes its base sale price,
   its running cost per km at the current date, its monthly maintenance, its total and overcrowded
-  capacity, and its minimum and maximum loading times. Signal descriptors expose `get_permissive`,
+  capacity, its minimum and maximum loading times, and its range (`get_range`).
+  Signal descriptors expose `get_permissive`,
   `get_has_call_on`, `get_has_selective_choose`, `get_working_method`, `get_aspects`,
   `get_normal_danger`, `get_double_block`, `is_station_signal`, `get_max_distance_to_signalbox`,
   `get_signal_group` and `get_allow_underground` (0 = above ground only, 1 = underground only,
   2 = both); the existing `is_choose_sign` and `is_end_choose_signal` identify choose and
-  end-of-choose signs. Building descriptors expose `is_signalbox`, `get_radius` and
-  `get_clusters`.
+  end-of-choose signs. Building descriptors expose `is_signalbox`, `get_radius`,
+  `get_clusters` and `replenish_enable`.
 - Signalboxes and signalling commands: `signalbox_x` exposes `get_capacity`, `get_signal_count`,
   `get_signal_list`, `can_add_more_signals` and `can_add_signal`. `command_x.build_signalbox`
   builds a signalbox with an optional rotation; the signalbox form of
@@ -418,6 +428,9 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
   cases or reload runners.
 - [staff-costs](scripting-and-tests/staff-costs.md) — read when running, extending or debugging the
   building staff cost test, its synthetic building pak or its accumulator assertions.
+- [replenishment](scripting-and-tests/replenishment.md) — read when running, extending or debugging
+  the automatic replenishment, dwell, conditional-skip and forced-stop runtime cases
+  (`replenishment-cases/`) or the schedule commit guard test.
 - [road-vehicle-operations implementation](road-vehicle-operations/implementation.md#tests) — read
   when running the `road-cases/` group of the pending-runtime fixture (`single-run`,
   `trigger-wait`, `trigger-timeout`, `moving-gap`, `overtake`, `junction`, `crossroads`, `queue`, `stop-release`,

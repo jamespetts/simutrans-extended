@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree, 2026-11-29
+verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture)
 ---
 # ex-15 range stops and replenishment
 
@@ -71,6 +71,12 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - Replenishment overlaps loading and unloading. Its duration extends the minimum
   stop dwell rather than cancelling ordinary loading
   [FORUM:https://forum.simutrans.com/index.php/topic,16980.msg161553.html].
+- The dwell is derived from the existing `convoi_t::arrival_time`,
+  `convoi_t::wait_lock`, `convoi_t::current_loading_time` and the
+  `REPLENISHING` state. The counters reset when the dwell completes, so the
+  selection remains true while the convoy is at the stop.
+- A forced range stop whose ranged vehicles are all already replenished has
+  nothing to restore and starts no dwell.
 - A depot is a replenishment point for maintenance, overhaul and storage visits,
   subject to the minimum stay in Depot replenishment below.
 
@@ -88,6 +94,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   the convoy has nothing to do there. The schedule editor prevents the
   combination. If a schedule contains both flags anyway, `force_range_stop` takes
   precedence and the entry is not skipped.
+- A conditional halt with a matching facility is a replenishment point. The
+  conditional skip is not applied when the convoy needs to replenish there:
+  replenishment is something to do even with no cargo. A forced range stop is
+  never skipped.
 - If a forced stop is reached without a matching facility, the convoy emits a
   `message_t::warnings` message at arrival naming the convoy, halt and waytype,
   and continues. If the next facility is then unreachable, the range failure
@@ -200,30 +210,46 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - That guard is not the automatic range-stop system. It does not read
   `km_since_last_replenish`, does not use the Expanded Sequence, and compares the
   full descriptor range with distance.
-- `vehicle_t::step_km()` increments `km_since_last_replenish` with the other
-  distance counters. No range-selection code reads it yet.
+- `vehicle_t::step_km()` increments `km_since_last_replenish`, and
+  `vehicle_t::get_km_since_last_replenish()` exposes the counter.
+  `convoi_t::get_min_remaining_range()` reduces it with the descriptor range to
+  the smallest remaining range among the convoy's vehicles with a non-zero
+  range.
 
 ### Schedule authoring, facilities and runtime
 
 - `force_range_stop` is stored in `schedule_entry_t`, serialised in the schedule,
   editable in `gui/schedule_gui.cc`, and exposed to scripts as
   `schedule_entry_x.force_range_stop`.
-- `building_desc_t::FLAG_REPLENISH_ENABLE` and
-  `building_desc_t::replenish_enable()` exist. No halt method queries the flag.
-- `vehicle_t::replenish()` sets the convoy state to `REPLENISHING`, resets
-  `km_since_last_replenish`, and sets `wait_lock` from the descriptor's
-  replenishment time. It has no callers. The convoy information window displays a
-  `REPLENISHING` status and the remaining wait.
-- Calling `vehicle_t::replenish()` separately for several vehicles would overwrite
-  `wait_lock` each time. The runtime needs one convoy dwell value derived from the
-  applicable vehicles.
-- The completion path is safe: when the replenishment dwell expires,
-  `convoi_t::step()` sets the state to `LOADING` before calling `laden()`. If
-  `laden()` starts another replenishment dwell, the step returns without falling
-  through to `SELF_DESTRUCT`.
-- The path explorer currently treats `force_range_stop` as a through-journey
-  boundary in `through_predicate_allows()` and `collect_downstream_stops()`. This
-  is a path-explorer boundary, not replenishment execution.
+- `schedule_t::is_replenishment_point()` classifies an entry as an unconditional
+  depot entry or a halt where `haltestelle_t::can_replenish()` matches the
+  queried waytype. `schedule_t::find_next_replenishment_point()` returns the next
+  such visit with the distance along the Expanded Sequence in metres.
+- `gui/schedule_gui.cc` enables the `force_range_stop` control only when the halt
+  has a matching facility or the entry already carries the flag, so a stale flag
+  can be cleared after the facility is removed. Setting either flag clears the
+  other.
+- `schedule_t::check_replenishment_range()` compares every replenishment-point
+  gap in the Expanded Sequence with the full range. `simtool.cc` runs it at
+  convoy/line schedule commits and line assignment, using
+  `convoi_t::get_min_range()` or `simline_t::get_min_range()`; an empty line warns.
+- `vehicle_t::reset_replenishment()` resets the distance counter; the convoy owns
+  the dwell and state.
+- `convoi_t::needs_replenishment_here()` applies the selection rule: a forced
+  stop replenishes unless every ranged vehicle is already replenished; otherwise
+  a facility stop replenishes when the next point is beyond the limiting
+  remaining range. `convoi_t::get_limiting_replenishment_time()` supplies the
+  dwell and `convoi_t::all_ranged_vehicles_replenished()` supports the forced rule.
+- `convoi_t::laden()` starts `REPLENISHING` and raises `wait_lock` to the limiting
+  replenishment time. `convoi_t::check_departure()` uses the later of
+  `current_loading_time` and the replenishment time as the departure deadline.
+  When the dwell expires, `convoi_t::step()` calls
+  `convoi_t::complete_replenishment()`, which resets the counters, and returns the
+  convoy to `LOADING`.
+- `convoi_t::advance_schedule()` does not skip a conditional halt when
+  `needs_replenishment_here()` is true, and never skips a forced range stop. The
+  path explorer no longer treats `force_range_stop` as a through-journey boundary
+  in `through_predicate_allows()` or `collect_downstream_stops()`.
 - `replace_data_t::on_replenish` has no trigger code. `convoi_t::replace_now()`
   uses `home_depot` and `convoi_t::reset()` clears `reverse_schedule`.
 - No depot storage timer exists. `convoi_t::start()` does not reset
@@ -232,35 +258,30 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 
 ### Verification
 
-The active scripted test suite checks the `force_range_stop` field and the
-`OUT_OF_RANGE` and `REPLENISHING` state constants. It does not exercise automatic
-selection, forced-stop display, facility detection, replenishment dwell,
-out-of-range recovery, depot replenishment timing, replacement on replenishment or
-save/reload.
+The active suite checks the `force_range_stop` field, the `OUT_OF_RANGE` and
+`REPLENISHING` constants, and the schedule commit guard
+(`test_schedule_replenishment_range_guard`). The pending-runtime fixture
+(`tests/pending-runtime/replenishment-cases/`) covers automatic selection, the
+dwell and counter reset, the no-replenishment path, the conditional-skip
+interaction and forced stops; details:
+[replenishment test doc](../scripting-and-tests/replenishment.md). It does not
+cover mixed-range consists, facility failure, out-of-range recovery, depot
+replenishment timing, replacement, save/reload or two-process determinism.
 
 ## Implementation plan
 
-1. Add `haltestelle_t::can_replenish(waytype_t)`, a limiting-remaining-range
-   helper, the schedule-polyline distance helper and a walk to the next
-   replenishment point over the Expanded Sequence.
-2. Add the schedule feasibility check and the editor guards: refuse
-   `force_range_stop` without a matching facility, prevent `force_range_stop`
-   together with `conditional_skip`, validate line and convoy schedules at commit,
-   and validate at line assignment.
-3. Add the consist-order validation for the one-sided receive, split-off portion,
+1. Add the consist-order validation for the one-sided receive, split-off portion,
    paired exchange and depot assembly.
-4. Add automatic selection and the convoy-level replenishment dwell, and remove
-   `force_range_stop` from the path-explorer through-journey predicate.
-5. Add depot replenishment timing: extend `depot_job_duration`, reuse
+2. Add depot replenishment timing: extend `depot_job_duration`, reuse
    `convoi_t::arrival_time` for storage visits, and show the remaining time and
    early-start range in the depot window.
-6. Add replacement on replenishment: expose `on_replenish`, make
+3. Add replacement on replenishment: expose `on_replenish`, make
    `convoi_t::replace_now()` use the current depot, and preserve
    `reverse_schedule`.
-7. Add the automatic and forced schedule indications and the line advisory.
-8. Add behavioural tests for selection, forced stops, mixed-range consists,
-   facility failure, dwell, re-combination, depot timing, replacement,
-   save/reload and two-process determinism.
+4. Add the automatic and forced schedule indications and the line advisory.
+5. Add behavioural tests for mixed-range consists, facility failure,
+   re-combination, depot timing, replacement, save/reload and two-process
+   determinism.
 
 ## Open questions
 

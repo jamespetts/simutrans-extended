@@ -595,6 +595,11 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 */
 	register_method(vm, &vehicle_desc_t::get_length, "get_length"); // in CAR_UNITS_PER_TILE
 	/**
+	 * @returns maximum distance in kilometres before the vehicle must be
+	 * replenished; zero means no restriction
+	 */
+	register_method(vm, &vehicle_desc_t::get_range, "get_range");
+	/**
 	 * Checks if the coupling of @p first and @p second is possible in this order.
 	 * @param first
 	 * @param second
@@ -716,6 +721,11 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 * @returns way type, can be @ref wt_invalid.
 	 */
 	register_method(vm, &building_desc_t::get_finance_waytype, "get_waytype");
+
+	/**
+	 * @returns true if this building can replenish a convoy
+	 */
+	register_method(vm, &building_desc_t::replenish_enable, "replenish_enable");
 
 	/**
 	 * @returns headquarter level (or -1 if building is not headquarter)

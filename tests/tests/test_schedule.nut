@@ -1172,3 +1172,70 @@ function test_schedule_spacing_range()
 	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(12, 12, 0), coord3d(12, 14, 0), "" + wt_road), null)
 	RESET_ALL_PLAYER_FUNDS()
 }
+
+
+// The schedule commit guard refuses a schedule that has no replenishment point
+// when the convoy has a non-zero full range, and accepts it when the range is
+// zero. The cached range is set through the scenario-only test hook so that the
+// test does not depend on the pakset's vehicle ranges.
+function test_schedule_replenishment_range_guard()
+{
+	local pl = player_x(0)
+	RESET_ALL_PLAYER_FUNDS()
+	local rail_desc = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	ASSERT_TRUE(rail_desc != null)
+	ASSERT_EQUAL(command_x.build_way(pl, coord3d(10, 12, 0), coord3d(10, 14, 0), rail_desc, true), null)
+	ASSERT_EQUAL(command_x.build_depot(pl, coord3d(10, 12, 0), get_depot_by_wt(wt_rail)), null)
+
+	local depot = depot_x(10, 12, 0)
+	ASSERT_TRUE(depot != null)
+
+	local vehicles = vehicle_desc_x.get_available_vehicles(wt_rail)
+	local loco = null
+	local coach = null
+	foreach (a in vehicles) {
+		if (!a.can_be_first() || a.get_power() == 0) { continue }
+		foreach (b in vehicles) {
+			if (vehicle_desc_x.is_coupling_allowed(a, b) && b.can_be_last()) {
+				loco = a
+				coach = b
+				break
+			}
+		}
+		if (loco != null) { break }
+	}
+	ASSERT_TRUE(loco != null)
+	ASSERT_TRUE(coach != null)
+
+	ASSERT_TRUE(depot.append_vehicle(pl, convoy_x(0), loco))
+	local cnv = depot.get_convoy_list()[0]
+	ASSERT_TRUE(cnv != null)
+	ASSERT_TRUE(depot.append_vehicle(pl, cnv, coach))
+
+	// The depot entry is an unconditional replenishment point.
+	local depot_entry = schedule_entry_x(coord3d(10, 12, 0), 0, 0)
+	local w1 = schedule_entry_x(coord3d(10, 13, 0), 0, 0)
+	local w2 = schedule_entry_x(coord3d(10, 14, 0), 0, 0)
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [depot_entry, w1, w2])), true)
+	ASSERT_EQUAL(cnv.get_schedule().entries.len(), 3)
+
+	// A non-zero range with no replenishment point is refused. The tool call
+	// itself succeeds; the schedule is simply not applied.
+	ASSERT_TRUE(cnv.set_min_range_for_testing(1))
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [w1, w2])), true)
+	local back = cnv.get_schedule()
+	ASSERT_EQUAL(back.entries.len(), 3)
+	ASSERT_EQUAL(back.entries[0].x, 10)
+	ASSERT_EQUAL(back.entries[0].y, 12)
+	ASSERT_EQUAL(back.entries[2].y, 14)
+
+	// A zero range removes the restriction.
+	ASSERT_TRUE(cnv.set_min_range_for_testing(0))
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [w1, w2])), true)
+	ASSERT_EQUAL(cnv.get_schedule().entries.len(), 2)
+
+	ASSERT_EQUAL(cnv.destroy(pl), true)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(10, 12, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(10, 12, 0), coord3d(10, 14, 0), "" + wt_rail), null)
+	RESET_ALL_PLAYER_FUNDS()
+}

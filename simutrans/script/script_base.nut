@@ -719,6 +719,8 @@ class vehicle_slot_x {
 	km_since_last_maintenance = 0
 	/// km travelled since the last overhaul completed
 	km_since_last_overhaul = 0
+	/// km travelled since the last replenishment completed
+	km_since_last_replenish = 0
 	/// percentage availability for transport service
 	availability = 100
 	/// number of overhauls completed

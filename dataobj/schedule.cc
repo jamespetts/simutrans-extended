@@ -1069,6 +1069,94 @@ uint32 schedule_t::calc_distance_to_next_halt(player_t *player, uint8 index) con
 	return distance;
 }
 
+bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t wt) const
+{
+	if (index >= entries.get_count())
+	{
+		return false;
+	}
+	const schedule_entry_t &entry = entries[index];
+	const grund_t *gr = world()->lookup(entry.pos);
+	if (gr != NULL && gr->get_depot() != NULL)
+	{
+		// A conditional depot entry may be skipped, so it cannot be relied on
+		// to replenish the convoy.
+		return !entry.is_flag_set(schedule_entry_t::conditional_skip);
+	}
+	const halthandle_t halt = haltestelle_t::get_halt(entry.pos, player);
+	return halt.is_bound() && halt->can_replenish(wt);
+}
+
+bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const
+{
+	next_index = index;
+	next_reversed = reversed;
+	distance_metres = 0;
+	const uint32 count = entries.get_count();
+	if (count == 0)
+	{
+		return false;
+	}
+
+	// A Mirrored Schedule is traversed as its Expanded Sequence, so the walk
+	// must cover both legs before it returns to the starting visit.
+	const uint32 steps = (is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 walk_index = index;
+	bool walk_reversed = reversed;
+	for (uint32 i = 0; i < steps; i++)
+	{
+		const uint8 from = walk_index;
+		increment_index(&walk_index, &walk_reversed);
+		distance_metres += (uint64)shortest_distance(entries[from].pos.get_2d(), entries[walk_index].pos.get_2d()) * (uint64)world()->get_settings().get_meters_per_tile();
+		if (is_replenishment_point(walk_index, player, wt))
+		{
+			next_index = walk_index;
+			next_reversed = walk_reversed;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool schedule_t::check_replenishment_range(player_t *player, waytype_t wt, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const
+{
+	failing_index = 0;
+	gap_metres = 0;
+	if (range_km == 0)
+	{
+		return true;
+	}
+	const uint32 count = entries.get_count();
+	if (count == 0)
+	{
+		return true;
+	}
+
+	const uint32 steps = (is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 index = 0;
+	bool reversed = false;
+	bool found = false;
+	for (uint32 i = 0; i < steps; i++)
+	{
+		if (is_replenishment_point(index, player, wt))
+		{
+			found = true;
+			uint8 next_index;
+			bool next_reversed;
+			uint64 distance;
+			if (!find_next_replenishment_point(player, wt, index, reversed, next_index, next_reversed, distance)
+				|| distance > (uint64)range_km * 1000)
+			{
+				failing_index = index;
+				gap_metres = distance;
+				return false;
+			}
+		}
+		increment_index(&index, &reversed);
+	}
+	return found;
+}
+
 /**
  * Ordering based on halt id
  */

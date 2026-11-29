@@ -90,13 +90,13 @@ sint32 convoy_get_service_wait_ticks(convoi_t *cnv)
 	}
 }
 
-// A scenario script runs on the server only. This test hook mutates saved
-// vehicle state directly instead of travelling as a network command, so a
-// connected client would not apply it and would desynchronise. Refuse the call
+// A scenario script runs on the server only. These test hooks mutate simulation
+// state directly instead of travelling as a network command, so a connected
+// client would not apply the change and would desynchronise. Refuse the call
 // rather than create a silent desync. A client that joins later receives the
 // server's complete saved state, so mutating the world is safe while no client
 // is connected.
-static bool script_may_change_vehicle_maintenance()
+static bool script_may_change_for_testing()
 {
 	return !env_t::networkmode
 		|| (env_t::server
@@ -110,7 +110,7 @@ static bool script_may_change_vehicle_maintenance()
 // convoy and vehicle exist and the call is allowed.
 bool convoy_set_maintenance_distances_for_testing(convoi_t *cnv, sint32 index, uint32 km_maintenance, uint32 km_overhaul)
 {
-	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_vehicle_maintenance()) {
+	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_for_testing()) {
 		return false;
 	}
 	vehicle_t *v = cnv->get_vehicle((uint16)index);
@@ -128,7 +128,7 @@ bool convoy_set_maintenance_distances_for_testing(convoi_t *cnv, sint32 index, u
 // the chosen interval to be set.
 bool convoy_set_maintenance_due_for_testing(convoi_t *cnv, sint32 index, bool urgent)
 {
-	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_vehicle_maintenance()) {
+	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_for_testing()) {
 		return false;
 	}
 	vehicle_t *v = cnv->get_vehicle((uint16)index);
@@ -136,6 +136,40 @@ bool convoy_set_maintenance_due_for_testing(convoi_t *cnv, sint32 index, bool ur
 		return false;
 	}
 	return v->set_maintenance_due_for_testing(urgent);
+}
+
+// Scenario-only test hook. Sets the cached full range that the schedule
+// feasibility check reads. Normal gameplay derives the value from the convoy's
+// vehicles in convoi_t::calc_min_range(). Returns true when the convoy exists
+// and the call is allowed.
+bool convoy_set_min_range_for_testing(convoi_t *cnv, uint16 range_km)
+{
+	if (cnv == NULL || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	cnv->set_min_range_for_testing(range_km);
+	return true;
+}
+
+// Scenario-only test hook. Sets one vehicle's distance since the last
+// replenishment, which decides the remaining range that the automatic
+// selection reads. Normal gameplay advances the counter in
+// vehicle_t::step_km(). Returns true when the convoy and vehicle exist and the
+// call is allowed.
+bool convoy_set_replenishment_distance_for_testing(convoi_t *cnv, sint32 index, uint32 km)
+{
+	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	vehicle_t *v = cnv->get_vehicle((uint16)index);
+	if (v == NULL)
+	{
+		return false;
+	}
+	v->set_replenishment_distance_for_testing(km);
+	return true;
 }
 
 // Returns the value that
@@ -411,6 +445,8 @@ SQInteger convoy_get_vehicle_snapshot(HSQUIRRELVM vm)
 		// maintenance and overhaul groups.
 		set_slot(vm, "km_since_last_maintenance", (SQInteger)v->get_km_since_last_maintenance());
 		set_slot(vm, "km_since_last_overhaul", (SQInteger)v->get_km_since_last_overhaul());
+		set_slot(vm, "km_since_last_replenish", (SQInteger)v->get_km_since_last_replenish());
+
 		set_slot(vm, "availability", (SQInteger)v->get_availability());
 		set_slot(vm, "overhaul_count", (SQInteger)v->get_overhaul_count());
 		set_slot(vm, "overhaul_cost", (SQInteger)v->get_overhaul_or_upgrade_cost());
@@ -674,6 +710,12 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 	 */
 	register_function(vm, convoy_get_vehicle_snapshot, "get_vehicle_snapshot", 1, param<convoi_t*>::typemask());
 	/**
+	 * @returns the smallest remaining range among the convoy's vehicles with a
+	 * non-zero range, in kilometres; zero when no vehicle has a range
+	 */
+	register_method(vm, &convoi_t::get_min_remaining_range, "get_min_remaining_range");
+
+	/**
 	 * @returns true if any vehicle in this consist needs routine maintenance
 	 */
 	register_method(vm, &convoi_t::is_maintenance_needed, "needs_maintenance");
@@ -717,6 +759,30 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_set_maintenance_due_for_testing, "set_maintenance_due_for_testing", true);
+		/**
+		 * Scenario-only test hook. Sets the cached full range that
+		 * schedule_t::check_replenishment_range() reads for schedule commits.
+		 * Normal gameplay derives it from the convoy's vehicles in
+		 * convoi_t::calc_min_range(). The call is refused in a network game
+		 * while a client is connected.
+		 * @param range_km full range in kilometres; zero removes the restriction
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_set_min_range_for_testing, "set_min_range_for_testing", true);
+		/**
+		 * Scenario-only test hook. Sets one vehicle's distance since the last
+		 * replenishment. Normal gameplay advances the counter in
+		 * vehicle_t::step_km(). The call is refused in a network game while a
+		 * client is connected.
+		 * @param index position in the convoy, 0 = front
+		 * @param km kilometres since the last replenishment
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_set_replenishment_distance_for_testing, "set_replenishment_distance_for_testing", true);
 	}
 	/**
 	 * @returns the convoy's livery scheme index

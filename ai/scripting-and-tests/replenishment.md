@@ -1,0 +1,103 @@
+---
+status: draft
+verified: ex-15 @ d06ca65d09 plus working tree, 2026-11-29
+---
+# Replenishment scripting and tests
+
+**Covers:** `tests/pending-runtime/replenishment-harness.nut`,
+`tests/pending-runtime/replenishment-cases/`, `scripts/run-pending-runtime-tests.sh`,
+`tests/tests/test_schedule.nut` (`test_schedule_replenishment_range_guard`),
+`script/api/api_convoy.cc`, `script/api/api_obj_desc.cc`, `script/api/api_halt.cc`
+and `simutrans/script/script_base.nut` (`vehicle_slot_x`). Parent:
+[scripting-and-tests](../scripting-and-tests.md). Feature and runtime:
+[ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md).
+
+## Terms
+
+The vocabulary used here is defined in the Terms section of
+[ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#terms):
+**Convoy**, **Range**, **Remaining range**, **Limiting remaining range**,
+**Limiting replenishment time**, **Replenishment**, **Replenishment point**,
+**Replenishment facility**, **Automatic range stop**, **Forced range stop**,
+**Schedule polyline** and **Expanded Sequence**.
+
+A **runtime case** is one scenario directory under
+`tests/pending-runtime/replenishment-cases/`. The shared harness builds the
+fixture, observes the running simulation once per sync step through
+`is_scenario_completed()` and prints `RUNTIME CASE <case> PASS` or
+`RUNTIME CASE <case> FAIL: <assertion>`.
+
+## Scope
+
+The active Squirrel suite (`tests/all_tests.nut`) contains one replenishment
+test: `test_schedule_replenishment_range_guard` in
+`tests/tests/test_schedule.nut`. It commits a convoy schedule with no
+replenishment point and asserts that the schedule is refused for a non-zero
+range and accepted for a zero range. It does not run a convoy.
+
+The runtime behaviour needs a moving convoy, so it lives in the separate
+pending-runtime fixture. That fixture is not part of the active suite and no CI
+job runs it. Each case runs in its own game process, so cases cannot contaminate
+one another.
+
+## Fixture
+
+`replenishment-harness.nut` builds a short road line from the depot at (1, 2)
+to the terminal stop at (10, 2). The stop uses the first available station
+building with `building_desc_x.replenish_enable()`, so it is a replenishment
+facility for road vehicles. The convoy has one powered road vehicle whose
+descriptor reports a non-zero `get_range()`. The schedule is the stop followed
+by the depot entry with `reverse = 1`; the depot entry is the next replenishment
+point after the stop.
+
+The case sets the vehicle's distance since the last replenishment through the
+scenario-only `convoy_x.set_replenishment_distance_for_testing(index, km)` hook.
+Setting that distance equal to the descriptor range leaves zero remaining range,
+so the convoy must replenish at the stop. Setting it to zero leaves the full
+range, so the automatic distance rule passes the stop without replenishing.
+
+The harness uses `convoy_x.get_pos()` for the stop arrival, `convoy_x.get_state()`
+for `REPLENISHING`, `convoy_x.get_service_wait_ticks()` for the dwell and
+`convoy_x.get_min_remaining_range()` for the counter reset. It does not use the
+`vehicle_slot_x` snapshot.
+
+## Cases
+
+An **ordinary stop** is a stop entry without `conditional_skip` or
+`force_range_stop`. A **conditionally skipped stop** is a stop entry with
+`schedule_entry_t::conditional_skip` set.
+
+| Case | Setup | Assertion |
+|---|---|---|
+| `auto-needs` | zero remaining range, ordinary stop | The convoy enters `REPLENISHING`, reports a positive dwell that does not increase, leaves with its full range restored, and departs. |
+| `auto-pass` | full range, ordinary stop | The convoy stops and leaves without entering `REPLENISHING`. |
+| `conditional-needs` | zero remaining range, conditionally skipped stop, empty convoy | The convoy does not skip the stop; it enters `REPLENISHING` and restores its range. |
+| `conditional-pass` | full range, conditionally skipped stop, empty convoy | The convoy skips the stop and advances its schedule cursor to the depot entry without entering `REPLENISHING`. |
+| `forced` | full range, `force_range_stop` set | The convoy enters `REPLENISHING` and restores its range despite the automatic distance rule. |
+
+## Running
+
+The runtime group needs a debug or Profile build and a pakset containing a road
+station with `replenish_enable` (the shipped `pak128.Britain-Ex` has bus and truck
+terminals with the flag). From the repository root in Git Bash:
+
+```
+PENDING_RUNTIME_BINARY=./Simutrans-Extended-Profile.exe \
+PENDING_RUNTIME_OBJECTS=pak128.Britain-Ex \
+PENDING_RUNTIME_GROUPS=replenishment \
+PENDING_RUNTIME_JOBS=1 \
+scripts/run-pending-runtime-tests.sh
+```
+
+`PENDING_RUNTIME_CASES` selects individual cases. The runner stages each case
+under the pakset's `scenario/pending-runtime-<case>/` directory and removes it
+after the run. On Windows, `stop_game()` calls `taskkill.exe` so that the game
+window closes when the case ends; a POSIX `kill` alone does not close it.
+
+## Not covered
+
+The fixture does not cover mixed-range consists, facility failure, out-of-range
+recovery, depot replenishment timing, replacement on replenishment, save/reload
+or two-process determinism. Those behaviours are either not implemented yet or
+belong to the later steps in
+[ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#implementation-plan).

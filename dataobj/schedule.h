@@ -189,6 +189,31 @@ public:
 	 */
 	uint32 calc_distance_to_next_halt(player_t *player, uint8 index) const;
 
+	/**
+	 * True if the entry at the given index is a replenishment point for a
+	 * convoy of the given waytype owned by the given player: an unconditional
+	 * depot entry, or a halt with a matching replenishment facility.
+	 */
+	bool is_replenishment_point(uint8 index, player_t *player, waytype_t wt) const;
+
+	/**
+	 * Walks the Expanded Sequence from the visit at (index, reversed) to the
+	 * next replenishment point. Returns false when no replenishment point is
+	 * reached within one cycle. On success, stores that visit in next_index and
+	 * next_reversed and the distance along the schedule in metres in
+	 * distance_metres.
+	 */
+	bool find_next_replenishment_point(player_t *player, waytype_t wt, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const;
+
+	/**
+	 * Checks every gap between replenishment points in the Expanded Sequence
+	 * against the given full range in kilometres. Returns false when a gap is
+	 * longer than the range, or when the schedule has no replenishment point and
+	 * the range is non-zero. On failure stores the departure entry and the gap
+	 * length in metres.
+	 */
+	bool check_replenishment_range(player_t *player, waytype_t wt, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const;
+
 	/***
 	 * "Completed"
 	 */

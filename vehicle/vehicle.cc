@@ -4245,15 +4245,6 @@ bool vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
 	return (uint64)km_since_last_overhaul * 100 >= (uint64)desc->get_max_distance_between_overhauls() * percentage;
 }
 
-void vehicle_t::replenish()
-{
-	cnv->set_state(convoi_t::REPLENISHING);
-	km_since_last_replenish = 0;
-
-	const sint64 replenish_time = welt->get_seconds_to_ticks(desc->get_replenishment_seconds());
-	cnv->set_wait_lock((sint32)replenish_time);
-}
-
 sint64 vehicle_t::get_maintenance_duration() const
 {
 	// The recorded availability examples require the time spent in active

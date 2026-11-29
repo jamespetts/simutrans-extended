@@ -177,6 +177,7 @@ all_tests <- [
 	test_convoy_vehicle_snapshot,
 	test_maintenance_vehicle_read_model,
 	test_schedule_order_edit_delete_convoy,
+	test_schedule_replenishment_range_guard,
 // 	test_way_road_make_public,
 // 	test_way_runway_build_rw_flat,
 // 	test_way_runway_build_tw_flat,
