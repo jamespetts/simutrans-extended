@@ -735,8 +735,12 @@ void prices_frame_t::fit_to_content()
 		if (page.get_size().w <= D_DEFAULT_WIDTH / 4 || page.get_size().h <= D_DEFAULT_HEIGHT / 4) {
 			return;
 		}
-		const scr_size cur = get_windowsize();
-		chrome_size = scr_size(cur.w - page.get_size().w, cur.h - page.get_size().h);
+		// The tab page spans the full client width: the tab panels are marginless,
+		// so they fill the frame even when their page is narrower than the window
+		// at this point in the layout. Only the height above the page is decoration;
+		// measuring the width as (window - page) would count an unstretched page's
+		// empty strip as decoration and add it back to every fitted width.
+		chrome_size = scr_size(0, get_windowsize().h - page.get_size().h);
 		fitted = true;
 	}
 	scr_size data(0, 0);
