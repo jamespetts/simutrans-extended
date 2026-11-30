@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); availability time-share maintenance formula (2026-11-30 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -29,7 +29,9 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   `finance_t::get_soft_credit_limit()` and the `insolvent_purchases_allowed` and
   freeplay settings.
 - **Availability** is the percentage of its working life for which a vehicle is
-  available for transport service rather than being maintained.
+  fit for revenue service rather than in routine maintenance. Working life here
+  means the maintenance cycle: active service plus routine maintenance. Storage,
+  layover and overhaul time are outside the cycle.
 - **Consist** is the current name for the object represented by `convoi_t`: the
   coupled formation of vehicles. **Convoy** is its historic and code name. The user
   interface and all new work use Consist; see the [glossary](../glossary.md#vehicles-and-operations).
@@ -152,35 +154,44 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
 
 ### Maintenance duration
 
-The design record contains two worked examples:
+Availability is the share of a vehicle's working life spent fit for revenue
+service rather than in routine maintenance (see [Terms](#terms)). If
+`active_service_time` is the time spent in active service, that time is the
+availability share of the active-service-plus-maintenance cycle, so the
+maintenance time is the remaining share converted to the same basis:
 
-- 90% availability after 10 hours in service requires 1 hour in the depot;
-- 75% availability after 1 hour in service requires 15 minutes in the depot.
+`maintenance_time = active_service_time * (100 - availability) / availability` `[CODE]`
 
-The implemented formula, consistent with both examples, is
-`maintenance_time = active_service_time * (100 - availability) / 100` `[CODE]`.
+At 100% availability the wait is zero. At 80% availability every 100 ticks of
+active service require 25 ticks of maintenance, so the vehicle is available for
+80% of the cycle. `vehicle_t::get_maintenance_duration()` clamps availability to
+the range 1 to 100, so a malformed value of 0 produces the wait for 1%
+availability rather than a division by zero.
 
-Both examples produce no maintenance time at 100% availability and the full service-time coefficient at 0%. The exact ratio
-`active_service_time * (100 - availability) / availability` would produce different answers and is a design change,
-not an implementation of the examples `[UNVERIFIED]`. The examples are recorded in the maintenance discussion
-[FORUM:https://forum.simutrans.com/index.php/topic,16980.msg161553.html] and the depot-visits section of
+The 2017 design record contains two examples that instead treat
+`(100 - availability)` as a percentage of active-service time: 90% availability
+after 10 hours in service gives 1 hour in the depot, and the forum discussion
+gives 75% availability after 1 hour as 15 minutes. Those examples are
+arithmetically inconsistent with availability as a time share and with the
+`100 / availability` purchase-price compensation in
+`vehicle_desc_t::get_value()`; the implementation follows the definition and the
+purchase-price formula. The 75% example is in the maintenance discussion
+[FORUM:https://forum.simutrans.com/index.php/topic,16980.msg161553.html]; the
+90% example is in the depot-visits section of
 [project-roadmap](../project-roadmap.md).
 
-`vehicle_t::maintain()` implements this duration with the per-vehicle
-`active_service_time` counter. `convoi_t::sync_step()` adds the sync-step
-interval to every vehicle in the convoy while the convoy is in an active state:
-driving, loading, waiting for a load or a signal, shunting, replenishing and
-schedule waiting. The counter is excluded while the convoy is in `INITIAL`,
-`EDIT_SCHEDULE`, `LAYOVER`, `MAINTENANCE` or `OVERHAUL`. `vehicle_t::maintain()`
-and `vehicle_t::overhaul()` reset the counter. The counter is serialised in
-`vehicle_t::rdwr()` under Extended save revision 21
+`vehicle_t::get_maintenance_duration()` computes this duration from the
+per-vehicle `active_service_time` counter. `convoi_t::sync_step()` adds the
+sync-step interval to every vehicle in the convoy while the convoy is in an
+active state: driving, loading, waiting for a load or a signal, shunting,
+replenishing and schedule waiting. The counter is excluded while the convoy is
+in `INITIAL`, `EDIT_SCHEDULE`, `LAYOVER`, `MAINTENANCE` or `OVERHAUL`.
+`vehicle_t::maintain()` and `vehicle_t::overhaul()` reset the counter. The
+counter is serialised in `vehicle_t::rdwr()` under Extended save revision 21
 ([savegame-versioning](../savegame-versioning.md)); older saves start at zero.
 
 `convoi_t::enter_depot()` and `convoi_t::ziel_erreicht()` preserve the wait for a
-maintenance or overhaul visit. Other depot visits clear it. `vehicle_t::maintain()`
-clamps availability to 100 and has no division by availability, so a zero
-availability value produces a full service-time wait rather than a division by
-zero.
+maintenance or overhaul visit. Other depot visits clear it.
 
 ### Overhauls and upgrades
 
@@ -481,9 +492,10 @@ The following controls remain outstanding:
 
 ## Open questions
 
-- How should availability values above 100 be validated? `vehicle_t::maintain()`
-  clamps availability to 100, but the descriptor reader does not reject a
-  larger value.
+- How should availability values outside the range 1 to 100 be validated?
+  `vehicle_t::get_maintenance_duration()` clamps them to that range, and
+  `vehicle_desc_t::get_value()` treats a zero starting availability as 100, but
+  the descriptor reader rejects neither zero nor a value above 100.
 - Do the depot trigger states named
   `conditional_depart_before_wait` and `conditional_depart_after_wait` implement
   the recorded before-wait and after-wait meanings? The design meanings are

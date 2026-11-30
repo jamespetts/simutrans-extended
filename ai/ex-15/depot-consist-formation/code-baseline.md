@@ -69,7 +69,8 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   `depot_t::queue_convoy_maintenance()`, sets an initial positive `wait_lock` when any vehicle has
   a non-zero duration, and appends the Convoy to `convois` [CODE].
 - `vehicle_t::get_maintenance_duration()` returns
-  `active_service_time * (100 - availability) / 100`. `vehicle_t::maintain()` applies the work and
+  `active_service_time * (100 - availability) / availability`, the maintenance share of the
+  active-service-plus-maintenance cycle. `vehicle_t::maintain()` applies the work and
   resets `active_service_time`, `km_since_last_maintenance` and `last_maintenance_month`; it no
   longer sets the Convoy state or `wait_lock` [CODE vehicle/vehicle.cc].
 - `vehicle_t::get_overhaul_duration()` returns

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); availability time-share maintenance formula (2026-11-30 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -94,9 +94,11 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 
 - The depot time depends on active-service time and availability.
   `vehicle_t::get_maintenance_duration()` returns
-  `active_service_time * (100 - availability) / 100`; `convoi_t::sync_step()` accumulates that
-  time while the convoy is in an active state, and `vehicle_t::rdwr_from_convoi()` saves the
-  counter under Extended save revision 21. `convoi_t::enter_depot()` and
+  `active_service_time * (100 - availability) / availability`, the maintenance
+  share of the active-service-plus-maintenance cycle; `convoi_t::sync_step()`
+  accumulates that time while the convoy is in an active state, and
+  `vehicle_t::rdwr_from_convoi()` saves the counter under Extended save revision
+  21. `convoi_t::enter_depot()` and
   `convoi_t::ziel_erreicht()` preserve the wait. The settled rules, remaining decisions and
   resumption order are in [depot-maintenance](depot-maintenance.md). Maintenance is
   non-interruptible (`convoi_t::start` proceeds only from INITIAL/ROUTING states).

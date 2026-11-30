@@ -4255,11 +4255,20 @@ bool vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
 
 sint64 vehicle_t::get_maintenance_duration() const
 {
-	// The recorded availability examples require the time spent in active
-	// service, not elapsed wall-clock time. The accumulator excludes depot
-	// storage, layover, maintenance and overhaul.
-	const uint32 availability = min(get_availability(), (uint8)100);
-	return ((sint64)active_service_time * (sint64)(100 - availability)) / 100ll;
+	// Availability is the share of a vehicle's working life spent in active
+	// service rather than in routine maintenance. The active-service time is
+	// therefore the availability share of the active-service-plus-maintenance
+	// cycle, and the maintenance time is the remaining share converted to the
+	// same basis: active_service_time * (100 - availability) / availability.
+	// The accumulator excludes depot storage, layover, maintenance and
+	// overhaul. Clamp to 100 because a larger value is invalid, and to 1 to
+	// avoid division by zero for a malformed descriptor value of 0.
+	uint32 availability = min(get_availability(), (uint8)100);
+	if (availability == 0)
+	{
+		availability = 1;
+	}
+	return ((sint64)active_service_time * (sint64)(100 - availability)) / (sint64)availability;
 }
 
 sint64 vehicle_t::get_overhaul_duration() const

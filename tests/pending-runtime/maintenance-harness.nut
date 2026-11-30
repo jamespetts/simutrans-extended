@@ -59,12 +59,12 @@
 // maintain_or_overhaul flag then classifies the vehicle for overhaul in
 // depot_t::convoi_arrived().
 //
-// The maintenance wait that vehicle_t::maintain() computes is
-// active_service_time * (100 - availability) / 100. When the wait is zero the
-// visit completes between two observation steps and no MAINTENANCE state is
-// observable; the fixture detects the visit by the odometer reset at the depot
-// tile and skips the dwell assertions. When the wait is positive the dwell
-// assertions run. Availability is read from the vehicle snapshot.
+// The maintenance wait that vehicle_t::get_maintenance_duration() computes is
+// active_service_time * (100 - availability) / availability. When the wait is
+// zero the visit completes between two observation steps and no MAINTENANCE
+// state is observable; the fixture detects the visit by the odometer reset at
+// the depot tile and skips the dwell assertions. When the wait is positive the
+// dwell assertions run. Availability is read from the vehicle snapshot.
 //
 
 map.file = "empty-16x16.sve"
@@ -915,7 +915,7 @@ function enter_service(cnv, state)
 		return true
 	}
 
-	if (!check(fixture.before_availability < 100, "the maintained vehicle reports availability " + fixture.before_availability + "; vehicle_t::maintain() computes a wait of active_service_time * (100 - availability) / 100, so a vehicle at 100% availability cannot produce the multi-step visit this case asserts")) { return false }
+	if (!check(fixture.before_availability < 100, "the maintained vehicle reports availability " + fixture.before_availability + "; vehicle_t::get_maintenance_duration() computes a wait of active_service_time * (100 - availability) / availability, so a vehicle at 100% availability cannot produce the multi-step visit this case asserts")) { return false }
 	if (!check(fixture.first_wait > 0, "the convoy entered maintenance with a service wait of " + fixture.first_wait + " ticks; the wait that convoi_t::sync_step counts down was cleared before the case could observe it")) { return false }
 	print("RUNTIME CASE " + case_name + ": convoy entered maintenance with a service wait of " + fixture.first_wait + " ticks and availability " + fixture.before_availability)
 	return true
