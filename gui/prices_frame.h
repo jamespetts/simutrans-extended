@@ -25,8 +25,9 @@
  * Layout: the top tabs choose tables or graphs; sub-tabs choose the item group. Each table
  * holds the years as rows (26 rows, scrolled vertically) and the series of the selected
  * group as columns, drawn with the gui_table_* cells (theme backgrounds, grid borders,
- * alternating row bands); each graph shows one chart of the selected group with a toggle
- * button per curve. Fuel types with no cost anywhere in the displayed span are omitted.
+ * alternating row bands); each table and graph has a toggle button per series, controlling
+ * the column or curve visibility. Fuel types with no cost anywhere in the displayed span
+ * are omitted.
  */
 class prices_frame_t : public gui_frame_t, private action_listener_t
 {
@@ -49,7 +50,9 @@ private:
 		uint32 curve_id;
 		uint8 chart_stride;       // number of series in the section (row width of its chart table)
 		sint64* chart_values;     // &chart_table[column of this series]; YEARS_DISPLAYED entries, stride chart_stride
-		button_t* toggle;
+		button_t* chart_toggle;   // graph curve visibility button
+		button_t* table_toggle;   // table column visibility button
+		gui_table_header_t* header; // table column header
 		gui_table_cell_buf_t* cells[YEARS_DISPLAYED];
 	};
 
@@ -63,6 +66,7 @@ private:
 		int precision;
 		gui_aligned_container_t cont;         // table tab content
 		gui_scrollpane_t scrolly;
+		gui_aligned_container_t* table_grid;  // table grid, owned by cont
 		gui_aligned_container_t cont_chart;   // graphs tab content
 		gui_scrollpane_t scrolly_chart;
 		gui_chart_t chart;
@@ -79,6 +83,7 @@ private:
 			curve_type(gui_chart_t::STANDARD),
 			precision(0),
 			scrolly(&cont, false, true),
+			table_grid(NULL),
 			scrolly_chart(&cont_chart, false, true)
 		{
 			for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
@@ -119,6 +124,7 @@ private:
 
 	void build_series();
 	void build_table(section_t& s);
+	void build_toggles(section_t& s, bool chart);
 	void build_chart(section_t& s);
 	void update_values();
 

@@ -330,7 +330,9 @@ void prices_frame_t::build_series()
 		s.chart_values = sec.series_count > 0 ? &table[col] : NULL;
 		s.chart = NULL;
 		s.curve_id = 0;
-		s.toggle = NULL;
+		s.chart_toggle = NULL;
+		s.table_toggle = NULL;
+		s.header = NULL;
 		for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
 			s.cells[j] = NULL;
 		}
@@ -348,18 +350,23 @@ void prices_frame_t::build_table(section_t& s)
 	s.scrolly.set_show_scroll_x(true);
 
 	s.cont.add_component(&s.note_table);
-	// Breathing room between the note and the data grid (finance-window idiom).
+	// Breathing room between the note and the series toggles (finance-window idiom).
+	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
+
+	build_toggles(s, false);
 	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
 
 	const uint8 cols = 1 + s.series_count;
 	gui_aligned_container_t* const grid = s.cont.add_table(cols, 0);
 	grid->set_spacing(scr_size(0, 0));
+	s.table_grid = grid;
 
 	// Column headers: the year corner, then one column per series.
 	grid->new_component<gui_table_header_t>("Year", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::centered, true, true);
 	for (uint8 c = 0; c < s.series_count; c++) {
 		series_t& ser = series[s.first_series + c];
 		gui_table_header_t* const h = grid->new_component<gui_table_header_t>(ser.name, SYSCOL_TH_BACKGROUND_TOP, gui_label_t::centered, true, true);
+		ser.header = h;
 		if (ser.kind == sk_staff) {
 			const char* const desc = karte_t::get_staff_type_description(ser.id);
 			if (desc != NULL) {
@@ -385,6 +392,50 @@ void prices_frame_t::build_table(section_t& s)
 }
 
 
+void prices_frame_t::build_toggles(section_t& s, bool chart)
+{
+	gui_aligned_container_t& cont = chart ? s.cont_chart : s.cont;
+	// Graph toggles stretch to the chart width. Table toggles keep their text width:
+	// the table content can be far wider than the window, and flexible buttons would
+	// each stretch to a fraction of that width and push the buttons after the visible
+	// columns out of the viewport. Three table toggles per row keep the selector row
+	// narrower than the tables with many series.
+	const uint8 per_row = chart ? 5 : 3;
+	const uint8 button_rows = (s.series_count + per_row - 1) / per_row;
+	gui_aligned_container_t* const row = cont.add_table(per_row, button_rows);
+	uint8 placed = 0;
+	for (uint8 c = 0; c < s.series_count; c++) {
+		series_t& ser = series[s.first_series + c];
+		button_t* b = row->new_component<button_t>();
+		if (chart) {
+			b->init(button_t::box_state_automatic | button_t::flexible, ser.name);
+		}
+		else {
+			b->init(button_t::box_state_automatic, ser.name);
+		}
+		b->background_color = color_idx_to_rgb(ser.color_idx);
+		b->pressed = true;
+		b->add_listener(this);
+		if (ser.kind == sk_staff && karte_t::get_staff_type_description(ser.id) != NULL) {
+			// button_t::set_tooltip translates, so pass the raw key (stored in the
+			// series, which lives as long as the window) rather than translated text.
+			b->set_tooltip(ser.desc_key);
+		}
+		if (chart) {
+			ser.chart_toggle = b;
+		}
+		else {
+			ser.table_toggle = b;
+		}
+		placed++;
+	}
+	for (uint8 e = placed; e < button_rows * per_row; e++) {
+		row->new_component<gui_empty_t>();
+	}
+	cont.end_table();
+}
+
+
 void prices_frame_t::build_chart(section_t& s)
 {
 	s.cont_chart.set_table_layout(1, 0);
@@ -394,29 +445,7 @@ void prices_frame_t::build_chart(section_t& s)
 	// No heading here: the active sub-tab already names the section.
 	s.cont_chart.add_component(&s.note_chart);
 
-	// Curve toggle buttons, five per row
-	const uint8 button_rows = (s.series_count + 4) / 5;
-	s.cont_chart.add_table(5, button_rows);
-	uint8 placed = 0;
-	for (uint8 c = 0; c < s.series_count; c++) {
-		series_t& ser = series[s.first_series + c];
-		button_t* b = s.cont_chart.new_component<button_t>();
-		b->init(button_t::box_state_automatic | button_t::flexible, ser.name);
-		b->background_color = color_idx_to_rgb(ser.color_idx);
-		b->pressed = true;
-		b->add_listener(this);
-		if (ser.kind == sk_staff && karte_t::get_staff_type_description(ser.id) != NULL) {
-			// button_t::set_tooltip translates, so pass the raw key (stored in the
-			// series, which lives as long as the window) rather than translated text.
-			b->set_tooltip(ser.desc_key);
-		}
-		ser.toggle = b;
-		placed++;
-	}
-	for (uint8 e = placed; e < button_rows * 5; e++) {
-		s.cont_chart.new_component<gui_empty_t>();
-	}
-	s.cont_chart.end_table();
+	build_toggles(s, true);
 
 	// Room for the y-axis maximum label, which the chart draws above its own top edge.
 	s.cont_chart.new_component<gui_margin_t>(LINESPACE / 2);
@@ -645,13 +674,43 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 	}
 	for (uint32 i = 0; i < series.get_count(); i++) {
 		series_t& s = series[i];
-		if (s.toggle != NULL && comp == s.toggle) {
-			if (s.toggle->pressed) {
+		if (s.chart_toggle != NULL && comp == s.chart_toggle) {
+			if (s.chart_toggle->pressed) {
 				s.chart->show_curve(s.curve_id);
 			}
 			else {
 				s.chart->hide_curve(s.curve_id);
 			}
+			return true;
+		}
+		if (s.table_toggle != NULL && comp == s.table_toggle) {
+			const bool visible = s.table_toggle->pressed;
+			if (s.header != NULL) {
+				s.header->set_visible(visible);
+			}
+			for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
+				if (s.cells[j] != NULL) {
+					s.cells[j]->set_visible(visible);
+				}
+			}
+			section_t& sec = sections[s.kind];
+			// The grid keeps one column per series. Hidden cells reserve no space,
+			// so the column count must follow the visible series for the rows to
+			// break in the right places.
+			uint8 visible_columns = 0;
+			for (uint8 c = 0; c < sec.series_count; c++) {
+				if (series[sec.first_series + c].table_toggle->pressed) {
+					visible_columns++;
+				}
+			}
+			sec.table_grid->set_table_layout(1 + visible_columns, 0);
+			// Re-lay out the scroll pane: the first pass resizes the content, the
+			// second updates the scrollbar visibility from the new content size.
+			sec.scrolly.set_size(sec.scrolly.get_size());
+			sec.scrolly.set_size(sec.scrolly.get_size());
+			// Hiding columns lowers the content minimum, so let the window shrink
+			// below its previous minimum afterwards.
+			reset_min_windowsize();
 			return true;
 		}
 	}
