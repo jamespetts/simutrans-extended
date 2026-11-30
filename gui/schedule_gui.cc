@@ -134,6 +134,12 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 {
 	player = pl;
 	entry  = e;
+	// Seed the range-stop marker from the schedule_entry_t argument so that
+	// rows created outside schedule_gui_stats_t (uncouple_entry_picker_t, and
+	// the rows built by schedule_gui_t::update_uncouple_entry_display() and
+	// schedule_gui_t::update_couple_entry_display()) show a forced range stop
+	// without a marker refresh.
+	range_stop_forced = entry.is_flag_set(schedule_entry_t::force_range_stop);
 	number = n;
 	is_current = false;
 	is_air_wt = air_wt;
@@ -256,6 +262,7 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 	add_component(&bt_swap); // 9
 
 	update_label();
+	update_range_stop_marker();
 }
 
 void gui_schedule_entry_t::update_label()
@@ -291,7 +298,6 @@ void gui_schedule_entry_t::update_label()
 	entry_no.set_visible(!wpbox.is_visible());
 
 	img_layover.set_visible(entry.is_flag_set(schedule_entry_t::lay_over));
-	img_refuel.set_visible(entry.is_flag_set(schedule_entry_t::force_range_stop));
 
 	if (entry.is_flag_set(schedule_entry_t::ignore_choose)) {
 		lb_pos.set_color(color_idx_to_rgb(COL_BLUE));
@@ -315,6 +321,29 @@ void gui_schedule_entry_t::update_label()
 		lb_speed_limit.buf().clear();
 	}
 	lb_speed_limit.update();
+}
+
+void gui_schedule_entry_t::set_range_stop_marker(bool automatic, bool forced)
+{
+	if (automatic == range_stop_automatic && forced == range_stop_forced) {
+		return;
+	}
+	range_stop_automatic = automatic;
+	range_stop_forced = forced;
+	update_range_stop_marker();
+}
+
+void gui_schedule_entry_t::update_range_stop_marker()
+{
+	if (range_stop_forced) {
+		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(1) : IMG_EMPTY, true);
+		img_refuel.set_tooltip(translator::translate("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop"));
+	}
+	else if (range_stop_automatic) {
+		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(0) : IMG_EMPTY, true);
+		img_refuel.set_tooltip(translator::translate("This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished."));
+	}
+	img_refuel.set_visible(range_stop_forced || range_stop_automatic);
 }
 
 void gui_schedule_entry_t::set_distance(koord3d next_pos, uint32 distance_to_next_halt, uint16 range_limit)
@@ -648,9 +677,58 @@ void schedule_gui_stats_t::update_schedule()
 	highlight_schedule(schedule, true);
 }
 
+void schedule_gui_stats_t::update_range_stop_markers()
+{
+	const uint8 count = schedule->get_count();
+	// One flag per schedule entry; count is a uint8, so 256 elements cover
+	// every valid index.
+	bool automatic[256] = { false };
+
+	if (range_stop_full_km != 0 && count != 0) {
+		const waytype_t wt = schedule->get_waytype();
+		// The Expanded Sequence is the schedule visits with the return leg of
+		// a mirrored schedule listed separately. One traversal returns to the
+		// starting visit.
+		const uint32 steps = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+		uint8 index = range_stop_start_index < count ? range_stop_start_index : 0;
+		bool reversed = range_stop_start_reversed;
+		uint64 remaining_metres = (uint64)range_stop_remaining_km * 1000;
+		for (uint32 step = 0; step < steps; step++) {
+			if (schedule->is_replenishment_point(index, player, wt)) {
+				uint8 next_index;
+				bool next_reversed;
+				uint64 distance_metres;
+				if (!schedule->find_next_replenishment_point(player, wt, index, reversed, next_index, next_reversed, distance_metres)
+					|| distance_metres > remaining_metres) {
+					// Replenish here: without a next replenishment point the
+					// consist cannot leave, and a gap beyond the remaining
+					// range cannot be driven.
+					automatic[index] = true;
+					remaining_metres = (uint64)range_stop_full_km * 1000;
+				}
+				else {
+					remaining_metres -= distance_metres;
+				}
+			}
+			schedule->increment_index(&index, &reversed);
+		}
+	}
+
+	// The rows and the schedule are rebuilt together; the smaller count keeps
+	// a mismatch from indexing past either of them.
+	uint row_count = entries.get_count();
+	if (row_count > count) {
+		row_count = count;
+	}
+	for (uint i = 0; i < row_count; i++) {
+		entries[i]->set_range_stop_marker(automatic[i], schedule->entries[i].is_flag_set(schedule_entry_t::force_range_stop));
+	}
+}
+
 void schedule_gui_stats_t::draw(scr_coord offset)
 {
 	update_schedule();
+	update_range_stop_markers();
 	if (size!=get_min_size()) {
 		set_size(get_min_size()); // This is necessary to display the component in the correct position immediately after opening the dialog
 	}
@@ -781,6 +859,42 @@ void schedule_gui_t::apply_line_state(linehandle_t line)
 		lb_min_range.update();
 	}
 	lb_min_range.set_visible(min_range && min_range != UINT16_MAX);
+}
+
+void schedule_gui_t::update_range_stop_note()
+{
+	const linehandle_t line = get_line();
+	const bool line_view = !cnv.is_bound() && line.is_bound();
+	if (line_view && line->count_convoys() == 0) {
+		const char *no_consist = translator::translate("Automatic range stops need the range of a consist. This line has no consist, so the schedule shows no automatic range stops.");
+		lb_range_stop_note.set_text("No consist assigned");
+		lb_range_stop_note.set_tooltip(no_consist);
+		lb_range_stop_note.set_visible(true);
+		lb_min_range.set_tooltip(no_consist);
+		return;
+	}
+	if (line_view) {
+		uint16 first_range = 0;
+		for (int i = 0; i < (int)line->count_convoys(); i++) {
+			const uint16 range = line->get_convoy(i)->get_min_range();
+			if (range == 0) {
+				continue;
+			}
+			if (first_range == 0) {
+				first_range = range;
+			}
+			else if (range != first_range) {
+				const char *advisory = translator::translate("The consists on this line have different ranges. The range shown and the automatic range stops are those of the most restrictive consist.");
+				lb_range_stop_note.set_text("(advisory)");
+				lb_range_stop_note.set_tooltip(advisory);
+				lb_range_stop_note.set_visible(true);
+				lb_min_range.set_tooltip(advisory);
+				return;
+			}
+		}
+	}
+	lb_range_stop_note.set_visible(false);
+	lb_min_range.set_tooltip(NULL);
 }
 
 // Initializations that are not required when executing the revert schedule are performed here.
@@ -916,7 +1030,7 @@ void schedule_gui_t::build_table()
 			}
 			end_table();
 
-			add_table(6,1);
+			add_table(7,1);
 			{
 				new_component<gui_margin_t>(D_H_SPACE);
 				img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(0) : IMG_EMPTY, true);
@@ -931,6 +1045,9 @@ void schedule_gui_t::build_table()
 				}
 				lb_min_range.set_visible(min_range && min_range != UINT16_MAX);
 				add_component(&lb_min_range);
+
+				lb_range_stop_note.set_visible(false);
+				add_component(&lb_range_stop_note);
 
 				new_component<gui_fill_t>();
 				add_table(2,1);
@@ -3096,6 +3213,28 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 		couple_display_dirty = false;
 		update_couple_entry_display();
 	}
+	// The automatic range stops follow the selected consist's position,
+	// direction and remaining range, so the inputs are refreshed every frame.
+	// The row markers are then updated by schedule_gui_stats_t::draw().
+	const linehandle_t line = get_line();
+	uint16 range_stop_full_km = 0;
+	uint16 range_stop_remaining_km = 0;
+	uint8 range_stop_start_index = 0;
+	bool range_stop_start_reversed = false;
+	if (cnv.is_bound()) {
+		range_stop_full_km = cnv->get_min_range();
+		range_stop_remaining_km = cnv->get_min_remaining_range();
+		range_stop_start_reversed = cnv->get_reverse_schedule();
+		if (cnv->get_schedule() != NULL && cnv->get_schedule()->get_current_stop() < schedule->get_count()) {
+			range_stop_start_index = cnv->get_schedule()->get_current_stop();
+		}
+	}
+	else if (line.is_bound()) {
+		range_stop_full_km = line->get_min_range();
+		range_stop_remaining_km = range_stop_full_km;
+	}
+	stats->set_range_stop_state(range_stop_full_km, range_stop_remaining_km, range_stop_start_index, range_stop_start_reversed);
+	update_range_stop_note();
 	if (cnv.is_bound()) {
 		if (cnv->get_goods_catg_index().is_contained(goods_manager_t::INDEX_PAS)) {
 			filter_btn_all_pas.enable();

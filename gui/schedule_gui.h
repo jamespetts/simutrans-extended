@@ -80,6 +80,8 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	schedule_entry_t entry;
 	bool is_current;
 	bool is_air_wt;
+	bool range_stop_automatic = false;
+	bool range_stop_forced = false;
 	uint number;
 	player_t* player;
 	gui_image_t img_hourglass, img_nc_alert, img_layover, img_refuel, img_ignore_choose;
@@ -93,6 +95,8 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	button_t bt_del, bt_swap;
 	button_t bt_pos;
 
+	void update_range_stop_marker();
+
 public:
 	gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uint n, bool air_wt = false, uint8 line_color_index = 254);
 
@@ -101,6 +105,17 @@ public:
 	void set_speed_limit(uint32 speed);
 	void set_line_style(uint8 s);
 	void set_active(bool yesno);
+
+	/**
+	 * Sets the range-stop marker of this row. A forced range stop (the entry
+	 * carries schedule_entry_t::force_range_stop) uses
+	 * skinverwaltung_t::refuel image id 1. An automatic range stop, a
+	 * replenishment point that the remaining range selects, uses
+	 * skinverwaltung_t::refuel image id 0. The image stays visible while either
+	 * state applies, and the forced state takes precedence in the image and
+	 * tooltip because it applies at every visit.
+	 */
+	void set_range_stop_marker(bool automatic, bool forced);
 
 	void update_entry(schedule_entry_t e) {
 		entry = e;
@@ -190,6 +205,28 @@ private:
 
 	uint8 line_color_index = 254;
 
+	// Inputs of the automatic range-stop calculation. The range values are in
+	// kilometres; the remaining range is the range left at
+	// range_stop_start_index, travelling in the direction given by
+	// range_stop_start_reversed.
+	uint16 range_stop_full_km = 0;
+	uint16 range_stop_remaining_km = 0;
+	uint8 range_stop_start_index = 0;
+	bool range_stop_start_reversed = false;
+
+	/**
+	 * Recomputes the range-stop marker of every row from the inputs above and
+	 * the entries of the current schedule. A replenishment point is a depot
+	 * entry that is not conditionally skipped, or a halt whose buildings can
+	 * replenish the schedule's waytype. The cycle starts at
+	 * range_stop_start_index in the direction range_stop_start_reversed, and
+	 * automatic range stops are marked at the replenishment points where it has
+	 * to replenish: where the distance to the next replenishment point exceeds
+	 * the remaining range, or where no next replenishment point exists. A zero
+	 * full range shows only the forced markers.
+	 */
+	void update_range_stop_markers();
+
 public:
 	schedule_t* schedule;
 	player_t* player;
@@ -199,6 +236,20 @@ public:
 	~schedule_gui_stats_t();
 
 	void set_schedule( schedule_t* f ) { schedule = f; }
+
+	/**
+	 * Sets the range used by the automatic range-stop markers. full_km is the
+	 * range of a fully replenished consist and remaining_km the range left when
+	 * the consist is at start_index. Both are in kilometres. start_reversed is
+	 * the direction of travel at start_index: true travels towards lower
+	 * indices. A zero full_km shows no automatic markers.
+	 */
+	void set_range_stop_state(uint16 full_km, uint16 remaining_km, uint8 start_index, bool start_reversed = false) {
+		range_stop_full_km = full_km;
+		range_stop_remaining_km = remaining_km;
+		range_stop_start_index = start_index;
+		range_stop_start_reversed = start_reversed;
+	}
 
 	void set_line_color_index(uint8 idx = 254) { line_color_index = idx; }
 
@@ -375,6 +426,10 @@ protected:
 
 	uint16 min_range = UINT16_MAX;
 	gui_label_buf_t lb_min_range;
+	// Note beside lb_min_range in the line view: whether the automatic range
+	// stops are absent (no consist on the line) or an advisory (the line's
+	// consists have different minimum ranges).
+	gui_label_t lb_range_stop_note;
 
 	void init_components();
 	void build_table();
@@ -387,6 +442,18 @@ protected:
 	 * @param line the line to apply; must be bound
 	 */
 	void apply_line_state(linehandle_t line);
+
+	/**
+	 * Updates lb_range_stop_note, the label beside lb_min_range. A line view is
+	 * a schedule window bound to a line; a consist view is a schedule window
+	 * bound to a consist. In a line view the note reports that a line with no
+	 * consist shows no automatic range stops, and marks the automatic range
+	 * stops of a line whose consists have different minimum ranges as an
+	 * advisory for the most restrictive consist. The note is hidden in a
+	 * consist view and when every consist on the line has the same minimum
+	 * range.
+	 */
+	void update_range_stop_note();
 
 	inline void set_min_range(uint16 range) { stats->range_limit = range; };
 
