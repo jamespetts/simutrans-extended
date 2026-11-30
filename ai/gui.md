@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format (2026-11-30 working tree)
 ---
 # GUI
 
@@ -96,9 +96,10 @@ row for each configured limit, the maintenance interval and the replenishment
 time for vehicles with a non-zero range. The overhaul interval rows show the
 distance limit in kilometres, the time limit in months and the aircraft
 flight-cycle limit in flight cycles, where a flight cycle is one takeoff and
-landing. A descriptor limit of 0 disables that limit. For a vehicle hovered in a
-depot convoy, availability is the vehicle instance's
-`vehicle_t::get_availability()`; for a
+landing. A descriptor limit of 0 disables that limit. The replenishment time is
+shown as `H:MM:SS`, or `M:SS` below one hour, by
+`karte_t::sprintf_time_secs`. For a vehicle hovered in a depot convoy,
+availability is the vehicle instance's `vehicle_t::get_availability()`; for a
 vehicle in the purchase list it is
 `vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
 the capacity, loading time and catering table span the full width below the three
@@ -145,8 +146,9 @@ For a consist in the depot, the `Range` row shows
 `convoi_t::get_min_remaining_range()` and `convoi_t::get_min_range()` as
 "remaining / full km". The replenishment row shows the longest
 `vehicle_desc_t::get_replenishment_seconds()` among the consist's ranged
-vehicles; the stored-consist countdown uses
-`convoi_t::get_limiting_replenishment_time()`. For a consist in
+vehicles, formatted with `karte_t::sprintf_time_secs`; the stored-consist
+countdown uses `convoi_t::get_limiting_replenishment_time()` and is also shown
+in that clock format. For a consist in
 `convoi_t::INITIAL` with a recorded `convoi_t::arrival_time`, the row also shows
 the time remaining before its range is restored, or "Ready". The Range tooltip
 states that the remaining value is the range the consist would have if started

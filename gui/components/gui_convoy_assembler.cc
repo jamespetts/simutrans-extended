@@ -485,7 +485,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_replenishment);
 							new_component<gui_table_header_t>("replenishment_seconds", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
-							td->buf().printf("%u s", veh_type->get_replenishment_seconds());
+							char time_as_clock[32];
+							world()->sprintf_time_secs(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
+							td->buf().printf("%s", time_as_clock);
 							td->update();
 						}
 
@@ -2201,16 +2203,18 @@ void gui_convoy_assembler_t::update_convoi()
 				}
 			}
 			lb_convoi_range.buf().printf("%u / %u km", remaining_range, min_range);
+			char max_replenishment_text[32];
+			world()->sprintf_time_secs(max_replenishment_text, sizeof(max_replenishment_text), max_replenishment_time);
 			if (stored && replenishment_remaining > 0) {
 				char remaining_text[64];
 				world()->sprintf_ticks(remaining_text, sizeof(remaining_text), replenishment_remaining);
-				lb_convoi_replenishment.buf().printf("%u s (%s left)", max_replenishment_time, remaining_text);
+				lb_convoi_replenishment.buf().printf("%s (%s left)", max_replenishment_text, remaining_text);
 			}
 			else if (stored) {
-				lb_convoi_replenishment.buf().printf("%u s (%s)", max_replenishment_time, translator::translate("Ready"));
+				lb_convoi_replenishment.buf().printf("%s (%s)", max_replenishment_text, translator::translate("Ready"));
 			}
 			else {
-				lb_convoi_replenishment.buf().printf("%u s", max_replenishment_time);
+				lb_convoi_replenishment.buf().printf("%s", max_replenishment_text);
 			}
 		}
 		else {

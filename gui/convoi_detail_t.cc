@@ -605,7 +605,7 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 				case SPEC_REPLENSHMENT_SEC:
 					if( veh_type->get_range()!=0 ) {
 						char time_as_clock[32];
-						world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
+						world()->sprintf_time_secs(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
 						lb->buf().append(time_as_clock);
 					}
 					else {
