@@ -7372,3 +7372,97 @@ Time until this job is released.
 Time until this job is released.
 Move this consist or vehicle to the front or back of the maintenance queue.
 Move this consist or vehicle to the front or back of the maintenance queue.
+Depot maintenance places per line
+Depot maintenance places per line
+The maximum number of this line's consists that may hold a maintenance place at one depot at the same time. This is not the depot's physical maintenance capacity.
+The maximum number of this line's consists that may hold a maintenance place at one depot at the same time. This is not the depot's physical maintenance capacity.
+Apply the per-line depot maintenance limit.
+Apply the per-line depot maintenance limit.
+Disabled in simplified maintenance mode.
+Disabled in simplified maintenance mode.
+Vehicles due for overhaul
+Vehicles due for overhaul
+Overhaul tracking is disabled in simplified maintenance mode.
+Overhaul tracking is disabled in simplified maintenance mode.
+Due
+Due
+%u / %u km
+%u / %u km
+%u / %u months
+%u / %u months
+%u / %u takeoffs
+%u / %u takeoffs
+No vehicles are due for overhaul.
+No vehicles are due for overhaul.
+Overhaul grouping percentage
+Overhaul grouping percentage
+A vehicle that is not yet due for overhaul joins an overhaul visit caused by another vehicle in the same consist when it has covered at least this percentage of its own overhaul interval. 0 disables grouping.
+A vehicle that is not yet due for overhaul joins an overhaul visit caused by another vehicle in the same consist when it has covered at least this percentage of its own overhaul interval. 0 disables grouping.
+Apply the per-line overhaul grouping percentage.
+Apply the per-line overhaul grouping percentage.
+This line's schedule has no depots.
+This line's schedule has no depots.
+Show this depot on the map.
+Show this depot on the map.
+%u consist
+%u consist
+%u consists
+%u consists
+Maintenance queue disabled in simplified maintenance mode.
+Maintenance queue disabled in simplified maintenance mode.
+Queue: %u/%u places, %u waiting, %u complete; %u pool vehicles.
+Queue: %u/%u places, %u waiting, %u complete; %u pool vehicles.
+Stored
+Stored
+Entering depot
+Entering depot
+Leaving depot
+Leaving depot
+Awaiting departure trigger
+Awaiting departure trigger
+Replenishing
+Replenishing
+Shunting
+Shunting
+In depot
+In depot
+: %u in progress, %u waiting, %u complete
+: %u in progress, %u waiting, %u complete
+Replenishes in %s
+Replenishes in %s
+Ready
+Ready
+No consists from this line are in this depot.
+No consists from this line are in this depot.
+Click the depot icon to show this depot on the map.
+Click the depot icon to show this depot on the map.
+The remaining range the consist would have if started now, and its full range.
+The remaining range the consist would have if started now, and its full range.
+The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit.
+The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit.
+Consist %s leaves the depot before its range is fully replenished; %u km of range remain.
+Consist %s leaves the depot before its range is fully replenished; %u km of range remain.
+Replenishing range
+Replenishing range
+Replace manually
+Replace manually
+Mark the consist for replacing when it is next manually sent to a depot.
+Mark the consist for replacing when it is next manually sent to a depot.
+On maintenance
+On maintenance
+On overhaul
+On overhaul
+Replace when the consist next visits a depot for maintenance.
+Replace when the consist next visits a depot for maintenance.
+Replace when the consist next visits a depot for an overhaul.
+Replace when the consist next visits a depot for an overhaul.
+This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished.
+This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished.
+Automatic range stops need the range of a consist. This line has no consist, so the schedule shows no automatic range stops.
+Automatic range stops need the range of a consist. This line has no consist, so the schedule shows no automatic range stops.
+No consist assigned
+No consist assigned
+The consists on this line have different ranges. The range shown and the automatic range stops are those of the most restrictive consist.
+The consists on this line have different ranges. The range shown and the automatic range stops are those of the most restrictive consist.
+(advisory)
+(advisory)
