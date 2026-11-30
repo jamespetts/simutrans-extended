@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30)
 ---
 # GUI
 
@@ -544,6 +544,47 @@ the same relative order.
   `skinverwaltung_t::service_frequency`, `skinverwaltung_t::passengers`,
   `skinverwaltung_t::mail`, `skinverwaltung_t::goods` and
   `skinverwaltung_t::electricity` respectively.
+
+## Prices and rates window
+
+`prices_frame_t` (gui/prices_frame.*) shows the recorded history of price indices, interest and
+tax rates, fuel costs and staff wages. Two top-level tabs, **Tables** and **Graphs**, each have
+one sub-tab per group of series: Price indices, Interest and tax rates, Fuel prices and Staff
+wages. A group with no defined series has no sub-tab. `prices_frame_t::build_series` creates one
+`series_t` per displayed series and sizes the chart value tables once, because the chart curves
+hold pointers into those tables.
+
+Each table sub-tab contains a `prices_frame_t::section_t::page`. The page has a fixed head
+(`section_t::head`) holding the note (the line stating the units, such as "Percentages of the
+1750 value"), the **Select all** and **Select none** buttons and the series toggle buttons, and
+below it a scroll pane (`section_t::scrolly`) holding the grid of year rows. The head stays in
+place when the grid is scrolled sideways. Each table series toggle button sets the visibility of
+that series' header and cells. An invisible cell reserves no space, so
+`prices_frame_t::action_triggered` calls `prices_frame_t::update_table_columns`, which passes
+one plus the number of pressed toggles to `gui_aligned_container_t::set_table_layout` on the
+grid; without that column count the year rows would not break at the right places. **Select
+all** and **Select none** show or hide every series column in the active sub-tab.
+
+`prices_frame_t::update_toggle_columns` sets the column count of the toggle row
+(`section_t::toggle_row`) from the head width and the widest toggle button's minimum width, so
+the buttons fill each row and wrap to the next. `prices_frame_t::set_windowsize` runs that
+calculation for every section whenever the window is resized. `prices_frame_t::fit_to_content`
+sizes the window to the active sub-tab: the width is the wider of the head and the grid, and
+never narrower than the row of sub-tab buttons; the height is the head plus the full grid of
+year rows, so every displayed year is visible without a vertical scrollbar. A window for a
+table wider than the display stops at the display width, and the grid scrolls horizontally. If
+the laid-out grid still reports a vertical scrollbar, `fit_to_content` adds one scrollbar height
+plus one line spacing to the window height, for up to two passes, and stops at the display
+height. A remaining vertical scrollbar also widens the window by the scrollbar width where the
+display allows, so the grid keeps the `D_MARGIN_LEFT` and `D_MARGIN_RIGHT` margins inside the
+scroll pane. It runs on the first draw and whenever the user changes a top-level or sub-tab.
+
+The Graphs tab shows the same series as chart curves; its toggle buttons call
+`gui_chart_t::show_curve` and `gui_chart_t::hide_curve` through
+`prices_frame_t::action_triggered`. Table and graph visibility are independent. The chart
+drawing itself is described under [Charts](#charts). The Recent and All time buttons select the
+most recent `YEARS_DISPLAYED` years or the whole history since the game start, sampled to about
+`YEARS_DISPLAYED` points.
 
 ## Charts
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b91506c55c
+verified: ex-15 @ eee95760f3
 ---
 # Visual feedback for GUI work
 
@@ -44,12 +44,14 @@ All variables are read in the simmain.cc main loop (`while (!env_t::quit_simutra
   dismiss transient `news_img` boxes left on top by loading, move the top window to
   `(0, 120)` so it clears the in-game toolbar (the strip of tool icons at the top of the
   screen) and any secondary tool strip that toolbar has opened (the strip that appears when a
-  toolbar group is selected), force a redraw
-  (`view->display(true)`, `intr_refresh_display(true)`), call `display_snapshot()` on the
-  top window's rect (full screen if no window is open), then set
+  toolbar group is selected), render two frames (the pair `view->display(true)` and
+  `intr_refresh_display(true)`, run twice), call `display_snapshot()` on
+  the top window's rect (full screen if no window is open), then set
   `env_t::quit_simutrans = true` (clean exit; no savegame is written). The toolbar and those
   secondary strips draw above windows and consume clicks in their area, so a window left at
-  a cascaded position can be obscured and clicks can reach the toolbar instead.
+  a cascaded position can be obscured and clicks can reach the toolbar instead. Two frames are
+  rendered because a window can resize itself during its first draw: the first frame paints the
+  pre-resize size and the second paints the settled size.
 - `SIMUTRANS_UI_SHOT_CLICKS="x,y;x,y;..."` — optional. Window-relative left-click points
   injected as paired EVENT_CLICK + EVENT_RELEASE events via `queue_event`, pumped through
   `eventmanager->check_events()` synchronously in the same pass, then captured. Use it to
@@ -65,10 +67,10 @@ shot by one extra `interactive()` pass via `continue` does not work — `interac
 immediately once `quit_month` is reached (and sets `env_t::quit_simutrans`, exiting the main
 loop), and a single NORMAL-mode step never pumps GUI events.
 
-The snapshot rect is computed AFTER `view->display(true)`/`intr_refresh_display(true)`, not
-before: a frame may resize itself during its first draw (e.g. `prices_frame_t` fits to its
-content), and a rect read earlier would capture the pre-fit size. The pin to `(0, 120)` is
-applied before that redraw, so the back buffer and the snapshot rect agree.
+The snapshot rect is computed after both render passes, not before: a frame may resize itself
+during its first draw (e.g. `prices_frame_t` fits to its content), and a rect read earlier would
+capture the pre-fit size. The pin to `(0, 120)` is applied before those passes, so the back
+buffer and the snapshot rect agree.
 
 ## Run recipe (verified on Windows, Profile|x64)
 
@@ -127,15 +129,14 @@ $p.WaitForExit(180000); if (-not $ok) { $p.Kill() }
 4. List defects (alignment, clipping, overlap, padding, text overflow) → fix code → repeat
    from 1. Present final views to the user.
 
-Verified click coordinates for the Prices-and-rates window (Pak128.Britain-Ex theme):
-Graphs top tab `(60,25)`; sub-tabs (window-relative, measured in the fitted graph window)
-Interest-and-tax-rates `(140,40)`, Fuel-prices `(255,40)`, Staff-wages `(330,40)`, used as
-e.g. `"60,25;255,40"`. Keep top-tab clicks a few pixels below the title bar (y≈25): y=18
-grazes the title-bar bottom edge and intermittently hits the `?` help button instead.
-The Prices window fits its own width and height to the active sub-tab, so a sub-tab
-click must use the coordinates for the fitted view (fuel at x≈255) — a stale x can land
-outside the window and open another dialog. Window
-geometry is theme- and content-dependent; re-derive for other dialogs.
+Verified click coordinates for the Prices-and-rates window (Old Railway theme,
+`-theme oldrailway.tab`, fixture `bb6-apr-2010.sve`, `-screensize 1560x1040`): the Graphs
+top-level tab is at `(87,66)`; the sub-tabs are Interest and tax rates `(180,88)`, Fuel prices
+`(287,88)` and Staff wages `(370,88)`; for example `"370,88"` opens the Staff wages table.
+The window fits itself to the active sub-tab, but the top tabs and sub-tabs sit above the
+fitted page, so their coordinates stay the same from one sub-tab to the next. Window
+geometry is theme- and content-dependent; re-derive it from a fresh PNG for other dialogs
+or themes.
 
 Verified click coordinates for the Line Management window (Pak128.Britain-Ex theme,
 `SIMUTRANS_UI_SHOT_TOOL=3` = `DIALOG_LINEOVERVIEW`, fixture `bb6-apr-2010.sve`): Train tab
@@ -171,10 +172,9 @@ content, so re-derive y coordinates after layout changes.
   `-until` returns immediately; use the Line Management Consists tab for convoy-row captures.
 - A capture can occasionally show the loading screen although every `UI-AUTO:` line reports
   success; re-run.
-- The forced redraw renders one frame, which shows a size-changing component before its
-  measured size feeds back into the layout. To capture the settled layout, add a temporary
-  second `view->display(true)` / `intr_refresh_display(true)` pair before the snapshot
-  (TESTING under [AGENTS rule 10](../../AGENTS.md); revert it afterwards).
+- The forced redraw renders two frames, so a size-changing component shows its settled size:
+  the first frame paints the pre-resize size and the second paints the size after the frame has
+  fitted itself to its content.
 
 ## Open questions
 
