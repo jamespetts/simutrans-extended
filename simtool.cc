@@ -10961,6 +10961,36 @@ bool tool_change_line_t::init( player_t *player )
 			}
 			break;
 
+		case 'D': // set the per-line depot maintenance limit
+			{
+				if (line.is_bound()) {
+					sint32 places = atoi( p );
+					if (places < 1) {
+						places = 1;
+					}
+					if (places > 255) {
+						places = 255;
+					}
+					line->set_max_convoys_at_depot((uint8)places);
+				}
+			}
+			break;
+
+		case 'O': // set the per-line overhaul grouping percentage
+			{
+				if (line.is_bound()) {
+					sint32 percentage = atoi( p );
+					if (percentage < 0) {
+						percentage = 0;
+					}
+					if (percentage > 100) {
+						percentage = 100;
+					}
+					line->set_overhaul_grouping_percentage((uint8)percentage);
+				}
+			}
+			break;
+
 		case 'f': // set schedule spacing, per-stop shifts and fleet synchronisation
 			{
 				if (!line.is_bound() || line->get_schedule() == NULL) {

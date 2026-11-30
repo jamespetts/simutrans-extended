@@ -10,6 +10,7 @@
 #include "schedule_list.h"
 #include "line_management_gui.h"
 #include "components/gui_convoiinfo.h"
+#include "components/gui_convoi_button.h"
 #include "components/gui_divider.h"
 #include "line_item.h"
 #include "simwin.h"
@@ -17,6 +18,7 @@
 
 #include "../simcolor.h"
 #include "../simdepot.h"
+#include "../sys/simsys.h"
 #include "../simhalt.h"
 #include "../simworld.h"
 #include "../simevent.h"
@@ -24,6 +26,7 @@
 #include "../simskin.h"
 #include "../simconvoi.h"
 #include "../vehicle/vehicle.h"
+#include "../vehicle/air_vehicle.h"
 #include "../simlinemgmt.h"
 #include "../simmenu.h"
 #include "../utils/simstring.h"
@@ -34,6 +37,7 @@
 
 #include "../dataobj/schedule.h"
 #include "../dataobj/translator.h"
+#include "../descriptor/building_desc.h"
 #include "../dataobj/livery_scheme.h"
 #include "../dataobj/environment.h"
 
@@ -75,6 +79,36 @@ gui_label_t *schedule_list_gui_t::new_fleet_label_span(const char *text, uint sp
 	gui_label_t *label = cont_fleet.new_component_span<gui_label_t>(text, span);
 	register_fleet_label(label);
 	return label;
+}
+
+
+static void append_overhaul_due_reasons(cbuffer_t &buf, const vehicle_t *v)
+{
+	bool first = true;
+	const vehicle_desc_t *desc = v->get_desc();
+	if (desc->get_max_distance_between_overhauls() != 0 && v->get_km_since_last_overhaul() > desc->get_max_distance_between_overhauls())
+	{
+		buf.printf(translator::translate("%u / %u km"), v->get_km_since_last_overhaul(), desc->get_max_distance_between_overhauls());
+		first = false;
+	}
+	if (desc->get_max_months_between_overhauls() != 0 && v->get_months_since_last_overhaul() > desc->get_max_months_between_overhauls())
+	{
+		if (!first)
+		{
+			buf.append(", ");
+		}
+		buf.printf(translator::translate("%u / %u months"), v->get_months_since_last_overhaul(), desc->get_max_months_between_overhauls());
+		first = false;
+	}
+	const air_vehicle_t *air = dynamic_cast<const air_vehicle_t *>(v);
+	if (air != NULL && desc->get_max_takeoffs() != 0 && air->get_number_of_takeoffs() > desc->get_max_takeoffs())
+	{
+		if (!first)
+		{
+			buf.append(", ");
+		}
+		buf.printf(translator::translate("%u / %u takeoffs"), air->get_number_of_takeoffs(), desc->get_max_takeoffs());
+	}
 }
 
 
@@ -206,6 +240,7 @@ schedule_list_gui_t::schedule_list_gui_t(player_t *player_) :
 	scroll_line_info(&cont_line_info, true, true),
 	scroll_fare_manager(&cont_tab_fare_manager, true, true),
 	scroll_fleet(&cont_fleet, true, true),
+	scroll_depots(&cont_depots, true, true),
 	scl(gui_scrolled_list_t::listskin, line_scrollitem_t::compare),
 	lbl_filter("Line Filter"),
 	convoy_infos(),
@@ -525,6 +560,21 @@ schedule_list_gui_t::schedule_list_gui_t(player_t *player_) :
 	}
 	cont_fleet.end_table();
 
+	cont_fleet.add_table(3, 1)->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+	{
+		fleet_label_depot_limit = new_fleet_label("Depot maintenance places per line");
+		fleet_label_depot_limit->set_fixed_width(proportional_string_width("Depot maintenance places per line") + 12);
+		fleet_label_depot_limit->set_tooltip(translator::translate("The maximum number of this line's consists that may hold a maintenance place at one depot at the same time. This is not the depot's physical maintenance capacity."));
+		numimp_depot_limit.init(1, 1, 255, 1);
+		numimp_depot_limit.add_listener(this);
+		cont_fleet.add_component(&numimp_depot_limit);
+		bt_set_depot_limit.init(button_t::roundbox, "Apply", scr_coord(0, 0), D_BUTTON_SIZE);
+		bt_set_depot_limit.set_tooltip("Apply the per-line depot maintenance limit.");
+		bt_set_depot_limit.add_listener(this);
+		cont_fleet.add_component(&bt_set_depot_limit);
+	}
+	cont_fleet.end_table();
+
 	const scr_coord_val fleet_status_label_width = max(proportional_string_width("Fleet status"), proportional_string_width("Maximum that can run now")) + 12;
 	const scr_coord_val fleet_count_width = max(proportional_string_width("Consists"), proportional_string_width("9999")) + 8;
 	fleet_status_width = fleet_status_label_width + fleet_count_width + 1;
@@ -679,7 +729,36 @@ schedule_list_gui_t::schedule_list_gui_t(player_t *player_) :
 
 	cont_fleet.new_component<gui_divider_t>();
 	cont_fleet.add_component(&cont_fleet_depots);
+
+	cont_fleet.new_component<gui_divider_t>();
+	cont_fleet.new_component<gui_label_t>("Vehicles due for overhaul", SYSCOL_TEXT_STRONG);
+	cont_fleet.add_component(&cont_fleet_overhaul);
 	info_tabs.add_tab(&scroll_fleet, translator::translate("Fleet"));
+
+	// Depots tab: the line's depots, their queue state and the overhaul
+	// grouping percentage.
+	cont_depots.set_table_layout(1, 0);
+	cont_depots.set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_H_SPACE, D_V_SPACE));
+	cont_depots.set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+	cont_depots.add_table(3, 1)->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+	{
+		depots_label_grouping = cont_depots.new_component<gui_label_t>("Overhaul grouping percentage");
+		depots_label_grouping->set_fixed_width(proportional_string_width("Overhaul grouping percentage") + 12);
+		depots_label_grouping->set_tooltip(translator::translate("A vehicle that is not yet due for overhaul joins an overhaul visit caused by another vehicle in the same consist when it has covered at least this percentage of its own overhaul interval. 0 disables grouping."));
+		numimp_overhaul_grouping.init(0, 0, 100, 1);
+		numimp_overhaul_grouping.add_listener(this);
+		cont_depots.add_component(&numimp_overhaul_grouping);
+		bt_set_overhaul_grouping.init(button_t::roundbox, "Apply", scr_coord(0, 0), D_BUTTON_SIZE);
+		bt_set_overhaul_grouping.set_tooltip("Apply the per-line overhaul grouping percentage.");
+		bt_set_overhaul_grouping.add_listener(this);
+		cont_depots.add_component(&bt_set_overhaul_grouping);
+	}
+	cont_depots.end_table();
+	cont_depots.new_component<gui_divider_t>();
+	cont_depot_list.set_table_layout(1, 0);
+	cont_depot_list.set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+	cont_depots.add_component(&cont_depot_list);
+	info_tabs.add_tab(&scroll_depots, translator::translate("Depots"));
 
 
 	offset_y += D_BUTTON_HEIGHT;
@@ -891,6 +970,26 @@ bool schedule_list_gui_t::action_triggered( gui_action_creator_t *comp, value_t 
 			delete tmp_tool;
 		}
 	}
+	else if (comp == &bt_set_depot_limit) {
+		if (line.is_bound() && !welt->get_settings().get_simplified_maintenance()) {
+			tool_t *tmp_tool = create_tool( TOOL_CHANGE_LINE | SIMPLE_TOOL );
+			cbuffer_t buf;
+			buf.printf( "D,%i,%i", line.get_id(), (int)numimp_depot_limit.get_value() );
+			tmp_tool->set_default_param(buf);
+			welt->set_tool( tmp_tool, player );
+			delete tmp_tool;
+		}
+	}
+	else if (comp == &bt_set_overhaul_grouping) {
+		if (line.is_bound() && !welt->get_settings().get_simplified_maintenance()) {
+			tool_t *tmp_tool = create_tool( TOOL_CHANGE_LINE | SIMPLE_TOOL );
+			cbuffer_t buf;
+			buf.printf( "O,%i,%i", line.get_id(), (int)numimp_overhaul_grouping.get_value() );
+			tmp_tool->set_default_param(buf);
+			welt->set_tool( tmp_tool, player );
+			delete tmp_tool;
+		}
+	}
 	else if (comp == &bt_fleet_policy) {
 		bt_fleet_policy.pressed ^= 1;
 		if (bt_fleet_policy.pressed) {
@@ -1049,11 +1148,15 @@ bool schedule_list_gui_t::action_triggered( gui_action_creator_t *comp, value_t 
 	}
 	else if(comp == &info_tabs){
 		selected_convoy_tab = (uint8)info_tabs.get_active_tab_index();
-		if (selected_convoy_tab == 1) {
+		if (selected_convoy_tab == TAB_FLEET) {
 			// Show the line's current values when the Fleet tab is opened.
 			update_fleet_tab(true);
 		}
-		else if (selected_convoy_tab == 3) {
+		else if (selected_convoy_tab == TAB_DEPOTS) {
+			// Show the line's current values when the Depots tab is opened.
+			update_depots_tab(true);
+		}
+		else if (selected_convoy_tab == TAB_WAIT_STATUS) {
 			cont_haltlist.init();
 		}
 	}
@@ -1214,17 +1317,31 @@ void schedule_list_gui_t::draw(scr_coord pos, scr_size size)
 		set_fleet_tab_enabled(true);
 	}
 
+	if (!line.is_bound() && !depots_tab_disabled)
+	{
+		set_depots_tab_enabled(false);
+	}
+	else if (line.is_bound() && depots_tab_disabled)
+	{
+		set_depots_tab_enabled(true);
+	}
+
 	gui_frame_t::draw(pos, size);
 
 	if(  line.is_bound()  ) {
 		if(  (!line->get_schedule()->empty()  &&  !line->get_schedule()->matches( welt, last_schedule ))  ||  last_vehicle_count != line->count_convoys()  ||  line->get_goods_catg_index().get_count() != line_goods_catg_count  ) {
 			update_lineinfo( line );
 		}
-		else if (info_tabs.get_active_tab_index() == 1)
+		else if (info_tabs.get_active_tab_index() == TAB_FLEET)
 		{
 			// Keep the Fleet tab live without overwriting a control that the
 			// player is editing.
 			update_fleet_tab(false);
+		}
+		else if (info_tabs.get_active_tab_index() == TAB_DEPOTS)
+		{
+			// Keep the Depots tab live without overwriting the grouping input.
+			update_depots_tab(false);
 		}
 
 		PUSH_CLIP( pos.x + 1, pos.y + D_TITLEBAR_HEIGHT, size.w - 2, size.h - D_TITLEBAR_HEIGHT);
@@ -1822,6 +1939,8 @@ void schedule_list_gui_t::set_fleet_tab_enabled(bool enabled)
 
 	numimp_target_consists.disable();
 	bt_set_target.disable();
+	numimp_depot_limit.disable();
+	bt_set_depot_limit.disable();
 	bt_fleet_policy.disable();
 	numimp_fleet_target_min.disable();
 	numimp_fleet_target_max.disable();
@@ -1848,6 +1967,11 @@ void schedule_list_gui_t::set_fleet_tab_enabled(bool enabled)
 	{
 		fleet_depot_rows[i]->set_color(SYSCOL_TEXT_INACTIVE);
 	}
+	if (fleet_label_depot_limit)
+	{
+		fleet_label_depot_limit->set_color(SYSCOL_TEXT_INACTIVE);
+	}
+	cont_fleet_overhaul.remove_all();
 
 	fleet_cell_deployed.buf().printf("%s", translator::translate("n/a"));
 	fleet_cell_deployed.update();
@@ -1911,6 +2035,282 @@ void schedule_list_gui_t::set_fleet_tab_enabled(bool enabled)
 }
 
 
+void schedule_list_gui_t::set_depots_tab_enabled(bool enabled)
+{
+	depots_tab_disabled = !enabled;
+
+	if (enabled)
+	{
+		update_depots_tab(true);
+		return;
+	}
+
+	numimp_overhaul_grouping.disable();
+	bt_set_overhaul_grouping.disable();
+	if (depots_label_grouping != NULL)
+	{
+		depots_label_grouping->set_color(SYSCOL_TEXT_INACTIVE);
+	}
+	cont_depot_list.remove_all();
+	depots_controls_line = linehandle_t();
+}
+
+
+static const char *depot_consist_state_text(const convoi_t *cnv)
+{
+	switch (cnv->get_state())
+	{
+		case convoi_t::INITIAL:
+			return "Stored";
+		case convoi_t::MAINTENANCE:
+			return "Maintenance";
+		case convoi_t::OVERHAUL:
+			return "Overhaul";
+		case convoi_t::ENTERING_DEPOT:
+			return "Entering depot";
+		case convoi_t::LEAVING_DEPOT:
+			return "Leaving depot";
+		case convoi_t::AWAITING_TRIGGER:
+			return "Awaiting departure trigger";
+		case convoi_t::REPLENISHING:
+			return "Replenishing";
+		case convoi_t::SHUNTING:
+			return "Shunting";
+		default:
+			return "In depot";
+	}
+}
+
+
+void schedule_list_gui_t::update_depots_tab(bool update_controls)
+{
+	if (!line.is_bound())
+	{
+		depots_controls_line = linehandle_t();
+		return;
+	}
+
+	if (line.get_id() != depots_controls_line.get_id())
+	{
+		depots_controls_line = line;
+		update_controls = true;
+	}
+
+	// Rebuilding the depot rows recreates their buttons, so do it at most once
+	// per second while the tab remains open. The state changes that matter are
+	// visible within a second, and a click is unlikely to lose its component to
+	// a rebuild between press and release.
+	const uint32 now_ms = dr_time();
+	if (!update_controls && now_ms - depots_last_update_ms < 1000)
+	{
+		return;
+	}
+	depots_last_update_ms = now_ms;
+
+	const bool simplified = welt->get_settings().get_simplified_maintenance();
+	if (update_controls)
+	{
+		numimp_overhaul_grouping.set_value(line->get_overhaul_grouping_percentage());
+	}
+	numimp_overhaul_grouping.enable(!simplified);
+	bt_set_overhaul_grouping.enable(!simplified);
+	bt_set_overhaul_grouping.set_tooltip(simplified ? "Disabled in simplified maintenance mode." : "Apply the per-line overhaul grouping percentage.");
+	if (depots_label_grouping != NULL)
+	{
+		depots_label_grouping->set_color(simplified ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+		depots_label_grouping->set_tooltip(translator::translate(simplified
+			? "Disabled in simplified maintenance mode."
+			: "A vehicle that is not yet due for overhaul joins an overhaul visit caused by another vehicle in the same consist when it has covered at least this percentage of its own overhaul interval. 0 disables grouping."));
+	}
+
+	cont_depot_list.remove_all();
+	cont_depot_list.set_table_layout(1, 0);
+	cont_depot_list.set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+
+	schedule_t *sch = line->get_schedule();
+	vector_tpl<depot_t *> depots;
+	if (sch != NULL)
+	{
+		for (uint8 i = 0; i < sch->get_count(); i++)
+		{
+			const grund_t *gr = welt->lookup(sch->entries[i].pos);
+			depot_t *dep = gr ? gr->get_depot() : NULL;
+			if (dep != NULL)
+			{
+				depots.append_unique(dep);
+			}
+		}
+	}
+
+	if (depots.empty())
+	{
+		gui_label_t *note = cont_depot_list.new_component<gui_label_t>("This line's schedule has no depots.");
+		note->set_color(SYSCOL_TEXT_INACTIVE);
+		return;
+	}
+
+	const sint64 now = welt->get_ticks();
+	for (auto dep : depots)
+	{
+		gui_aligned_container_t *block = cont_depot_list.new_component<gui_aligned_container_t>();
+		block->set_table_layout(4, 0);
+		block->set_spacing(scr_size(D_H_SPACE, 1));
+
+		button_t *gotopos = block->new_component<button_t>();
+		gotopos->init(button_t::depot_automatic, NULL);
+		gotopos->set_targetpos3d(dep->get_pos());
+		gotopos->set_tooltip("Show this depot on the map.");
+
+		gui_label_buf_t *name = block->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+		name->set_fixed_width(max(proportional_string_width("Depot"), proportional_string_width(dep->get_name())) + 12);
+		name->buf().append(dep->get_name());
+		name->set_tooltip(translator::translate("Click the depot icon to show this depot on the map."));
+		name->update();
+
+		gui_label_buf_t *location = block->new_component<gui_label_buf_t>(SYSCOL_TEXT_INACTIVE, gui_label_t::left);
+		location->buf().printf("%s", dep->get_pos().get_2d().get_fullstr());
+		location->update();
+
+		uint16 line_consists = 0;
+		for (auto const c : dep->get_convoy_list())
+		{
+			if (c.is_bound() && c->get_line().is_bound() && c->get_line().get_id() == line.get_id())
+			{
+				line_consists++;
+			}
+		}
+		gui_label_buf_t *count = block->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		count->buf().printf(line_consists == 1 ? translator::translate("%u consist") : translator::translate("%u consists"), line_consists);
+		count->update();
+
+		gui_label_buf_t *queue = block->new_component_span<gui_label_buf_t>(4);
+		queue->set_color(simplified ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+		if (simplified)
+		{
+			queue->buf().append(translator::translate("Maintenance queue disabled in simplified maintenance mode."));
+			queue->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+		}
+		else
+		{
+			const uint16 capacity = (uint16)max(1, (int)dep->get_tile()->get_desc()->get_max_vehicles_under_maintenance());
+			uint16 waiting = 0;
+			uint16 complete = 0;
+			for (auto const v : dep->get_maintenance_queue())
+			{
+				if (v == NULL)
+				{
+					continue;
+				}
+				if (v->get_depot_job_state() == vehicle_t::depot_job_waiting)
+				{
+					waiting++;
+				}
+				else if (v->get_depot_job_state() == vehicle_t::depot_job_complete)
+				{
+					complete++;
+				}
+			}
+			queue->buf().printf(translator::translate("Queue: %u/%u places, %u waiting, %u complete; %u pool vehicles."),
+				(uint32)dep->count_in_progress_depot_jobs(), (uint32)capacity,
+				(uint32)waiting, (uint32)complete, (uint32)dep->get_vehicle_list().get_count());
+		}
+		queue->update();
+
+		bool any_consist = false;
+		for (auto const c : dep->get_convoy_list())
+		{
+			if (!c.is_bound() || !c->get_line().is_bound() || c->get_line().get_id() != line.get_id())
+			{
+				continue;
+			}
+			any_consist = true;
+
+			block->new_component<gui_convoi_button_t>(c);
+
+			gui_label_buf_t *consist = block->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			consist->set_fixed_width(max(proportional_string_width("Consist"), proportional_string_width(c->get_name())) + 12);
+			consist->buf().append(c->get_name());
+			consist->set_tooltip(c->get_name());
+			consist->update();
+
+			uint16 in_progress = 0;
+			uint16 waiting = 0;
+			uint16 complete = 0;
+			sint64 remaining = 0;
+			for (uint8 i = 0; i < c->get_vehicle_count(); i++)
+			{
+				vehicle_t *v = c->get_vehicle(i);
+				if (!v->has_depot_job())
+				{
+					continue;
+				}
+				switch (v->get_depot_job_state())
+				{
+					case vehicle_t::depot_job_waiting:
+						waiting++;
+						break;
+					case vehicle_t::depot_job_in_progress:
+						in_progress++;
+						break;
+					case vehicle_t::depot_job_complete:
+						complete++;
+						break;
+					default:
+						break;
+				}
+				const sint64 release_remaining = v->get_depot_release_time() - now;
+				if (!v->is_depot_job_complete() && release_remaining > remaining)
+				{
+					remaining = release_remaining;
+				}
+			}
+
+			gui_label_buf_t *state = block->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			state->buf().append(translator::translate(depot_consist_state_text(c.get_rep())));
+			if (c->get_state() == convoi_t::MAINTENANCE || c->get_state() == convoi_t::OVERHAUL)
+			{
+				state->buf().printf(translator::translate(": %u in progress, %u waiting, %u complete"),
+					(uint32)in_progress, (uint32)waiting, (uint32)complete);
+			}
+			state->update();
+
+			char remaining_text[64];
+			gui_label_buf_t *time = block->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+			if (remaining > 0)
+			{
+				welt->sprintf_ticks(remaining_text, sizeof(remaining_text), remaining);
+				time->buf().printf("%s", remaining_text);
+			}
+			else if (c->get_state() == convoi_t::INITIAL && c->get_arrival_time() != WAIT_INFINITE && c->get_limiting_replenishment_time() > 0)
+			{
+				const sint64 required = welt->get_seconds_to_ticks(c->get_limiting_replenishment_time());
+				const sint64 elapsed = now - c->get_arrival_time();
+				if (required > elapsed)
+				{
+					welt->sprintf_ticks(remaining_text, sizeof(remaining_text), required - elapsed);
+					time->buf().printf(translator::translate("Replenishes in %s"), remaining_text);
+				}
+				else
+				{
+					time->buf().append(translator::translate("Ready"));
+				}
+			}
+			else
+			{
+				time->buf().append("-");
+			}
+			time->update();
+		}
+
+		if (!any_consist)
+		{
+			gui_label_t *note = block->new_component_span<gui_label_t>("No consists from this line are in this depot.", 4);
+			note->set_color(SYSCOL_TEXT_INACTIVE);
+		}
+	}
+}
+
+
 void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 {
 	if (!line.is_bound())
@@ -1928,6 +2328,8 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 		update_controls = true;
 	}
 
+	const sint64 now = welt->get_ticks();
+	const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
 	uint16 deployed = line->count_deployed_convoys();
 	uint16 held = 0;
 	uint16 under = 0;
@@ -1978,7 +2380,7 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 		for (auto const v : dep->get_vehicle_list())
 		{
 			monthly_fixed += v->get_fixed_cost(welt);
-			if (!v->has_depot_job() || v->is_depot_job_complete())
+			if ((!v->has_depot_job() || v->is_depot_job_complete()) && v->get_depot_release_time() <= now)
 			{
 				available++;
 			}
@@ -1994,7 +2396,7 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 				uint16 match = 0;
 				for (auto const v : dep->get_vehicle_list())
 				{
-					if (v->has_depot_job() && !v->is_depot_job_complete())
+					if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
 					{
 						continue;
 					}
@@ -2200,6 +2602,7 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 	if (update_controls || schedule_changed)
 	{
 		numimp_target_consists.set_value(line->get_target_convoy_count());
+		numimp_depot_limit.set_value(line->get_max_convoys_at_depot());
 		bt_fleet_policy.pressed = line->get_fleet_policy() != 0;
 		numimp_fleet_target_min.set_value(line->get_fleet_target_min());
 		numimp_fleet_target_max.set_value(line->get_fleet_target_max());
@@ -2223,6 +2626,17 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 				}
 			}
 		}
+	}
+
+	numimp_depot_limit.enable(!simplified_maintenance);
+	bt_set_depot_limit.enable(!simplified_maintenance);
+	bt_set_depot_limit.set_tooltip(simplified_maintenance ? "Disabled in simplified maintenance mode." : "Apply the per-line depot maintenance limit.");
+	if (fleet_label_depot_limit != NULL)
+	{
+		fleet_label_depot_limit->set_color(simplified_maintenance ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+		fleet_label_depot_limit->set_tooltip(translator::translate(simplified_maintenance
+			? "Disabled in simplified maintenance mode."
+			: "The maximum number of this line's consists that may hold a maintenance place at one depot at the same time. This is not the depot's physical maintenance capacity."));
 	}
 
 	const uint16 add_threshold = (uint16)numimp_fleet_add_threshold.get_value();
@@ -2307,6 +2721,83 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 
 	fleet_cell_target_now.update();
 	fleet_cell_change.update();
+
+	update_fleet_overhaul_view();
+}
+
+
+void schedule_list_gui_t::update_fleet_overhaul_view()
+{
+	cont_fleet_overhaul.remove_all();
+	cont_fleet_overhaul.set_table_layout(3, 0);
+	cont_fleet_overhaul.set_spacing(scr_size(D_H_SPACE, 1));
+	if (!line.is_bound())
+	{
+		return;
+	}
+
+	if (welt->get_settings().get_simplified_maintenance())
+	{
+		gui_label_t *note = cont_fleet_overhaul.new_component_span<gui_label_t>(
+			"Overhaul tracking is disabled in simplified maintenance mode.", 3);
+		note->set_color(SYSCOL_TEXT_INACTIVE);
+		note->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+		return;
+	}
+
+	bool any_due = false;
+	const scr_coord_val vehicle_width = max(proportional_string_width("Vehicle"), proportional_string_width("8888888888888888")) + 8;
+	const scr_coord_val consist_width = max(proportional_string_width("Consist"), proportional_string_width("8888888888888888")) + 8;
+	const scr_coord_val reason_width = max(proportional_string_width("Due"), proportional_string_width("88888 / 88888 months, 88888 / 88888 takeoffs")) + 8;
+
+	for (auto const cnv : line->get_convoys())
+	{
+		if (!cnv.is_bound())
+		{
+			continue;
+		}
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			vehicle_t *v = cnv->get_vehicle(i);
+			if (v == NULL || !v->is_overhaul_needed())
+			{
+				continue;
+			}
+			if (!any_due)
+			{
+				gui_table_header_t *vehicle_header = cont_fleet_overhaul.new_component<gui_table_header_t>("Vehicle", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left);
+				vehicle_header->set_fixed_width(vehicle_width);
+				gui_table_header_t *consist_header = cont_fleet_overhaul.new_component<gui_table_header_t>("Consist", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left);
+				consist_header->set_fixed_width(consist_width);
+				gui_table_header_t *due_header = cont_fleet_overhaul.new_component<gui_table_header_t>("Due", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left);
+				due_header->set_fixed_width(reason_width);
+				any_due = true;
+			}
+
+			gui_label_buf_t *vehicle = cont_fleet_overhaul.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			vehicle->set_fixed_width(vehicle_width);
+			vehicle->buf().append(translator::translate(v->get_desc()->get_name()));
+			vehicle->set_tooltip(translator::translate(v->get_desc()->get_name()));
+			vehicle->update();
+
+			gui_label_buf_t *consist = cont_fleet_overhaul.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			consist->set_fixed_width(consist_width);
+			consist->buf().append(cnv->get_name());
+			consist->set_tooltip(cnv->get_name());
+			consist->update();
+
+			gui_label_buf_t *due = cont_fleet_overhaul.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			due->set_fixed_width(reason_width);
+			append_overhaul_due_reasons(due->buf(), v);
+			due->update();
+		}
+	}
+
+	if (!any_due)
+	{
+		gui_label_t *note = cont_fleet_overhaul.new_component_span<gui_label_t>("No vehicles are due for overhaul.", 3);
+		note->set_color(SYSCOL_TEXT_INACTIVE);
+	}
 }
 
 

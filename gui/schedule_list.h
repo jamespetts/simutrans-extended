@@ -61,11 +61,26 @@ private:
 	button_t bt_new_line, bt_edit_line, bt_delete_line, bt_withdraw_line, bt_mode_convois;
 	button_t bt_set_target;
 	gui_numberinput_t numimp_target_consists;
+	gui_label_t *fleet_label_depot_limit = NULL;
+	gui_numberinput_t numimp_depot_limit;
+	button_t bt_set_depot_limit;
+
+	enum info_tab_index_t {
+		TAB_CONVOYS = 0,
+		TAB_FLEET,
+		TAB_DEPOTS,
+		TAB_CHART,
+		TAB_TIMES_HISTORY,
+		TAB_WAIT_STATUS,
+		TAB_LINE_NETWORK,
+		TAB_FARE_MANAGER
+	};
 
 	// Fleet tab
 	gui_aligned_container_t cont_fleet;
 	gui_aligned_container_t cont_fleet_depots;
 	gui_aligned_container_t cont_fleet_spacing_stops;
+	gui_aligned_container_t cont_fleet_overhaul;
 	gui_scrollpane_t scroll_fleet;
 	bool fleet_tab_disabled = false;
 	vector_tpl<gui_label_t *> fleet_labels;
@@ -115,6 +130,19 @@ private:
 	vector_tpl<gui_numberinput_t *> fleet_shift_inputs;
 	vector_tpl<uint8> fleet_shift_entries;
 	void rebuild_fleet_spacing_rows(schedule_t *sch);
+
+	// Depots tab
+	gui_aligned_container_t cont_depots;
+	gui_aligned_container_t cont_depot_list;
+	gui_scrollpane_t scroll_depots;
+	bool depots_tab_disabled = false;
+	gui_label_t *depots_label_grouping = NULL;
+	gui_numberinput_t numimp_overhaul_grouping;
+	button_t bt_set_overhaul_grouping;
+	linehandle_t depots_controls_line;
+	uint32 depots_last_update_ms = 0;
+	void update_depots_tab(bool update_controls = false);
+	void set_depots_tab_enabled(bool enabled);
 	button_t bt_hw_show_halt_name, bt_hw_divided_class, bt_hw_filter_by_line;
 	button_t sort_order;
 	button_t bt_access_minimap, bt_line_color_editor, bt_replace;
@@ -190,6 +218,7 @@ private:
 
 	void update_lineinfo(linehandle_t new_line);
 	void update_fleet_tab(bool update_controls = false);
+	void update_fleet_overhaul_view();
 	void set_fleet_tab_enabled(bool enabled);
 	void register_fleet_label(gui_label_t *label);
 	gui_label_t *new_fleet_label(const char *text);
