@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30)
 ---
 # Vehicles, consists & convoys
 
@@ -40,7 +40,8 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   [ex-15 economy registry](ex-15/economy-and-vehicles.md).
 - `depot_t::convoi_arrived`: `delete_entry` removes the temporary schedule entry; only a `store`
   visit detaches the convoy from its line — a maintain/overhaul visit keeps it and resumes at the
-  current schedule entry. [CODE ex-15 @ e440e8710]
+  current schedule entry. A vehicle becomes due for overhaul from its distance, its takeoff count
+  or the `max_months_between_overhauls` descriptor field. [CODE ex-15 @ e440e8710]
 
 ## Depot storage & convoy teardown [CODE ex-15 @ 343b6b9cb]
 

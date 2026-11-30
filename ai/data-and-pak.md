@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29)
+verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30)
 ---
 # Data, descriptors & pak format
 
@@ -123,7 +123,7 @@ descriptor/reader/*_reader.cc].
 | Object type | Base version | Extended version | Appended values |
 |---|---|---|---|
 | Way | 6 | 3 | `price64` at offset 53, `way_only_cost64` at offset 61; node 69 bytes |
-| Vehicle | 11 | 13 | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64` after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name |
+| Vehicle | 11 | 14 | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64`, then the 16-bit `max_months_between_overhauls`, after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name |
 | Bridge | 9 | 2 | `price64` at offset 38; node 46 bytes |
 | Tunnel | 5 | 4 | `price64`, then the present sub-costs, then the present sub-maintenances, in the flag order described below |
 | Way object | 1 | 2 | `price64` at offset 23; node 31 bytes |
@@ -172,16 +172,18 @@ remain in place and receive the low 32 bits. `way_reader_t` for extended version
 appended `uint64` values [CODE descriptor/writer/way_writer.cc,
 descriptor/reader/way_reader.cc].
 
-**Vehicles.** `vehicle_writer_t` emits base version 11 and extended version 13
-(`0x800B | EX_VER` plus `0xE00`). The existing data ends with the optional sound
+**Vehicles.** `vehicle_writer_t` emits base version 11 and extended version 14
+(`0x800B | EX_VER` plus `0xF00`). The existing data ends with the optional sound
 file name and the version 12 tail, `cost64` and `upgrade64`. Extended version 13
-then appends three signed 64-bit values in this order: `fixed_cost64`,
-`initial_overhaul_cost64` and `max_overhaul_cost64`. The offset of the whole
-tail depends on the vehicle's classes, staff, driver and sound data and is not
-fixed. The old 32-bit `fixed_cost`, `initial_overhaul_cost` and
-`max_overhaul_cost` fields remain in place and receive the low 32 bits of their
-64-bit values; a vehicle that omits the fixed cost stores zero in the old field,
-because that field has no sentinel meaning.
+appends three signed 64-bit values in this order: `fixed_cost64`,
+`initial_overhaul_cost64` and `max_overhaul_cost64`. Extended version 14 then
+appends the 16-bit `max_months_between_overhauls`, where zero means that the
+descriptor sets no time-based overhaul limit. The offset of the appended data
+depends on the vehicle's classes, staff, driver and sound data and is not fixed.
+The old 32-bit `fixed_cost`, `initial_overhaul_cost` and `max_overhaul_cost`
+fields remain in place and receive the low 32 bits of their 64-bit values; a
+vehicle that omits the fixed cost stores zero in the old field, because that
+field has no sentinel meaning.
 
 An absent fixed or initial overhaul cost is stored in the appended field as
 `SINT64_MAX_VALUE`. `vehicle_reader_t` for extended version 13 maps an absent
@@ -193,8 +195,8 @@ the initial cost" branch is not triggered by that value. The appended field is
 authoritative for every real value, so a cost whose low 32 bits equal one of the
 old 32-bit sentinels (0xFFFFFFFF for the initial cost, 65535 for the maximum
 cost) is still read correctly. The reader bounds-checks the 24-byte version 13
-tail and calls `dbg->fatal` if the node is truncated
-[CODE descriptor/writer/vehicle_writer.cc,
+tail and the 2-byte version 14 field, and calls `dbg->fatal` if either is
+truncated [CODE descriptor/writer/vehicle_writer.cc,
 descriptor/reader/vehicle_reader.cc].
 
 **Tunnels.** The existing tunnel layout is 33 bytes plus a flag-dependent
@@ -314,8 +316,9 @@ Descriptor checksums feed the widened values through
 high 32-bit halves separately so the byte stream is identical on every
 architecture. `obj_desc_transport_related_t::calc_checksum` includes `base_cost`
 and `way_only_cost`; `vehicle_desc_t::calc_checksum` includes
-`base_upgrade_price`, `base_fixed_cost`, `base_initial_overhaul_cost` and
-`base_max_overhaul_cost`; `tunnel_desc_t::calc_checksum` includes the six
+`base_upgrade_price`, `base_fixed_cost`, `base_initial_overhaul_cost`,
+`base_max_overhaul_cost` and `max_months_between_overhauls`;
+`tunnel_desc_t::calc_checksum` includes the six
 sub-costs and the two sub-maintenances;
 `roadsign_desc_t::calc_checksum` includes `base_way_only_cost`;
 `building_desc_t::calc_checksum` includes the building `price`; and
@@ -325,8 +328,8 @@ descriptor/tunnel_desc.cc, descriptor/roadsign_desc.h,
 descriptor/building_desc.cc, descriptor/groundobj_desc.h, network/checksum.*]. The
 pier reader sets `base_cost` from the appended price so that the base-class
 checksum covers the pier cost [CODE descriptor/reader/pier_reader.cc]. These
-checksum inputs changed with the field widths, so all peers must run the same
-build. No savegame version changes: descriptors are rebuilt from the pak on load
+checksum inputs include the widened fields and `max_months_between_overhauls`,
+so all peers must run the same build. No savegame version changes: descriptors are rebuilt from the pak on load
 and are not stored in savegames.
 
 ## Tests
@@ -342,15 +345,17 @@ the installed pakset, and runs `tests/large-price/scenario.nut`, which loads the
 descriptors and asserts that their costs are above 2^31. The two vehicle
 fixtures also declare fixed and overhaul costs above `SINT32_MAX`, and one of
 them declares values above `UINT32_MAX`, so the compiled-pak check covers the
-whole version 13 vehicle tail. The Squirrel descriptor class does not expose the
-vehicle fixed or overhaul costs, so the scenario reads them through the
+version 13 vehicle cost tail and offsets it by the trailing 2-byte version 14
+`max_months_between_overhauls` field. The Squirrel descriptor class does not
+expose the vehicle fixed or overhaul costs, so the scenario reads them through the
 scenario-only hooks `get_vehicle_fixed_cost_for_testing`,
 `get_vehicle_initial_overhaul_cost_for_testing` and
 `get_vehicle_max_overhaul_cost_for_testing`, which call the same getters as the
 game. Those getters apply timeline inflation and distance scaling, so the
 scenario asserts that both vehicles are above 2^31 and that their ratio matches
 the pakset values, rather than asserting exact amounts. This checks that the
-reader read the version 13 tail at the right offsets. The scenario reads the
+reader read the version 13 cost tail at the right offsets with the version 14
+field appended. The scenario reads the
 staged tunnel descriptors through the scenario-only
 `get_tunnel_subsea_cost_for_testing`,
 `get_tunnel_subsea_maintenance_milli_for_testing`,
