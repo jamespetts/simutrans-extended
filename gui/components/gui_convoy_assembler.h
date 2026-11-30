@@ -47,6 +47,11 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	// vehicle that has no instance yet.
 	const vehicle_t *vehicle = NULL;
 
+	// Text buffers owned by the way-constraint text areas. The text areas hold
+	// pointers to them, so they must outlive the components built by update().
+	vector_tpl<cbuffer_t *> constraint_texts;
+	void clear_constraint_texts();
+
 	bool is_secondary_view = false;
 	button_t bt_main_view, bt_secondary_view;
 	void build_secondary_view(uint16 current_livery);
@@ -57,6 +62,7 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	void update(uint8 action, sint64 value, uint16 current_livery=65535, uint8 availability=255);
 public:
 	gui_vehicle_spec_t(const vehicle_desc_t* v=NULL);
+	~gui_vehicle_spec_t();
 
 	// NULL=clear, resale value is used only in va_sell mode. A non-NULL
 	// vehicle instance supplies the condition rows for an existing vehicle.
@@ -113,7 +119,11 @@ class gui_vehicle_spec_scrollpane_t : public gui_scrollpane_t
 public:
 	gui_vehicle_spec_scrollpane_t(gui_component_t *comp) : gui_scrollpane_t(comp, false, true)
 	{
-		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 20);
+		// Reserve one more line than the common three-column specification plus
+		// its bottom margin. Without that line, a vehicle with an overcrowded
+		// capacity row is a few pixels taller than the viewport and the
+		// scrollpane shows a vertical scrollbar at the default window size.
+		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 21 + D_MARGIN_BOTTOM);
 	}
 
 	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }

@@ -11,6 +11,7 @@
 
 #include "gui_convoy_assembler.h"
 #include "gui_colorbox.h"
+#include "gui_fixedwidth_textarea.h"
 
 #include "../depot_frame.h"
 #include "../replace_frame.h"
@@ -91,13 +92,30 @@ gui_vehicle_spec_t::gui_vehicle_spec_t(const vehicle_desc_t* desc)
 	update(0,0);
 }
 
+gui_vehicle_spec_t::~gui_vehicle_spec_t()
+{
+	clear_constraint_texts();
+}
+
+void gui_vehicle_spec_t::clear_constraint_texts()
+{
+	for (auto text : constraint_texts)
+	{
+		delete text;
+	}
+	constraint_texts.clear();
+}
+
 void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 current_livery, uint8 availability_override)
 {
 	remove_all();
+	clear_constraint_texts();
 	set_table_layout(1,0);
 	set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT + D_H_SPACE, D_MARGIN_BOTTOM));
 	set_spacing(scr_size(D_H_SPACE, 1));
 	if (veh_type != NULL) {
+		const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+		const char *const simplified_tooltip = translator::translate("Disabled in simplified maintenance mode.");
 		vehicle_as_potential_convoy_t convoy(*veh_type);
 
 		// Name and traction type
@@ -333,10 +351,16 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					if (veh_type->get_initial_overhaul_cost() > 0) {
 						add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_overhaul);
-						new_component<gui_table_header_t>("initial_overhaul_cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						gui_table_header_t *overhaul_header = new_component<gui_table_header_t>("initial_overhaul_cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 						gui_table_cell_buf_t *overhaul_td = new_component_span<gui_table_cell_buf_t>(2);
 						money_to_string(tmp, veh_type->get_initial_overhaul_cost() / 100.0, false);
 						overhaul_td->buf().append(tmp);
+						if (simplified_maintenance) {
+							overhaul_header->set_color(SYSCOL_TEXT_INACTIVE);
+							overhaul_header->set_tooltip(simplified_tooltip);
+							overhaul_td->set_color(SYSCOL_TEXT_INACTIVE);
+							overhaul_td->set_tooltip(simplified_tooltip);
+						}
 						overhaul_td->update();
 					}
 
@@ -388,16 +412,24 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					availability_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 					{
 						add_vehicle_spec_symbol(availability_table, skinverwaltung_t::vehicle_availability);
-						new_component<gui_table_header_t>("availability", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-						gui_availability_bar_t *bar = new_component<gui_availability_bar_t>();
-						bar->set_size(scr_size(D_BUTTON_WIDTH - D_H_SPACE, max(4, LINEASCENT/2+2)));
-						bar->set_availability(current_availability);
-						td = new_component<gui_table_cell_buf_t>();
-						td->set_align(gui_label_t::right);
-						td->set_fixed_width(proportional_string_width("100%") + D_H_SPACE);
-						td->buf().printf("%3u%%", current_availability);
-						td->update();
-						new_component<gui_margin_t>(D_H_SPACE, 0);
+						gui_table_header_t *availability_header = new_component<gui_table_header_t>("availability", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						if (simplified_maintenance) {
+							availability_header->set_color(SYSCOL_TEXT_INACTIVE);
+							availability_header->set_tooltip(simplified_tooltip);
+							gui_label_t *disabled = new_component_span<gui_label_t>("Disabled in simplified maintenance mode.", SYSCOL_TEXT_INACTIVE, gui_label_t::left, 3);
+							disabled->set_tooltip(simplified_tooltip);
+						}
+						else {
+							gui_availability_bar_t *bar = new_component<gui_availability_bar_t>();
+							bar->set_size(scr_size(D_BUTTON_WIDTH - D_H_SPACE, max(4, LINEASCENT/2+2)));
+							bar->set_availability(current_availability);
+							td = new_component<gui_table_cell_buf_t>();
+							td->set_align(gui_label_t::right);
+							td->set_fixed_width(proportional_string_width("100%") + D_H_SPACE);
+							td->buf().printf("%3u%%", current_availability);
+							td->update();
+							new_component<gui_margin_t>(D_H_SPACE, 0);
+						}
 					}
 					end_table();
 
@@ -409,24 +441,42 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						const bool is_aircraft = (veh_type->get_waytype() == air_wt);
 						if (is_aircraft && veh_type->get_max_takeoffs() > 0) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_overhaul);
-							new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().printf("%u takeoffs", veh_type->get_max_takeoffs());
+							if (simplified_maintenance) {
+								header->set_color(SYSCOL_TEXT_INACTIVE);
+								header->set_tooltip(simplified_tooltip);
+								td->set_color(SYSCOL_TEXT_INACTIVE);
+								td->set_tooltip(simplified_tooltip);
+							}
 							td->update();
 						}
 						else if (veh_type->get_max_distance_between_overhauls() > 0) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_overhaul);
-							new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().printf("%u km", veh_type->get_max_distance_between_overhauls());
+							if (simplified_maintenance) {
+								header->set_color(SYSCOL_TEXT_INACTIVE);
+								header->set_tooltip(simplified_tooltip);
+								td->set_color(SYSCOL_TEXT_INACTIVE);
+								td->set_tooltip(simplified_tooltip);
+							}
 							td->update();
 						}
 
 						if (veh_type->get_maintenance_interval_km() > 0) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_maintenance);
-							new_component<gui_table_header_t>("maintenance_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>("maintenance_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().printf("%u km", veh_type->get_maintenance_interval_km());
+							if (simplified_maintenance) {
+								header->set_color(SYSCOL_TEXT_INACTIVE);
+								header->set_tooltip(simplified_tooltip);
+								td->set_color(SYSCOL_TEXT_INACTIVE);
+								td->set_tooltip(simplified_tooltip);
+							}
 							td->update();
 						}
 
@@ -440,9 +490,15 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						if (veh_type->get_minimum_availability() < veh_type->get_starting_availability()) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_availability);
-							new_component<gui_table_header_t>("Minimum availability:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>("Minimum availability:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().printf("%u %%", veh_type->get_minimum_availability());
+							if (simplified_maintenance) {
+								header->set_color(SYSCOL_TEXT_INACTIVE);
+								header->set_tooltip(simplified_tooltip);
+								td->set_color(SYSCOL_TEXT_INACTIVE);
+								td->set_tooltip(simplified_tooltip);
+							}
 							td->update();
 						}
 					}
@@ -455,11 +511,19 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						condition_table->set_spacing(scr_size(D_H_SPACE,1));
 						condition_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 						{
+							const auto disable_maintenance_row = [&](gui_table_header_t *header, gui_table_cell_buf_t *value) {
+								if (simplified_maintenance) {
+									header->set_color(SYSCOL_TEXT_INACTIVE);
+									header->set_tooltip(simplified_tooltip);
+									value->set_color(SYSCOL_TEXT_INACTIVE);
+									value->set_tooltip(simplified_tooltip);
+								}
+							};
 							const bool no_overhauls = veh_type->get_max_distance_between_overhauls() == 0 && veh_type->get_max_takeoffs() == 0;
 
 							// Last overhaul date and count.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
-							new_component<gui_table_header_t>("Last overhauled:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>("Last overhauled:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							if (no_overhauls) {
 								td->buf().append(translator::translate("no overhauls required"));
@@ -471,11 +535,12 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							else {
 								td->buf().append(translator::translate("never"));
 							}
+							disable_maintenance_row(header, td);
 							td->update();
 
 							// Distance or takeoffs since the last overhaul.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
-							new_component<gui_table_header_t>("since_last_overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							header = new_component<gui_table_header_t>("since_last_overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							if (veh_type->get_waytype() == air_wt && veh_type->get_max_takeoffs() > 0) {
 								const air_vehicle_t *aircraft = dynamic_cast<const air_vehicle_t *>(vehicle);
@@ -484,13 +549,15 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							else {
 								td->buf().printf("%u km", vehicle->get_km_since_last_overhaul());
 							}
+							disable_maintenance_row(header, td);
 							td->update();
 
 							// Distance since routine maintenance.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_maintenance);
-							new_component<gui_table_header_t>("since_last_maintenance", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							header = new_component<gui_table_header_t>("since_last_maintenance", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().printf("%u km", vehicle->get_km_since_last_maintenance());
+							disable_maintenance_row(header, td);
 							td->update();
 
 							if (veh_type->get_range() > 0) {
@@ -513,10 +580,11 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 							// Whether the vehicle is due for an overhaul now.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
-							new_component<gui_table_header_t>("Overhaul due", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							header = new_component<gui_table_header_t>("Overhaul due", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
 							td->buf().append(translator::translate(vehicle->is_overhaul_needed() ? "YES" : "no"));
 							td->set_color(vehicle->is_overhaul_needed() ? COL_DANGER : SYSCOL_TEXT_WEAK);
+							disable_maintenance_row(header, td);
 							td->update();
 
 							if (vehicle->get_is_mothballed()) {
@@ -535,6 +603,14 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					constraint_table->set_spacing(scr_size(D_H_SPACE, 1));
 					constraint_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 					{
+						const sint16 constraint_width = (sint16)(D_BUTTON_WIDTH * 2);
+						const auto add_constraint_text = [this, constraint_width](const char *text) {
+							cbuffer_t *buf = new cbuffer_t();
+							buf->append(translator::translate(text));
+							constraint_texts.append(buf);
+							new_component<gui_fixedwidth_textarea_t>(buf, constraint_width);
+						};
+
 						// Permissive way constraints
 						// (If vehicle has, way must have)
 						const way_constraints_t &way_constraints = veh_type->get_way_constraints();
@@ -548,11 +624,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 									new_component<gui_label_t>("\nMUST USE: ", COL_DANGER); // TODO: Remove "\n" from the translation
 								}
 								new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH-D_H_SPACE);
-								gui_label_buf_t *lb = new_component<gui_label_buf_t>();
 								char tmpbuf[30];
 								sprintf(tmpbuf, "Permissive %i-%i", veh_type->get_waytype(), i);
-								lb->buf().append(translator::translate(tmpbuf));
-								lb->update();
+								add_constraint_text(tmpbuf);
 								any_permissive = true;
 							}
 						}
@@ -563,7 +637,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								new_component<gui_label_t>("\nMUST USE: ", 64262); // TODO: Remove "\n" from the translation
 							}
 							new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY, 0, ALIGN_CENTER_V, true);
-							new_component<gui_label_t>("high_clearance_under_bridges_(no_low_bridges)");
+							add_constraint_text("high_clearance_under_bridges_(no_low_bridges)");
 							any_permissive = true;
 						}
 						if (any_permissive) {
@@ -583,11 +657,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 									new_component<gui_label_t>("\nMAY USE: ", COL_SAFETY); // TODO: Remove "\n" from the translation
 								}
 								new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH-D_H_SPACE);
-								gui_label_buf_t *lb = new_component<gui_label_buf_t>();
 								char tmpbuf[30];
 								sprintf(tmpbuf, "Prohibitive %i-%i", veh_type->get_waytype(), i);
-								lb->buf().append(translator::translate(tmpbuf));
-								lb->update();
+								add_constraint_text(tmpbuf);
 								any_prohibitive = true;
 							}
 						}
@@ -998,8 +1070,10 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 					cont_convoi_spec.add_component(&lb_convoi_rolling_resistance);
 
 					add_consist_spec_header("Range", skinverwaltung_t::vehicle_range);
+					lb_convoi_range.set_tooltip(translator::translate("The remaining range the consist would have if started now, and its full range."));
 					cont_convoi_spec.add_component(&lb_convoi_range);
 					add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
+					lb_convoi_replenishment.set_tooltip(translator::translate("The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit."));
 					cont_convoi_spec.add_component(&lb_convoi_replenishment);
 				}
 				cont_convoi_spec.end_table();
@@ -2090,14 +2164,33 @@ void gui_convoy_assembler_t::update_convoi()
 
 		if (has_ranged_vehicle) {
 			uint16 remaining_range = min_range;
+			bool stored = false;
+			sint64 replenishment_remaining = 0;
 			if (depot_frame) {
 				convoihandle_t cnv = depot_frame->get_convoy();
 				if (cnv.is_bound()) {
 					remaining_range = cnv->get_min_remaining_range();
+					const uint32 replenishment_seconds = cnv->get_limiting_replenishment_time();
+					if (cnv->get_state() == convoi_t::INITIAL && cnv->get_arrival_time() != WAIT_INFINITE && replenishment_seconds > 0) {
+						stored = true;
+						const sint64 required = world()->get_seconds_to_ticks(replenishment_seconds);
+						const sint64 elapsed = world()->get_ticks() - cnv->get_arrival_time();
+						replenishment_remaining = required > elapsed ? required - elapsed : 0;
+					}
 				}
 			}
 			lb_convoi_range.buf().printf("%u / %u km", remaining_range, min_range);
-			lb_convoi_replenishment.buf().printf("%u s", max_replenishment_time);
+			if (stored && replenishment_remaining > 0) {
+				char remaining_text[64];
+				world()->sprintf_ticks(remaining_text, sizeof(remaining_text), replenishment_remaining);
+				lb_convoi_replenishment.buf().printf("%u s (%s left)", max_replenishment_time, remaining_text);
+			}
+			else if (stored) {
+				lb_convoi_replenishment.buf().printf("%u s (%s)", max_replenishment_time, translator::translate("Ready"));
+			}
+			else {
+				lb_convoi_replenishment.buf().printf("%u s", max_replenishment_time);
+			}
 		}
 		else {
 			lb_convoi_range.buf().append(translator::translate("unlimited"));

@@ -197,7 +197,7 @@ static const skin_desc_t *get_payload_row_symbol(uint8 row)
 }
 
 
-void gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol)
+gui_table_header_t *gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol)
 {
 	if (symbol == NULL) {
 		symbol = get_spec_row_symbol(row);
@@ -211,6 +211,7 @@ void gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor, c
 	}
 	header->set_padding(scr_size(22, 2));
 	header->set_fixed_width(spec_table_first_col_width);
+	return header;
 }
 
 
@@ -1006,6 +1007,8 @@ public:
 void gui_convoy_spec_table_t::insert_maintenance_rows()
 {
 	const uint16 month_now = world()->get_timeline_year_month();
+	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+	const char *const simplified_tooltip = translator::translate("Disabled in simplified maintenance mode.");
 	sint64 total; // convoy total; a sum of overhaul costs or the least interval
 	sint64 total_months; // least months-based maintenance interval
 	bool overhaul_total_set;
@@ -1019,7 +1022,13 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 		overhaul_total_uses_takeoffs = false;
 		overhaul_total_mixed = false;
 
-		add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
+		const bool maintenance_disabled = simplified_maintenance
+			&& (i == SPEC_MAINTENANCE_INTERVAL || i == SPEC_OVERHAUL_INTERVAL || i == SPEC_OVERHAUL_COST);
+		gui_table_header_t *spec_header = add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
+		if (maintenance_disabled) {
+			spec_header->set_color(SYSCOL_TEXT_INACTIVE);
+			spec_header->set_tooltip(simplified_tooltip);
+		}
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
 
@@ -1186,6 +1195,10 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 						lb->buf().append("-");
 						break;
 				}
+				if (maintenance_disabled) {
+					lb->set_color(SYSCOL_TEXT_INACTIVE);
+					lb->set_tooltip(simplified_tooltip);
+				}
 				lb->update();
 			}
 		}
@@ -1252,6 +1265,10 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 				case SPEC_CAN_UPGRADE:
 				default:
 					break;
+			}
+			if (maintenance_disabled) {
+				td->set_color(SYSCOL_TEXT_INACTIVE);
+				td->set_tooltip(simplified_tooltip);
 			}
 			td->update();
 		}

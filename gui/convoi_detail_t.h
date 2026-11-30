@@ -15,6 +15,7 @@
 #include "components/gui_speedbar.h"
 #include "components/gui_button.h"
 #include "components/gui_label.h"
+#include "components/gui_table.h"
 #include "components/gui_colorbox.h"
 #include "components/gui_combobox.h"
 #include "components/gui_tab_panel.h"
@@ -148,7 +149,7 @@ class gui_convoy_spec_table_t : public gui_aligned_container_t
 
 	// Add the first-column row header, with a theme symbol where one applies.
 	// A non-NULL symbol overrides the row's default mapping.
-	void add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol = NULL);
+	gui_table_header_t *add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol = NULL);
 	// Add a payload-table header; payload rows have their own text array and
 	// symbol mapping.
 	void add_payload_table_header(uint8 row);

@@ -251,10 +251,20 @@ void depot_stock_frame_t::rebuild()
 
 	const bool can_edit = player_t::check_owner(depot->get_owner(), world()->get_active_player());
 	const sint64 now = world()->get_ticks();
+	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+	const char *const simplified_tooltip = translator::translate("Disabled in simplified maintenance mode.");
 	const uint16 capacity = (uint16)max(1, (int)depot->get_tile()->get_desc()->get_max_vehicles_under_maintenance());
 
-	lb_capacity.buf().printf("%u/%u", (uint32)depot->count_in_progress_depot_jobs(), (uint32)capacity);
-	lb_capacity.set_tooltip(translator::translate("Maintenance places in use / total places"));
+	if (simplified_maintenance) {
+		lb_capacity.buf().append("n/a");
+		lb_capacity.set_color(SYSCOL_TEXT_INACTIVE);
+		lb_capacity.set_tooltip(simplified_tooltip);
+	}
+	else {
+		lb_capacity.buf().printf("%u/%u", (uint32)depot->count_in_progress_depot_jobs(), (uint32)capacity);
+		lb_capacity.set_color(SYSCOL_TEXT);
+		lb_capacity.set_tooltip(translator::translate("Maintenance places in use / total places"));
+	}
 	lb_capacity.update();
 
 	// Loose vehicles: compact rows led by the waytype icon. The name is clipped
@@ -270,8 +280,14 @@ void depot_stock_frame_t::rebuild()
 	gui_table_header_t *vehicle_header = cont_stock.new_component<gui_table_header_t>("Vehicle", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 	vehicle_header->set_fixed_width(proportional_string_width(translator::translate("Vehicle")) + 2);
 	cont_stock.add_header(vehicle_header);
-	add_stock_header(&cont_stock, "Availability", "Availability of the vehicle; lower availability means longer maintenance.");
-	add_stock_header(&cont_stock, "Since overhaul", "Distance the vehicle has travelled since its last overhaul.");
+	gui_table_header_t *availability_header = add_stock_header(&cont_stock, "Availability", "Availability of the vehicle; lower availability means longer maintenance.");
+	gui_table_header_t *since_overhaul_header = add_stock_header(&cont_stock, "Since overhaul", "Distance the vehicle has travelled since its last overhaul.");
+	if (simplified_maintenance) {
+		availability_header->set_color(SYSCOL_TEXT_INACTIVE);
+		availability_header->set_tooltip(simplified_tooltip);
+		since_overhaul_header->set_color(SYSCOL_TEXT_INACTIVE);
+		since_overhaul_header->set_tooltip(simplified_tooltip);
+	}
 	add_stock_header(&cont_stock, "State", "Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.");
 	add_stock_header(&cont_stock, "Mothball", "Mothball or return this vehicle to service. Each transition charges one month's fixed cost.");
 
@@ -295,24 +311,30 @@ void depot_stock_frame_t::rebuild()
 		name->set_color(v->get_is_mothballed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
 		name->update();
 
-		gui_aligned_container_t *availability = cont_stock.add_table(2,1);
-		availability->set_spacing(scr_size(2,1));
-		{
-			gui_availability_bar_t *bar = availability->new_component<gui_availability_bar_t>();
-			bar->set_size(scr_size(D_BUTTON_WIDTH / 2, max(4, LINEASCENT / 2 + 2)));
-			bar->set_availability(v->get_availability());
-			gui_label_buf_t *percent = availability->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
-			percent->set_fixed_width(proportional_string_width("100%") + 2);
-			percent->buf().printf("%u%%", (uint32)v->get_availability());
-			percent->set_tooltip(translator::translate("Availability"));
-			percent->update();
+		if (simplified_maintenance) {
+			gui_label_t *disabled = cont_stock.new_component<gui_label_t>("n/a", SYSCOL_TEXT_INACTIVE);
+			disabled->set_tooltip(simplified_tooltip);
 		}
-		cont_stock.end_table();
+		else {
+			gui_aligned_container_t *availability = cont_stock.add_table(2,1);
+			availability->set_spacing(scr_size(2,1));
+			{
+				gui_availability_bar_t *bar = availability->new_component<gui_availability_bar_t>();
+				bar->set_size(scr_size(D_BUTTON_WIDTH / 2, max(4, LINEASCENT / 2 + 2)));
+				bar->set_availability(v->get_availability());
+				gui_label_buf_t *percent = availability->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+				percent->set_fixed_width(proportional_string_width("100%") + 2);
+				percent->buf().printf("%u%%", (uint32)v->get_availability());
+				percent->set_tooltip(translator::translate("Availability"));
+				percent->update();
+			}
+			cont_stock.end_table();
+		}
 
-		gui_label_buf_t *since_overhaul = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		gui_label_buf_t *since_overhaul = cont_stock.new_component<gui_label_buf_t>(simplified_maintenance ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT, gui_label_t::right);
 		since_overhaul->set_fixed_width(proportional_string_width("88888 km") + 2);
 		since_overhaul->buf().printf("%u km", v->get_km_since_last_overhaul());
-		since_overhaul->set_tooltip(translator::translate("Distance since the last overhaul"));
+		since_overhaul->set_tooltip(simplified_maintenance ? simplified_tooltip : translator::translate("Distance since the last overhaul"));
 		since_overhaul->update();
 
 		PIXVAL state_color = COL_SAFETY;
@@ -337,6 +359,10 @@ void depot_stock_frame_t::rebuild()
 		else if (v->get_is_mothballed()) {
 			state_color = COL_INACTIVE;
 			state_tooltip = "Mothballed";
+		}
+		else if (v->get_depot_release_time() > now) {
+			state_color = COL_CAUTION;
+			state_tooltip = "Replenishing range";
 		}
 		gui_colorbox_t *state = cont_stock.new_component<gui_colorbox_t>();
 		state->init(state_color, scr_size(10, 10), true, false);
@@ -385,14 +411,26 @@ void depot_stock_frame_t::rebuild()
 	loose_remaining_labels.clear();
 
 	cont_queue.new_component<gui_empty_t>();
-	add_stock_header(&cont_queue, "Job", "Consist or loose vehicle in the maintenance queue.");
-	add_stock_header(&cont_queue, "State", "Waiting for a maintenance place, maintenance in progress, or complete.");
-	add_stock_header(&cont_queue, "Order", "Position in the maintenance queue.", gui_label_t::right);
-	add_stock_header(&cont_queue, "Remaining", "Time until this job is released.", gui_label_t::right);
+	gui_table_header_t *job_header = add_stock_header(&cont_queue, "Job", "Consist or loose vehicle in the maintenance queue.");
+	gui_table_header_t *state_header = add_stock_header(&cont_queue, "State", "Waiting for a maintenance place, maintenance in progress, or complete.");
+	gui_table_header_t *order_header = add_stock_header(&cont_queue, "Order", "Position in the maintenance queue.", gui_label_t::right);
+	gui_table_header_t *remaining_header = add_stock_header(&cont_queue, "Remaining", "Time until this job is released.", gui_label_t::right);
 	gui_table_header_t *priority_header = cont_queue.new_component_span<gui_table_header_t>("Priority", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
 	priority_header->set_tooltip(translator::translate("Move this consist or vehicle to the front or back of the maintenance queue."));
 	priority_header->set_fixed_width(max(proportional_string_width(translator::translate("Priority")), D_BUTTON_HEIGHT * 2 + D_H_SPACE) + 2);
 	cont_queue.add_header(priority_header);
+	if (simplified_maintenance) {
+		job_header->set_color(SYSCOL_TEXT_INACTIVE);
+		job_header->set_tooltip(simplified_tooltip);
+		state_header->set_color(SYSCOL_TEXT_INACTIVE);
+		state_header->set_tooltip(simplified_tooltip);
+		order_header->set_color(SYSCOL_TEXT_INACTIVE);
+		order_header->set_tooltip(simplified_tooltip);
+		remaining_header->set_color(SYSCOL_TEXT_INACTIVE);
+		remaining_header->set_tooltip(simplified_tooltip);
+		priority_header->set_color(SYSCOL_TEXT_INACTIVE);
+		priority_header->set_tooltip(simplified_tooltip);
+	}
 
 	bool any_job = false;
 	for (convoihandle_t cnv : depot->get_under_maintenance()) {
@@ -557,7 +595,13 @@ void depot_stock_frame_t::rebuild()
 	}
 
 	if (!any_job) {
-		cont_queue.new_component_span<gui_label_t>("No maintenance jobs", 7);
+		gui_label_t *note = cont_queue.new_component_span<gui_label_t>(simplified_maintenance
+			? "Maintenance queue disabled in simplified maintenance mode."
+			: "No maintenance jobs", 7);
+		if (simplified_maintenance) {
+			note->set_color(SYSCOL_TEXT_INACTIVE);
+			note->set_tooltip(simplified_tooltip);
+		}
 	}
 
 	// Recalculate the tables and their scroll panes after the rebuild. Without
