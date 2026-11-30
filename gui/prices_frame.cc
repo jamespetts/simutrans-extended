@@ -387,9 +387,11 @@ void prices_frame_t::build_table(section_t& s)
 	build_toggles(s, false);
 	s.head.new_component<gui_margin_t>(0, LINESPACE / 2);
 
-	// Scrolled data grid. The note and controls do not scroll with it.
+	// Scrolled data grid. The note and controls do not scroll with it. Both margins
+	// match the head's; when the height forces a vertical scrollbar, fit_to_content
+	// widens the window by the scrollbar width so the grid keeps the right margin.
 	s.cont.set_table_layout(1, 0);
-	s.cont.set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT + D_SCROLLBAR_WIDTH, D_MARGIN_BOTTOM));
+	s.cont.set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT, D_MARGIN_BOTTOM));
 	// More series columns than fit the window width are reached by horizontal scrolling.
 	s.scrolly.set_show_scroll_x(true);
 
@@ -787,6 +789,15 @@ void prices_frame_t::fit_to_content()
 				break;
 			}
 			set_windowsize(scr_size(get_windowsize().w, needed_h));
+		}
+		// A vertical scrollbar takes the scrollbar width from the grid. When the
+		// height is clamped by the display, widen the window by that width so the
+		// grid keeps its full width and its right margin.
+		if (sec->scrolly.is_scroll_y_visible()) {
+			const scr_coord_val needed_w = clamp(get_windowsize().w + D_SCROLLBAR_WIDTH, (scr_coord_val)(8 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_width());
+			if (needed_w > get_windowsize().w) {
+				set_windowsize(scr_size(needed_w, get_windowsize().h));
+			}
 		}
 	}
 }
