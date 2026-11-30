@@ -9192,6 +9192,14 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 			}
 		}
 
+		// A pre-15 save has no simplified_maintenance field. Its vehicles were
+		// created under simplified maintenance, so the mode must stay on even
+		// when a local simuconf.tab contains simplified_maintenance = 0.
+		if (file->get_extended_version() < 15)
+		{
+			settings.set_simplified_maintenance(true);
+		}
+
 		if (settings.comfort_routing_settings_changed(saved_comfort_settings))
 		{
 			path_explorer_t::set_comfort_settings_overridden_on_loading();
