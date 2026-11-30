@@ -72,6 +72,10 @@ private:
 	button_t bt_retain_in_depot;
 	button_t bt_use_home_depot;
 	button_t bt_allow_using_existing_vehicles;
+	// replacement timing buttons; "Mark for replacing" sends the selected value
+	button_t bt_replace_at_manual;
+	button_t bt_replace_at_maintenance;
+	button_t bt_replace_at_overhaul;
 	// inputs
 	gui_label_t lb_inp[n_states];
 	gui_numberinput_t numinp[n_states];
@@ -97,6 +101,11 @@ private:
 	bool replace_convoy(convoihandle_t cnv, bool mark);
 	inline void start_replacing() {state=state_replace; replaced_so_far=0;}
 	uint8 get_present_state();
+
+	// Sets the pressed and enabled states of the replacement timing buttons
+	// from replace_data_t::get_replace_at() and
+	// settings_t::get_simplified_maintenance().
+	void update_replace_at_buttons();
 
 	sint64 calc_total_cost(convoihandle_t current_cnv);
 

@@ -28,6 +28,7 @@ replace_data_t::replace_data_t(replace_data_t* copy_from)
 	retain_in_depot = copy_from->get_retain_in_depot();
 	use_home_depot = copy_from->get_use_home_depot();
 	allow_using_existing_vehicles = copy_from->get_allow_using_existing_vehicles();
+	replace_at = copy_from->get_replace_at();
 	const uint16 replace_count = copy_from->get_replacing_vehicles()->get_count();
 	replacing_vehicles = new vector_tpl<const vehicle_desc_t*>(replace_count);
 	replacing_convoys = new vector_tpl<convoihandle_t>();

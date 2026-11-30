@@ -258,6 +258,25 @@ void replace_frame_t::init_table()
 				add_component(&bt_allow_using_existing_vehicles);
 			}
 			end_table();
+
+			// [REPLACEMENT TIMING]
+			add_table(3,1);
+			{
+				bt_replace_at_manual.init(button_t::square_state, "Replace manually");
+				bt_replace_at_manual.set_tooltip("Mark the consist for replacing when it is next manually sent to a depot.");
+				bt_replace_at_manual.add_listener(this);
+				add_component(&bt_replace_at_manual);
+
+				bt_replace_at_maintenance.init(button_t::square_state, "On maintenance");
+				bt_replace_at_maintenance.add_listener(this);
+				add_component(&bt_replace_at_maintenance);
+
+				bt_replace_at_overhaul.init(button_t::square_state, "On overhaul");
+				bt_replace_at_overhaul.add_listener(this);
+				add_component(&bt_replace_at_overhaul);
+			}
+			end_table();
+			update_replace_at_buttons();
 		}
 		end_table();
 
@@ -311,6 +330,42 @@ void replace_frame_t::init_table()
 
 	// [ASSEMBLER]
 	add_component(&convoy_assembler);
+}
+
+void replace_frame_t::update_replace_at_buttons()
+{
+	// The three replacement timing buttons cover the values of
+	// replace_data_t::replacement_time that the player can choose. The values
+	// replace_data_t::immediate and replace_data_t::automatic, and
+	// replace_data_t::on_replenish, which has no control yet, all behave as
+	// replace_data_t::manual in this window: the order is sent when the player
+	// presses "Mark for replacing", and the consist then replaces only when it is
+	// next manually sent to a depot.
+	replace_data_t::replacement_time replace_at = (replace_data_t::replacement_time)rpl->get_replace_at();
+	if(  replace_at != replace_data_t::on_maintenance  &&  replace_at != replace_data_t::on_overhaul  ) {
+		replace_at = replace_data_t::manual;
+		rpl->set_replace_at(replace_at);
+	}
+
+	bt_replace_at_manual.pressed = replace_at == replace_data_t::manual;
+	bt_replace_at_maintenance.pressed = replace_at == replace_data_t::on_maintenance;
+	bt_replace_at_overhaul.pressed = replace_at == replace_data_t::on_overhaul;
+
+	const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
+	bt_replace_at_maintenance.enable(!simplified_maintenance);
+	bt_replace_at_overhaul.enable(!simplified_maintenance);
+
+	if(  simplified_maintenance  ) {
+		// A replacement on maintenance or overhaul can never occur while the setting
+		// suppresses those visits. A loaded order with either value keeps its value and
+		// its pressed state; the player can replace it with replace_data_t::manual.
+		bt_replace_at_maintenance.set_tooltip("Disabled in simplified maintenance mode.");
+		bt_replace_at_overhaul.set_tooltip("Disabled in simplified maintenance mode.");
+	}
+	else {
+		bt_replace_at_maintenance.set_tooltip("Replace when the consist next visits a depot for maintenance.");
+		bt_replace_at_overhaul.set_tooltip("Replace when the consist next visits a depot for an overhaul.");
+	}
 }
 
 void replace_frame_t::set_vehicles(bool init)
@@ -650,6 +705,21 @@ bool replace_frame_t::action_triggered( gui_action_creator_t *comp,value_t /*p*/
 		rpl->set_allow_using_existing_vehicles(!rpl->get_allow_using_existing_vehicles());
 		bt_allow_using_existing_vehicles.pressed = rpl->get_allow_using_existing_vehicles();
 	}
+	else if (comp == &bt_replace_at_manual)
+	{
+		rpl->set_replace_at(replace_data_t::manual);
+		update_replace_at_buttons();
+	}
+	else if (comp == &bt_replace_at_maintenance)
+	{
+		rpl->set_replace_at(replace_data_t::on_maintenance);
+		update_replace_at_buttons();
+	}
+	else if (comp == &bt_replace_at_overhaul)
+	{
+		rpl->set_replace_at(replace_data_t::on_overhaul);
+		update_replace_at_buttons();
+	}
 	else if (comp == &bt_clear)
 	{
 		if (cnv.is_bound()) {
@@ -660,6 +730,7 @@ bool replace_frame_t::action_triggered( gui_action_creator_t *comp,value_t /*p*/
 		bt_retain_in_depot.pressed = rpl->get_retain_in_depot();
 		bt_use_home_depot.pressed = rpl->get_use_home_depot();
 		bt_allow_using_existing_vehicles.pressed = rpl->get_allow_using_existing_vehicles();
+		update_replace_at_buttons();
 		update_data();
 	}
 	else if (comp == &bt_reset)
@@ -667,13 +738,7 @@ bool replace_frame_t::action_triggered( gui_action_creator_t *comp,value_t /*p*/
 		set_vehicles();
 	}
 
-	if (comp == &bt_mark)
-	{
-		// HACK: This is intended to be temporary until the "mark for replacing" button can be replaced with
-		// a more fitting UI element for these purposes that allows the setting of all the possible values of "replace at".
-		rpl->set_replace_at(replace_data_t::manual);
-	}
-	else if(comp == &bt_autostart || comp == &bt_depot || comp == &bt_mark)
+	if(comp == &bt_autostart || comp == &bt_depot || comp == &bt_mark)
 	{
 		if( (replace_mode==same_consist_for_player || replace_mode==same_consist_for_this_line) ) {
 			// check replace cycle input value
@@ -684,6 +749,13 @@ bool replace_frame_t::action_triggered( gui_action_creator_t *comp,value_t /*p*/
 		}
 		depot=(comp==&bt_depot);
 		rpl->set_autostart((comp==&bt_autostart));
+
+		if(comp != &bt_mark)
+		{
+			// "Full replace" and "Replace but stay" send the consist to the depot and
+			// replace it there, whatever replacement timing a marking order selected.
+			rpl->set_replace_at(replace_data_t::immediate);
+		}
 
 		start_replacing();
 
@@ -938,6 +1010,10 @@ void replace_frame_t::rdwr(loadsave_t *file)
 		bt_retain_in_depot.pressed = retain_in_depot;
 		bt_use_home_depot.pressed  = use_home_depot;
 		bt_allow_using_existing_vehicles.pressed = use_existing_vehicles;
+		// The replacement timing is stored in the consist's replace_data_t.
+		// rdwr_all_win() restores windows at the end of karte_t::load(), after the
+		// consist has loaded its replace data, so the buttons only need to show it.
+		update_replace_at_buttons();
 
 		for (uint8 i = 0; i < n_states; ++i) {
 			numinp[i].set_value(num_temp[i]);
