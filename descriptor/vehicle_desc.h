@@ -192,6 +192,7 @@ private:
 	sint64 max_overhaul_cost = 0;				// Overhaul cost (after full increase for multiple overhauls)
 	uint16 overhauls_before_max_cost = 0;		// The number of overhauls before the maximum overhaul cost is reached. 0: no change
 	uint32 max_distance_between_overhauls = 0;	// The maximum distance in km between overhauls. 0: no overhauls required
+	uint16 max_months_between_overhauls = 0;	// The maximum number of in-game months between overhauls since purchase or the last overhaul, whether or not the vehicle is used. 0: no time-based overhauls required
 	uint32 maintenance_interval_km = 0;			// The distance between maintenance depot visits (when the next depot visit will be triggered). 1.5x this will trigger an emergency depot visit wherever the convoy is on its schedule.
 	uint16 max_running_cost = 0xFFFFu;			// The maximum running cost of vehicles at max_distance_between_overhauls. Sigmoid interpolation between running_cost and this after availabiliuty_decay_start_km
 	uint32 max_takeoffs = 0;					// The maximum number of takeoffs (flight cycles) between overhauls for an aircraft. 0: unlimited
@@ -843,6 +844,7 @@ public:
 	sint64 get_max_overhaul_cost() const;
 	uint16 get_overhauls_before_max_cost() const { return overhauls_before_max_cost; }
 	uint32 get_max_distance_between_overhauls() const { return max_distance_between_overhauls; }
+	uint16 get_max_months_between_overhauls() const { return max_months_between_overhauls; }
 	uint32 get_maintenance_interval_km() const { return maintenance_interval_km; }
 	uint32 get_max_running_cost() const;
 	uint32 get_max_running_cost(const karte_t* world) const; // Overloaded method to take obsolescence increase

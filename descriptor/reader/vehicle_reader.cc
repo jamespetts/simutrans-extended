@@ -482,10 +482,11 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 13)
+			if(extended_version <= 14)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
-				// Standard version to 10.
+				// Standard version to 10. Extended version 14 keeps this
+				// layout and appends max_months_between_overhauls at the end.
 				desc->is_tilting = decode_uint8(p);
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -894,6 +895,17 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			desc->base_initial_overhaul_cost = initial_overhaul_cost64;
 		}
 		desc->base_max_overhaul_cost = max_overhaul_cost64;
+	}
+
+	if (extended && extended_version >= 14)
+	{
+		// Extended version 14 appends the maximum number of months between
+		// overhauls after the version 13 cost tail.
+		if (p + 2 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated max_months_between_overhauls field for extended version 14");
+		}
+		desc->max_months_between_overhauls = decode_uint16(p);
 	}
 
 	desc->loaded();

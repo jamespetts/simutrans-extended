@@ -4229,20 +4229,28 @@ bool vehicle_t::is_maintenance_urgently_needed() const
 
 bool vehicle_t::is_overhaul_needed() const
 {
-	if (desc->get_max_distance_between_overhauls() == 0)
+	if (desc->get_max_distance_between_overhauls() != 0
+		&& km_since_last_overhaul > desc->get_max_distance_between_overhauls())
 	{
-		return false;
+		return true;
 	}
-	return km_since_last_overhaul > desc->get_max_distance_between_overhauls();
+	return desc->get_max_months_between_overhauls() != 0
+		&& get_months_since_last_overhaul() > desc->get_max_months_between_overhauls();
 }
 
 bool vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
 {
-	if (percentage == 0 || desc->get_max_distance_between_overhauls() == 0)
+	if (percentage == 0)
 	{
 		return false;
 	}
-	return (uint64)km_since_last_overhaul * 100 >= (uint64)desc->get_max_distance_between_overhauls() * percentage;
+	if (desc->get_max_distance_between_overhauls() != 0
+		&& (uint64)km_since_last_overhaul * 100 >= (uint64)desc->get_max_distance_between_overhauls() * percentage)
+	{
+		return true;
+	}
+	return desc->get_max_months_between_overhauls() != 0
+		&& (uint64)get_months_since_last_overhaul() * 100 >= (uint64)desc->get_max_months_between_overhauls() * percentage;
 }
 
 sint64 vehicle_t::get_maintenance_duration() const

@@ -623,6 +623,7 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input((sint64)base_max_overhaul_cost);
 	chk->input(overhauls_before_max_cost);
 	chk->input(max_distance_between_overhauls);
+	chk->input(max_months_between_overhauls);
 	chk->input(max_takeoffs);
 	chk->input(availability_decay_start_km);
 	chk->input(starting_availability);

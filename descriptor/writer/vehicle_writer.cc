@@ -89,10 +89,10 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	int i;
 	uint8  uv8;
 
-	// The fixed fields and the 40-byte appended tail occupy 183 bytes. The
+	// The fixed fields and the 42-byte appended tail occupy 185 bytes. The
 	// per-class data (capacity, comfort and journey times) and the optional
 	// sound name, staff and driver entries are added below.
-	int total_len = 183;
+	int total_len = 185;
 
 	// must be done here, since it may affect the len of the header!
 	string sound_str = ltrim( obj.get("sound") );
@@ -238,7 +238,8 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0xC00 - maximum comfortable/tolerable journey times
 	// Standard 11, 0xD00 - 64-bit cost and upgrade price appended at the end
 	// Standard 11, 0xE00 - 64-bit fixed cost and overhaul costs appended at the end
-	version += 0xE00;
+	// Standard 11, 0xF00 - maximum months between overhauls appended at the end
+	version += 0xF00;
 
 	node.write_uint16(fp, version, pos);
 
@@ -1350,6 +1351,13 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	pos += sizeof(sint64);
 	node.write_sint64(fp, max_overhaul_cost, pos);
 	pos += sizeof(sint64);
+
+	// Extended version 14 appends the maximum number of months between
+	// overhauls after the version 13 cost tail. Zero means no time-based
+	// overhaul requirement.
+	uint16 max_months_between_overhauls = obj.get_int("max_months_between_overhauls", 0);
+	node.write_uint16(fp, max_months_between_overhauls, pos);
+	pos += sizeof(max_months_between_overhauls);
 
 	node.write(fp);
 }
