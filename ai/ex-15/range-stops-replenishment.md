@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display)
+verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display); depot storage replenishment timing, pool release times, automatic schedule markers and line advisory (2026-11-30 working tree)
 ---
 # ex-15 range stops and replenishment
 
@@ -152,9 +152,9 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   existing `vehicle_t::depot_release_time` to record its replenishment completion
   time, so an assembled convoy can tell whether it has been in the depot long
   enough.
-- The depot window shows the range the convoy would have if started immediately
-  and its limiting replenishment time. Showing the remaining replenishment time
-  of a storage visit is not implemented.
+- The depot window shows the range the convoy would have if started immediately,
+  its limiting replenishment time and, for a storage visit, the time remaining
+  before its range is restored.
 
 ### Replacement on replenishment
 
@@ -170,7 +170,8 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - `depot_t::convoi_arrived()` handles `on_replenish` without requiring the
   `maintain_or_overhaul` visit flag. `convoi_t::step()` in `INITIAL` handles a
   convoy that is already in a depot when the order is set.
-- `gui/replace_frame.cc` exposes `on_replenish`.
+- `gui/replace_frame.cc` exposes `on_replenish` once its trigger code exists;
+  the current window does not offer it. See Current implementation.
 - `convoi_t::replace_now()` must preserve `reverse_schedule` across
   `convoi_t::reset()`, which currently clears it.
 
@@ -230,6 +231,17 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   has a matching facility or the entry already carries the flag, so a stale flag
   can be cleared after the facility is removed. Setting either flag clears the
   other.
+- `gui_schedule_entry_t::set_range_stop_marker()` shows
+  `skinverwaltung_t::refuel` image id 0 for an automatic stop and image id 1 for
+  a forced stop. `schedule_gui_stats_t::update_range_stop_markers()` computes the
+  automatic markers from the Expanded Sequence on each draw, using
+  `schedule_t::is_replenishment_point()` and
+  `schedule_t::find_next_replenishment_point()`. A Consist-bound view starts at
+  the Consist's current schedule position and direction and uses
+  `convoi_t::get_min_remaining_range()`; a line-bound view starts at entry 0 with
+  `simline_t::get_min_range()`. `schedule_gui_t::update_range_stop_note()` reports
+  "No consist assigned" for a line with no convoys and "(advisory)" when the
+  line's convoys have different minimum ranges.
 - `schedule_t::check_replenishment_range()` compares every replenishment-point
   gap in the Expanded Sequence with the full range. `simtool.cc` runs it at
   convoy/line schedule commits and line assignment, using
@@ -253,9 +265,27 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   in `through_predicate_allows()` or `collect_downstream_stops()`.
 - `replace_data_t::on_replenish` has no trigger code. `convoi_t::replace_now()`
   uses `home_depot` and `convoi_t::reset()` clears `reverse_schedule`.
-- No depot storage timer exists. `convoi_t::start()` does not reset
-  `km_since_last_replenish`, and `vehicle_t::depot_job_duration` does not yet
-  include the replenishment time.
+- A maintenance or overhaul visit lasts at least
+  `vehicle_t::get_replenishment_duration()`. `depot_t::convoi_arrived()` stores
+  the maximum of that duration and `vehicle_t::get_maintenance_duration()` or
+  `vehicle_t::get_overhaul_duration()` in `vehicle_t::depot_job_duration`.
+- A storage visit records its arrival in `convoi_t::arrival_time` when
+  `convoi_t::enter_depot()` receives `schedule_entry_t::store`; every other
+  depot visit clears it to `WAIT_INFINITE`. On
+  `convoi_t::start()`, a stored Convoy whose ranged vehicles still need
+  replenishment resets `km_since_last_replenish` when the visit has lasted at
+  least the limiting replenishment time. Starting earlier leaves the counters
+  unchanged and emits a `message_t::warnings` message naming the remaining range.
+  Loading a save sets `convoi_t::arrival_time` to the load time, so a storage
+  timer restarts after a reload; this delays rather than shortens the wait.
+- A vehicle moved to the Depot Vehicle Pool without a maintenance job records
+  its replenishment completion in `vehicle_t::depot_release_time`.
+  `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()`
+  leave such a vehicle out of the available pool until that time.
+- The depot consist specification in `gui/components/gui_convoy_assembler.cc`
+  shows the limiting replenishment time and, for a stored Consist, the time
+  remaining before its range is restored. `depot_stock_frame_t` shows a loose
+  vehicle with a future `depot_release_time` as "Replenishing range".
 
 ### Verification
 
@@ -267,25 +297,28 @@ dwell and counter reset, the no-replenishment path, the conditional-skip
 interaction and forced stops; details:
 [replenishment test doc](../scripting-and-tests/replenishment.md). It does not
 cover mixed-range consists, facility failure, out-of-range recovery, depot
-replenishment timing, replacement, save/reload or two-process determinism.
+replenishment timing, replacement, save/reload or two-process determinism. The
+automatic and forced schedule markers have no behavioural test.
 
 ## Implementation plan
 
 1. Add the consist-order validation for the one-sided receive, split-off portion,
    paired exchange and depot assembly.
-2. Add depot replenishment timing: extend `depot_job_duration`, reuse
-   `convoi_t::arrival_time` for storage visits, and show the remaining time and
-   early-start range in the depot window.
-3. Add replacement on replenishment: expose `on_replenish`, make
+2. Add replacement on replenishment: expose `on_replenish`, make
    `convoi_t::replace_now()` use the current depot, and preserve
    `reverse_schedule`.
-4. Add the automatic and forced schedule indications and the line advisory.
-5. Add behavioural tests for mixed-range consists, facility failure,
+3. Add behavioural tests for mixed-range consists, facility failure,
    re-combination, depot timing, replacement, save/reload and two-process
    determinism.
 
 ## Open questions
 
+- Does the automatic range-stop calculation follow a schedule that sets
+  `schedule_entry_t::reverse` at an intermediate stop? The marker walk and
+  `schedule_t::find_next_replenishment_point()` use `schedule_t::increment_index()`
+  with the current direction, which does not inspect the per-entry `reverse` flag.
+  A schedule that reverses at an intermediate stop may therefore be measured along
+  the wrong sequence. No test covers such a schedule.
 - What does `convoi_t::home_depot` represent in real operations, and should it be
   a player-set allocation rather than a coordinate set on depot construction,
   storage and re-formation? The field is used by replacement, `convoi_t::go_to_depot()`,

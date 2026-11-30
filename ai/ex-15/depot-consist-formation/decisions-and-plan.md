@@ -99,8 +99,9 @@ The code baseline is in [code-baseline](code-baseline.md).
     Depot Consist Order; a Convoy leaves when all of its vehicles have been released.
     [RECOLLECTION:2026-11-25 user statement].
 15. **Stored vehicle work.** A vehicle in the Depot Vehicle Pool is maintained or overhauled as soon
-    as the work becomes due, unless it is mothballed. The mothballing controls are missing from the
-    interface and are deferred to a later session. [RECOLLECTION:2026-11-25 user statement].
+    as the work becomes due, unless it is mothballed. The mothball controls are in the **Depot
+    stock** window, described in [gui](../../gui.md#depot-stock-and-maintenance-window).
+    [RECOLLECTION:2026-11-25 user statement].
 16. **Priority order.** Work proceeds in the handoff order: load factors, per-vehicle work, the
     Depot Consist Order and Decomposition, New Convoys, Target Fleet Size and Withdrawal, automatic
     adjustment and the Fleet tab, replacement integration, pooling and diagnostics, then

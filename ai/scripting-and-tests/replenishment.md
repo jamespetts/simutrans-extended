@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree, 2026-11-29
+verified: ex-15 @ d06ca65d09 plus working tree, 2026-11-30
 ---
 # Replenishment scripting and tests
 
@@ -98,6 +98,7 @@ window closes when the case ends; a POSIX `kill` alone does not close it.
 
 The fixture does not cover mixed-range consists, facility failure, out-of-range
 recovery, depot replenishment timing, replacement on replenishment, save/reload
-or two-process determinism. Those behaviours are either not implemented yet or
-belong to the later steps in
+or two-process determinism. Depot storage replenishment timing is implemented
+but has no runtime case; replacement on replenishment has no trigger code yet.
+The remaining implementation work is listed in
 [ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#implementation-plan).

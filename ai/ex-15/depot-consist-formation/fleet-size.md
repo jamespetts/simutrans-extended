@@ -244,8 +244,9 @@ models a company's fleet management rule, not an arbitrary tuning constant.
   A demand-driven consist length is a separate future feature.
 - **Spare cost.** Every Held Convoy pays fixed costs. The Fleet tab shows the monthly fixed cost of
   the held stock so the player can judge whether the spare capacity is worth it. Mothballing a
-  stored vehicle reduces its fixed cost but removes it from the pool; the mothball controls are
-  still missing from the interface [CODE]; see
+  stored vehicle reduces its fixed cost but removes it from the pool; the controls are in the
+  **Depot stock** window, described in
+  [gui](../../gui.md#depot-stock-and-maintenance-window). See also
   [economy and vehicles](../economy-and-vehicles.md).
 - **Seasonal demand.** A future seasonal demand model can change the target or the thresholds. The
   Target Fleet Size is the interface for that model; the fleet design itself does not model seasons.

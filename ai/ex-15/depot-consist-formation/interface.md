@@ -66,8 +66,9 @@ depot's physical vehicle capacity:
 A Held Convoy and the Depot Vehicle Pool do not count against the per-line depot limit, because
 they are not seeking a maintenance place. The maintenance-cover example with two Convoys of one line
 needs a per-line limit of at least 2 when the depot entry is conditional; otherwise the second
-Convoy skips the depot. The control to change the limit is missing and is part of the Fleet tab
-work.
+Convoy skips the depot. The Fleet tab's "Depot maintenance places per line" number input and Apply
+button commit `TOOL_CHANGE_LINE` command `'D'`; the control is disabled while
+`settings_t::get_simplified_maintenance()` is true.
 
 ## Interface
 
@@ -88,7 +89,9 @@ The line management window has a **Fleet** tab immediately after the **Consists*
    policy switch; `fleet_target_min`, `fleet_target_max`, the add/remove thresholds in tenths of a
    percent and the add/remove month counts; and a **Set policy** button. The controls commit through
    `TOOL_CHANGE_LINE` cases `'n'` and `'p'`. The policy uses the last two complete months; the
-   window is not a control.
+   window is not a control. The tab also has the per-line depot maintenance limit
+   (`TOOL_CHANGE_LINE` case `'D'`) and the vehicles-due-for-overhaul table described in
+   [depot maintenance](../depot-maintenance.md#user-interface-work).
 2. **Fleet summary.** Deployed, Held, under-maintenance and total Convoys; the monthly fixed cost of
    the Held Convoys and the Depot Vehicle Pool. The passenger and goods load factors for last month
    and for the two-month policy window, and the higher value that the automatic policy uses. The
@@ -109,9 +112,10 @@ The line management window has a **Fleet** tab immediately after the **Consists*
    [fleet and schedule-spacing synchronisation](fleet-spacing-sync.md).
 6. **Diagnostics.** The reasons a Consist cannot be dispatched or withdrawn and the monthly cost of
    the current spare capacity are not yet shown in the Fleet tab. The depot queue position is shown
-   in the separate **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`), not in
-   the Fleet tab. The per-slot depot detail and the Consists tab **Maintenance** column remain
-   [PROPOSED].
+   in the separate **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`). The
+   **Depots** tab shows each schedule depot's queue summary and the state and remaining time of
+   each of the line's Consists in it. The per-slot depot detail and the Consists tab **Maintenance**
+   column remain [PROPOSED].
 
 ### Consists tab
 

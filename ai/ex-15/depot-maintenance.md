@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); availability time-share maintenance formula (2026-11-30 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -9,8 +9,10 @@ depot arrival and departure), `simdepot.*`, `simline.*` (per-line maintenance se
 `descriptor/vehicle_desc.h`,
 `descriptor/reader/vehicle_reader.cc`, `descriptor/writer/vehicle_writer.cc`,
 `dataobj/settings.*` (maintenance intervals), `gui/convoi_detail_t.*`,
-`gui/convoi_info_t.*`, `gui/depot_frame.*`, `player/finance.h` and
-`player/simplay.cc` (maintenance booking). Parent:
+`gui/convoi_info_t.*`, `gui/depot_frame.*`, `gui/schedule_list.*` (Fleet and
+Depots tabs), `gui/replace_frame.*` (replacement timing), `gui/components/gui_convoy_assembler.cc`
+(depot consist specification), `player/finance.h` and `player/simplay.cc`
+(maintenance booking). Parent:
 [economy-and-vehicles](economy-and-vehicles.md).
 
 Read this when working on routine depot maintenance, availability, maintenance
@@ -138,7 +140,10 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   counts until its schedule moves past it. A convoy that finds no place
   skips the entry and remains in service. Urgent maintenance bypasses the limit.
   The value defaults to 1 and is saved per line under Extended save revision 23.
-  The control to change it is deferred.
+  The Fleet tab of the line management window (`gui/schedule_list.cc`) sets it
+  through `TOOL_CHANGE_LINE` command `'D'`; the control is disabled while
+  `settings_t::get_simplified_maintenance()` is true, because simplified
+  maintenance creates no maintenance visits.
 - Maintenance cannot be interrupted once started. `convoi_t::start()` accepts
   only the stored or routing states, so a convoy under maintenance cannot be
   started through the ordinary depot controls.
@@ -221,7 +226,9 @@ maintenance or overhaul visit. Other depot visits clear it.
   read from `settings_t::overhaul_grouping_percentage` and simuconf for new
   lines and lineless convoys, and is saved per line under Extended save revision
   23. 0 disables grouping. Grouping applies only within one convoy, not across a
-  line or the player's fleet.
+  line or the player's fleet. The Depots tab of the line management window sets
+  it through `TOOL_CHANGE_LINE` command `'O'`; the control is disabled while
+  `settings_t::get_simplified_maintenance()` is true.
 - An overhaul resets the overhaul and maintenance counters, resets availability
   through those counters, increments the overhaul count and records the overhaul
   month.
@@ -246,8 +253,9 @@ maintenance or overhaul visit. Other depot visits clear it.
   waits for the longer of `settings_t::shunting_time_seconds` and the longest
   overhaul duration of any vehicle that `convoi_t::replace_now()` upgraded in
   place, because an in-place upgrade is overhaul-equivalent work. `on_maintenance`
-  remains a trigger for any maintenance visit. The `on_overhaul` mode is not
-  exposed in `gui/replace_frame.cc`.
+  remains a trigger for any maintenance visit. The replacement window exposes
+  `on_maintenance` and `on_overhaul` as timing choices; the "Mark for replacing"
+  button sends the selected timing in `replace_data_t::replacement_time`.
 - When `auto_upgrade_index` resolves and `do_not_auto_upgrade` is false, the
   overhaul applies the upgrade and charges the upgrade price instead of the
   ordinary overhaul price. The upgrade charge is also revenue expenditure.
@@ -332,10 +340,30 @@ to make it internally consistent. When the setting is true:
   implemented; the example is arithmetically inconsistent. The original
   material is
   [FORUM:https://forum.simutrans.com/index.php/topic,16980.msg161553.html].
-- Pre-15 saves load with `simplified_maintenance` forced true. Their existing
-  vehicles are valued by the multiplier whenever `vehicle_desc_t::get_value()`
-  is called, so their sale and asset values change. This is the legacy-save
-  policy.
+- Pre-15 saves load with `simplified_maintenance` forced true. The force runs
+  after the simuconf overrides in `karte_t::rdwr_gamestate()`, so a local
+  `simuconf.tab` containing `simplified_maintenance = 0` cannot turn the mode off
+  for such a save. Their existing vehicles are valued by the multiplier whenever
+  `vehicle_desc_t::get_value()` is called, so their sale and asset values change.
+  This is the legacy-save policy.
+
+  The line management Fleet tab disables the per-line depot maintenance limit
+  and shows the notice "Overhaul tracking is disabled in simplified maintenance
+  mode." in place of the vehicles-due-for-overhaul list. The Depots tab disables
+  the overhaul grouping percentage and replaces the depot queue summary with the
+  notice "Maintenance queue disabled in simplified maintenance mode." The
+  replacement window disables the `on_maintenance` and `on_overhaul` timing
+  choices. The depot vehicle specification greys the availability row, the
+  overhaul and maintenance intervals, the minimum availability, the initial
+  overhaul cost, the last-overhaul and since-maintenance condition rows and the
+  Overhaul due row; the availability bar is replaced by the disabled notice.
+  Replenishment rows stay active because replenishment is independent of
+  maintenance. The **Depot stock** window greys its Availability and Since
+  overhaul columns, shows "n/a" for availability and capacity, greys the
+  maintenance-queue headers and replaces the empty queue text with "Maintenance
+  queue disabled in simplified maintenance mode." The mothball control, the
+  State box and replenishment states remain active. Every disabled display has
+  the tooltip "Disabled in simplified maintenance mode."
 
 The mode is therefore cheaper to operate but more expensive to buy. It is not
 precisely economically comparable to full maintenance, and play-testing is
@@ -472,23 +500,49 @@ transition charges beside it, and the queue-priority arrows for a Consist (`'p'`
 and `'P'`). The window is described in
 [gui](../gui.md#depot-stock-and-maintenance-window).
 
-The following controls remain outstanding:
+The line management window (`schedule_list_gui_t` in `gui/schedule_list.cc`) has
+a **Fleet** tab and a **Depots** tab. The Fleet tab adds:
 
-- **Per-line depot maintenance limit control.** The value is stored and
-  enforced, but no control exists. Add a line-management control that commits
-  through `TOOL_CHANGE_LINE`; the tool case is not yet present.
-- **Per-line overhaul grouping percentage control.** The value is stored and
-  defaults from simuconf, but no control exists. Add one that commits through
-  `TOOL_CHANGE_LINE`.
-- **Replacement timing controls.** Expose `on_maintenance` and `on_overhaul`
-  from `replace_data_t::replacement_time` in `gui/replace_frame.cc`. Leave
-  `on_replenish` hidden until the range-stop runtime exists.
-- **Fleet overhaul view.** A list of vehicles due for overhaul, optionally in a
-  future fleet-management window, would help players manage large fleets.
+- a per-line depot maintenance limit number input and Apply button, which commit
+  `TOOL_CHANGE_LINE` command `'D'` with the value of
+  `simline_t::max_convoys_at_depot`;
+- a **Vehicles due for overhaul** table. It lists every vehicle for which
+  `vehicle_t::is_overhaul_needed()` is true in a Consist assigned to the line,
+  with the vehicle name, the Consist name and the due reason. The due reason
+  shows the distance, month or takeoff count against its limit, separately or
+  together when more than one limit is exceeded.
+
+The Depots tab adds:
+
+- one block for each depot in the line's schedule. The depot icon is a
+  `button_t` of type `button_t::depot_automatic` whose target position is
+  `depot_t::get_pos()`, so a left click moves the map and pointer to the depot.
+  The block also shows the depot's map coordinates, the number of the line's
+  Consists currently in it, and a queue summary with the number of maintenance
+  places in use, the total, the waiting jobs, the completed jobs and the number
+  of loose pool vehicles;
+- one row for each of the line's Consists in the depot, with a button that opens
+  the Consist detail window, the Consist name, its state, and the remaining
+  maintenance time. For a stored Consist the row shows the remaining storage
+  replenishment time or "Ready";
+- a per-line overhaul grouping percentage number input and Apply button, which
+  commit `TOOL_CHANGE_LINE` command `'O'` with the value of
+  `simline_t::overhaul_grouping_percentage`.
+
+The replacement window (`gui/replace_frame.cc`) has three timing choices:
+`replace_data_t::manual`, `replace_data_t::on_maintenance` and
+`replace_data_t::on_overhaul`. The "Mark for replacing" button sends the
+selected value through `replace_data_t::sprintf_replace()`. `on_replenish` is
+not offered because it has no trigger code; see
+[range-stops-replenishment](range-stops-replenishment.md).
+
+The following display remains outstanding:
+
 - **Time-based overhaul limit display.** Show `max_months_between_overhauls` and
   the months remaining to the next overhaul in the depot vehicle specification
-  and the consist details window. The simulation enforces the limit; the windows
-  currently display the distance and takeoff intervals only.
+  and the consist details window. The simulation enforces the limit and the
+  Fleet tab's overhaul view reports it as a due reason, but the two vehicle
+  specification tables display the distance and takeoff intervals only.
 
 ## Open questions
 
@@ -523,8 +577,7 @@ The following controls remain outstanding:
 2. Verify save/reload and two-process determinism of the new line and settings
    fields, the active-service counter, the queue and the overhaul financial
    state.
-3. Add the outstanding user-interface work listed above, including the deferred
-   per-line controls.
+3. Add the time-based overhaul limit display listed above.
 4. Re-run the checks with vehicles that have moved between consists, so each
    vehicle keeps its own maintenance and active-service history.
 5. Reconsider a cross-convoy overhaul exchange and a schedule-index byte only

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); availability time-share maintenance formula (2026-11-30 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -218,8 +218,9 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   depot_t::convoi_arrived, manual send); on_replenish has a settled trigger: the replenishment
   stop starts the process, the convoy unloads, and the exchange takes place at the next depot on
   its schedule → [range-stops-replenishment](range-stops-replenishment.md); the replace
-  window sets `manual` through the temporary `bt_mark` path; staggering exists only as the
-  replace/sell/skip "Replace cycle" across matching convoys.
+  window exposes manual, on_maintenance and on_overhaul as timing choices, and "Mark for
+  replacing" sends the selected value; on_replenish remains hidden until its trigger code exists;
+  staggering exists only as the replace/sell/skip "Replace cycle" across matching convoys.
 - (c) Order-insensitive matching of identical consists — ABSENT: `convoi_t::has_same_vehicles`
   compares descriptor pointers position-by-position (forward and mirrored only). Still required
   for 15.x [RECOLLECTION:2026-09-07; roadmap <15>].
@@ -231,10 +232,10 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   reachable through the interface: depot_t::convoi_arrived executes replace_now instead of
   overhauling or maintaining when replace_at is on_overhaul or on_maintenance (remaining vehicles
   are still overhauled normally). `on_maintenance` now triggers on any maintenance visit, including
-  a visit made only for overhauls; `on_overhaul` requires at least one vehicle due for overhaul. No
-  graphical control sets either value, so they are reachable only through savegame or tool data.
-  The convoy-trigger decision and the broader integration are future work in
-  [depot-maintenance](depot-maintenance.md).
+  a visit made only for overhauls; `on_overhaul` requires at least one vehicle due for overhaul. The
+  replacement window sets either value through its replacement timing buttons; both are disabled
+  while `settings_t::get_simplified_maintenance()` is true. The convoy-trigger decision and the
+  broader integration are future work in [depot-maintenance](depot-maintenance.md).
 
 ## Other vehicle features
 

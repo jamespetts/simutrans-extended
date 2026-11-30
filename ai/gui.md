@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree)
 ---
 # GUI
 
@@ -100,6 +100,20 @@ vehicle in the purchase list it is
 the capacity, loading time and catering table span the full width below the three
 columns, because their text is wider than any one column should be.
 
+The way-constraint rows use `gui_fixedwidth_textarea_t` with a width of
+`D_BUTTON_WIDTH * 2`. A long constraint such as
+`high_clearance_under_bridges_(no_low_bridges)` wraps inside the operational
+column instead of widening the depot window past its right edge.
+`gui_vehicle_spec_t` owns the text buffers in `constraint_texts` and deletes
+them at the start of `update()` and in its destructor, because the text areas
+hold pointers to those buffers.
+
+`gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT`
+and 21 label rows plus `D_MARGIN_BOTTOM`. The extra row and margin keep the
+common three-column specification, including an overcrowded-capacity row, from
+showing a vertical scrollbar at the default window size. Taller specifications
+still scroll inside the fixed viewport.
+
 `gui_vehicle_spec_t` also shows rows describing the condition of the hovered
 vehicle when it is an existing `vehicle_t` in a consist in the depot. The rows
 show the last overhaul date and count (`vehicle_t::get_overhaul_time()`,
@@ -111,6 +125,25 @@ vehicle with a non-zero `vehicle_desc_t::get_range()`, whether
 `vehicle_t::is_overhaul_needed()` is true, and a `Mothballed` row when
 `vehicle_t::get_is_mothballed()` is true. A vehicle in the purchase list has no
 instance and shows only the descriptor values.
+
+When `settings_t::get_simplified_maintenance()` is true, the availability row
+shows the disabled notice instead of the availability bar, and the overhaul
+interval, maintenance interval, minimum availability, initial overhaul cost,
+last overhaul, since-last-overhaul, since-last-maintenance and Overhaul due
+cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in simplified
+maintenance mode." Replenishment rows remain active because replenishment is
+independent of maintenance.
+
+For a consist in the depot, the `Range` row shows
+`convoi_t::get_min_remaining_range()` and `convoi_t::get_min_range()` as
+"remaining / full km". The replenishment row shows the longest
+`vehicle_desc_t::get_replenishment_seconds()` among the consist's ranged
+vehicles; the stored-consist countdown uses
+`convoi_t::get_limiting_replenishment_time()`. For a consist in
+`convoi_t::INITIAL` with a recorded `convoi_t::arrival_time`, the row also shows
+the time remaining before its range is restored, or "Ready". The Range tooltip
+states that the remaining value is the range the consist would have if started
+now.
 
 `gui_availability_bar_t` (gui/components/gui_speedbar.*) fills the whole track
 to the supplied availability percentage in one colour: red below 25 percent,
@@ -216,11 +249,21 @@ the last overhaul, a colour-coded state box, and a mothball checkbox with one
 month's fixed cost beside it. The name cell starts at a minimum width and takes any
 extra horizontal space when the window is widened; the full name is also available
 as a mouseover. The state box is green for an available or completed vehicle,
-yellow for a vehicle waiting for a maintenance place, orange for work in
-progress, and grey for a mothballed vehicle; its tooltip names the state.
+yellow for a vehicle waiting for a maintenance place or replenishing its range,
+orange for work in progress, and grey for a mothballed vehicle; its tooltip
+names the state. A loose vehicle with no maintenance job but a future
+`vehicle_t::depot_release_time` is replenishing and is not yet available to a
+depot consist order.
 `gui_colorbox_t::draw` shows the tooltip for both framed and unframed boxes, so a
 plain colour box is still explained on mouseover. A mothballed vehicle's name uses
 `SYSCOL_TEXT_INACTIVE`.
+
+When `settings_t::get_simplified_maintenance()` is true, the Depot stock window
+greys the Availability and Since overhaul headers and values, replaces the
+availability bar with "n/a", sets the capacity readout to "n/a", and greys the
+maintenance-queue headers. The queue shows "Maintenance queue disabled in
+simplified maintenance mode." instead of "No maintenance jobs". The mothball
+control, the State box and replenishment states remain active.
 
 The mothball checkbox sends `TOOL_CHANGE_DEPOT` subcommand `'m'` with the
 vehicle's index in that list; `tool_change_depot_t::init` calls
@@ -273,6 +316,99 @@ solid black badge at the top-left of the vehicle image, with
 `SYSCOL_TD_TEXT_SELECTED` text. The badge is inside the cell, so the top of a
 scroll pane cannot clip it, and the black background keeps a thin serif digit
 legible.
+
+## Line management Fleet tab
+
+`schedule_list_gui_t` (`gui/schedule_list.cc`) adds maintenance controls to the
+line management window. The **Fleet** tab has a **Depot maintenance places per
+line** number input and Apply button. The number is
+`simline_t::max_convoys_at_depot`: the maximum number of the line's consists that
+may hold a maintenance place at one depot at the same time. The Apply button
+commits `TOOL_CHANGE_LINE` command `'D'`. The input and button are disabled while
+`settings_t::get_simplified_maintenance()` is true, with the tooltip "Disabled in
+simplified maintenance mode."
+
+The same tab has a **Vehicles due for overhaul** table. Each row is one vehicle
+for which `vehicle_t::is_overhaul_needed()` is true in a consist assigned to the
+line. The columns are Vehicle, Consist and Due. The Due cell names each exceeded
+limit: distance since the last overhaul against
+`vehicle_desc_t::get_max_distance_between_overhauls()`, months since the last
+overhaul against `vehicle_desc_t::get_max_months_between_overhauls()`, or
+takeoffs against `vehicle_desc_t::get_max_takeoffs()` for an aircraft. In
+simplified maintenance mode the table is replaced by the notice "Overhaul
+tracking is disabled in simplified maintenance mode."
+
+## Line management Depots tab
+
+The **Depots** tab lists each distinct depot in the line's schedule. The depot
+icon is a `button_t` of type `button_t::depot_automatic` with
+`depot_t::get_pos()` as its target position, so a left click moves the map and
+the pointer to the depot. The row also shows the depot name, its map
+coordinates, and the number of the line's consists currently in it.
+
+A queue line below the depot row reports the maintenance places in use and the
+total from `depot_t::count_in_progress_depot_jobs()` and the depot building's
+`get_max_vehicles_under_maintenance()`, the waiting and completed jobs in
+`depot_t::maintenance_queue`, and the number of loose vehicles in the depot. In
+simplified maintenance mode this line is replaced by the notice "Maintenance
+queue disabled in simplified maintenance mode."
+
+Each of the line's consists in the depot then has a row with an open-window
+button (`gui_convoi_button_t`), the consist name, its state and the remaining
+maintenance time. The state names are Stored, Maintenance, Overhaul, Entering
+depot, Leaving depot, Awaiting departure trigger, Replenishing, Shunting and In
+depot. A maintenance or overhaul row also shows how many of its vehicles are in
+progress, waiting and complete. A stored consist shows the remaining storage
+replenishment time from `convoi_t::arrival_time`, or "Ready" when the time has
+elapsed. The tab has an **Overhaul grouping percentage** number input and Apply
+button that commit `TOOL_CHANGE_LINE` command `'O'`; the value is
+`simline_t::overhaul_grouping_percentage`. The input and button are disabled in
+simplified maintenance mode.
+
+## Schedule range-stop markers
+
+`gui_schedule_entry_t::set_range_stop_marker(bool automatic, bool forced)` sets
+the marker on a schedule row. A forced range stop uses
+`skinverwaltung_t::refuel` image id 1 and the existing forced-stop tooltip. An
+automatic range stop uses image id 0 and a tooltip explaining that the
+remaining range does not reach the next replenishment point. A forced stop takes precedence; the
+image is visible while either state applies.
+
+`schedule_gui_stats_t::update_range_stop_markers()` recomputes the automatic
+markers on every draw from `range_stop_full_km`, `range_stop_remaining_km`,
+`range_stop_start_index` and `range_stop_start_reversed`. It walks one Expanded
+Sequence from the start visit with `schedule_t::increment_index()`. At each
+replenishment point it calls `schedule_t::find_next_replenishment_point()` and
+marks the point automatic when the distance to the next replenishment point
+exceeds the remaining range, or when there is no next replenishment point; an
+automatic point resets the remaining range to the full range. Otherwise the
+distance is subtracted from the remaining range. The row cache compares the new
+automatic and forced flags and only redraws the marker when they change.
+
+A consist-bound view sets the full range from `convoi_t::get_min_range()`, the
+remaining range from `convoi_t::get_min_remaining_range()`, the start visit from
+the consist's current schedule position and the direction from
+`convoi_t::get_reverse_schedule()`. A line-bound view sets the full range from
+`simline_t::get_min_range()` and starts at entry 0 with the full range. A line
+with no consist shows no automatic markers and displays "No consist assigned"
+in place of the range label, with a tooltip explaining why. A line whose consists
+have different minimum ranges displays "(advisory)" beside the range label and a
+tooltip stating that the markers use the most restrictive consist. Forced
+markers remain visible in both views.
+
+## Replacement timing
+
+`gui/replace_frame.cc` has three replacement timing controls:
+`replace_data_t::manual`, `replace_data_t::on_maintenance` and
+`replace_data_t::on_overhaul`. They are `button_t::square_state` controls that
+behave as one selection. The "Mark for replacing" button sends the selected
+value through `replace_data_t::sprintf_replace()` and
+`TOOL_CHANGE_CONVOI` command `'R'`. "Full replace" and "Replace but stay" always
+send `replace_data_t::immediate`, because those buttons perform the replacement
+at the depot immediately. The maintenance and overhaul choices are disabled
+while `settings_t::get_simplified_maintenance()` is true, with the tooltip
+"Disabled in simplified maintenance mode." `replace_data_t::on_replenish` is not
+offered because it has no trigger code.
 
 ## Settings dialogue tabs
 
