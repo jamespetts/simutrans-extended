@@ -1027,6 +1027,7 @@ public:
 	// changing the vehicle. The result is in ticks.
 	sint64 get_maintenance_duration() const;
 	sint64 get_overhaul_duration() const;
+	sint64 get_replenishment_duration() const;
 	sint64 get_overhaul_cost() const;
 	sint64 get_overhaul_or_upgrade_cost() const;
 	bool can_afford_overhaul() const;

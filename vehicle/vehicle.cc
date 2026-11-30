@@ -4276,6 +4276,15 @@ sint64 vehicle_t::get_overhaul_duration() const
 	return (welt->ticks_per_world_month * (sint64)desc->get_overhaul_month_tenths()) / 10u;
 }
 
+sint64 vehicle_t::get_replenishment_duration() const
+{
+	if (desc->get_range() == 0)
+	{
+		return 0;
+	}
+	return welt->get_seconds_to_ticks(desc->get_replenishment_seconds());
+}
+
 void vehicle_t::maintain()
 {
 	// Do not call replenish() recursively as this will trigger the wait

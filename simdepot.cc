@@ -406,7 +406,10 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		vehicle_t *v = vehicles_to_overhaul[i];
 		// Store the duration on the vehicle because the queue is filled after
 		// the routine-maintenance group has been released to another Convoy.
-		v->set_depot_job_duration(v->get_overhaul_duration());
+		// An overhaul visit also lasts at least the replenishment time.
+		const sint64 overhaul_duration = v->get_overhaul_duration();
+		const sint64 replenishment_duration = v->get_replenishment_duration();
+		v->set_depot_job_duration(overhaul_duration > replenishment_duration ? overhaul_duration : replenishment_duration);
 		if (!v->overhaul(acnv.get_rep()))
 		{
 			// The owner could no longer afford the overhaul. Leave the
@@ -419,8 +422,11 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 	for (auto veh : vehicles_to_maintain)
 	{
 		// Routine-maintenance duration uses active_service_time, which
-		// maintain() resets.
-		veh->set_depot_job_duration(veh->get_maintenance_duration());
+		// maintain() resets. A maintenance visit also lasts at least the
+		// replenishment time.
+		const sint64 maintenance_duration = veh->get_maintenance_duration();
+		const sint64 replenishment_duration = veh->get_replenishment_duration();
+		veh->set_depot_job_duration(maintenance_duration > replenishment_duration ? maintenance_duration : replenishment_duration);
 		veh->maintain();
 	}
 
@@ -1785,6 +1791,19 @@ void depot_t::queue_pool_vehicle_maintenance(vehicle_t *v, sint64 duration)
 	{
 		return;
 	}
+	if (duration <= 0)
+	{
+		// A vehicle moved to the Depot Vehicle Pool without maintenance work
+		// still needs its replenishment time in the depot. Record the
+		// completion time in depot_release_time, which is otherwise unused
+		// while the vehicle has no depot job.
+		const sint64 replenishment = v->get_replenishment_duration();
+		if (replenishment > 0)
+		{
+			v->set_depot_release_time(welt->get_ticks() + replenishment);
+		}
+		return;
+	}
 	v->set_depot_job(vehicle_t::depot_job_waiting, next_maintenance_queue_index++, duration);
 	maintenance_queue.append(v);
 	refresh_depot_queue();
@@ -2003,13 +2022,15 @@ void depot_t::try_assemble_depot_orders()
 			// The Lead Vehicle is still in works. The order may be satisfied by
 			// the pool alone, in which case a New Convoy departs and the
 			// Original Convoy stays with its Lead Vehicle.
+			const sint64 now = welt->get_ticks();
 			vector_tpl<vehicle_t*> available;
 			for (auto v : vehicles)
 			{
-				if (!v->has_depot_job() || v->is_depot_job_complete())
+				if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
 				{
-					available.append(v);
+					continue;
 				}
+				available.append(v);
 			}
 			if (try_form_new_convoy(cnv, order, available))
 			{
@@ -2192,13 +2213,15 @@ bool depot_t::try_assemble_convoy(convoihandle_t cnv)
 		return false;
 	}
 
+	const sint64 now = welt->get_ticks();
 	vector_tpl<vehicle_t*> available;
 	for (auto v : vehicles)
 	{
-		if (!v->has_depot_job() || v->is_depot_job_complete())
+		if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
 		{
-			available.append(v);
+			continue;
 		}
+		available.append(v);
 	}
 
 	vector_tpl<vehicle_t*> final_consist;

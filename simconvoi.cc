@@ -3403,6 +3403,15 @@ void convoi_t::enter_depot(depot_t *dep, uint16 flags)
 	// We must do this here, since this will not be stopping at a stop again for a while and may never run again.
 	book_fuel_consumption();
 
+	// Only a storage visit uses the arrival time for the depot replenishment
+	// timer. A maintenance, overhaul or replacement visit must not inherit an
+	// earlier stop's arrival time and report an early range restoration.
+	arrival_time = WAIT_INFINITE;
+	if (flags & schedule_entry_t::store)
+	{
+		arrival_time = welt->get_ticks();
+	}
+
 	if(front()->get_waytype() == track_wt || front()->get_waytype()  == tram_wt || front()->get_waytype() == maglev_wt || front()->get_waytype() == monorail_wt)
 	{
 		rail_vehicle_t* w = (rail_vehicle_t*)front();
@@ -3499,6 +3508,47 @@ void convoi_t::start(depot_t* dep)
 {
 	if(state == INITIAL || state == ROUTING_1 || state == ROUTE_JUST_FOUND)
 	{
+		if (state == INITIAL && arrival_time != WAIT_INFINITE)
+		{
+			// A storage visit replenishes the range of every ranged vehicle
+			// once the consist has remained in the depot for the limiting
+			// replenishment time. Starting earlier leaves the counters
+			// unchanged and reports the remaining range.
+			const uint32 replenishment_seconds = get_limiting_replenishment_time();
+			if (replenishment_seconds > 0)
+			{
+				bool any_needs_replenishment = false;
+				for (uint8 i = 0; i < vehicle_count; i++)
+				{
+					if (vehicle[i]->get_desc()->get_range() > 0 && vehicle[i]->get_km_since_last_replenish() > 0)
+					{
+						any_needs_replenishment = true;
+						break;
+					}
+				}
+
+				const sint64 now = welt->get_ticks();
+				const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
+				if (any_needs_replenishment && now - arrival_time < required)
+				{
+					cbuffer_t buf;
+					buf.printf(translator::translate("Consist %s leaves the depot before its range is fully replenished; %u km of range remain."), get_name(), get_min_remaining_range());
+					const koord3d message_pos = dep ? dep->get_pos() : front()->get_pos();
+					welt->get_message()->add_message(buf, message_pos.get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
+				}
+				else if (any_needs_replenishment)
+				{
+					for (uint8 i = 0; i < vehicle_count; i++)
+					{
+						if (vehicle[i]->get_desc()->get_range() > 0)
+						{
+							vehicle[i]->reset_replenishment();
+						}
+					}
+				}
+			}
+			arrival_time = WAIT_INFINITE;
+		}
 
 		// set home depot to location of depot convoi is leaving
 		if(route.empty())
