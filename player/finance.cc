@@ -132,10 +132,10 @@ void finance_t::calc_finance_history()
 			mexpenditure += veh_month[tt][0][i];
 			expenditure  += veh_year[ tt][0][i];
 		}
-		// Staff costs sit after the carry-over records, so the loop above cannot
-		// reach them. They are operating expenditure all the same.
-		mexpenditure += veh_month[tt][0][ATV_STAFF_COST];
-		expenditure  += veh_year[ tt][0][ATV_STAFF_COST];
+		// Staff and fuel costs sit after the carry-over records, so the loop
+		// above cannot reach them. They are operating expenditure all the same.
+		mexpenditure += veh_month[tt][0][ATV_STAFF_COST] + veh_month[tt][0][ATV_FUEL_COST];
+		expenditure  += veh_year[ tt][0][ATV_STAFF_COST] + veh_year[ tt][0][ATV_FUEL_COST];
 		veh_month[tt][0][ATV_EXPENDITURE] = mexpenditure;
 		veh_year[ tt][0][ATV_EXPENDITURE] = expenditure;
 		veh_month[tt][0][ATV_OPERATING_PROFIT] = veh_month[tt][0][ATV_REVENUE] + mexpenditure;
@@ -1192,6 +1192,7 @@ void finance_t::roll_history_month()
 			}
 		}
 		veh_month[tt][0][ATV_STAFF_COST] = 0;
+		veh_month[tt][0][ATV_FUEL_COST] = 0;
 	}
 }
 
@@ -1222,6 +1223,7 @@ void finance_t::roll_history_year()
 			}
 		}
 		veh_year[tt][0][ATV_STAFF_COST] = 0;
+		veh_year[tt][0][ATV_FUEL_COST] = 0;
 	}
 }
 
@@ -1338,7 +1340,9 @@ void finance_t::export_to_cost_month(sint64 finance_history_month[][OLD_MAX_PLAY
 	calc_finance_history();
 	for(int i=0; i<OLD_MAX_PLAYER_HISTORY_MONTHS; ++i){
 		finance_history_month[i][COST_CONSTRUCTION] = veh_month[TT_ALL][i][ATV_CONSTRUCTION_COST];
-		finance_history_month[i][COST_VEHICLE_RUN]  = veh_month[TT_ALL][i][ATV_RUNNING_COST] + veh_month[TT_ALL][i][ATV_VEHICLE_MAINTENANCE];
+		finance_history_month[i][COST_VEHICLE_RUN]  = veh_month[TT_ALL][i][ATV_RUNNING_COST]
+			+ veh_month[TT_ALL][i][ATV_VEHICLE_MAINTENANCE]
+			+ veh_month[TT_ALL][i][ATV_FUEL_COST];
 		finance_history_month[i][COST_NEW_VEHICLE]  = veh_month[TT_ALL][i][ATV_NEW_VEHICLE];
 		finance_history_month[i][COST_INCOME]       = veh_month[TT_ALL][i][ATV_REVENUE_TRANSPORT];
 		finance_history_month[i][COST_MAINTENANCE]  = veh_month[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE]
@@ -1368,7 +1372,9 @@ void finance_t::export_to_cost_year( sint64 finance_history_year[][OLD_MAX_PLAYE
 	calc_finance_history();
 	for(int i=0; i<OLD_MAX_PLAYER_HISTORY_YEARS; ++i){
 		finance_history_year[i][COST_CONSTRUCTION] = veh_year[TT_ALL][i][ATV_CONSTRUCTION_COST];
-		finance_history_year[i][COST_VEHICLE_RUN]  = veh_year[TT_ALL][i][ATV_RUNNING_COST] + veh_month[TT_ALL][i][ATV_VEHICLE_MAINTENANCE];
+		finance_history_year[i][COST_VEHICLE_RUN]  = veh_year[TT_ALL][i][ATV_RUNNING_COST]
+			+ veh_year[TT_ALL][i][ATV_VEHICLE_MAINTENANCE]
+			+ veh_year[TT_ALL][i][ATV_FUEL_COST];
 		finance_history_year[i][COST_NEW_VEHICLE]  = veh_year[TT_ALL][i][ATV_NEW_VEHICLE];
 		finance_history_year[i][COST_INCOME]       = veh_year[TT_ALL][i][ATV_REVENUE_TRANSPORT];
 		finance_history_year[i][COST_MAINTENANCE]  = veh_year[TT_ALL][i][ATV_INFRASTRUCTURE_MAINTENANCE]

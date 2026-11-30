@@ -133,6 +133,7 @@ static char const* const spec_table_first_col_text[gui_convoy_spec_table_t::MAX_
 	"can_upgrade",
 	"Maintenance cost per km", // Distance-based vehicle maintenance
 	"Fixed maintenance per month", // Monthly vehicle maintenance
+	"Fuel cost per km", // Fuel and electricity cost
 	"maintenance_interval",
 	"max_overhauls_interval",
 	"initial_overhaul_cost",
@@ -181,6 +182,7 @@ static const skin_desc_t *get_spec_row_symbol(uint8 row)
 		case gui_convoy_spec_table_t::SPEC_RUNNING_COST:
 		case gui_convoy_spec_table_t::SPEC_FIXED_COST:
 		case gui_convoy_spec_table_t::SPEC_MAINTENANCE_INTERVAL: return skinverwaltung_t::vehicle_maintenance;
+		case gui_convoy_spec_table_t::SPEC_FUEL_COST:           return skinverwaltung_t::vehicle_fuel;
 		case gui_convoy_spec_table_t::SPEC_OVERHAUL_INTERVAL:
 		case gui_convoy_spec_table_t::SPEC_OVERHAUL_COST:       return skinverwaltung_t::vehicle_overhaul;
 		case gui_convoy_spec_table_t::SPEC_NEED_STAFF:          return skinverwaltung_t::vehicle_staff;
@@ -1106,6 +1108,9 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 		const bool maintenance_disabled = simplified_maintenance
 			&& (i == SPEC_MAINTENANCE_INTERVAL || i == SPEC_OVERHAUL_INTERVAL || i == SPEC_OVERHAUL_COST);
 		gui_table_header_t *spec_header = add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
+		if (i == SPEC_FUEL_COST) {
+			spec_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre at the vehicle's calibration speed."));
+		}
 		if (maintenance_disabled) {
 			spec_header->set_color(SYSCOL_TEXT_INACTIVE);
 			spec_header->set_tooltip(simplified_tooltip);
@@ -1198,6 +1203,22 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 							lb->set_color(SYSCOL_TEXT_WEAK);
 						}
 						break;
+					case SPEC_FUEL_COST:
+					{
+						const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit() * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
+						if (fuel_cost_per_km > 0) {
+							lb->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
+							if (veh_type->get_calibration_speed() > 0) {
+								lb->buf().printf(" @ %u km/h", veh_type->get_calibration_speed());
+							}
+							total += fuel_cost_per_km;
+						}
+						else {
+							lb->buf().append("-");
+							lb->set_color(SYSCOL_TEXT_WEAK);
+						}
+						break;
+					}
 					case SPEC_VALUE:
 						lb->buf().append_money(cnv->get_vehicle(j)->calc_sale_value() / 100.0);
 						break;
@@ -1320,6 +1341,14 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					td->buf().append_money(cnv->get_running_cost() / 100.0, "/km"); break;
 				case SPEC_FIXED_COST:
 					td->buf().append_money(world()->calc_adjusted_monthly_figure(cnv->get_fixed_cost()) / 100.0, "/"); td->buf().append(translator::translate("month")); break;
+				case SPEC_FUEL_COST:
+					if (total > 0) {
+						td->buf().append_money(total / 100.0, "/km");
+					}
+					else {
+						td->buf().append("-");
+					}
+					break;
 				case SPEC_VALUE:
 					td->buf().append_money(cnv->get_purchase_cost() / 100.0); break;
 				case SPEC_MAINTENANCE_INTERVAL:
@@ -2341,6 +2370,25 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 			add_component(&lb_running_cost_diff);
 		}
 		end_table();
+		new_component<gui_fill_t>();
+
+		gui_table_header_t *fuel_header = new_component<gui_table_header_t>("Fuel cost per km", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		fuel_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre at the vehicle's calibration speed."));
+		{
+			gui_label_buf_t *fuel_label = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit() * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
+			if (fuel_cost_per_km > 0) {
+				fuel_label->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
+				if (veh_type->get_calibration_speed() > 0) {
+					fuel_label->buf().printf(" @ %u km/h", veh_type->get_calibration_speed());
+				}
+			}
+			else {
+				fuel_label->buf().append("-");
+				fuel_label->set_color(SYSCOL_TEXT_WEAK);
+			}
+			fuel_label->update();
+		}
 		new_component<gui_fill_t>();
 
 		new_component<gui_table_header_t>("Fixed maintenance per month", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);

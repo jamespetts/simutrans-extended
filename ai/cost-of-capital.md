@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24)
+verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24); fuel graph and accrual fuel/staff inclusion (2026-11-30 working tree)
 ---
 # Cost of capital
 
@@ -350,8 +350,10 @@ charge, operating profit after depreciation, interest, tax paid, and profit afte
 and tax for the selected year or month and the previous one. The accrual table also has a
 `Current` column with cash balance, vehicles at sale value, infrastructure at book value,
 Secured Debt, Overdraft and equity. Each profit-and-loss row has a button that toggles that series on the
-accrual graph. The transport-type selector applies only to the cash basis and is disabled on
-the accrual basis. The Net Wealth line is cash plus vehicle value and does not deduct debt.
+accrual graph. The cash table has a Fuel button and a fuel series in its chart; the accrual
+operating-costs row includes both fuel and staff costs. The transport-type selector applies
+only to the cash basis and is disabled on the accrual basis. The Net Wealth line is cash plus
+vehicle value and does not deduct debt.
 
 ## Open questions
 

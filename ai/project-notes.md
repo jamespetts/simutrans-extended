@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion (2026-11-30 working tree)
 ---
 # Project general notes
 
@@ -40,6 +40,9 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 only) Vehicle purchases are capital expenditure; all later vehicle work (maintenance,
   overhauls, automatic upgrades) is revenue expenditure, never capitalised. Rule:
   [ex-15 economy registry](ex-15/economy-and-vehicles.md). [RECOLLECTION:2026-11-24 user statement]
+- (ex-15 only) Fuel is booked to `ATV_FUEL_COST` by `vehicle_t::book_fuel_consumption`; staff
+  is booked to `ATV_STAFF_COST`. Both are included in `ATV_EXPENDITURE`, so accrual operating
+  costs include them. [CODE 2026-11-30 working tree]
 
 - Use simrand() for a random number with a seed that can be synchronised among server/clients in a network game (i.e. for
   all RNG that needs to be deterministic among clients/server in a network game to stay in sync). Use sim_async_rand()

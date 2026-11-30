@@ -232,6 +232,11 @@ void player_t::book_staff_costs(const sint64 amount, const waytype_t wt)
 	finance->book_staff_costs(amount, wt);
 }
 
+void player_t::book_fuel_costs(const sint64 amount, const waytype_t wt)
+{
+	finance->book_fuel_costs(amount, wt);
+}
+
 void player_t::book_convoy_distance(const sint64 distance, const waytype_t wt, uint8 vehicle_count)
 {
 	finance->book_convoy_distance(distance, wt, vehicle_count);

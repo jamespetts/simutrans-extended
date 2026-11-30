@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29)
+verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29); ATV_FUEL_COST, fuel booking and accounting-type load compatibility (2026-11-30 working tree)
 ---
 # Economy, finance & passengers
 
@@ -96,7 +96,9 @@ display. All money paths work in Simucents. [CODE]
 - `account_balance`, the cash position, which may be negative;
 - the history arrays `com_month[26][ATC_MAX]`, `com_year[26][ATC_MAX]` for company-wide
   entries and `veh_month[TT_MAX][26][ATV_MAX]`, `veh_year[TT_MAX][26][ATV_MAX]` for entries
-  distinguished by transport type (`finance_t::transport_type`, not `waytype_t`);
+  distinguished by transport type (`finance_t::transport_type`, not `waytype_t`). The saved
+  `max_atc` and `max_atv` counts let a build load a file with a different number of accounting
+  types: extra entries are skipped and missing entries stay zero;
 - `maintenance[TT_MAX][MS_COUNT]` (`maintenance_series` in `player/maintenance_series.h`), the
   recurring map-object maintenance in nominal thousandths of a Simucent, split into the
   `MS_BUILDINGS` and `MS_INFRASTRUCTURE` price series; the month change applies each series
@@ -117,9 +119,12 @@ display. All money paths work in Simucents. [CODE]
 
 Booking methods are inline in `finance.h` (`book_revenue`, `book_running_costs`,
 `book_new_vehicle`, `book_construction_costs`, `book_maintenance`, `book_way_renewal`,
-`book_interest`, `book_tax`, ...). Each adjusts the current month and current year entry and,
-for a cash amount, `account_balance`. `player_t` wraps them for the paths that also need a
-Money Message ([cost-of-capital](cost-of-capital.md)) or an asset update. [CODE]
+`book_interest`, `book_tax`, `book_staff_costs`, `book_fuel_costs`, ...). Each adjusts the
+current month and current year entry and, for a cash amount, `account_balance`. `player_t`
+wraps them for the paths that also need a Money Message
+([cost-of-capital](cost-of-capital.md)) or an asset update. Fuel and electricity are booked to
+`ATV_FUEL_COST` by `vehicle_t::book_fuel_consumption` when a consist reaches a halt or enters a
+depot; that charge is part of `ATV_EXPENDITURE`. [CODE]
 
 `finance_t::new_month` performs, in order: `calc_finance_history` (derives the aggregate
 entries: revenue, expenditure, operating profit, profit, margin, net wealth), the monthly
@@ -131,7 +136,7 @@ vehicle value with `player_t::calc_assets`,
 recalculates the Credit Limits and the Credit Rating, and raises the insolvency warnings.
 [CODE]
 
-Interest, tax, maintenance and staff costs are booked as negative amounts, so an expense
+Interest, tax, maintenance, staff and fuel costs are booked as negative amounts, so an expense
 reduces `account_balance` and the profit entries directly. [CODE]
 
 **Credit Limits.** `finance_t::calc_credit_limits` sets a negative hard limit as the worse

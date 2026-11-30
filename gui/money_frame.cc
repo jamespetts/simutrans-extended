@@ -57,7 +57,7 @@ static vector_tpl<sint32> bFilterStates;
 
 #define BUTTONSPACE max(D_BUTTON_HEIGHT, LINESPACE)
 
-#define FINANCE_TABLE_ROWS 14
+#define FINANCE_TABLE_ROWS 15
 
 static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 {
@@ -80,7 +80,8 @@ static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 	"Margin (%%)",
 	"Mail-km",
 	"Freight-km",
-	"Staff"
+	"Staff",
+	"Fuel"
 };
 
 static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
@@ -104,7 +105,8 @@ static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
   "Percentage of revenue retained as profit",
   "A measure of the amount of mail transported, expressed in tonne-kilometre",
   "A measure of the amount of freight transported, expressed in tonne-kilometre",
-  "Staff costs per month"
+  "Staff costs per month",
+  "Fuel and electricity costs"
 };
 
 
@@ -129,7 +131,8 @@ static const uint8 cost_type_color[MAX_PLAYER_COST_BUTTON] =
 	COL_MARGIN,
 	COL_TRANSPORTED,
 	COL_BROWN,
-	COL_DARK_SLATEBLUE
+	COL_DARK_SLATEBLUE,
+	COL_DARK_TURQUOISE
 };
 
 
@@ -155,6 +158,7 @@ static const uint8 cost_type[3*MAX_PLAYER_COST_BUTTON] =
 	ATV_TRANSPORTED_MAIL,           TT_ALL, gui_chart_t::TON_KM_MAIL,  // all transported mail
 	ATV_TRANSPORTED_GOOD,           TT_ALL, gui_chart_t::TON_KM,   // all transported goods
 	ATV_STAFF_COST,                 TT_ALL, gui_chart_t::MONEY,    // Staff costs
+	ATV_FUEL_COST,                  TT_ALL, gui_chart_t::MONEY,    // Fuel and electricity costs
 };
 
 static const sint8 cell_to_buttons[] =
@@ -172,7 +176,8 @@ static const sint8 cell_to_buttons[] =
 	9,  -1,  -1,  14,  -1,
 	10, -1,  -1,  15,  -1,
 	17,  -1,  -1,  16,  -1,
-	18,  -1,  -1,  -1,  -1
+	18,  -1,  -1,  -1,  -1,
+	20,  -1,  -1,  -1,  -1
 };
 
 
@@ -210,7 +215,9 @@ static const uint16 label_type[] =
 	TT_MAX, ATC_NETWEALTH,                  0, gui_chart_t::MONEY,
 	TT_MAX, ATC_SOFT_CREDIT_LIMIT,          0, gui_chart_t::MONEY,
 	TT_MAX, ATC_HARD_CREDIT_LIMIT,          0, gui_chart_t::MONEY,
-	TT_ALL, ATV_PROFIT_MARGIN,              0, gui_chart_t::PERCENT
+	TT_ALL, ATV_PROFIT_MARGIN,              0, gui_chart_t::PERCENT,
+	TT_ALL, ATV_FUEL_COST,                  0, gui_chart_t::MONEY,
+	TT_ALL, ATV_FUEL_COST,                  1, gui_chart_t::MONEY
 };
 
 static const sint8 cell_to_moneylabel[] =
@@ -229,6 +236,7 @@ static const sint8 cell_to_moneylabel[] =
 	-1,  20,  21,  -1,  30,
 	-1,  22,  23,  -1,  31,
 	-1,  24,  25,  -1,  -1,
+	-1,  32,  33,  -1,  -1
 };
 
 
@@ -313,7 +321,7 @@ static const uint8 accrual_pl_color[money_frame_t::ACCRUAL_PL_ROWS] =
 static const char *const accrual_pl_tooltip[money_frame_t::ACCRUAL_PL_ROWS] =
 {
 	"Operating revenue from passenger, mail and goods transport",
-	"Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls",
+	"Distance-based vehicle maintenance, fixed vehicle maintenance, fuel, staff, infrastructure maintenance and tolls",
 	"Revenue less operating costs",
 	"Pooled depreciation charge; no cash effect",
 	"Operating profit less the depreciation charge",

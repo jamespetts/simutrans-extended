@@ -229,6 +229,14 @@ public:
 	void book_staff_costs(const sint64 amount, const waytype_t wt=ignore_wt);
 
 	/**
+	 * Adds vehicle fuel and electricity costs to accounting statistics and the
+	 * cash balance.
+	 * @param amount How much does it cost
+	 * @param wt type of transport used for accounting statistics
+	 */
+	void book_fuel_costs(const sint64 amount, const waytype_t wt=ignore_wt);
+
+	/**
 	 * Adds traveled distance of convoy/vehicle to player statistics.
 	 * @param travel distance of convoy
 	 * @param wt type of transport used for accounting statistics

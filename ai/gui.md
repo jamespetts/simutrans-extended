@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree)
 ---
 # GUI
 
@@ -224,9 +224,11 @@ text without an icon.
 `gui_convoy_spec_table_t` (gui/convoi_detail_t.*) uses
 `gui_table_header_with_symbol_t` for the first-column row labels that have a
 specification symbol: range, replenishment time, power, fuel per km,
-distance-based and fixed maintenance cost, maintenance interval, overhaul
-interval, overhaul cost, staff cost and value. The fuel per km row also draws
-the traction-specific fuel symbol in each vehicle cell. The staff cost row shows
+distance-based maintenance cost, fixed maintenance cost, fuel cost, maintenance
+interval, overhaul interval, overhaul cost, staff cost and value. The fuel per
+km row also draws the traction-specific fuel symbol in each vehicle cell; the
+fuel cost row shows the same cost per kilometre and calibration speed as the
+depot specification. The staff cost row shows
 each vehicle's monthly wage and the consist total in the summary column. It is
 preceded by one row per staff type used by the consist, showing the paid
 headcount per vehicle (`convoi_t::get_vehicle_staff_count()`) and the consist

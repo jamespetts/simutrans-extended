@@ -4626,8 +4626,13 @@ void vehicle_t::book_fuel_consumption()
 	// For battery traction, this is the electricity cost scaled up by the
 	// battery round-trip efficiency (vehicle_desc_t::get_fuel_cost_per_unit).
 	const sint64 fuel_cost_per_unit = desc->get_fuel_cost_per_unit();
+	const sint64 fuel_cost = -(fuel_cost_per_unit * fuel_used_this_trip) / welt->get_settings().get_fuel_unit_cost_divider();
 
-	cnv->book(-(fuel_cost_per_unit * fuel_used_this_trip) / welt->get_settings().get_fuel_unit_cost_divider(), convoi_t::CONVOI_OPERATIONS); // TODO: Consider whether to have fuel as a separate category to running (maintenance) costs
+	cnv->book(fuel_cost, convoi_t::CONVOI_OPERATIONS);
+	if (cnv->get_owner() != NULL)
+	{
+		cnv->get_owner()->book_fuel_costs(fuel_cost, desc->get_waytype());
+	}
 
 	fuel_used_this_trip = 0;
 }

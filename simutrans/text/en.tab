@@ -7514,8 +7514,8 @@ Distance-based vehicle maintenance cost per km
 Distance-based vehicle maintenance cost per km
 Fixed vehicle maintenance per month
 Fixed vehicle maintenance per month
-Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls
-Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls
+Distance-based vehicle maintenance, fixed vehicle maintenance, fuel, staff, infrastructure maintenance and tolls
+Distance-based vehicle maintenance, fixed vehicle maintenance, fuel, staff, infrastructure maintenance and tolls
 Return this vehicle to service and charge one month of fixed maintenance.
 Return this vehicle to service and charge one month of fixed maintenance.
 Take this vehicle out of service and charge one month of fixed maintenance.
@@ -7524,3 +7524,11 @@ Mothball or return this vehicle to service. Each transition charges one month's 
 Mothball or return this vehicle to service. Each transition charges one month's fixed maintenance.
 One month's fixed maintenance, charged when the vehicle is mothballed or returned to service.
 One month's fixed maintenance, charged when the vehicle is mothballed or returned to service.
+Fuel cost per km
+Fuel cost per km
+Fuel
+Fuel
+Fuel and electricity costs
+Fuel and electricity costs
+Fuel or electricity cost per kilometre at the vehicle's calibration speed.
+Fuel or electricity cost per kilometre at the vehicle's calibration speed.

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -87,7 +87,9 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - GUI: convoy detail maintenance tab — per-vehicle rows: last overhaul date and count; the
   overhaul counter closest to its limit, whether distance, months or flight cycles; the
   three-segment overhaul bar; cost and delta percentage; do_not_overhaul and
-  do_not_auto_upgrade toggles; and the auto-upgrade target. The
+  do_not_auto_upgrade toggles; and the auto-upgrade target. The maintenance tab and the costs
+  table show the vehicle's fuel cost per km, using the same `fuel.tab` calculation as the
+  depot specification. The
   [depot vehicle specification](../gui.md#depot-vehicle-specification) shows the initial
   overhaul cost, one overhaul interval row for each configured limit and the current count
   against each configured limit for an existing vehicle.
@@ -191,6 +193,10 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - `vehicle_t::calc_fuel_consumption` / consume_fuel / book_fuel_consumption; .dat fuel_per_km,
   calibration_speed, cut_off_speed (two-stage formula
   [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg183022.html]).
+  `book_fuel_consumption` books the cost to `convoi_t::CONVOI_OPERATIONS` and to the owner's
+  `ATV_FUEL_COST` through `player_t::book_fuel_costs`. `ATV_FUEL_COST` is part of
+  `ATV_EXPENDITURE`, so accrual operating costs include it; the cash accounting
+  `COST_VEHICLE_RUN` line also includes it and the finance window has a separate Fuel graph.
 - Design decision: static averaged calibration preferred over full dynamic simulation (dynamic-only
   would misprice low-power vehicles)
   [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg174482.html].
