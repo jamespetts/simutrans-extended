@@ -1413,29 +1413,6 @@ const char *air_vehicle_t::is_deletable(const player_t *player)
 	return NULL;
 }
 
-bool air_vehicle_t::is_overhaul_needed() const
-{
-	if (desc->get_max_takeoffs() > 0)
-	{
-		return number_of_takeoffs > desc->get_max_takeoffs() || vehicle_t::is_overhaul_needed();
-	}
-	return vehicle_t::is_overhaul_needed();
-}
-
-bool air_vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
-{
-	if (percentage == 0)
-	{
-		return false;
-	}
-	if (desc->get_max_takeoffs() > 0
-		&& (uint64)number_of_takeoffs * 100 >= (uint64)desc->get_max_takeoffs() * percentage)
-	{
-		return true;
-	}
-	return vehicle_t::is_overhaul_nearly_due(percentage);
-}
-
 uint8 air_vehicle_t::get_availability() const
 {
 	if (welt->get_settings().get_simplified_maintenance())

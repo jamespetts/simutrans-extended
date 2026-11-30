@@ -47,7 +47,7 @@
 // only maintained, and the due overhauls that the owner cannot currently afford.
 static void classify_vehicle_for_maintenance(vehicle_t *v, vector_tpl<vehicle_t*> &overhaul, vector_tpl<vehicle_t*> &maintain, vector_tpl<vehicle_t*> *unaffordable)
 {
-	if (v->is_overhaul_needed() && !v->get_do_not_overhaul())
+	if (v->is_overhaul_due() && !v->get_do_not_overhaul())
 	{
 		if (v->can_afford_overhaul())
 		{

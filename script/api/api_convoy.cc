@@ -454,7 +454,7 @@ SQInteger convoy_get_vehicle_snapshot(HSQUIRRELVM vm)
 		set_slot(vm, "do_not_auto_upgrade", v->get_do_not_auto_upgrade());
 		set_slot(vm, "mothballed", v->get_is_mothballed());
 		set_slot(vm, "maintenance_needed", v->is_maintenance_needed());
-		set_slot(vm, "overhaul_needed", v->is_overhaul_needed());
+		set_slot(vm, "overhaul_needed", v->is_overhaul_due());
 		sq_arrayappend(vm, -2);
 	}
 	return 1;
@@ -727,7 +727,7 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 	/**
 	 * @returns true if any vehicle in this consist needs an overhaul
 	 */
-	register_method(vm, &convoi_t::is_overhaul_needed, "needs_overhaul");
+	register_method(vm, &convoi_t::is_overhaul_due, "needs_overhaul");
 	/**
 	 * @returns remaining service wait in ticks for a convoy in the maintenance,
 	 * overhaul or replenishing state, or -1 in any other state

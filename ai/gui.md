@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree)
 ---
 # GUI
 
@@ -82,7 +82,7 @@ The specification below the depot vehicle list is `gui_vehicle_spec_t`
 (gui/components/gui_convoy_assembler.*). The main view has three columns:
 technical data on the left, prices in the middle and operational data on the
 right. The prices column shows the purchase price, or the upgrade price or
-resale value according to the selected action, then running and fixed
+resale value according to the selected action, then distance-based and fixed
 maintenance, fuel cost, the staff cost and the initial overhaul cost. The staff cost is followed by one row per staff type with the paid
 headcount and monthly wage. Headcount is
 `vehicle_desc_t::get_staff_hundredths()` rounded up per type plus
@@ -91,10 +91,14 @@ headcount and monthly wage. Headcount is
 
 The operational column shows the introduction and retirement dates, an
 availability bar with the numeric availability, the way constraints and, when
-the descriptor provides them, the minimum availability, the overhaul and
-maintenance intervals and the replenishment time for vehicles with a non-zero
-range. For a vehicle hovered in a depot convoy,
-availability is the vehicle instance's `vehicle_t::get_availability()`; for a
+the descriptor provides them, the minimum availability, one overhaul interval
+row for each configured limit, the maintenance interval and the replenishment
+time for vehicles with a non-zero range. The overhaul interval rows show the
+distance limit in kilometres, the time limit in months and the aircraft
+flight-cycle limit in flight cycles, where a flight cycle is one takeoff and
+landing. A descriptor limit of 0 disables that limit. For a vehicle hovered in a
+depot convoy, availability is the vehicle instance's
+`vehicle_t::get_availability()`; for a
 vehicle in the purchase list it is
 `vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
 the capacity, loading time and catering table span the full width below the three
@@ -109,29 +113,32 @@ them at the start of `update()` and in its destructor, because the text areas
 hold pointers to those buffers.
 
 `gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT`
-and 21 label rows plus `D_MARGIN_BOTTOM`. The extra row and margin keep the
-common three-column specification, including an overcrowded-capacity row, from
-showing a vertical scrollbar at the default window size. Taller specifications
-still scroll inside the fixed viewport.
+and 25 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row
+per configured limit (distance, time and flight cycles), one extra row and the
+margin, keeping the common three-column specification, including an
+overcrowded-capacity row, from showing a vertical scrollbar at the default
+window size. Taller specifications still scroll inside the fixed viewport.
 
 `gui_vehicle_spec_t` also shows rows describing the condition of the hovered
 vehicle when it is an existing `vehicle_t` in a consist in the depot. The rows
 show the last overhaul date and count (`vehicle_t::get_overhaul_time()`,
-`vehicle_t::get_overhaul_count()`), the distance or takeoff count since the last
-overhaul, the distance since the last maintenance
-(`vehicle_t::get_km_since_last_maintenance()`) and since the last replenishment
-(`vehicle_t::get_km_since_last_replenishment()`), the remaining range for a
-vehicle with a non-zero `vehicle_desc_t::get_range()`, whether
-`vehicle_t::is_overhaul_needed()` is true, and a `Mothballed` row when
+`vehicle_t::get_overhaul_count()`); for each configured overhaul limit, the
+current count against that limit (`vehicle_t::get_km_since_last_overhaul()`,
+`vehicle_t::get_months_since_last_overhaul()` and
+`vehicle_t::get_takeoffs_since_last_overhaul()`); the distance since the last
+maintenance (`vehicle_t::get_km_since_last_maintenance()`) and since the last
+replenishment (`vehicle_t::get_km_since_last_replenishment()`); the remaining
+range for a vehicle with a non-zero `vehicle_desc_t::get_range()`; whether
+`vehicle_t::is_overhaul_due()` is true; and a `Mothballed` row when
 `vehicle_t::get_is_mothballed()` is true. A vehicle in the purchase list has no
 instance and shows only the descriptor values.
 
 When `settings_t::get_simplified_maintenance()` is true, the availability row
 shows the disabled notice instead of the availability bar, and the overhaul
-interval, maintenance interval, minimum availability, initial overhaul cost,
-last overhaul, since-last-overhaul, since-last-maintenance and Overhaul due
-cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in simplified
-maintenance mode." Replenishment rows remain active because replenishment is
+interval rows, maintenance interval, minimum availability, initial overhaul
+cost, last overhaul, Next overhaul rows, since-last-maintenance and
+Overhaul due cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in
+simplified maintenance mode." Replenishment rows remain active because replenishment is
 independent of maintenance.
 
 For a consist in the depot, the `Range` row shows
@@ -178,9 +185,10 @@ palette. A theme without a symbol shows the text without it, and rows without a
 symbol keep an empty icon cell so the columns stay aligned.
 
 `gui_vehicle_spec_scrollpane_t` wraps the specification in a fixed-height
-vertical scroll pane. Its height is `max(D_DEFAULT_HEIGHT/2, D_LABEL_HEIGHT*20)`,
-so a taller specification scrolls instead of increasing the depot window's
-minimum height or overflowing its bottom. It does not show a horizontal
+vertical scroll pane. Its height is
+`max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 25 + D_MARGIN_BOTTOM)`, so a taller
+specification scrolls instead of increasing the depot window's minimum height or
+overflowing its bottom. It does not show a horizontal
 scrollbar. Its minimum width is the specification content width plus `D_H_SPACE`,
 so the frame widens to fit the three columns instead of clipping or scrolling
 sideways.
@@ -215,13 +223,20 @@ text without an icon.
 
 `gui_convoy_spec_table_t` (gui/convoi_detail_t.*) uses
 `gui_table_header_with_symbol_t` for the first-column row labels that have a
-specification symbol: range, replenishment time, power, fuel per km, running and
-fixed cost, maintenance interval, overhaul interval, overhaul cost, staff cost
-and value. The fuel per km row also draws the traction-specific fuel symbol in
-each vehicle cell. The staff cost row shows each vehicle's monthly wage and the
-convoy total in the summary column. `gui_vehicle_maintenance_t` uses
+specification symbol: range, replenishment time, power, fuel per km,
+distance-based and fixed maintenance cost, maintenance interval, overhaul
+interval, overhaul cost, staff cost and value. The fuel per km row also draws
+the traction-specific fuel symbol in each vehicle cell. The staff cost row shows
+each vehicle's monthly wage and the consist total in the summary column. It is
+preceded by one row per staff type used by the consist, showing the paid
+headcount per vehicle (`convoi_t::get_vehicle_staff_count()`) and the consist
+total (`convoi_t::get_staff_count()`); the total rounds the combined hundredths
+once per type, so it can differ from the sum of the vehicle cells.
+`gui_vehicle_maintenance_t` uses
 `gui_availability_bar_t` for the per-vehicle availability bar, beside the
-numeric percentage.
+numeric percentage. Its overhaul-progress row is labelled **Next overhaul**;
+the tooltip explains that the row shows the counter closest to its limit as
+current / limit and that the bar shows the proportion of that limit used.
 
 The fuel-symbol choice is shared with the depot specification through
 `get_vehicle_fuel_symbol` (simskin.*), so both windows use the same
@@ -244,9 +259,15 @@ The **Depot stock** button in `depot_frame_t` opens `depot_stock_frame_t`
 (gui/depot_frame.cc). The window has two scroll areas that expand when the window
 is enlarged. The first shows one compact row per vehicle in `depot_t::vehicles`,
 the depot's loose vehicle list: the vehicle's own side-view image in its current
-livery, the vehicle name, an availability bar and percentage, the distance since
-the last overhaul, a colour-coded state box, and a mothball checkbox with one
-month's fixed cost beside it. The name cell starts at a minimum width and takes any
+livery, the vehicle name, an availability bar and percentage, the overhaul
+counter closest to its own limit (distance, months or flight cycles), a
+colour-coded state box, and a mothball checkbox with one month's fixed
+maintenance beside it. The Since overhaul cell shows the counter with the greatest fraction
+of its limit and names that limit's unit. It uses `COL_DANGER` when
+`vehicle_t::is_overhaul_due()` is true. Its tooltip repeats the due state and
+explains the choice; outside simplified maintenance mode, a vehicle with no
+overhaul limit shows "no overhauls required" in weak text. The name cell starts
+at a minimum width and takes any
 extra horizontal space when the window is widened; the full name is also available
 as a mouseover. The state box is green for an available or completed vehicle,
 yellow for a vehicle waiting for a maintenance place or replenishing its range,
@@ -289,7 +310,8 @@ Both tables have a compact single-line header row. The loose-vehicle headers are
 Vehicle, Availability, Since overhaul, State and Mothball; the queue headers are
 Job, State, Order, Remaining and Priority. Every header except Vehicle has a
 tooltip; the Mothball tooltip explains that both transitions charge one month's
-fixed cost, and the State tooltip lists the possible states. `gui_stock_table_t`
+fixed maintenance, the State tooltip lists the possible states, and the Since overhaul
+tooltip explains that the cell shows the counter closest to its limit. `gui_stock_table_t`
 keeps its natural row heights but takes extra width from the window. It pins the
 header widths while the column widths are distributed and stretches the headers
 to their columns afterwards, so only the name column absorbs the extra width.
@@ -329,12 +351,12 @@ commits `TOOL_CHANGE_LINE` command `'D'`. The input and button are disabled whil
 simplified maintenance mode."
 
 The same tab has a **Vehicles due for overhaul** table. Each row is one vehicle
-for which `vehicle_t::is_overhaul_needed()` is true in a consist assigned to the
+for which `vehicle_t::is_overhaul_due()` is true in a consist assigned to the
 line. The columns are Vehicle, Consist and Due. The Due cell names each exceeded
 limit: distance since the last overhaul against
 `vehicle_desc_t::get_max_distance_between_overhauls()`, months since the last
-overhaul against `vehicle_desc_t::get_max_months_between_overhauls()`, or
-takeoffs against `vehicle_desc_t::get_max_takeoffs()` for an aircraft. In
+overhaul against `vehicle_desc_t::get_max_months_between_overhauls()`, or flight
+cycles against `vehicle_desc_t::get_max_takeoffs()` for an aircraft. In
 simplified maintenance mode the table is replaced by the notice "Overhaul
 tracking is disabled in simplified maintenance mode."
 

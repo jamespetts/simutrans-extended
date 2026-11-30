@@ -39,7 +39,6 @@
 #include "../display/viewport.h"
 
 #include "../bauer/vehikelbauer.h"
-#include "../vehicle/air_vehicle.h"
 
 
 #define CHART_HEIGHT (100)
@@ -132,8 +131,8 @@ static char const* const spec_table_first_col_text[gui_convoy_spec_table_t::MAX_
 	"Max. brake force:",
 	"car_age_in_month",
 	"can_upgrade",
-	"Running costs per km", // "Operation" Vehicle running costs per km
-	"Fixed cost per month", // Vehicle maintenance costs per month
+	"Maintenance cost per km", // Distance-based vehicle maintenance
+	"Fixed maintenance per month", // Monthly vehicle maintenance
 	"maintenance_interval",
 	"max_overhauls_interval",
 	"initial_overhaul_cost",
@@ -155,6 +154,19 @@ static char const* const payload_table_first_col_text[gui_convoy_spec_table_t::M
 };
 
 static scr_coord_val spec_table_first_col_width = LINEASCENT*7;
+
+// Identifies the unit of an overhaul limit.
+// gui_convoy_spec_table_t::insert_maintenance_rows() uses it to select the unit
+// of the consist's minimum overhaul interval, and
+// gui_vehicle_maintenance_t::update_overhaul_display() uses it to select the
+// single counter that the maintenance widget shows.
+enum overhaul_counter_unit_t
+{
+	OVERHAUL_COUNTER_NONE,
+	OVERHAUL_COUNTER_KM,
+	OVERHAUL_COUNTER_MONTHS,
+	OVERHAUL_COUNTER_FLIGHT_CYCLES
+};
 
 
 // Row-label symbols for the consist specification table. Rows without a
@@ -1004,6 +1016,70 @@ public:
 };
 
 
+void gui_convoy_spec_table_t::insert_staff_breakdown_rows()
+{
+	const uint8 vehicle_count = cnv->get_vehicle_count();
+	if (vehicle_count == 0)
+	{
+		return;
+	}
+
+	bool used[MAX_STAFF_TYPES] = {};
+	for (uint8 j = 0; j < vehicle_count; j++)
+	{
+		const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
+		for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+		{
+			if (veh_type->get_staff_hundredths((uint8)k) || veh_type->get_drivers((uint8)k))
+			{
+				used[k] = true;
+			}
+		}
+	}
+
+	for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+	{
+		if (!used[k])
+		{
+			continue;
+		}
+
+		char key[32];
+		snprintf(key, sizeof(key), "Staff type %i", (sint32)k);
+		gui_table_header_t *header = new_component<gui_table_header_t>(key, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		header->set_padding(scr_size(22, 2));
+		header->set_fixed_width(spec_table_first_col_width);
+		const char *const description = karte_t::get_staff_type_description((uint8)k);
+		if (description != NULL)
+		{
+			header->set_tooltip(description);
+		}
+
+		for (uint8 j = 0; j < vehicle_count; j++)
+		{
+			const uint32 count = cnv->get_vehicle_staff_count(j, (uint8)k);
+			gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::centered);
+			if (count > 0)
+			{
+				lb->buf().printf("%u", count);
+			}
+			else
+			{
+				lb->buf().append("-");
+				lb->set_color(SYSCOL_TEXT_WEAK);
+			}
+			lb->update();
+		}
+
+		if (vehicle_count > 1)
+		{
+			gui_table_cell_buf_t *td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND_SUM, gui_label_t::centered);
+			td->buf().printf("%u", cnv->get_staff_count((uint8)k));
+			td->update();
+		}
+	}
+}
+
 void gui_convoy_spec_table_t::insert_maintenance_rows()
 {
 	const uint16 month_now = world()->get_timeline_year_month();
@@ -1012,15 +1088,20 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 	sint64 total; // convoy total; a sum of overhaul costs or the least interval
 	sint64 total_months; // least months-based maintenance interval
 	bool overhaul_total_set;
-	bool overhaul_total_uses_takeoffs;
+	overhaul_counter_unit_t overhaul_total_unit;
 	bool overhaul_total_mixed;
 
 	for (uint8 i = SPECS_MAINTENANCE_START; i < SPECS_MAINTENANCE_END; i++) {
 		total = 0;
 		total_months = 0;
 		overhaul_total_set = false;
-		overhaul_total_uses_takeoffs = false;
+		overhaul_total_unit = OVERHAUL_COUNTER_NONE;
 		overhaul_total_mixed = false;
+
+		if (i == SPEC_NEED_STAFF)
+		{
+			insert_staff_breakdown_rows();
+		}
 
 		const bool maintenance_disabled = simplified_maintenance
 			&& (i == SPEC_MAINTENANCE_INTERVAL || i == SPEC_OVERHAUL_INTERVAL || i == SPEC_OVERHAUL_COST);
@@ -1047,12 +1128,10 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					cbuffer_t staff_tooltip;
 					const sint32 monthyear = world()->get_timeline_year_month();
 					for (uint16 k = 0; k < MAX_STAFF_TYPES; k++) {
-						const uint32 staff_hundredths_this_type = veh_type->get_staff_hundredths((uint8)k);
-						const uint32 drivers_this_type = veh_type->get_drivers((uint8)k);
-						if (staff_hundredths_this_type == 0 && drivers_this_type == 0) {
+						const uint32 staff_this_type = cnv->get_vehicle_staff_count(j, (uint8)k);
+						if (staff_this_type == 0) {
 							continue;
 						}
-						const uint32 staff_this_type = ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
 						const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)k) * staff_this_type;
 						const sint64 adjusted_this_type = world()->calc_adjusted_monthly_figure(raw_this_type);
 						staff_cost += raw_this_type;
@@ -1146,35 +1225,58 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					}
 					case SPEC_OVERHAUL_INTERVAL:
 					{
-						// An aircraft with a takeoffs limit shows that limit;
-						// otherwise the distance limit applies. Surface vehicles
-						// use the distance limit (air_vehicle_t::is_overhaul_needed
-						// and vehicle_t::is_overhaul_needed).
-						const bool use_takeoffs = veh_type->get_waytype() == air_wt  &&  veh_type->get_max_takeoffs() > 0;
-						const uint32 interval = use_takeoffs ? veh_type->get_max_takeoffs() : veh_type->get_max_distance_between_overhauls();
-						if (interval > 0) {
-							if (use_takeoffs) {
-								lb->buf().printf(translator::translate("%u takeoffs"), interval);
-							}
-							else {
-								lb->buf().printf("%u km", interval);
-							}
-							const sint64 overhaul_interval = interval;
-							if (!overhaul_total_set) {
-								total = overhaul_interval;
-								overhaul_total_uses_takeoffs = use_takeoffs;
-								overhaul_total_set = true;
-							}
-							else if (overhaul_total_uses_takeoffs != use_takeoffs) {
-								overhaul_total_mixed = true;
-							}
-							else if (overhaul_interval < total) {
-								total = overhaul_interval;
-							}
+						// Show every limit configured on the descriptor. The
+						// convoy total is shown only when every vehicle has one
+						// limit of the same unit, because a combined limit has no
+						// single comparable value.
+						const bool is_aircraft = veh_type->get_waytype() == air_wt;
+						const uint32 km_limit = veh_type->get_max_distance_between_overhauls();
+						const uint16 months_limit = veh_type->get_max_months_between_overhauls();
+						const uint32 flight_cycles_limit = is_aircraft ? veh_type->get_max_takeoffs() : 0;
+						uint8 limit_count = 0;
+						uint32 single_limit = 0;
+						overhaul_counter_unit_t single_unit = OVERHAUL_COUNTER_NONE;
+						if (km_limit > 0) {
+							lb->buf().printf("%u km", km_limit);
+							limit_count++;
+							single_limit = km_limit;
+							single_unit = OVERHAUL_COUNTER_KM;
 						}
-						else {
+						if (months_limit > 0) {
+							if (limit_count > 0) {
+								lb->buf().append(", ");
+							}
+							lb->buf().printf(months_limit < 2 ? translator::translate("%i month") : translator::translate("%i months"), (int)months_limit);
+							limit_count++;
+							single_limit = months_limit;
+							single_unit = OVERHAUL_COUNTER_MONTHS;
+						}
+						if (flight_cycles_limit > 0) {
+							if (limit_count > 0) {
+								lb->buf().append(", ");
+							}
+							lb->buf().printf(flight_cycles_limit < 2 ? translator::translate("%u flight cycle") : translator::translate("%u flight cycles"), flight_cycles_limit);
+							limit_count++;
+							single_limit = flight_cycles_limit;
+							single_unit = OVERHAUL_COUNTER_FLIGHT_CYCLES;
+						}
+						if (limit_count == 0) {
 							lb->buf().append(translator::translate("no overhauls required"));
 							lb->set_color(SYSCOL_TEXT_WEAK);
+						}
+						else if (limit_count > 1) {
+							overhaul_total_mixed = true;
+						}
+						else if (!overhaul_total_set) {
+							total = single_limit;
+							overhaul_total_unit = single_unit;
+							overhaul_total_set = true;
+						}
+						else if (overhaul_total_unit != single_unit) {
+							overhaul_total_mixed = true;
+						}
+						else if ((sint64)single_limit < total) {
+							total = single_limit;
 						}
 						break;
 					}
@@ -1238,17 +1340,25 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					}
 					break;
 				case SPEC_OVERHAUL_INTERVAL:
-					// Convoy min value. Takeoffs and kilometres have no common
-					// unit, so a convoy using both is shown as not comparable.
+					// Convoy min value. A vehicle with more than one limit, or
+					// a convoy whose vehicles use different units, has no single
+					// comparable overhaul interval.
 					if (overhaul_total_mixed) {
 						td->buf().append("-");
 					}
 					else if (overhaul_total_set) {
-						if (overhaul_total_uses_takeoffs) {
-							td->buf().printf(translator::translate("%u takeoffs"), (uint32)total);
-						}
-						else {
-							td->buf().printf("%u km", (uint32)total);
+						switch (overhaul_total_unit) {
+							case OVERHAUL_COUNTER_KM:
+								td->buf().printf("%u km", (uint32)total);
+								break;
+							case OVERHAUL_COUNTER_MONTHS:
+								td->buf().printf(total < 2 ? translator::translate("%i month") : translator::translate("%i months"), (int)total);
+								break;
+							case OVERHAUL_COUNTER_FLIGHT_CYCLES:
+								td->buf().printf(total < 2 ? translator::translate("%u flight cycle") : translator::translate("%u flight cycles"), (uint32)total);
+								break;
+							default:
+								break;
 						}
 					}
 					else {
@@ -1273,28 +1383,6 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 			td->update();
 		}
 	}
-
-#ifdef DEBUG
-	// driver
-	new_component<gui_label_t>("(DBG driver)")->set_fixed_width(spec_table_first_col_width);
-	for (uint8 j = 0; j < cnv->get_vehicle_count(); j++) {
-		const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
-		if (veh_type->get_total_drivers()) {
-			if (skinverwaltung_t::staff_cost) {
-				new_component<gui_image_t>(skinverwaltung_t::staff_cost->get_image_id(0), 0, ALIGN_CENTER_V, true);
-			}
-			else {
-				new_component<gui_label_t>("*");
-			}
-		}
-		else {
-			new_component<gui_label_t>("-");
-		}
-	}
-	// Convoy total
-	new_component<gui_empty_t>();
-
-#endif
 
 }
 
@@ -1702,7 +1790,7 @@ void convoi_detail_t::update_labels()
 				lb_next_maintenance.buf().append(translator::translate("skip_depot_visit"));
 			}
 			lb_next_maintenance.update();
-			if( cnv->is_overhaul_needed() ) {
+			if( cnv->is_overhaul_due() ) {
 				lb_overhaul.buf().append(translator::translate("overhaul_will_be_performed"));
 			}
 			lb_overhaul.update();
@@ -2065,6 +2153,74 @@ void gui_convoy_payload_info_t::update_list()
 }
 
 #define COL_LIME color_idx_to_rgb(COL_GREEN)
+
+// Shows the overhaul counter that is closest to its own limit, because the
+// maintenance widget has room for one counter and one bar. The bar and the
+// label therefore use the same unit: kilometres, months or flight cycles.
+void gui_vehicle_maintenance_t::update_overhaul_display()
+{
+	const vehicle_desc_t *veh_type = vehicle->get_desc();
+	const bool is_aircraft = veh_type->get_waytype() == air_wt;
+	const uint32 km_limit = veh_type->get_max_distance_between_overhauls();
+	const uint32 months_limit = veh_type->get_max_months_between_overhauls();
+	const uint32 flight_cycles_limit = is_aircraft ? veh_type->get_max_takeoffs() : 0;
+
+	uint32 used = 0;
+	uint32 limit = 0;
+	overhaul_counter_unit_t unit = OVERHAUL_COUNTER_NONE;
+	const auto consider = [&](const uint32 candidate_used, const uint32 candidate_limit, const overhaul_counter_unit_t candidate_unit) {
+		if (candidate_limit == 0) {
+			return;
+		}
+		if (limit == 0 || (uint64)candidate_used * limit > (uint64)used * candidate_limit) {
+			used = candidate_used;
+			limit = candidate_limit;
+			unit = candidate_unit;
+		}
+	};
+	consider(vehicle->get_km_since_last_overhaul(), km_limit, OVERHAUL_COUNTER_KM);
+	consider(vehicle->get_months_since_last_overhaul(), months_limit, OVERHAUL_COUNTER_MONTHS);
+	consider(vehicle->get_takeoffs_since_last_overhaul(), flight_cycles_limit, OVERHAUL_COUNTER_FLIGHT_CYCLES);
+
+	lb_km_since_last_maint_.buf().clear();
+	if (limit == 0) {
+		lb_km_since_last_maint_.buf().append(translator::translate("no overhauls required"));
+		lb_km_since_last_maint_.set_color(SYSCOL_TEXT_WEAK);
+		next_overhaul_indicator.set_base(1);
+		km_remaining_to_overhaul = 1;
+		bar_overhaul_required = 0;
+		excess_km_from_overhaul_limit = 0;
+	}
+	else {
+		lb_km_since_last_maint_.set_color(SYSCOL_TEXT);
+		switch (unit) {
+			case OVERHAUL_COUNTER_KM:
+				lb_km_since_last_maint_.buf().printf("%u / %u km", used, limit);
+				break;
+			case OVERHAUL_COUNTER_MONTHS:
+				lb_km_since_last_maint_.buf().printf(translator::translate("%u / %u months"), used, limit);
+				break;
+			case OVERHAUL_COUNTER_FLIGHT_CYCLES:
+				lb_km_since_last_maint_.buf().printf(translator::translate("%u / %u flight cycles"), used, limit);
+				break;
+			default:
+				break;
+		}
+		next_overhaul_indicator.set_base(limit);
+		if (vehicle->is_overhaul_due()) {
+			km_remaining_to_overhaul = 0;
+			bar_overhaul_required = (sint32)limit;
+			excess_km_from_overhaul_limit = min((sint32)(used - limit), (sint32)limit);
+		}
+		else {
+			km_remaining_to_overhaul = (sint32)(limit - used);
+			bar_overhaul_required = 0;
+			excess_km_from_overhaul_limit = 0;
+		}
+	}
+	lb_km_since_last_maint_.update();
+}
+
 gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 {
 	vehicle = v;
@@ -2101,9 +2257,12 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 			// last_overhaul_month
 			new_component<gui_table_header_t>("Last overhauled:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 			lb = new_component<gui_label_buf_t>();
-			if( !veh_type->get_max_distance_between_overhauls() ) {
+			const bool is_aircraft = (veh_type->get_waytype() == air_wt);
+			const uint32 months_limit = veh_type->get_max_months_between_overhauls();
+			const uint32 flight_cycles_limit = is_aircraft ? veh_type->get_max_takeoffs() : 0;
+			if( !veh_type->get_max_distance_between_overhauls() && months_limit == 0 && flight_cycles_limit == 0 ) {
 				lb->buf().append(translator::translate("no overhauls required"));
-				lb->set_color(SYSCOL_TEXT_INACTIVE);
+				lb->set_color(SYSCOL_TEXT_WEAK);
 			}
 			else if( vehicle->get_overhaul_count()>0 ) {
 				lb->buf().printf("%s, (%u)", translator::get_year_month(vehicle->get_overhaul_time()), vehicle->get_overhaul_count());
@@ -2114,34 +2273,20 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 			lb->update();
 			new_component<gui_fill_t>();
 
-			new_component<gui_table_header_t>("since_last_overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+			gui_table_header_t *next_overhaul_header = new_component<gui_table_header_t>("Next overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+			next_overhaul_header->set_tooltip(translator::translate("The next overhaul is due when any overhaul limit is exceeded. This row shows the counter closest to its limit as current / limit, and the bar shows the proportion of that limit used. The counter is distance, months or flight cycles (takeoffs and landings)."));
 
-			const bool is_aircraft = (veh_type->get_waytype() == air_wt);
 			add_table(1,2)->set_spacing(scr_size(D_H_SPACE,1));
 			{
 				add_component(&lb_km_since_last_maint_);
-				if( is_aircraft ) {
-					air_vehicle_t* aircraft = (air_vehicle_t*)vehicle;
-					lb_km_since_last_maint_.buf().printf(translator::translate("%u takeoffs"), aircraft->get_number_of_takeoffs());
-				}
-				else {
-					lb_km_since_last_maint_.buf().printf("%u km", vehicle->get_km_since_last_overhaul());
-				}
 
 				next_overhaul_indicator.set_width(LINEASCENT*8);
-				if (!veh_type->get_max_distance_between_overhauls()) {
-					next_overhaul_indicator.set_base(1);
-					km_remaining_to_overhaul = 1;
-				}
-				else {
-					next_overhaul_indicator.set_base(is_aircraft ? veh_type->get_max_takeoffs() : veh_type->get_max_distance_between_overhauls());
-					km_remaining_to_overhaul = is_aircraft ? veh_type->get_max_takeoffs() : veh_type->get_max_distance_between_overhauls(); // init
-				}
 				next_overhaul_indicator.add_color_value(&km_remaining_to_overhaul,      COL_LIME   );
 				next_overhaul_indicator.add_color_value(&bar_overhaul_required,         COL_CAUTION);
 				next_overhaul_indicator.add_color_value(&excess_km_from_overhaul_limit, COL_DANGER );
 
 				add_component(&next_overhaul_indicator);
+				update_overhaul_display();
 			}
 			end_table();
 			new_component<gui_fill_t>();
@@ -2185,7 +2330,7 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 		new_component_span<gui_margin_t>(1, D_V_SPACE-1, 3);
 
 		// maintenance
-		new_component<gui_table_header_t>("Operation", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		new_component<gui_table_header_t>("Maintenance cost per km", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 		lb_running_cost.buf().append_money(veh_type->get_running_cost() / 100.0, "/km");
 		lb_running_cost.update();
 		add_table(2,1)->set_spacing(scr_size(D_H_SPACE<<1, 1));
@@ -2198,7 +2343,7 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 		end_table();
 		new_component<gui_fill_t>();
 
-		new_component<gui_table_header_t>("Vehicle maintenance", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		new_component<gui_table_header_t>("Fixed maintenance per month", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 		lb_fixed_cost.buf().append_money(veh_type->get_adjusted_monthly_fixed_cost() / 100.0, "/month");
 		lb_fixed_cost.update();
 		add_table(2,1)->set_spacing(scr_size(D_H_SPACE<<1, 1));
@@ -2231,43 +2376,7 @@ void gui_vehicle_maintenance_t::draw(scr_coord offset)
 	// availability
 	availability_indicator.set_availability(vehicle->get_availability());
 	lb_availability.buf().printf("%3u%%", vehicle->get_availability());
-	//if( !world()->get_settings().get_simplified_maintenance() ) {
-		if (veh_type->get_max_distance_between_overhauls()) {
-			const bool is_aircraft = (veh_type->get_waytype() == air_wt);
-			if( is_aircraft ) {
-				air_vehicle_t* aircraft = (air_vehicle_t*)vehicle;
-				lb_km_since_last_maint_.buf().printf("%u %s", aircraft->get_number_of_takeoffs(), translator::translate("times"));
-			}
-			else {
-				lb_km_since_last_maint_.buf().printf("%u km", vehicle->get_km_since_last_overhaul());
-			}
-
-			lb_km_since_last_maint_.update();
-
-			if (is_aircraft) {
-				air_vehicle_t* aircraft = (air_vehicle_t*)vehicle;
-				lb_km_since_last_maint_.buf().printf("%u %s", aircraft->get_number_of_takeoffs(), translator::translate("times"));
-				if (vehicle->is_overhaul_needed()) {
-					km_remaining_to_overhaul = 0; // green
-					bar_overhaul_required = veh_type->get_max_takeoffs(); // yellow
-					excess_km_from_overhaul_limit = min(aircraft->get_number_of_takeoffs() - bar_overhaul_required, bar_overhaul_required); // orange
-				}
-				else {
-					km_remaining_to_overhaul = veh_type->get_max_takeoffs() - aircraft->get_number_of_takeoffs();
-				}
-			}
-			else {
-				if( vehicle->is_overhaul_needed() ) {
-					km_remaining_to_overhaul=0; // green
-					bar_overhaul_required = veh_type->get_max_distance_between_overhauls(); // yellow
-					excess_km_from_overhaul_limit = min(vehicle->get_km_since_last_overhaul()-bar_overhaul_required, bar_overhaul_required); // orange
-				}
-				else {
-					km_remaining_to_overhaul = veh_type->get_max_distance_between_overhauls() - vehicle->get_km_since_last_overhaul();
-				}
-			}
-		}
-	//}
+	update_overhaul_display();
 
 	if( vehicle->get_overhaul_count()>0  &&  last_overhaul_count!=vehicle->get_overhaul_count() ) {
 		last_overhaul_count = vehicle->get_overhaul_count();

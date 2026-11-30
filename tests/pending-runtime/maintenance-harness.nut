@@ -55,7 +55,7 @@
 // convoy_x.set_maintenance_distances_for_testing() test hook, which changes the
 // same fields that normal gameplay advances in vehicle_t::step_km(). Setting
 // km_since_last_overhaul above the descriptor's max_distance_between_overhauls
-// makes vehicle_t::is_overhaul_needed() true, and the depot entry's
+// makes vehicle_t::is_overhaul_due() true, and the depot entry's
 // maintain_or_overhaul flag then classifies the vehicle for overhaul in
 // depot_t::convoi_arrived().
 //

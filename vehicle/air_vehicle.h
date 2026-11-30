@@ -97,9 +97,6 @@ protected:
 
 	void unreserve_runway() OVERRIDE;
 
-	bool is_overhaul_needed() const OVERRIDE;
-	bool is_overhaul_nearly_due(uint8 percentage) const OVERRIDE;
-
 	bool overhaul(convoi_t *context = NULL) OVERRIDE
 	{
 		if (!vehicle_t::overhaul(context))
@@ -200,6 +197,7 @@ public:
 	virtual sint32 get_touchdown_route_index() const OVERRIDE { return (sint32) touchdown; }
 
 	uint32 get_number_of_takeoffs() const { return number_of_takeoffs; }
+	uint32 get_takeoffs_since_last_overhaul() const OVERRIDE { return number_of_takeoffs; }
 };
 
 #endif

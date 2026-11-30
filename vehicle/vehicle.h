@@ -972,16 +972,22 @@ public:
 
 	bool is_maintenance_needed() const;
 	bool is_maintenance_urgently_needed() const;
-	// Aircraft need different logic to other vehicles, hence virtual.
-	virtual bool is_overhaul_needed() const;
 
-	// True once the vehicle has covered at least percentage per cent of its
-	// overhaul interval. Used to include nearly due vehicles in an overhaul
-	// visit caused by another vehicle in the same consist.
-	virtual bool is_overhaul_nearly_due(uint8 percentage) const;
+	// The single test for whether an overhaul is due. The distance, time and
+	// flight-cycle (takeoff) limits are alternatives: the vehicle is due when
+	// any one of its counters exceeds its limit.
+	bool is_overhaul_due() const;
+
+	// True once any one of the vehicle's overhaul counters has reached
+	// percentage per cent of its limit. Used to include nearly due vehicles
+	// in an overhaul visit caused by another vehicle in the same consist.
+	bool is_overhaul_nearly_due(uint8 percentage) const;
 
 	uint16 get_overhaul_count() const { return overhauls; }
 	uint32 get_km_since_last_overhaul() const { return km_since_last_overhaul; }
+	// The user interface calls these flight cycles. Only aircraft count them;
+	// every other vehicle returns zero.
+	virtual uint32 get_takeoffs_since_last_overhaul() const { return 0; }
 	uint32 get_km_since_last_maintenance() const { return km_since_last_maintenance; }
 	uint32 get_km_since_last_replenish() const { return km_since_last_replenish; }
 	// Scenario-only test hook: sets the distance counters that decide when
@@ -1149,6 +1155,12 @@ public:
 
 	// Allows for repositioning a vehicle for shunting without moving the vehicle as part of its journey.
 	void reposition_vehicle(grund_t* gr);
+
+private:
+	// Shared implementation of the three overhaul limits. When strictly_over
+	// is true a counter must exceed its limit; otherwise it must have reached
+	// percentage per cent of its limit.
+	bool is_any_overhaul_limit_reached(uint8 percentage, bool strictly_over) const;
 };
 
 

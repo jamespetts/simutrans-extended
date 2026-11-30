@@ -75,6 +75,40 @@ public:
 };
 
 
+// Identifies the overhaul counter that the Depot stock window shows. The window
+// has one compact column for the counter, so it shows the counter with the
+// greatest fraction of its own limit.
+enum overhaul_counter_unit_t
+{
+	OVERHAUL_COUNTER_NONE,
+	OVERHAUL_COUNTER_KM,
+	OVERHAUL_COUNTER_MONTHS,
+	OVERHAUL_COUNTER_FLIGHT_CYCLES
+};
+
+static overhaul_counter_unit_t get_closest_overhaul_counter(const vehicle_t *v, uint32 &used)
+{
+	const vehicle_desc_t *desc = v->get_desc();
+	used = 0;
+	uint32 limit = 0;
+	overhaul_counter_unit_t unit = OVERHAUL_COUNTER_NONE;
+	const auto consider = [&](const uint32 candidate_used, const uint32 candidate_limit, const overhaul_counter_unit_t candidate_unit) {
+		if (candidate_limit == 0) {
+			return;
+		}
+		if (limit == 0 || (uint64)candidate_used * limit > (uint64)used * candidate_limit) {
+			used = candidate_used;
+			limit = candidate_limit;
+			unit = candidate_unit;
+		}
+	};
+	consider(v->get_km_since_last_overhaul(), desc->get_max_distance_between_overhauls(), OVERHAUL_COUNTER_KM);
+	consider(v->get_months_since_last_overhaul(), desc->get_max_months_between_overhauls(), OVERHAUL_COUNTER_MONTHS);
+	consider(v->get_takeoffs_since_last_overhaul(), desc->get_waytype() == air_wt ? desc->get_max_takeoffs() : 0, OVERHAUL_COUNTER_FLIGHT_CYCLES);
+	return unit;
+}
+
+
 /**
  * Shows the loose vehicles stored in a depot and the depot maintenance queue.
  * Loose vehicles can be mothballed here; a consist's queue position can be
@@ -181,6 +215,8 @@ uint32 depot_stock_frame_t::calc_signature() const
 		mix((uint32)v->get_is_mothballed());
 		mix(v->get_availability());
 		mix(v->get_km_since_last_overhaul());
+		mix(v->get_months_since_last_overhaul());
+		mix(v->get_takeoffs_since_last_overhaul());
 		mix(v->has_depot_job() ? (uint32)v->get_depot_job_state() + 1 : 0u);
 		mix(v->get_depot_queue_index());
 	}
@@ -281,7 +317,7 @@ void depot_stock_frame_t::rebuild()
 	vehicle_header->set_fixed_width(proportional_string_width(translator::translate("Vehicle")) + 2);
 	cont_stock.add_header(vehicle_header);
 	gui_table_header_t *availability_header = add_stock_header(&cont_stock, "Availability", "Availability of the vehicle; lower availability means longer maintenance.");
-	gui_table_header_t *since_overhaul_header = add_stock_header(&cont_stock, "Since overhaul", "Distance the vehicle has travelled since its last overhaul.");
+	gui_table_header_t *since_overhaul_header = add_stock_header(&cont_stock, "Since overhaul", "The overhaul counter closest to its limit: distance, months or flight cycles.");
 	if (simplified_maintenance) {
 		availability_header->set_color(SYSCOL_TEXT_INACTIVE);
 		availability_header->set_tooltip(simplified_tooltip);
@@ -289,7 +325,7 @@ void depot_stock_frame_t::rebuild()
 		since_overhaul_header->set_tooltip(simplified_tooltip);
 	}
 	add_stock_header(&cont_stock, "State", "Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.");
-	add_stock_header(&cont_stock, "Mothball", "Mothball or return this vehicle to service. Each transition charges one month's fixed cost.");
+	add_stock_header(&cont_stock, "Mothball", "Mothball or return this vehicle to service. Each transition charges one month's fixed maintenance.");
 
 	uint32 vehicle_index = 0;
 	bool any_vehicle = false;
@@ -331,10 +367,48 @@ void depot_stock_frame_t::rebuild()
 			cont_stock.end_table();
 		}
 
-		gui_label_buf_t *since_overhaul = cont_stock.new_component<gui_label_buf_t>(simplified_maintenance ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT, gui_label_t::right);
-		since_overhaul->set_fixed_width(proportional_string_width("88888 km") + 2);
-		since_overhaul->buf().printf("%u km", v->get_km_since_last_overhaul());
-		since_overhaul->set_tooltip(simplified_maintenance ? simplified_tooltip : translator::translate("Distance since the last overhaul"));
+		uint32 overhaul_used = 0;
+		const overhaul_counter_unit_t overhaul_counter = get_closest_overhaul_counter(v, overhaul_used);
+		PIXVAL overhaul_color = SYSCOL_TEXT;
+		if (simplified_maintenance) {
+			overhaul_color = SYSCOL_TEXT_INACTIVE;
+		}
+		else if (overhaul_counter == OVERHAUL_COUNTER_NONE) {
+			overhaul_color = SYSCOL_TEXT_WEAK;
+		}
+		else if (v->is_overhaul_due()) {
+			overhaul_color = COL_DANGER;
+		}
+		gui_label_buf_t *since_overhaul = cont_stock.new_component<gui_label_buf_t>(overhaul_color, gui_label_t::right);
+		since_overhaul->set_fixed_width(max(proportional_string_width("88888 flight cycles"), proportional_string_width(translator::translate("no overhauls required"))) + 2);
+		switch (overhaul_counter) {
+			case OVERHAUL_COUNTER_KM:
+				since_overhaul->buf().printf("%u km", overhaul_used);
+				break;
+			case OVERHAUL_COUNTER_MONTHS:
+				since_overhaul->buf().printf(overhaul_used < 2 ? translator::translate("%i month") : translator::translate("%i months"), (int)overhaul_used);
+				break;
+			case OVERHAUL_COUNTER_FLIGHT_CYCLES:
+				since_overhaul->buf().printf(overhaul_used < 2 ? translator::translate("%u flight cycle") : translator::translate("%u flight cycles"), overhaul_used);
+				break;
+			default:
+				since_overhaul->buf().append(translator::translate("no overhauls required"));
+				break;
+		}
+		const char *since_overhaul_tooltip;
+		if (simplified_maintenance) {
+			since_overhaul_tooltip = simplified_tooltip;
+		}
+		else if (overhaul_counter == OVERHAUL_COUNTER_NONE) {
+			since_overhaul_tooltip = translator::translate("No overhaul limit applies to this vehicle.");
+		}
+		else if (v->is_overhaul_due()) {
+			since_overhaul_tooltip = translator::translate("This vehicle is due for overhaul. The column shows the counter closest to its limit: distance, months or flight cycles.");
+		}
+		else {
+			since_overhaul_tooltip = translator::translate("The overhaul counter closest to its limit: distance, months or flight cycles.");
+		}
+		since_overhaul->set_tooltip(since_overhaul_tooltip);
 		since_overhaul->update();
 
 		PIXVAL state_color = COL_SAFETY;
@@ -373,7 +447,7 @@ void depot_stock_frame_t::rebuild()
 			button_t *bt = cont_stock.new_component<button_t>();
 			bt->init(button_t::square_state, "");
 			bt->pressed = v->get_is_mothballed();
-			bt->set_tooltip(v->get_is_mothballed() ? "Return this vehicle to service and charge one month of fixed cost." : "Take this vehicle out of service and charge one month of fixed cost.");
+			bt->set_tooltip(v->get_is_mothballed() ? "Return this vehicle to service and charge one month of fixed maintenance." : "Take this vehicle out of service and charge one month of fixed maintenance.");
 			bt->add_listener(this);
 			if (!can_edit || v->get_convoi() != NULL || v->has_depot_job() || v->get_desc()->get_engine_type() == vehicle_desc_t::engine_t::bio) {
 				bt->disable();
@@ -387,7 +461,7 @@ void depot_stock_frame_t::rebuild()
 			money_to_string(cost_text, (double)mothball_cost / 100.0, true);
 			gui_label_buf_t *cost = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
 			cost->buf().append(cost_text);
-			cost->set_tooltip(translator::translate("One month's fixed cost, charged when the vehicle is mothballed or returned to service."));
+			cost->set_tooltip(translator::translate("One month's fixed maintenance, charged when the vehicle is mothballed or returned to service."));
 			cost->update();
 			cost->set_fixed_width(proportional_string_width(cost_text) + 2);
 		}

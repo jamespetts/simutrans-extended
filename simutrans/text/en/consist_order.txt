@@ -62,7 +62,7 @@ The rule editor can restrict:
 <br>- range in kilometres;
 <br>- brake force, power, tractive effort, top speed, weight and axle load;
 <br>- capacity;
-<br>- running cost, fixed cost, fuel use per kilometre, staff and drivers.
+<br>- maintenance cost, fixed maintenance, fuel use per kilometre, staff and drivers.
 </p>
 <p>
 Each restriction has a tick box. An unticked line leaves that property unrestricted. The numbers beside a ticked line are the minimum and maximum allowed. The window shows how many vehicle types the rule can draw on; if no vehicle can satisfy a checked line, the rule cannot be applied and the window explains why.

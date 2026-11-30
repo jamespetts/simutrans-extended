@@ -105,7 +105,7 @@ The priority is lexicographic, from highest to lowest:
 1. **A Convoy already due or urgently due for maintenance or overhaul.** It needs a depot visit
    anyway; sending it now removes it from service without a separate diversion. The maintenance
    need is `convoi_t::is_maintenance_urgently_needed()`, `convoi_t::is_maintenance_needed()` and
-   `convoi_t::is_overhaul_needed()`. Among these, the most overdue first.
+   `convoi_t::is_overhaul_due()`. Among these, the most overdue first.
 2. **A Convoy that is already scheduled or routed to a depot.** It will leave the deployed count
    without a new instruction; do not divert another Convoy first.
 3. **The Convoy farthest from its next scheduled depot.** A Convoy far from the next depot on its

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -52,12 +52,16 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   overhauls_before_max_cost, max_distance_between_overhauls, max_months_between_overhauls,
   max_takeoffs, overhaul_month_tenths (depot time; writer defaults per waytype/engine),
   auto_upgrade_index.
-- `vehicle_t::is_overhaul_needed()` applies `max_months_between_overhauls`:
-  `vehicle_t::get_months_since_last_overhaul()` counts in-game months from the purchase
-  month or the last overhaul, and the vehicle becomes due when the count exceeds the
-  descriptor value. The count includes months in service, in depot storage and unused. A
-  value of 0 disables the limit. Availability and running cost remain driven by distance or
-  takeoff count.
+- `vehicle_t::is_overhaul_due()` is the single test for the three overhaul limits. It
+  returns true when the distance since the last overhaul exceeds
+  `max_distance_between_overhauls`, when the months since the last overhaul exceed
+  `max_months_between_overhauls`, or when the aircraft flight-cycle count (one takeoff and
+  landing per cycle) exceeds `max_takeoffs`. The limits are alternatives, and 0 disables
+  each one. `vehicle_t::get_months_since_last_overhaul()` counts in-game months from the
+  purchase month or the last overhaul, including months in service, in depot storage and
+  unused. `air_vehicle_t::get_takeoffs_since_last_overhaul()` returns the takeoff count;
+  every other vehicle returns 0. Availability and running cost remain driven by distance or
+  flight-cycle count.
 - `vehicle_t::overhaul()`: resets km counters and the active-service counter, increments overhaul
   count, calculates the escalating cost before the increment (sigmoid over overhauls_before_max_cost
   between the inflation-adjusted initial and max costs), charges the negated cost through
@@ -80,11 +84,13 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   stays at max and availability at minimum beyond the interval, lengthening the next maintenance.
 - Depot integration: `depot_t::convoi_arrived` sorts vehicles into vehicles_to_overhaul /
   vehicles_to_maintain; convoy states OVERHAUL / MAINTENANCE.
-- GUI: convoy detail maintenance tab — per-vehicle rows (last overhaul date/count, km/takeoffs
-  since, three-segment overhaul bar, cost + delta %, do_not_overhaul and do_not_auto_upgrade
-  toggles, auto-upgrade target). The
+- GUI: convoy detail maintenance tab — per-vehicle rows: last overhaul date and count; the
+  overhaul counter closest to its limit, whether distance, months or flight cycles; the
+  three-segment overhaul bar; cost and delta percentage; do_not_overhaul and
+  do_not_auto_upgrade toggles; and the auto-upgrade target. The
   [depot vehicle specification](../gui.md#depot-vehicle-specification) shows the initial
-  overhaul cost and the overhaul interval.
+  overhaul cost, one overhaul interval row for each configured limit and the current count
+  against each configured limit for an existing vehicle.
 - Gaps: the open question whether to track a specific conditional depot when a schedule has
   more than one, the per-line depot limit and the open calibration question about
   independently timed vehicles are detailed in [depot-maintenance](depot-maintenance.md).
@@ -123,7 +129,7 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - Skippable scheduled depot entry: `conditional_skip` on a depot entry skips it unless
   `is_maintenance_needed()`. `convoi_t::enter_depot` adds `maintain_or_overhaul` to the visit flags
   for such entries (no stored per-entry flag), so `depot_t::convoi_arrived` overhauls
-  (`is_overhaul_needed()`, not `do_not_overhaul`) or maintains each vehicle and resets its counters.
+  (`is_overhaul_due()`, not `do_not_overhaul`) or maintains each vehicle and resets its counters.
   Entries are auto-appended with `conditional_skip` only (`convoi_t::create_schedule`, line-from-depot tool).
 - After maintenance, `convoi_t::step` advances the schedule past the depot entry (if current) and
   sets `ROUTING_1`; `LEAVING_DEPOT` follows via `depot_t::start_convoi`.
@@ -160,8 +166,12 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   `ATV_STAFF_COST`; `convoi_t::get_salaries` returns `sint64`. The salary period is closed
   before a consist's vehicle set changes (`convoi_t::add_vehicle`, `remove_vehicle` and
   `remove_vehicle_at` call `book_salaries`), and new consists start their period at creation.
+  `convoi_t::get_staff_count()` returns the paid headcount for one staff type and supplies
+  the per-type term in `get_salaries()`; `convoi_t::get_vehicle_staff_count()` returns one
+  vehicle's paid headcount for a type, applying the same multiple-working rule.
   The [depot vehicle specification](../gui.md#depot-vehicle-specification) expands the
-  monthly staff cost into one row per staff type with the paid headcount and monthly wage.
+  monthly staff cost into one row per staff type with the paid headcount and monthly wage;
+  the consist details costs table uses the same rows before its staff cost row.
 - Building staff: `building_desc_t::staff_hundredths` reads `.dat` keys `staff[N]` and
   `staff_hundredths[N]` for the whole building (not per tile). `gebaeude_t::book_staff`
   books the descriptor counts once into `finance_t::staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`;
@@ -248,7 +258,7 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   the checkbox is disabled for a vehicle still coupled to a Consist, with bio traction
   (`vehicle_desc_t::engine_t::bio`, animal haulage) or with depot work in the queue. Cost mechanics
   verified as intended: the vehicle is taken out of monthly fixed
-  costs and one month's fixed cost is charged at each transition
+  costs and one month's fixed maintenance is charged at each transition
   (`add_maintenance`/`book_vehicle_maintenance` in mothball/un_mothball).
 - Self-contained catering — self_contained_catering .dat flag: catering serves only that vehicle
   rather than the whole consist. Implemented (Jun 2022

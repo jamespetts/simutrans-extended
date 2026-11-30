@@ -453,7 +453,7 @@ void vehicle_class_manager_t::init(convoihandle_t cnv)
 		new_component<gui_label_t>("/km");
 		new_component<gui_fill_t>();
 
-		new_component<gui_label_t>("Convoy running costs per km");
+		new_component<gui_label_t>("Maintenance cost per km");
 		add_component(&lb_total_running_cost);
 		new_component<gui_label_t>("/km");
 		new_component<gui_fill_t>();

@@ -34,7 +34,7 @@ Information shown at the top of the <strong>consist information</strong> window 
 - <em>Speed</em>: the current speed in kilometres per hour. The consist's maximum speed is shown in brackets. A consist's maximum speed is the maximum speed of the slowest vehicle in the consist. Note that the maximum speed of the consist might be greater than the maximum speed of the way, in which case, the consist will not exceed the way's limit. A green progress bar indicates the current speed relative to the consist's maximum speed.
 </p>
 <p>
-- <em>Revenue:</em> the profit made by the consist in the current game calendar year. In brackets after that is the variable operating cost of the whole consist per tile. Note that there might also be fixed costs per month that are not shown in this display.
+- <em>Revenue:</em> the profit made by the consist in the current game calendar year. In brackets after that is the distance-based maintenance cost of the whole consist per tile. Note that there might also be fixed maintenance per month that is not shown in this display.
 </p>
 <p>
 - <em>Weight:</em> current combined weight of the vehicles in the consist and items carried, in metric tonnes. In brackets is the current weight of items (goods, passengers or mail) carried. A green progress bar indicates the proportion of the consist's carrying capacity currently in use. If the bar is yellow instead of green, this indicates that the consist is <a href="schedule.txt">waiting</a> for a set minimum load. <br>
@@ -77,7 +77,7 @@ Click on the following buttons in to open controls or select options:
 - <em>Average speed</em> the average speed of the consist;<br>
 - <em>Comfort</em> the average comfort of vehicles in the consist, adjusted for overcrowding and any catering present in the consist;<br>
 - <em>Revenue</em> the gross income received from this consist's transport activities;<br>
-- <em>Running costs</em> the costs of operating this consist, being a total of (1) the distance dependant costs; and (2) the monthly fixed costs;<br>
+- <em>Operating costs</em> the cost of operating this consist, being a total of distance-based maintenance, fixed monthly maintenance, fuel and staff;<br>
 - <em>Profit</em> the net profit earned by this consist (total revenue less total costs).<br>
 - <em>Distance</em> the total distance (in kilometres) that this consist has travelled.
 </p>

@@ -1716,6 +1716,14 @@ protected:
 
 public:
 
+	// The paid headcount of one staff type across the consist. Drivers are
+	// counted only for the leading vehicle or a vehicle whose multiple-working
+	// type differs from the front vehicle's, matching get_salaries().
+	uint32 get_staff_count(uint8 staff_type) const;
+	// The paid headcount of one staff type on one vehicle. The consist total is
+	// get_staff_count(), which rounds the combined hundredths once per type.
+	uint32 get_vehicle_staff_count(uint8 vehicle_index, uint8 staff_type) const;
+
 	// Also used in UI as a reference value
 	sint64 get_salaries(sint64 percentage_of_month);
 
@@ -1741,7 +1749,7 @@ public:
 	bool is_last_halt_before_depot() const;
 
 	// Returns true if any vehicle in this consist requires an overhaul.
-	bool is_overhaul_needed() const;
+	bool is_overhaul_due() const;
 
 	// True when every vehicle that is due for an overhaul can pay for it.
 	bool can_afford_overhaul_visit() const;

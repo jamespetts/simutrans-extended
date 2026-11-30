@@ -834,7 +834,7 @@ bool simline_t::has_depot_maintenance_slot(const koord3d &pos, const convoi_t *e
 			// another convoy. It is not occupying a maintenance place. A
 			// convoy held for an unaffordable overhaul is also INITIAL but
 			// still reports the overdue work, so it continues to count.
-			if (cnv->get_state() != convoi_t::INITIAL || cnv->is_maintenance_needed() || cnv->is_overhaul_needed())
+			if (cnv->get_state() != convoi_t::INITIAL || cnv->is_maintenance_needed() || cnv->is_overhaul_due())
 			{
 				++count;
 			}
@@ -1539,7 +1539,7 @@ bool simline_t::withdraw_one_convoy()
 		{
 			maintenance = 2;
 		}
-		else if (c->is_overhaul_needed())
+		else if (c->is_overhaul_due())
 		{
 			maintenance = 1;
 		}

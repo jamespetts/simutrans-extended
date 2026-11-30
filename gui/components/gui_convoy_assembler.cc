@@ -35,7 +35,6 @@
 #include "../../dataobj/livery_scheme.h"
 #include "../../utils/simstring.h"
 #include "../../vehicle/vehicle.h"
-#include "../../vehicle/air_vehicle.h"
 #include "../../descriptor/building_desc.h"
 #include "../../descriptor/vehicle_desc.h"
 #include "../../player/simplay.h"
@@ -434,16 +433,16 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					end_table();
 
 					// Overhaul, maintenance and replenishment intervals.
+					const bool is_aircraft = (veh_type->get_waytype() == air_wt);
 					gui_aligned_container_t *interval_table = add_table(3,0);
 					interval_table->set_spacing(scr_size(D_H_SPACE,1));
 					interval_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 					{
-						const bool is_aircraft = (veh_type->get_waytype() == air_wt);
-						if (is_aircraft && veh_type->get_max_takeoffs() > 0) {
+						const auto add_overhaul_interval_row = [&](const char *header_text, const char *value_text) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_overhaul);
-							gui_table_header_t *header = new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							gui_table_header_t *header = new_component<gui_table_header_t>(header_text, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
-							td->buf().printf("%u takeoffs", veh_type->get_max_takeoffs());
+							td->buf().append(value_text);
 							if (simplified_maintenance) {
 								header->set_color(SYSCOL_TEXT_INACTIVE);
 								header->set_tooltip(simplified_tooltip);
@@ -451,19 +450,21 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								td->set_tooltip(simplified_tooltip);
 							}
 							td->update();
+						};
+						char interval_value[64];
+						if (veh_type->get_max_distance_between_overhauls() > 0) {
+							snprintf(interval_value, sizeof(interval_value), "%u km", veh_type->get_max_distance_between_overhauls());
+							add_overhaul_interval_row("Overhaul interval (distance)", interval_value);
 						}
-						else if (veh_type->get_max_distance_between_overhauls() > 0) {
-							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_overhaul);
-							gui_table_header_t *header = new_component<gui_table_header_t>("max_overhauls_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-							td = new_component<gui_table_cell_buf_t>();
-							td->buf().printf("%u km", veh_type->get_max_distance_between_overhauls());
-							if (simplified_maintenance) {
-								header->set_color(SYSCOL_TEXT_INACTIVE);
-								header->set_tooltip(simplified_tooltip);
-								td->set_color(SYSCOL_TEXT_INACTIVE);
-								td->set_tooltip(simplified_tooltip);
-							}
-							td->update();
+						if (veh_type->get_max_months_between_overhauls() > 0) {
+							const uint16 months = veh_type->get_max_months_between_overhauls();
+							snprintf(interval_value, sizeof(interval_value), translator::translate(months < 2 ? "%i month" : "%i months"), (int)months);
+							add_overhaul_interval_row("Overhaul interval (time)", interval_value);
+						}
+						if (is_aircraft && veh_type->get_max_takeoffs() > 0) {
+							const uint32 flight_cycles = veh_type->get_max_takeoffs();
+							snprintf(interval_value, sizeof(interval_value), translator::translate(flight_cycles < 2 ? "%u flight cycle" : "%u flight cycles"), flight_cycles);
+							add_overhaul_interval_row("Overhaul interval (flight cycles)", interval_value);
 						}
 
 						if (veh_type->get_maintenance_interval_km() > 0) {
@@ -519,7 +520,10 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 									value->set_tooltip(simplified_tooltip);
 								}
 							};
-							const bool no_overhauls = veh_type->get_max_distance_between_overhauls() == 0 && veh_type->get_max_takeoffs() == 0;
+							const char *const next_overhaul_tooltip = translator::translate("The current count against the limit at which the next overhaul becomes due. The vehicle is due when any one of its overhaul limits is exceeded.");
+							const bool no_overhauls = veh_type->get_max_distance_between_overhauls() == 0
+								&& veh_type->get_max_months_between_overhauls() == 0
+								&& (!is_aircraft || veh_type->get_max_takeoffs() == 0);
 
 							// Last overhaul date and count.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
@@ -538,19 +542,35 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							disable_maintenance_row(header, td);
 							td->update();
 
-							// Distance or takeoffs since the last overhaul.
-							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
-							header = new_component<gui_table_header_t>("since_last_overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-							td = new_component<gui_table_cell_buf_t>();
-							if (veh_type->get_waytype() == air_wt && veh_type->get_max_takeoffs() > 0) {
-								const air_vehicle_t *aircraft = dynamic_cast<const air_vehicle_t *>(vehicle);
-								td->buf().printf("%u takeoffs", aircraft != NULL ? aircraft->get_number_of_takeoffs() : 0u);
+							// Distance, months and flight cycles since the last overhaul,
+							// each against its own limit.
+							if (veh_type->get_max_distance_between_overhauls() > 0) {
+								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+								header = new_component<gui_table_header_t>("Next overhaul (distance)", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								header->set_tooltip(next_overhaul_tooltip);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf("%u / %u km", vehicle->get_km_since_last_overhaul(), veh_type->get_max_distance_between_overhauls());
+								disable_maintenance_row(header, td);
+								td->update();
 							}
-							else {
-								td->buf().printf("%u km", vehicle->get_km_since_last_overhaul());
+							if (veh_type->get_max_months_between_overhauls() > 0) {
+								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+								header = new_component<gui_table_header_t>("Next overhaul (time)", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								header->set_tooltip(next_overhaul_tooltip);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf("%u / %u months", vehicle->get_months_since_last_overhaul(), (uint32)veh_type->get_max_months_between_overhauls());
+								disable_maintenance_row(header, td);
+								td->update();
 							}
-							disable_maintenance_row(header, td);
-							td->update();
+							if (is_aircraft && veh_type->get_max_takeoffs() > 0) {
+								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+								header = new_component<gui_table_header_t>("Next overhaul (flight cycles)", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								header->set_tooltip(next_overhaul_tooltip);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf(translator::translate("%u / %u flight cycles"), vehicle->get_takeoffs_since_last_overhaul(), veh_type->get_max_takeoffs());
+								disable_maintenance_row(header, td);
+								td->update();
+							}
 
 							// Distance since routine maintenance.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_maintenance);
@@ -579,11 +599,12 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							}
 
 							// Whether the vehicle is due for an overhaul now.
+							const bool overhaul_due = vehicle->is_overhaul_due();
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
 							header = new_component<gui_table_header_t>("Overhaul due", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
-							td->buf().append(translator::translate(vehicle->is_overhaul_needed() ? "YES" : "no"));
-							td->set_color(vehicle->is_overhaul_needed() ? COL_DANGER : SYSCOL_TEXT_WEAK);
+							td->buf().append(translator::translate(overhaul_due ? "YES" : "no"));
+							td->set_color(overhaul_due ? COL_DANGER : SYSCOL_TEXT_WEAK);
 							disable_maintenance_row(header, td);
 							td->update();
 

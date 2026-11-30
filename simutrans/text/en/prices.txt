@@ -27,7 +27,7 @@ Choose <em>Recent</em> to see the last few years, or <em>All time</em> to see th
 <em>Corporation tax:</em> the rate of tax on profits.
 </p>
 <p>
-<em>Fuel prices</em> are the running costs per fuel unit for each traction type for which the pakset defines a cost. Traction types with no cost anywhere in the displayed years are hidden. Electricity used by battery vehicles is charged at the electric price, scaled by each vehicle's round-trip battery efficiency.
+<em>Fuel prices</em> are the cost per fuel unit for each traction type for which the pakset defines a cost. Traction types with no cost anywhere in the displayed years are hidden. Electricity used by battery vehicles is charged at the electric price, scaled by each vehicle's round-trip battery efficiency.
 </p>
 <p>
 <em>Staff wages</em> are the monthly wages for each staff type defined by the pakset. Staff types are numbered ("Staff type 0" etc.); the names shown come from the translation files.

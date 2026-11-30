@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -54,12 +54,18 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   sequence of visits with the return leg listed separately; the compact
   schedule stores each stop once.
 - **Routine maintenance** is the periodic depot work derived from availability.
-- **Overhaul** is the less frequent major work that resets the `km_since_last_overhaul` or
-  takeoff (flight cycle) counters, resets availability to its starting value and can apply an automatic upgrade.
+- **Overhaul** is the less frequent major work that resets the `km_since_last_overhaul`
+  and flight-cycle counters, records the overhaul month (which restarts the
+  Time-based overhaul limit), resets availability to its starting value and can
+  apply an automatic upgrade.
 - **Time-based overhaul limit** is the maximum number of in-game months from purchase or the
   last overhaul to the next overhaul, set by the vehicle descriptor field
   `max_months_between_overhauls`. The count starts at the month of purchase and restarts
   at each overhaul.
+- **Flight-cycle limit** is the maximum number of aircraft takeoffs and landings between
+  overhauls, set by the vehicle descriptor field `max_takeoffs`. A flight cycle is one
+  takeoff and landing; the aircraft counter is `air_vehicle_t::number_of_takeoffs`. The
+  user interface labels the count and the limit "flight cycles".
 - **Urgent maintenance** is the overdue threshold that diverts a convoy to a
   depot instead of waiting for its next scheduled depot entry.
 - **Active-service time** is the time that a vehicle spends available to operate
@@ -200,38 +206,42 @@ maintenance or overhaul visit. Other depot visits clear it.
 
 ### Overhauls and upgrades
 
-- Each vehicle becomes due for overhaul independently from its own distance,
-  takeoff count or Time-based overhaul limit. `vehicle_t::is_overhaul_needed()`
-  returns true when `km_since_last_overhaul` exceeds
-  `max_distance_between_overhauls` or when
+- Each vehicle becomes due for overhaul when any one of its distance,
+  Time-based overhaul limit or Flight-cycle limit is exceeded.
+  `vehicle_t::is_overhaul_due()` is the single test. It returns true when any
+  one of these conditions holds:
+  `km_since_last_overhaul` exceeds `max_distance_between_overhauls`;
   `vehicle_t::get_months_since_last_overhaul()` exceeds
-  `max_months_between_overhauls`; `air_vehicle_t::is_overhaul_needed()` also
-  returns true when `number_of_takeoffs` exceeds `max_takeoffs`. The month count
+  `max_months_between_overhauls`; or
+  `vehicle_t::get_takeoffs_since_last_overhaul()` exceeds `max_takeoffs`. The
+  three limits are alternatives, and a descriptor value of 0 disables that
+  limit. `air_vehicle_t::get_takeoffs_since_last_overhaul()` returns
+  `number_of_takeoffs`; every other vehicle returns 0. The counters are
+  independent, so a vehicle can be due on more than one at once. The month count
   starts at the month of purchase stored in `overhaul_time` and restarts in
-  `vehicle_t::overhaul()`. It
-  counts in-game months whether the vehicle is in service, stored in a depot or
-  unused. A descriptor value of 0 disables the limit. The Time-based overhaul
-  limit affects only when an overhaul becomes due; availability and running cost
-  remain driven by distance or takeoff count. There is no consist-wide or
-  line-wide rule that makes a vehicle due; the grouping rule below only decides
-  which vehicles join a visit.
+  `vehicle_t::overhaul()`. It counts in-game months whether the vehicle is in
+  service, stored in a depot or unused. The Time-based overhaul limit affects
+  only when an overhaul becomes due; availability and running cost remain driven
+  by distance or flight-cycle count. There is no consist-wide or line-wide rule
+  that makes a vehicle due; the grouping rule below only decides which vehicles
+  join a visit.
 - When a convoy enters a depot with `maintain_or_overhaul` and at least one
   vehicle is due, `depot_t::convoi_arrived()` also places every other vehicle in
   the overhaul group when it has covered at least the line's
-  `overhaul_grouping_percentage` of its own overhaul interval (or takeoff count
-  for aircraft), unless `do_not_overhaul` is set or its owner cannot afford the
+  `overhaul_grouping_percentage` of its own overhaul interval (or flight-cycle
+  count for aircraft), unless `do_not_overhaul` is set or its owner cannot afford the
   overhaul. The test is `vehicle_t::is_overhaul_nearly_due()`, which compares
-  the distance and month fractions, and `air_vehicle_t::is_overhaul_nearly_due()`,
-  which also compares the takeoff fraction. The percentage defaults to 90, is
+  each of the vehicle's three counters with its own limit in one place; the
+  flight-cycle counter is non-zero only for aircraft. The percentage defaults to 90, is
   read from `settings_t::overhaul_grouping_percentage` and simuconf for new
   lines and lineless convoys, and is saved per line under Extended save revision
   23. 0 disables grouping. Grouping applies only within one convoy, not across a
   line or the player's fleet. The Depots tab of the line management window sets
   it through `TOOL_CHANGE_LINE` command `'O'`; the control is disabled while
   `settings_t::get_simplified_maintenance()` is true.
-- An overhaul resets the overhaul and maintenance counters, resets availability
-  through those counters, increments the overhaul count and records the overhaul
-  month.
+- An overhaul resets the distance, flight-cycle and maintenance counters,
+  records the overhaul month (which restarts the Time-based overhaul limit),
+  resets availability through those counters and increments the overhaul count.
 - `initial_overhaul_cost`, `max_overhaul_cost` and
   `overhauls_before_max_cost` define the escalating overhaul price.
   `vehicle_desc_t::get_initial_overhaul_cost()` and
@@ -309,8 +319,8 @@ is skipped before routing when an overhaul is unaffordable and
 enters the depot, performs no maintenance work and is set to `INITIAL`, so it
 remains in the depot until the player can pay.
 
-Fixed costs continue during layover; `convoi_t::new_month()` charges them and
-`convoi_t::sync_step()` discounts only salaries while the convoy is in
+Fixed maintenance continues during layover; `convoi_t::new_month()` charges it
+and `convoi_t::sync_step()` discounts only salaries while the convoy is in
 `LAYOVER`.
 
 ### Simplified maintenance
@@ -320,7 +330,7 @@ to make it internally consistent. When the setting is true:
 
 - `convoi_t::is_maintenance_needed()`,
   `convoi_t::is_maintenance_urgently_needed()` and
-  `convoi_t::is_overhaul_needed()` return false.
+  `convoi_t::is_overhaul_due()` return false.
 - `convoi_t::create_schedule()` and the depot line-creation path do not append
   the automatic conditional depot entry.
 - `vehicle_t::get_availability()` and `air_vehicle_t::get_availability()` return
@@ -495,7 +505,7 @@ price fallback, so a wear-adjusted formula is not required now.
 The **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`) shows
 the loose vehicles in `depot_t::vehicles` and the maintenance jobs in
 `depot_t::maintenance_queue`. It provides the mothball checkbox for a loose
-vehicle (`TOOL_CHANGE_DEPOT` subcommand `'m'`), the one month's fixed cost that the
+vehicle (`TOOL_CHANGE_DEPOT` subcommand `'m'`), the one month's fixed maintenance that the
 transition charges beside it, and the queue-priority arrows for a Consist (`'p'`
 and `'P'`). The window is described in
 [gui](../gui.md#depot-stock-and-maintenance-window).
@@ -507,9 +517,9 @@ a **Fleet** tab and a **Depots** tab. The Fleet tab adds:
   `TOOL_CHANGE_LINE` command `'D'` with the value of
   `simline_t::max_convoys_at_depot`;
 - a **Vehicles due for overhaul** table. It lists every vehicle for which
-  `vehicle_t::is_overhaul_needed()` is true in a Consist assigned to the line,
+  `vehicle_t::is_overhaul_due()` is true in a Consist assigned to the line,
   with the vehicle name, the Consist name and the due reason. The due reason
-  shows the distance, month or takeoff count against its limit, separately or
+  shows the distance, month or flight-cycle count against its limit, separately or
   together when more than one limit is exceeded.
 
 The Depots tab adds:
@@ -536,13 +546,30 @@ selected value through `replace_data_t::sprintf_replace()`. `on_replenish` is
 not offered because it has no trigger code; see
 [range-stops-replenishment](range-stops-replenishment.md).
 
-The following display remains outstanding:
+The depot vehicle specification (`gui_vehicle_spec_t` in
+`gui/components/gui_convoy_assembler.cc`) shows one overhaul interval row for
+each limit configured on the vehicle descriptor: the distance limit, the
+Time-based overhaul limit and the Flight-cycle limit. For an existing vehicle it
+also shows one **Next overhaul** row per configured limit, with the current
+count against that limit. The consist details maintenance
+widget (`gui_vehicle_maintenance_t` in `gui/convoi_detail_t.cc`) labels its
+progress row **Next overhaul** and shows the counter closest to its own limit as
+current / limit in that limit's unit, with a bar for the same counter. The row
+tooltip explains that the next overhaul is due when any overhaul limit is
+exceeded. Both displays use `vehicle_t::is_overhaul_due()` for the due state.
 
-- **Time-based overhaul limit display.** Show `max_months_between_overhauls` and
-  the months remaining to the next overhaul in the depot vehicle specification
-  and the consist details window. The simulation enforces the limit and the
-  Fleet tab's overhaul view reports it as a due reason, but the two vehicle
-  specification tables display the distance and takeoff intervals only.
+The consist details costs table adds one row per staff type used by the consist
+immediately before the staff cost row. Each row shows the paid headcount on each
+vehicle and the consist total; the total rounds the combined hundredths once per
+staff type, so it can differ from the sum of the vehicle cells.
+`convoi_t::get_vehicle_staff_count()` supplies a vehicle's value and
+`convoi_t::get_staff_count()` supplies the total; the total also drives
+`convoi_t::get_salaries()`.
+
+The **Since overhaul** column of the Depot stock window shows the same closest
+counter and uses `COL_DANGER` when `vehicle_t::is_overhaul_due()` is true. A
+vehicle whose closest counter is its Time-based overhaul limit shows a month
+count.
 
 ## Open questions
 
@@ -566,6 +593,10 @@ The following display remains outstanding:
 - Does the 90% grouping rule produce the intended number of overhauls in a mixed
   consist? The rule is implemented, but no runtime case sets two vehicles at
   different distances.
+- Is one closest-counter value enough in the Depot stock window's **Since
+  overhaul** column? The column shows the counter with the greatest fraction of
+  its limit and the tooltip names the choice. Showing every configured counter
+  would need a second line or a wider column.
 - The scheduled-depot edge cases in the Open questions section of
   [schedule-and-consists](schedule-and-consists.md) remain separate defects.
 
@@ -577,8 +608,7 @@ The following display remains outstanding:
 2. Verify save/reload and two-process determinism of the new line and settings
    fields, the active-service counter, the queue and the overhaul financial
    state.
-3. Add the time-based overhaul limit display listed above.
-4. Re-run the checks with vehicles that have moved between consists, so each
+3. Re-run the checks with vehicles that have moved between consists, so each
    vehicle keeps its own maintenance and active-service history.
-5. Reconsider a cross-convoy overhaul exchange and a schedule-index byte only
+4. Reconsider a cross-convoy overhaul exchange and a schedule-index byte only
    after player feedback from a completed 15.x.

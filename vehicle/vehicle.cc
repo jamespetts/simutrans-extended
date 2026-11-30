@@ -4227,30 +4227,40 @@ bool vehicle_t::is_maintenance_urgently_needed() const
 	return km_since_last_maintenance > ((desc->get_maintenance_interval_km() * 3) / 2);
 }
 
-bool vehicle_t::is_overhaul_needed() const
+bool vehicle_t::is_overhaul_due() const
 {
-	if (desc->get_max_distance_between_overhauls() != 0
-		&& km_since_last_overhaul > desc->get_max_distance_between_overhauls())
-	{
-		return true;
-	}
-	return desc->get_max_months_between_overhauls() != 0
-		&& get_months_since_last_overhaul() > desc->get_max_months_between_overhauls();
+	return is_any_overhaul_limit_reached(100, true);
 }
 
 bool vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
 {
-	if (percentage == 0)
+	return percentage != 0 && is_any_overhaul_limit_reached(percentage, false);
+}
+
+// The single evaluation of the three overhaul limits. A descriptor limit of
+// zero is disabled. The three limits are alternatives.
+bool vehicle_t::is_any_overhaul_limit_reached(uint8 percentage, bool strictly_over) const
+{
+	const uint32 distance_limit = desc->get_max_distance_between_overhauls();
+	const uint32 months_limit = desc->get_max_months_between_overhauls();
+	const uint32 takeoffs_limit = desc->get_max_takeoffs();
+
+	const auto reached = [percentage, strictly_over](uint32 value, uint32 limit) -> bool
 	{
-		return false;
-	}
-	if (desc->get_max_distance_between_overhauls() != 0
-		&& (uint64)km_since_last_overhaul * 100 >= (uint64)desc->get_max_distance_between_overhauls() * percentage)
-	{
-		return true;
-	}
-	return desc->get_max_months_between_overhauls() != 0
-		&& (uint64)get_months_since_last_overhaul() * 100 >= (uint64)desc->get_max_months_between_overhauls() * percentage;
+		if (limit == 0)
+		{
+			return false;
+		}
+		if (strictly_over)
+		{
+			return value > limit;
+		}
+		return (uint64)value * 100 >= (uint64)limit * percentage;
+	};
+
+	return reached(km_since_last_overhaul, distance_limit)
+		|| reached(get_months_since_last_overhaul(), months_limit)
+		|| reached(get_takeoffs_since_last_overhaul(), takeoffs_limit);
 }
 
 sint64 vehicle_t::get_maintenance_duration() const

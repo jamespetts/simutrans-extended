@@ -123,7 +123,9 @@ public:
 		// its bottom margin. Without that line, a vehicle with an overcrowded
 		// capacity row is a few pixels taller than the viewport and the
 		// scrollpane shows a vertical scrollbar at the default window size.
-		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 21 + D_MARGIN_BOTTOM);
+		// The reserve includes one overhaul row per configured limit: distance,
+		// time and flight cycles.
+		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 25 + D_MARGIN_BOTTOM);
 	}
 
 	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }

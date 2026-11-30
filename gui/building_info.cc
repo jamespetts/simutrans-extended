@@ -430,7 +430,7 @@ building_info_t::building_info_t(gebaeude_t* gb, player_t* owner) :
 		cont_signalbox_info.add_table(3,0)->set_spacing(scr_size(1,1));
 		{
 			if( owner == welt->get_active_player() ) {
-				cont_signalbox_info.new_component<gui_table_header_t>("Fixed Costs", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_flexible(true, false);
+				cont_signalbox_info.new_component<gui_table_header_t>("Fixed maintenance per month", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_flexible(true, false);
 				gui_table_cell_buf_t *td = cont_signalbox_info.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right, true);
 				// Nominal monthly maintenance of the building, before the
 				// buildings index is applied once here.

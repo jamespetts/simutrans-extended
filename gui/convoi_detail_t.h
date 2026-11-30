@@ -113,6 +113,8 @@ private:
 	gui_label_buf_t lb_overhaul_cost, lb_overhaul_cost_diff;
 
 
+	void update_overhaul_display();
+
 public:
 	gui_vehicle_maintenance_t(vehicle_t *v);
 	void draw(scr_coord offset) OVERRIDE;
@@ -157,6 +159,7 @@ class gui_convoy_spec_table_t : public gui_aligned_container_t
 	void insert_spec_rows();
 	void insert_payload_rows();
 	void insert_maintenance_rows();
+	void insert_staff_breakdown_rows();
 	void insert_constraints_rows();
 
 public:

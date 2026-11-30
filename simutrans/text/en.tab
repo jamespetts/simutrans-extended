@@ -4251,13 +4251,13 @@ October
 On this map, you are not\nallowed to change player!\n
 This game is locked. No player changes are possible.\n
 Operation
-Running costs
+Operating costs
 Ops Profit
 Operating Profit
 Capital expenditure on infrastructure
 Capital expenditure on infrastructure
 Vehicle running costs (both fixed and distance related)
-Vehicle running costs (both fixed and distance related)
+Vehicle maintenance (fixed and distance related)
 Capital expenditure on vehicle purchases and upgrades
 Capital expenditure on vehicle purchases and upgrades
 Gross revenue
@@ -5625,9 +5625,9 @@ Overtaking prohibited
 has changed its colour scheme.
 has changed its colour scheme.
 Vehicle running costs per km
-Vehicle running costs per km
+Distance-based vehicle maintenance cost per km
 Vehicle maintenance costs per month
-Vehicle maintenance costs per month
+Fixed vehicle maintenance per month
 Vehicle maintenance
 Vehicle maintenance
 %s has withdrawn access rights from %s
@@ -6848,8 +6848,6 @@ Consist copier
 Copy consist
 Vehicle picker
 Pick vehicles
-since_last_overhaul
-kM since last overhaul
 auto_upgrade_to
 Auto upgrade to
 skip_depot_visit
@@ -7201,7 +7199,7 @@ Consist already deleted!
 Convoy ID
 Consist ID
 Convoy running costs per km
-Consist running costs per km
+Maintenance cost per km
 Convoy tooltips
 Consist tooltips
 Convoys run empty and go to the next depot on their schedule, where they are held.
@@ -7341,7 +7339,7 @@ Queue position
 Time until released
 Time until released
 Waiting for a maintenance place
-Waiting for a maintenance place
+Waiting for a slot in the maintenance queue
 Maintenance in progress
 Maintenance in progress
 Maintenance complete
@@ -7352,6 +7350,12 @@ Availability of the vehicle; lower availability means longer maintenance.
 The proportion of time that this vehicle spends in use rather than being maintained
 Distance the vehicle has travelled since its last overhaul.
 Distance that this vehicle has travelled since its last overhaul.
+The overhaul counter closest to its limit: distance, months or flight cycles.
+The overhaul counter closest to its limit: distance, months or flight cycles.
+This vehicle is due for overhaul. The column shows the counter closest to its limit: distance, months or flight cycles.
+This vehicle is due for overhaul. The column shows the counter closest to its limit: distance, months or flight cycles.
+No overhaul limit applies to this vehicle.
+No overhaul limit applies to this vehicle.
 Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.
 Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.
 Mothball or return this vehicle to service. Each transition charges one month's fixed cost.
@@ -7392,6 +7396,18 @@ Due
 %u / %u months
 %u / %u takeoffs
 %u / %u takeoffs
+%u / %u flight cycles
+%u / %u flight cycles
+%u flight cycles
+%u flight cycles
+%u flight cycle
+%u flight cycle
+Overhaul interval (distance)
+Overhaul interval (distance)
+Overhaul interval (time)
+Overhaul interval (time)
+Overhaul interval (flight cycles)
+Overhaul interval (flight cycles)
 No vehicles are due for overhaul.
 No vehicles are due for overhaul.
 Overhaul grouping percentage
@@ -7470,3 +7486,41 @@ Select all
 Select all
 Select none
 Select none
+Next overhaul
+Next overhaul
+Next overhaul (distance)
+Next overhaul (distance)
+Next overhaul (time)
+Next overhaul (time)
+Next overhaul (flight cycles)
+Next overhaul (flight cycles)
+The next overhaul is due when any overhaul limit is exceeded. This row shows the counter closest to its limit as current / limit, and the bar shows the proportion of that limit used. The counter is distance, months or flight cycles (takeoffs and landings).
+The next overhaul is due when any overhaul limit is exceeded. This row shows the counter closest to its limit as current / limit, and the bar shows the proportion of that limit used. The counter is distance, months or flight cycles as appropriate.
+The current count against the limit at which the next overhaul becomes due. The vehicle is due when any one of its overhaul limits is exceeded.
+The current count against the limit at which the next overhaul becomes due. The vehicle is due when any one of its overhaul limits is exceeded.
+Maintenance cost per km
+Maintenance cost per km
+Maintenance cost
+Maintenance cost
+Fixed maintenance
+Fixed maintenance
+Fixed maintenance per month
+Fixed maintenance per month
+Maint./km
+Maint./km
+Fixed maint.
+Fixed maint.
+Distance-based vehicle maintenance cost per km
+Distance-based vehicle maintenance cost per km
+Fixed vehicle maintenance per month
+Fixed vehicle maintenance per month
+Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls
+Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls
+Return this vehicle to service and charge one month of fixed maintenance.
+Return this vehicle to service and charge one month of fixed maintenance.
+Take this vehicle out of service and charge one month of fixed maintenance.
+Take this vehicle out of service and charge one month of fixed maintenance.
+Mothball or return this vehicle to service. Each transition charges one month's fixed maintenance.
+Mothball or return this vehicle to service. Each transition charges one month's fixed maintenance.
+One month's fixed maintenance, charged when the vehicle is mothballed or returned to service.
+One month's fixed maintenance, charged when the vehicle is mothballed or returned to service.

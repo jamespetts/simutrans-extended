@@ -62,8 +62,8 @@ static vector_tpl<sint32> bFilterStates;
 static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 {
 	"Revenue",
-	"Operation",
-	"Vehicle maintenance",
+	"Maint./km",
+	"Fixed maint.",
 	"Maintenance",
 	"Road toll",
 	"Ops Profit",
@@ -86,8 +86,8 @@ static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
 {
   "Gross revenue",
-  "Vehicle running costs per km",
-  "Vehicle maintenance costs per month",
+  "Distance-based vehicle maintenance cost per km",
+  "Fixed vehicle maintenance per month",
   "Recurring expenses of infrastructure maintenance",
   "The charges incurred or revenues earned by running on other players' ways",
   "Operating revenue less operating expenditure",
@@ -313,7 +313,7 @@ static const uint8 accrual_pl_color[money_frame_t::ACCRUAL_PL_ROWS] =
 static const char *const accrual_pl_tooltip[money_frame_t::ACCRUAL_PL_ROWS] =
 {
 	"Operating revenue from passenger, mail and goods transport",
-	"Running costs, vehicle maintenance, infrastructure maintenance and tolls",
+	"Distance-based vehicle maintenance, fixed vehicle maintenance, infrastructure maintenance and tolls",
 	"Revenue less operating costs",
 	"Pooled depreciation charge; no cash effect",
 	"Operating profit less the depreciation charge",

@@ -26,7 +26,6 @@
 #include "../simskin.h"
 #include "../simconvoi.h"
 #include "../vehicle/vehicle.h"
-#include "../vehicle/air_vehicle.h"
 #include "../simlinemgmt.h"
 #include "../simmenu.h"
 #include "../utils/simstring.h"
@@ -100,14 +99,13 @@ static void append_overhaul_due_reasons(cbuffer_t &buf, const vehicle_t *v)
 		buf.printf(translator::translate("%u / %u months"), v->get_months_since_last_overhaul(), desc->get_max_months_between_overhauls());
 		first = false;
 	}
-	const air_vehicle_t *air = dynamic_cast<const air_vehicle_t *>(v);
-	if (air != NULL && desc->get_max_takeoffs() != 0 && air->get_number_of_takeoffs() > desc->get_max_takeoffs())
+	if (desc->get_max_takeoffs() != 0 && v->get_takeoffs_since_last_overhaul() > desc->get_max_takeoffs())
 	{
 		if (!first)
 		{
 			buf.append(", ");
 		}
-		buf.printf(translator::translate("%u / %u takeoffs"), air->get_number_of_takeoffs(), desc->get_max_takeoffs());
+		buf.printf(translator::translate("%u / %u flight cycles"), v->get_takeoffs_since_last_overhaul(), desc->get_max_takeoffs());
 	}
 }
 
@@ -2748,7 +2746,7 @@ void schedule_list_gui_t::update_fleet_overhaul_view()
 	bool any_due = false;
 	const scr_coord_val vehicle_width = max(proportional_string_width("Vehicle"), proportional_string_width("8888888888888888")) + 8;
 	const scr_coord_val consist_width = max(proportional_string_width("Consist"), proportional_string_width("8888888888888888")) + 8;
-	const scr_coord_val reason_width = max(proportional_string_width("Due"), proportional_string_width("88888 / 88888 months, 88888 / 88888 takeoffs")) + 8;
+	const scr_coord_val reason_width = max(proportional_string_width("Due"), proportional_string_width("88888 / 88888 months, 88888 / 88888 flight cycles")) + 8;
 
 	for (auto const cnv : line->get_convoys())
 	{
@@ -2759,7 +2757,7 @@ void schedule_list_gui_t::update_fleet_overhaul_view()
 		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 		{
 			vehicle_t *v = cnv->get_vehicle(i);
-			if (v == NULL || !v->is_overhaul_needed())
+			if (v == NULL || !v->is_overhaul_due())
 			{
 				continue;
 			}

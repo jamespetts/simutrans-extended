@@ -10067,7 +10067,7 @@ void convoi_t::emergency_go_to_depot(bool show_success, bool maintain)
 				// A stored convoy restarts from the first schedule entry.
 				schedule->set_current_stop(0);
 			}
-			else if (is_overhaul_needed())
+			else if (is_overhaul_due())
 			{
 				state = OVERHAUL;
 			}
@@ -10543,7 +10543,7 @@ bool convoi_t::is_maintenance_urgently_needed() const
 	return false;
 }
 
-bool convoi_t::is_overhaul_needed() const
+bool convoi_t::is_overhaul_due() const
 {
 	if(welt->get_settings().get_simplified_maintenance())
 	{
@@ -10552,7 +10552,7 @@ bool convoi_t::is_overhaul_needed() const
 	for (const_iterator i = begin(); i != end(); ++i)
 	{
 		const vehicle_t &v = **i;
-		if (v.is_overhaul_needed())
+		if (v.is_overhaul_due())
 		{
 			return true;
 		}
@@ -10565,7 +10565,7 @@ bool convoi_t::can_afford_overhaul_visit() const
 	for (const_iterator i = begin(); i != end(); ++i)
 	{
 		const vehicle_t &v = **i;
-		if (v.is_overhaul_needed() && !v.get_do_not_overhaul() && !v.can_afford_overhaul())
+		if (v.is_overhaul_due() && !v.get_do_not_overhaul() && !v.can_afford_overhaul())
 		{
 			return false;
 		}
@@ -11184,6 +11184,49 @@ void convoi_t::book_salaries()
 	last_salary_point_ticks = welt->get_ticks();
 }
 
+uint32 convoi_t::get_staff_count(uint8 staff_type) const
+{
+	if (!get_vehicle_count())
+	{
+		return 0;
+	}
+
+	uint32 staff_hundredths_this_type = 0;
+	uint32 drivers_this_type = 0;
+
+	// Get the driving vehicle's multiple working type
+	const uint8 multiple_working_type = front()->get_desc()->get_multiple_working_type();
+
+	for (uint8 j = 0; j < get_vehicle_count(); j++)
+	{
+		staff_hundredths_this_type += get_vehicle(j)->get_desc()->get_staff_hundredths(staff_type);
+
+		if (get_vehicle(j)->is_leading() || get_vehicle(j)->get_desc()->get_multiple_working_type() != multiple_working_type || multiple_working_type == 0)
+		{
+			drivers_this_type += get_vehicle(j)->get_desc()->get_drivers(staff_type);
+		}
+	}
+
+	return ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
+}
+
+uint32 convoi_t::get_vehicle_staff_count(uint8 vehicle_index, uint8 staff_type) const
+{
+	if (vehicle_index >= get_vehicle_count())
+	{
+		return 0;
+	}
+
+	const vehicle_t *v = get_vehicle(vehicle_index);
+	const uint8 multiple_working_type = front()->get_desc()->get_multiple_working_type();
+	const bool count_drivers = v->is_leading()
+		|| v->get_desc()->get_multiple_working_type() != multiple_working_type
+		|| multiple_working_type == 0;
+
+	return ((v->get_desc()->get_staff_hundredths(staff_type) + 99) / 100)
+		+ (count_drivers ? v->get_desc()->get_drivers(staff_type) : 0);
+}
+
 sint64 convoi_t::get_salaries(sint64 percentage_of_month)
 {
 	if (!get_vehicle_count()) {
@@ -11192,26 +11235,9 @@ sint64 convoi_t::get_salaries(sint64 percentage_of_month)
 
 	sint64 sum=0;
 
-	for (uint8 i = 0; i < 255; i++)
+	for (uint8 i = 0; i < MAX_STAFF_TYPES; i++)
 	{
-		uint32 staff_hundredths_this_type = 0;
-		uint32 drivers_this_type = 0;
-
-		// Get the driving vehicle's multiple working type
-		const uint8 multiple_working_type = front()->get_desc()->get_multiple_working_type();
-
-		for (uint8 j = 0; j < get_vehicle_count(); j++)
-		{
-			// Monthly cost is positive, but add it up to a negative number for booking.
-			staff_hundredths_this_type += get_vehicle(j)->get_desc()->get_staff_hundredths(i);
-
-			if (get_vehicle(j)->is_leading() || get_vehicle(j)->get_desc()->get_multiple_working_type() != multiple_working_type || multiple_working_type == 0)
-			{
-				drivers_this_type += get_vehicle(j)->get_desc()->get_drivers(i);
-			}
-		}
-
-		const sint64 staff_this_type = (((sint64)staff_hundredths_this_type + 99ll) / 100ll) + (sint64)drivers_this_type;
+		const sint64 staff_this_type = (sint64)get_staff_count(i);
 		sum += (((sint64)welt->get_staff_salary(welt->get_timeline_year_month(), i) * staff_this_type) * percentage_of_month) / 100ll;
 	}
 
