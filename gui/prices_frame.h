@@ -67,6 +67,8 @@ private:
 		gui_aligned_container_t cont;         // table tab content
 		gui_scrollpane_t scrolly;
 		gui_aligned_container_t* table_grid;  // table grid, owned by cont
+		button_t* select_all;                 // show every table series column
+		button_t* select_none;                // hide every table series column
 		gui_aligned_container_t cont_chart;   // graphs tab content
 		gui_scrollpane_t scrolly_chart;
 		gui_chart_t chart;
@@ -84,6 +86,8 @@ private:
 			precision(0),
 			scrolly(&cont, false, true),
 			table_grid(NULL),
+			select_all(NULL),
+			select_none(NULL),
 			scrolly_chart(&cont_chart, false, true)
 		{
 			for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
@@ -127,6 +131,8 @@ private:
 	void build_toggles(section_t& s, bool chart);
 	void build_chart(section_t& s);
 	void update_values();
+	void set_table_column_visible(series_t& s, bool visible);
+	void update_table_columns(section_t& s);
 
 	// True when the fuel type has a non-zero cost anywhere in the displayed span.
 	bool fuel_series_in_use(uint8 engine_type) const;

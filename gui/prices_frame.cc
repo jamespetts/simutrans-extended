@@ -350,8 +350,18 @@ void prices_frame_t::build_table(section_t& s)
 	s.scrolly.set_show_scroll_x(true);
 
 	s.cont.add_component(&s.note_table);
-	// Breathing room between the note and the series toggles (finance-window idiom).
+	// Breathing room between the note and the controls (finance-window idiom).
 	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
+
+	gui_aligned_container_t* const select_row = s.cont.add_table(2, 1);
+	select_row->set_spacing(scr_size(D_H_SPACE, 0));
+	s.select_all = select_row->new_component<button_t>();
+	s.select_all->init(button_t::roundbox, "Select all");
+	s.select_all->add_listener(this);
+	s.select_none = select_row->new_component<button_t>();
+	s.select_none->init(button_t::roundbox, "Select none");
+	s.select_none->add_listener(this);
+	s.cont.end_table();
 
 	build_toggles(s, false);
 	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
@@ -577,6 +587,42 @@ void prices_frame_t::update_values()
 }
 
 
+void prices_frame_t::set_table_column_visible(series_t& s, bool visible)
+{
+	s.table_toggle->pressed = visible;
+	if (s.header != NULL) {
+		s.header->set_visible(visible);
+	}
+	for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
+		if (s.cells[j] != NULL) {
+			s.cells[j]->set_visible(visible);
+		}
+	}
+}
+
+
+void prices_frame_t::update_table_columns(section_t& s)
+{
+	// The grid keeps one column per series. Hidden cells reserve no space, so the
+	// column count must follow the visible series for the rows to break in the
+	// right places.
+	uint8 visible_columns = 0;
+	for (uint8 c = 0; c < s.series_count; c++) {
+		if (series[s.first_series + c].table_toggle->pressed) {
+			visible_columns++;
+		}
+	}
+	s.table_grid->set_table_layout(1 + visible_columns, 0);
+	// Re-lay out the scroll pane: the first pass resizes the content, the second
+	// updates the scrollbar visibility from the new content size.
+	s.scrolly.set_size(s.scrolly.get_size());
+	s.scrolly.set_size(s.scrolly.get_size());
+	// Hiding columns lowers the content minimum, so let the window shrink below
+	// its previous minimum afterwards.
+	reset_min_windowsize();
+}
+
+
 void prices_frame_t::draw(scr_coord pos, scr_size size)
 {
 	if (!fitted) {
@@ -672,6 +718,17 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 		fit_to_content();
 		return true;
 	}
+	for (uint8 k = 0; k < MAX_KINDS; k++) {
+		section_t& sec = sections[k];
+		if (comp == sec.select_all || comp == sec.select_none) {
+			const bool visible = comp == sec.select_all;
+			for (uint8 c = 0; c < sec.series_count; c++) {
+				set_table_column_visible(series[sec.first_series + c], visible);
+			}
+			update_table_columns(sec);
+			return true;
+		}
+	}
 	for (uint32 i = 0; i < series.get_count(); i++) {
 		series_t& s = series[i];
 		if (s.chart_toggle != NULL && comp == s.chart_toggle) {
@@ -684,33 +741,8 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 			return true;
 		}
 		if (s.table_toggle != NULL && comp == s.table_toggle) {
-			const bool visible = s.table_toggle->pressed;
-			if (s.header != NULL) {
-				s.header->set_visible(visible);
-			}
-			for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
-				if (s.cells[j] != NULL) {
-					s.cells[j]->set_visible(visible);
-				}
-			}
-			section_t& sec = sections[s.kind];
-			// The grid keeps one column per series. Hidden cells reserve no space,
-			// so the column count must follow the visible series for the rows to
-			// break in the right places.
-			uint8 visible_columns = 0;
-			for (uint8 c = 0; c < sec.series_count; c++) {
-				if (series[sec.first_series + c].table_toggle->pressed) {
-					visible_columns++;
-				}
-			}
-			sec.table_grid->set_table_layout(1 + visible_columns, 0);
-			// Re-lay out the scroll pane: the first pass resizes the content, the
-			// second updates the scrollbar visibility from the new content size.
-			sec.scrolly.set_size(sec.scrolly.get_size());
-			sec.scrolly.set_size(sec.scrolly.get_size());
-			// Hiding columns lowers the content minimum, so let the window shrink
-			// below its previous minimum afterwards.
-			reset_min_windowsize();
+			set_table_column_visible(s, s.table_toggle->pressed);
+			update_table_columns(sections[s.kind]);
 			return true;
 		}
 	}
