@@ -196,7 +196,7 @@ zero.
   counts in-game months whether the vehicle is in service, stored in a depot or
   unused. A descriptor value of 0 disables the limit. The Time-based overhaul
   limit affects only when an overhaul becomes due; availability and running cost
-  remain driven by distance or takeoff count. There is no convoy-wide or
+  remain driven by distance or takeoff count. There is no consist-wide or
   line-wide rule that makes a vehicle due; the grouping rule below only decides
   which vehicles join a visit.
 - When a convoy enters a depot with `maintain_or_overhaul` and at least one
