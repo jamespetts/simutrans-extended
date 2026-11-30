@@ -1226,7 +1226,9 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 					{
 						const uint32 interval_km = veh_type->get_maintenance_interval_km();
 						if (interval_km > 0) {
-							lb->buf().printf("%u km", interval_km);
+							char grouped_km[32];
+							number_to_string(grouped_km, interval_km, 0);
+							lb->buf().printf("%s km", grouped_km);
 							const sint64 interval = interval_km;
 							if (total == 0  ||  interval < total) {
 								total = interval;
@@ -1258,7 +1260,9 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 						uint32 single_limit = 0;
 						overhaul_counter_unit_t single_unit = OVERHAUL_COUNTER_NONE;
 						if (km_limit > 0) {
-							lb->buf().printf("%u km", km_limit);
+							char grouped_km[32];
+							number_to_string(grouped_km, km_limit, 0);
+							lb->buf().printf("%s km", grouped_km);
 							limit_count++;
 							single_limit = km_limit;
 							single_unit = OVERHAUL_COUNTER_KM;
@@ -2224,8 +2228,14 @@ void gui_vehicle_maintenance_t::update_overhaul_display()
 		lb_km_since_last_maint_.set_color(SYSCOL_TEXT);
 		switch (unit) {
 			case OVERHAUL_COUNTER_KM:
-				lb_km_since_last_maint_.buf().printf("%u / %u km", used, limit);
+			{
+				char used_km[32];
+				char limit_km[32];
+				number_to_string(used_km, used, 0);
+				number_to_string(limit_km, limit, 0);
+				lb_km_since_last_maint_.buf().printf("%s / %s km", used_km, limit_km);
 				break;
+			}
 			case OVERHAUL_COUNTER_MONTHS:
 				lb_km_since_last_maint_.buf().printf(translator::translate("%u / %u months"), used, limit);
 				break;

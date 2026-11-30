@@ -453,7 +453,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						};
 						char interval_value[64];
 						if (veh_type->get_max_distance_between_overhauls() > 0) {
-							snprintf(interval_value, sizeof(interval_value), "%u km", veh_type->get_max_distance_between_overhauls());
+							char grouped_km[32];
+							number_to_string(grouped_km, veh_type->get_max_distance_between_overhauls(), 0);
+							snprintf(interval_value, sizeof(interval_value), "%s km", grouped_km);
 							add_overhaul_interval_row("Overhaul interval (distance)", interval_value);
 						}
 						if (veh_type->get_max_months_between_overhauls() > 0) {
@@ -471,7 +473,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_maintenance);
 							gui_table_header_t *header = new_component<gui_table_header_t>("maintenance_interval", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
-							td->buf().printf("%u km", veh_type->get_maintenance_interval_km());
+							char grouped_km[32];
+							number_to_string(grouped_km, veh_type->get_maintenance_interval_km(), 0);
+							td->buf().printf("%s km", grouped_km);
 							if (simplified_maintenance) {
 								header->set_color(SYSCOL_TEXT_INACTIVE);
 								header->set_tooltip(simplified_tooltip);
@@ -481,7 +485,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							td->update();
 						}
 
-						if (veh_type->get_range() > 0 && veh_type->get_replenishment_seconds() > 0) {
+						if (veh_type->get_range() > 0) {
 							add_vehicle_spec_symbol(interval_table, skinverwaltung_t::vehicle_replenishment);
 							new_component<gui_table_header_t>("replenishment_seconds", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
@@ -551,7 +555,11 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								header = new_component<gui_table_header_t>("Next overhaul (distance)", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 								header->set_tooltip(next_overhaul_tooltip);
 								td = new_component<gui_table_cell_buf_t>();
-								td->buf().printf("%u / %u km", vehicle->get_km_since_last_overhaul(), veh_type->get_max_distance_between_overhauls());
+								char used_km[32];
+								char limit_km[32];
+								number_to_string(used_km, vehicle->get_km_since_last_overhaul(), 0);
+								number_to_string(limit_km, veh_type->get_max_distance_between_overhauls(), 0);
+								td->buf().printf("%s / %s km", used_km, limit_km);
 								disable_maintenance_row(header, td);
 								td->update();
 							}
