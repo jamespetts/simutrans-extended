@@ -5,6 +5,7 @@
 
 #include "prices_frame.h"
 
+#include "gui_theme.h"
 #include "../simcolor.h"
 #include "../simworld.h"
 #include "../display/simgraph.h"
@@ -108,7 +109,7 @@ prices_frame_t::prices_frame_t() :
 		}
 		build_table(s);
 		build_chart(s);
-		sub_tabs_table.add_tab(&s.scrolly, translator::translate(s.title));
+		sub_tabs_table.add_tab(&s.page, translator::translate(s.title));
 		sub_tabs_charts.add_tab(&s.scrolly_chart, translator::translate(s.title));
 	}
 
@@ -142,6 +143,23 @@ prices_frame_t::prices_frame_t() :
 	// The window is not fitted here: create_win() subsequently floors every new
 	// window to D_DEFAULT_WIDTH x D_DEFAULT_HEIGHT, so fitting must wait until the
 	// first draw (see draw()).
+}
+
+
+void prices_frame_t::set_windowsize(scr_size size)
+{
+	gui_frame_t::set_windowsize(size);
+
+	// The head spans the page width inside its left and right margins. Set each
+	// toggle row's column count for that width, then lay out again so the new row
+	// count and the window size agree.
+	const scr_coord_val head_width = max((scr_coord_val)1, get_client_windowsize().w - D_MARGIN_LEFT - D_MARGIN_RIGHT);
+	for (uint8 k = 0; k < MAX_KINDS; k++) {
+		if (sections[k].present) {
+			update_toggle_columns(sections[k], head_width);
+		}
+	}
+	gui_aligned_container_t::set_size(get_client_windowsize());
 }
 
 
@@ -342,18 +360,21 @@ void prices_frame_t::build_series()
 
 void prices_frame_t::build_table(section_t& s)
 {
-	// Single-column outer container: the note sizes the window but never distorts
-	// the data columns (a spanning note would widen every column equally).
-	s.cont.set_table_layout(1, 0);
-	s.cont.set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_MARGIN_RIGHT + D_SCROLLBAR_WIDTH, D_MARGIN_BOTTOM + D_SCROLLBAR_HEIGHT));
-	// More series columns than fit the window width are reached by horizontal scrolling.
-	s.scrolly.set_show_scroll_x(true);
+	// Page: fixed controls above the scrolled data grid. Keeping the controls
+	// outside the scroll pane lets the toggle rows wrap to the visible width and
+	// keeps them in place when the grid is scrolled sideways.
+	s.page.set_table_layout(1, 0);
+	s.page.set_margin(scr_size(0, 0), scr_size(0, 0));
+	s.page.set_spacing(scr_size(0, 0));
 
-	s.cont.add_component(&s.note_table);
+	s.head.set_table_layout(1, 0);
+	s.head.set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_MARGIN_RIGHT, 0));
+
+	s.head.add_component(&s.note_table);
 	// Breathing room between the note and the controls (finance-window idiom).
-	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
+	s.head.new_component<gui_margin_t>(0, LINESPACE / 2);
 
-	gui_aligned_container_t* const select_row = s.cont.add_table(2, 1);
+	gui_aligned_container_t* const select_row = s.head.add_table(2, 1);
 	select_row->set_spacing(scr_size(D_H_SPACE, 0));
 	s.select_all = select_row->new_component<button_t>();
 	s.select_all->init(button_t::roundbox, "Select all");
@@ -361,10 +382,16 @@ void prices_frame_t::build_table(section_t& s)
 	s.select_none = select_row->new_component<button_t>();
 	s.select_none->init(button_t::roundbox, "Select none");
 	s.select_none->add_listener(this);
-	s.cont.end_table();
+	s.head.end_table();
 
 	build_toggles(s, false);
-	s.cont.new_component<gui_margin_t>(0, LINESPACE / 2);
+	s.head.new_component<gui_margin_t>(0, LINESPACE / 2);
+
+	// Scrolled data grid. The note and controls do not scroll with it.
+	s.cont.set_table_layout(1, 0);
+	s.cont.set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT + D_SCROLLBAR_WIDTH, D_MARGIN_BOTTOM));
+	// More series columns than fit the window width are reached by horizontal scrolling.
+	s.scrolly.set_show_scroll_x(true);
 
 	const uint8 cols = 1 + s.series_count;
 	gui_aligned_container_t* const grid = s.cont.add_table(cols, 0);
@@ -399,30 +426,31 @@ void prices_frame_t::build_table(section_t& s)
 		}
 	}
 	s.cont.end_table();
+
+	s.page.add_component(&s.head);
+	s.page.add_component(&s.scrolly);
 }
 
 
 void prices_frame_t::build_toggles(section_t& s, bool chart)
 {
-	gui_aligned_container_t& cont = chart ? s.cont_chart : s.cont;
-	// Graph toggles stretch to the chart width. Table toggles keep their text width:
-	// the table content can be far wider than the window, and flexible buttons would
-	// each stretch to a fraction of that width and push the buttons after the visible
-	// columns out of the viewport. Three table toggles per row keep the selector row
-	// narrower than the tables with many series.
-	const uint8 per_row = chart ? 5 : 3;
-	const uint8 button_rows = (s.series_count + per_row - 1) / per_row;
-	gui_aligned_container_t* const row = cont.add_table(per_row, button_rows);
-	uint8 placed = 0;
+	gui_aligned_container_t* row = NULL;
+	if (chart) {
+		// Graph toggles stretch to the chart width and do not need to wrap.
+		const uint8 per_row = 5;
+		const uint8 button_rows = (s.series_count + per_row - 1) / per_row;
+		row = s.cont_chart.add_table(per_row, button_rows);
+	}
+	else {
+		// Table toggles wrap to the visible window width above the scrolled grid.
+		row = s.head.add_table(1, 0);
+		s.toggle_row = row;
+	}
+
 	for (uint8 c = 0; c < s.series_count; c++) {
 		series_t& ser = series[s.first_series + c];
 		button_t* b = row->new_component<button_t>();
-		if (chart) {
-			b->init(button_t::box_state_automatic | button_t::flexible, ser.name);
-		}
-		else {
-			b->init(button_t::box_state_automatic, ser.name);
-		}
+		b->init(button_t::box_state_automatic | button_t::flexible, ser.name);
 		b->background_color = color_idx_to_rgb(ser.color_idx);
 		b->pressed = true;
 		b->add_listener(this);
@@ -437,12 +465,14 @@ void prices_frame_t::build_toggles(section_t& s, bool chart)
 		else {
 			ser.table_toggle = b;
 		}
-		placed++;
 	}
-	for (uint8 e = placed; e < button_rows * per_row; e++) {
-		row->new_component<gui_empty_t>();
+
+	if (chart) {
+		s.cont_chart.end_table();
 	}
-	cont.end_table();
+	else {
+		s.head.end_table();
+	}
 }
 
 
@@ -623,6 +653,27 @@ void prices_frame_t::update_table_columns(section_t& s)
 }
 
 
+void prices_frame_t::update_toggle_columns(section_t& s, scr_coord_val width)
+{
+	if (s.toggle_row == NULL || s.series_count == 0) {
+		return;
+	}
+	scr_coord_val max_button_width = 0;
+	for (uint8 c = 0; c < s.series_count; c++) {
+		max_button_width = max(max_button_width, series[s.first_series + c].table_toggle->get_min_size().w);
+	}
+	if (max_button_width <= 0) {
+		return;
+	}
+	const scr_coord_val spacing = D_H_SPACE;
+	uint16 per_row = (uint16)max((scr_coord_val)1, (width + spacing) / (max_button_width + spacing));
+	if (per_row > s.series_count) {
+		per_row = s.series_count;
+	}
+	s.toggle_row->set_table_layout(per_row, 0);
+}
+
+
 void prices_frame_t::draw(scr_coord pos, scr_size size)
 {
 	if (!fitted) {
@@ -648,12 +699,12 @@ void prices_frame_t::fit_to_content()
 	// the next switch.
 	const bool graphs = tabs.get_active_tab_index() == 1;
 	gui_component_t* const active = graphs ? sub_tabs_charts.get_aktives_tab() : sub_tabs_table.get_aktives_tab();
-	const section_t* sec = NULL;
+	section_t* sec = NULL;
 	for (uint8 k = 0; k < MAX_KINDS; k++) {
 		if (!sections[k].present) {
 			continue;
 		}
-		if ((graphs ? (gui_component_t*)&sections[k].scrolly_chart : (gui_component_t*)&sections[k].scrolly) == active) {
+		if ((graphs ? (gui_component_t*)&sections[k].scrolly_chart : (gui_component_t*)&sections[k].page) == active) {
 			sec = &sections[k];
 			break;
 		}
@@ -663,11 +714,11 @@ void prices_frame_t::fit_to_content()
 	}
 	if (!fitted) {
 		// First fit runs from draw(), after create_win() has sized and laid out the
-		// window. Measure the decoration from the tables viewport: it is the
-		// initially laid-out one, whereas the graphs viewport may never have been
-		// shown if the user/automation switched tabs before the first draw. The
-		// decoration is identical for both views. A degenerate viewport means the
-		// layout is not ready yet, so try again next draw.
+		// window. Measure the decoration from the tables page: it is the initially
+		// laid-out one, whereas the graphs viewport may never have been shown if the
+		// user/automation switched tabs before the first draw. The decoration is
+		// identical for both views. A degenerate page means the layout is not ready
+		// yet, so try again next draw.
 		const section_t* ref = NULL;
 		for (uint8 k = 0; k < MAX_KINDS; k++) {
 			if (sections[k].present) {
@@ -678,30 +729,66 @@ void prices_frame_t::fit_to_content()
 		if (ref == NULL) {
 			return;
 		}
-		const gui_scrollpane_t& sp = ref->scrolly;
-		if (sp.get_size().w <= D_DEFAULT_WIDTH / 4 || sp.get_size().h <= D_DEFAULT_HEIGHT / 4) {
+		const gui_aligned_container_t& page = ref->page;
+		if (page.get_size().w <= D_DEFAULT_WIDTH / 4 || page.get_size().h <= D_DEFAULT_HEIGHT / 4) {
 			return;
 		}
 		const scr_size cur = get_windowsize();
-		chrome_size = scr_size(cur.w - sp.get_size().w, cur.h - sp.get_size().h);
+		chrome_size = scr_size(cur.w - page.get_size().w, cur.h - page.get_size().h);
 		fitted = true;
 	}
-	const gui_aligned_container_t& content = graphs ? sec->cont_chart : sec->cont;
-	const scr_size want = content.get_min_size();
+	scr_size data(0, 0);
+	scr_size want;
+	if (graphs) {
+		want = sec->cont_chart.get_min_size();
+	}
+	else {
+		// The table page holds fixed controls above the scrolled grid. Size the page
+		// to the grid's full height so the year rows fit without a vertical scrollbar.
+		data = sec->cont.get_min_size();
+		update_toggle_columns(*sec, max((scr_coord_val)1, data.w - D_MARGIN_LEFT - D_MARGIN_RIGHT));
+		const scr_size head = sec->head.get_min_size();
+		want = scr_size(max(head.w, data.w), head.h + data.h);
+	}
 	// Never narrower than the sub-tab row, or the "Price indices … Staff wages"
 	// tabs would be cut off and force left/right arrow scrolling.
 	const gui_tab_panel_t& sub = graphs ? sub_tabs_charts : sub_tabs_table;
 	const scr_coord_val subtab_bar_w = sub.get_required_size().w + D_H_SPACE;
-	scr_coord_val w = max(want.w, subtab_bar_w) + chrome_size.w;
-	scr_coord_val h = want.h + chrome_size.h;
-	w = clamp(w, (scr_coord_val)(8 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_width());
-	h = clamp(h, (scr_coord_val)(4 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_height());
+	scr_coord_val w = clamp(max(want.w, subtab_bar_w) + chrome_size.w, (scr_coord_val)(8 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_width());
+	if (!graphs) {
+		// The toggle row wraps at the width the window actually gets, which may be
+		// narrower than the table. Recompute its row count at that width so the
+		// window is tall enough for the controls as well as the year rows.
+		const scr_coord_val head_width = max((scr_coord_val)1, w - chrome_size.w - D_MARGIN_LEFT - D_MARGIN_RIGHT);
+		update_toggle_columns(*sec, head_width);
+		const scr_size head = sec->head.get_min_size();
+		want.h = head.h + data.h;
+		if (head.w + chrome_size.w > w) {
+			w = clamp(head.w + chrome_size.w, (scr_coord_val)(8 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_width());
+			update_toggle_columns(*sec, max((scr_coord_val)1, w - chrome_size.w - D_MARGIN_LEFT - D_MARGIN_RIGHT));
+			want.h = sec->head.get_min_size().h + data.h;
+		}
+	}
+	scr_coord_val h = clamp(want.h + chrome_size.h, (scr_coord_val)(4 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_height());
 	// Lower the minimum past the new size where needed so it sticks; never raise it.
 	scr_size mn = get_min_windowsize();
 	mn.w = min(mn.w, w);
 	mn.h = min(mn.h, h);
 	set_min_windowsize(mn);
 	set_windowsize(scr_size(w, h));
+
+	if (!graphs) {
+		// The toggle row can wrap at a width narrower than the table, and a
+		// horizontal scrollbar takes height from the grid. If the laid-out page
+		// still needs a vertical scrollbar, grow the window until the year rows fit.
+		for (uint8 pass = 0; pass < 2 && sec->scrolly.is_scroll_y_visible(); pass++) {
+			const scr_coord_val needed_h = clamp(get_windowsize().h + D_SCROLLBAR_HEIGHT + LINESPACE, (scr_coord_val)(4 * D_TITLEBAR_HEIGHT), (scr_coord_val)display_get_height());
+			if (needed_h <= get_windowsize().h) {
+				break;
+			}
+			set_windowsize(scr_size(get_windowsize().w, needed_h));
+		}
+	}
 }
 
 

@@ -8,6 +8,7 @@
 
 
 #include "gui_frame.h"
+#include "components/gui_aligned_container.h"
 #include "components/gui_button.h"
 #include "components/gui_chart.h"
 #include "components/gui_label.h"
@@ -64,9 +65,12 @@ private:
 		uint8 series_count;
 		int curve_type;
 		int precision;
-		gui_aligned_container_t cont;         // table tab content
+		gui_aligned_container_t page;         // table tab page: head + scrolled grid
+		gui_aligned_container_t head;         // fixed table controls above the grid
+		gui_aligned_container_t cont;         // scrolled table grid
 		gui_scrollpane_t scrolly;
 		gui_aligned_container_t* table_grid;  // table grid, owned by cont
+		gui_aligned_container_t* toggle_row;  // table series toggle row
 		button_t* select_all;                 // show every table series column
 		button_t* select_none;                // hide every table series column
 		gui_aligned_container_t cont_chart;   // graphs tab content
@@ -86,6 +90,7 @@ private:
 			precision(0),
 			scrolly(&cont, false, true),
 			table_grid(NULL),
+			toggle_row(NULL),
 			select_all(NULL),
 			select_none(NULL),
 			scrolly_chart(&cont_chart, false, true)
@@ -133,6 +138,7 @@ private:
 	void update_values();
 	void set_table_column_visible(series_t& s, bool visible);
 	void update_table_columns(section_t& s);
+	void update_toggle_columns(section_t& s, scr_coord_val width);
 
 	// True when the fuel type has a non-zero cost anywhere in the displayed span.
 	bool fuel_series_in_use(uint8 engine_type) const;
@@ -148,6 +154,9 @@ private:
 
 public:
 	prices_frame_t();
+
+	// Update the wrapping toggle rows before laying out a new window size.
+	void set_windowsize(scr_size size) OVERRIDE;
 
 	/**
 	 * Set the window associated helptext

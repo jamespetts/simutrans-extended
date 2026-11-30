@@ -96,6 +96,8 @@ public:
 	void set_scroll_discrete_x(const bool sd) { scroll_x.set_scroll_discrete(sd); }
 	void set_scroll_discrete_y(const bool sd) { scroll_y.set_scroll_discrete(sd); }
 
+	bool is_scroll_y_visible() const { return scroll_y.is_visible(); }
+
 	bool infowin_event(event_t const*) OVERRIDE;
 
 	/**

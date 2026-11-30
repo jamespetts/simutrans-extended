@@ -1953,7 +1953,11 @@ int simu_main(int argc, char** argv)
 			}
 			// Render first: a frame may resize itself during its first draw (see
 			// prices_frame_t::fit_to_content()), and the snapshot rect must reflect
-			// the size the window actually ends up with.
+			// the size the window actually ends up with. The first pass paints the
+			// window at its pre-resize size, so a second pass paints it at the new
+			// size before the back buffer is captured.
+			view->display(true);
+			intr_refresh_display(true);
 			view->display(true);
 			intr_refresh_display(true);
 			top = win_get_top();
