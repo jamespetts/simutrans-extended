@@ -1428,9 +1428,10 @@ bool air_vehicle_t::is_overhaul_nearly_due(uint8 percentage) const
 	{
 		return false;
 	}
-	if (desc->get_max_takeoffs() > 0)
+	if (desc->get_max_takeoffs() > 0
+		&& (uint64)number_of_takeoffs * 100 >= (uint64)desc->get_max_takeoffs() * percentage)
 	{
-		return (uint64)number_of_takeoffs * 100 >= (uint64)desc->get_max_takeoffs() * percentage;
+		return true;
 	}
 	return vehicle_t::is_overhaul_nearly_due(percentage);
 }

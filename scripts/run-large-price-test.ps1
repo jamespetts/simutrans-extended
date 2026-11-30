@@ -237,9 +237,10 @@ function Get-Nodes([string]$nodeType)
   return $nodes
 }
 
-# Check that each node's last (8 * values) data bytes equal the expected
-# 64-bit values in order. This is the appended 64-bit tail.
-function Test-NodeTail([string]$nodeType, [array]$expected)
+# Check that each node's last (8 * values) data bytes, before any trailing
+# bytes, equal the expected 64-bit values in order. This is the appended
+# 64-bit tail.
+function Test-NodeTail([string]$nodeType, [array]$expected, [int]$trailing = 0)
 {
   $nodes = @(Get-Nodes $nodeType)
   if ($nodes.Count -ne $expected.Count) {
@@ -248,10 +249,10 @@ function Test-NodeTail([string]$nodeType, [array]$expected)
   for ($i = 0; $i -lt $expected.Count; $i++) {
     $values = @($expected[$i])
     $tailBytes = $values.Count * 8
-    if ($nodes[$i].size -lt $tailBytes) {
+    if ($nodes[$i].size -lt ($tailBytes + $trailing)) {
       throw "$nodeType node $i is too short for $($values.Count) appended values"
     }
-    $base = $nodes[$i].data + $nodes[$i].size - $tailBytes
+    $base = $nodes[$i].data + $nodes[$i].size - $tailBytes - $trailing
     for ($k = 0; $k -lt $values.Count; $k++) {
       $actual = [BitConverter]::ToUInt64($bytes, $base + ($k * 8))
       if ($actual -ne $values[$k]) {
@@ -262,12 +263,12 @@ function Test-NodeTail([string]$nodeType, [array]$expected)
 }
 
 try {
-  Test-NodeTail "VHCL" @(
+  Test-NodeTail -nodeType "VHCL" -expected @(
     @([uint64]2147483648, [uint64]2147483648, [uint64]2147483649,
       [uint64]2147483650, [uint64]2147483651),
     @([uint64]7608981835, [uint64]7608981836, [uint64]5000000000,
       [uint64]5000000001, [uint64]6000000000)
-  )
+  ) -trailing 2
   Test-NodeTail "WAY" @(
     @([uint64]2147483648, [uint64]2147483648),
     @([uint64]7608981835, [uint64]7608981836)

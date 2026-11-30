@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -49,8 +49,15 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 ## Vehicle overhauls — PARTIAL
 
 - .dat: initial_overhaul_cost (reader default base_cost/5), max_overhaul_cost,
-  overhauls_before_max_cost, max_distance_between_overhauls, max_takeoffs, overhaul_month_tenths
-  (depot time; writer defaults per waytype/engine), auto_upgrade_index.
+  overhauls_before_max_cost, max_distance_between_overhauls, max_months_between_overhauls,
+  max_takeoffs, overhaul_month_tenths (depot time; writer defaults per waytype/engine),
+  auto_upgrade_index.
+- `vehicle_t::is_overhaul_needed()` applies `max_months_between_overhauls`:
+  `vehicle_t::get_months_since_last_overhaul()` counts in-game months from the purchase
+  month or the last overhaul, and the vehicle becomes due when the count exceeds the
+  descriptor value. The count includes months in service, in depot storage and unused. A
+  value of 0 disables the limit. Availability and running cost remain driven by distance or
+  takeoff count.
 - `vehicle_t::overhaul()`: resets km counters and the active-service counter, increments overhaul
   count, calculates the escalating cost before the increment (sigmoid over overhauls_before_max_cost
   between the inflation-adjusted initial and max costs), charges the negated cost through
@@ -62,8 +69,9 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   uses the first livery scheme in the order returned by `settings_t::get_livery_schemes()`
   with a livery for the vehicle, or the `"default"` livery. Own vehicles only: in a convoy whose vehicles
   belong to more than one player, a vehicle owned by a player other than the convoy's owner
-  keeps its livery ([schedule-and-consists](schedule-and-consists.md)). `overhaul_time` is
-  updated for display.
+  keeps its livery ([schedule-and-consists](schedule-and-consists.md)). `overhaul_time`
+  records the overhaul month and is the start of the
+  [Time-based overhaul limit](depot-maintenance.md#terms).
 - Affordability: `vehicle_t::can_afford_overhaul()` uses `finance_t::can_afford()` for the
   overhaul or upgrade price. A scheduled conditional depot entry is skipped before routing when an
   overhaul is unaffordable and the convoy is not urgently overdue; an urgently overdue convoy enters

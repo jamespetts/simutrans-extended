@@ -611,6 +611,16 @@ public:
 	 */
 	sint32 get_overhaul_time() const { return overhaul_time; }
 
+	/**
+	 * The number of months since the overhaul clock was last reset, which is
+	 * the month of purchase for a new vehicle or the month of the last overhaul.
+	 */
+	uint32 get_months_since_last_overhaul() const
+	{
+		const uint32 current_month = welt->get_current_month();
+		return current_month > (uint32)overhaul_time ? current_month - (uint32)overhaul_time : 0;
+	}
+
 	void set_allow_smoke(bool yesno ) { smoke = yesno; }
 
 	virtual route_t::route_result_t calc_route(koord3d start, koord3d ziel, sint32 max_speed_kmh, bool is_tall, route_t* route);
