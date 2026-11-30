@@ -2169,8 +2169,17 @@ uint32 road_vehicle_t::do_drive(uint32 distance)
 	uint32 distance_travelled = 0;
 	bool leader_updated = false;
 	road_space::leader_t nearest;
-	while (distance > 0)
+	// A convoy that has stopped behind another vehicle has no distance to
+	// travel, so the loop below would not refresh following_leader. The
+	// desired speed in convoi_t::calc_acceleration() is still capped from that
+	// record, so a record left by a vehicle which has since moved away would
+	// hold the convoy at zero speed in the DRIVING state. Refresh the record
+	// once when one is cached. A convoy without a cached leader is not capped,
+	// and its first movement refreshes the record in the loop.
+	bool refresh_stationary_leader = distance == 0 && following_leader.gap >= 0;
+	while (distance > 0 || refresh_stationary_leader)
 	{
+		refresh_stationary_leader = false;
 		road_space::user_t self;
 		self.object = this;
 		self.convoi = cnv;

@@ -214,7 +214,9 @@ desired speed in `convoi_t::calc_acceleration`, and private cars cap `current_sp
 `private_car_t::sync_step`. A vehicle that can overtake tries to do so before the cap is
 applied. A stopped private car calls `private_car_t::try_resume_behind_leader` on every sync
 step, so it starts as soon as the gap to the vehicle ahead opens, without waiting for the
-1024-tick `private_car_t::sync_step` retry gate. See
+1024-tick `private_car_t::sync_step` retry gate. A stationary road convoy with a cached
+`road_vehicle_t::following_leader` record refreshes that record once per sync step, so a leader
+that has moved away stops capping the convoy's desired speed. See
 [implementation](road-vehicle-operations/implementation.md#following-speed-and-overtake-priority).
 
 ### One-way dead ends

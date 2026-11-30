@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases)
+verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases)
 ---
 # Road vehicle operations: implementation
 
@@ -224,9 +224,20 @@ multiplications and divisions. The private car rule reuses the leader record tha
 step. A stopped car calls `road_space::following_limit` once per step, which scans its own tile
 and the next one. That adds one scan per stopped car per step to the existing
 `private_car_t::hop_check` call at the 1024-tick gate, which does the same scan plus the private
-car route lookup and `private_car_t::can_enter_tile`. The performance suite has not been run for
-the stopped-car rule; the `road` pending-runtime group, the standard automated suite and the
-network smoke test are the automated coverage.
+car route lookup and `private_car_t::can_enter_tile`.
+
+A road convoy that is stationary with `sp_soll` zero and a cached `following_leader` record
+evaluates `road_space::following_limit` once in that sync step, because
+`road_vehicle_t::do_drive` runs its movement loop for a zero distance when the record has
+`gap >= 0`. The refreshed record stops capping the desired speed when the vehicle ahead has moved
+away. A convoy without a cached leader record receives no speed cap and refreshes the record on
+its first movement. The refresh is occupancy-gated: `road_space::following_limit` returns after
+reading `karte_t::get_road_occupancy()` when no other road user is on the current or next tile.
+The performance suite measured the following rule on two canonical 120 s captures:
+`road_space::following_limit` is 32.3-33.4% self and 33.4-33.6% inclusive of matched in-game
+samples, `private_car_t::do_drive` is 44.4-44.7% inclusive, and `road_vehicle_t::do_drive` is
+2.8% inclusive. The private-car calls dominate the total
+[EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482 plus working-tree stationary leader refresh].
 
 The lateral position of a road vehicle is the existing traffic or passing lane
 (`convoi_t::is_overtaking`, `private_car_t::is_overtaking`) plus the pulled-over state.
@@ -471,11 +482,14 @@ change.
   vehicle sprites are normally much shorter than a tile, so this needs a pakset descriptor
   with an unusually large `length`.
 - The leader scan is one object-list scan per moving road user per tile crossing, plus a
-  second scan of the next tile. The performance suite has not been run; if profiling shows
-  the scan matters, a transient per-tile leader cache is the next step. The junction
-  exit-clearance scan and the `road_space::can_follow` calls in
-  `vehicle_base_t::get_blocking_vehicle` also run at tile entries rather than every step, and
-  have not been measured separately.
+  second scan of the next tile. A stopped private car and a stationary road convoy with a
+  cached leader record perform the same scan once per sync step. On the canonical 120 s
+  capture, `road_space::following_limit` is the largest single leaf cost at 32.3-33.4% self;
+  private cars dominate it. If profiling shows the scan matters further, a transient per-tile
+  leader cache is the next step. The junction exit-clearance scan and the
+  `road_space::can_follow` calls in `vehicle_base_t::get_blocking_vehicle` run at tile
+  entries rather than every step and have not been measured separately
+  [EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482 plus working-tree stationary leader refresh].
 - The junction exit-clearance rule checks only the tile immediately after the junction. Two
   adjacent junctions can still gridlock if the exit tile of the first is the second junction
   and that second junction's own exit is blocked. The rule is exact only when the junction's

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); rest @ ex-15-industry-growth-test @ 7c379b4; city growth mapgen oracle note @ ex-15 @ 61e6505a46 (2026-11-29)
+verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); road following @ ex-15 @ 2744482 plus working-tree stationary leader refresh (2026-11-30); rest @ ex-15-industry-growth-test @ 7c379b4; city growth mapgen oracle note @ ex-15 @ 61e6505a46 (2026-11-29)
 ---
 # Performance & profiling
 
@@ -312,6 +312,17 @@ removed at load) — repeat before acting on the deltas.
    per call [EXECUTION-VERIFIED:2026-11-24 ex-15 @ 1ddc256].
 3. **City traffic — `private_car_t::sync_step` 18.6% incl / 9.0% self (`hop_check` 7.4% incl);
    `pedestrian_t::sync_step` 1.2% self.**
+
+   **ex-15 road following** (canonical fixture, Profile (server), 4 threads, 120 s window; two
+   captures) [EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482 plus working-tree stationary leader
+   refresh]: `road_space::following_limit` is 32.3-33.4% self and 33.4-33.6% inclusive of matched
+   in-game samples, `private_car_t::do_drive` is 44.4-44.7% inclusive, and
+   `road_vehicle_t::do_drive` is 2.8% inclusive. The function scans the road users on the current
+   and next tile and returns after `karte_t::get_road_occupancy()` when neither tile has another
+   road user. It runs for every moving road user each sync step, for every stopped private car
+   through `private_car_t::try_resume_behind_leader`, and for a stationary road convoy that holds
+   a cached `road_vehicle_t::following_leader` record. The private-car calls dominate the total;
+   the convoy refresh adds one occupancy-gated scan per stationary convoy per sync step.
 4. **Passenger generation — `stadt_t` (simcity.cc) / `karte_t`.**
    `karte_t::generate_passengers_or_mail` 4.8% incl (`step_passengers_and_mail_threaded` 4.9%
    incl), `karte_t::find_destination` 3.0% incl. Monthly cadence; city *growth* is not hot
