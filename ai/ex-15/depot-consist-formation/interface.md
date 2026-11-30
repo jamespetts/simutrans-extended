@@ -107,9 +107,11 @@ The line management window has a **Fleet** tab immediately after the **Consists*
    synchronisation, the same-shift setting, and one shift input per timed stop. The behaviour,
    formula and cross-schedule trace are in
    [fleet and schedule-spacing synchronisation](fleet-spacing-sync.md).
-6. **Diagnostics.** The reasons a Convoy cannot be dispatched or withdrawn, the depot queue position
-   and the monthly cost of the current spare capacity are not yet shown. The per-slot depot detail
-   and the Consists tab **Maintenance** column remain [PROPOSED].
+6. **Diagnostics.** The reasons a Consist cannot be dispatched or withdrawn and the monthly cost of
+   the current spare capacity are not yet shown in the Fleet tab. The depot queue position is shown
+   in the separate **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`), not in
+   the Fleet tab. The per-slot depot detail and the Consists tab **Maintenance** column remain
+   [PROPOSED].
 
 ### Consists tab
 
@@ -148,7 +150,10 @@ behaviour. The new controls are opt-in. The schedule window's depot entry shows 
 
 The detail of the Fleet and Consists tabs, the depot pool view and the diagnostics is a separate UI
 design task [RECOLLECTION:2026-11-25 user instruction]. It is to be done last, by a subagent, to a
-high standard. The subagent should treat this document as the information architecture and produce:
+high standard. The **Depot stock** window in
+[gui](../../gui.md#depot-stock-and-maintenance-window) is implemented as a separate window; it is
+not the full Depot Vehicle Pool view. The Fleet tab, Consists tab **Maintenance** column, Depot
+Vehicle Pool view and diagnostics remain in the design task. The subagent should treat this document as the information architecture and produce:
 
 - a legible, well-laid-out, inviting design that fits the existing Simutrans window style;
 - controls grouped by task, with the target and policy first, the fleet summary second and the

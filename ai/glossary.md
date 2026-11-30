@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 9f0c02daf0 plus working tree (2026-11-27, consist terminology)
+verified: ex-15 @ 9f0c02daf0 plus working tree (2026-11-27, consist terminology); consist terminology policy (2026-11-30)
 ---
 # Glossary
 
@@ -17,8 +17,9 @@ verified: ex-15 @ 9f0c02daf0 plus working tree (2026-11-27, consist terminology)
   [vehicles-and-convoys](vehicles-and-convoys.md), [consist-recombination](consist-recombination.md).
 - **Convoy**: The historic name for a Consist, retained in C++ identifiers (`convoi_t`,
   `convoy_t`, `convoihandle_t`), file names (`simconvoi.cc`, `convoy.cc`), Squirrel API names
-  (`convoy_x`, `convoy_list_x`) and developer documentation. A Convoy and a Consist are the same
-  object.
+  (`convoy_x`, `convoy_list_x`) and older developer documentation. New code, comments,
+  translation strings and documentation use **Consist**; Convoy is not used for new work
+  (see `AGENTS.md` rule 17). A Convoy and a Consist are the same object.
 
 ## Money
 

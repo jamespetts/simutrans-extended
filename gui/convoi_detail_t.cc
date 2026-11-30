@@ -173,20 +173,56 @@ static const skin_desc_t *get_spec_row_symbol(uint8 row)
 		case gui_convoy_spec_table_t::SPEC_OVERHAUL_COST:       return skinverwaltung_t::vehicle_overhaul;
 		case gui_convoy_spec_table_t::SPEC_NEED_STAFF:          return skinverwaltung_t::vehicle_staff;
 		case gui_convoy_spec_table_t::SPEC_VALUE:               return skinverwaltung_t::vehicle_price;
+		case gui_convoy_spec_table_t::SPEC_IS_TALL:             return skinverwaltung_t::alerts;
+		case gui_convoy_spec_table_t::SPEC_TILTING:             return skinverwaltung_t::reverse_arrows;
 		default:                                                return NULL;
 	}
 }
 
 
-void gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor)
+// Row-label symbols for the payload table. Payload row numbers are a separate
+// enum from the specification rows, so they need their own mapping.
+static const skin_desc_t *get_payload_row_symbol(uint8 row)
 {
-	const skin_desc_t *symbol = get_spec_row_symbol(row);
+	switch (row) {
+		case gui_convoy_spec_table_t::SPEC_PROHIBIT_MIXLOAD:          return skinverwaltung_t::goods;
+		case gui_convoy_spec_table_t::SPEC_CATERING:                 return skinverwaltung_t::passengers;
+		case gui_convoy_spec_table_t::SPEC_TPO:                      return skinverwaltung_t::mail;
+		case gui_convoy_spec_table_t::SPEC_MIN_LOADING_TIME:
+		case gui_convoy_spec_table_t::SPEC_MAX_LOADING_TIME:         return skinverwaltung_t::waiting_time;
+		case gui_convoy_spec_table_t::SPEC_MAXIMUM_COMFORTABLE_JOURNEY:
+		case gui_convoy_spec_table_t::SPEC_MAXIMUM_TOLERABLE_JOURNEY: return skinverwaltung_t::comfort;
+		default:                                                     return NULL;
+	}
+}
+
+
+void gui_convoy_spec_table_t::add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol)
+{
+	if (symbol == NULL) {
+		symbol = get_spec_row_symbol(row);
+	}
 	gui_table_header_t *header;
 	if (symbol != NULL && symbol->get_image_id(0) != IMG_EMPTY) {
 		header = new_component<gui_table_header_with_symbol_t>(spec_table_first_col_text[row], symbol->get_image_id(0), bgcolor, gui_label_t::left);
 	}
 	else {
 		header = new_component<gui_table_header_t>(spec_table_first_col_text[row], bgcolor, gui_label_t::left);
+	}
+	header->set_padding(scr_size(22, 2));
+	header->set_fixed_width(spec_table_first_col_width);
+}
+
+
+void gui_convoy_spec_table_t::add_payload_table_header(uint8 row)
+{
+	const skin_desc_t *symbol = get_payload_row_symbol(row);
+	gui_table_header_t *header;
+	if (symbol != NULL && symbol->get_image_id(0) != IMG_EMPTY) {
+		header = new_component<gui_table_header_with_symbol_t>(payload_table_first_col_text[row], symbol->get_image_id(0), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+	}
+	else {
+		header = new_component<gui_table_header_t>(payload_table_first_col_text[row], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 	}
 	header->set_padding(scr_size(22, 2));
 	header->set_fixed_width(spec_table_first_col_width);
@@ -826,9 +862,7 @@ void gui_convoy_spec_table_t::insert_payload_rows()
 			continue;  // skip the comfort time rows for convoys without passenger accommodation
 		}
 
-		gui_table_header_t *payload_header = new_component<gui_table_header_t>(payload_table_first_col_text[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-		payload_header->set_padding(scr_size(22, 2));
-		payload_header->set_fixed_width(spec_table_first_col_width);
+		add_payload_table_header(i);
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
 
@@ -952,6 +986,23 @@ void gui_convoy_spec_table_t::insert_payload_rows()
 	}
 }
 
+// Staff-cost cell that owns its tooltip text. gui_label_t::set_tooltip stores
+// the pointer, so the text must live at least as long as the label.
+class gui_staff_cost_cell_t : public gui_label_buf_t
+{
+	cbuffer_t tooltip_text;
+public:
+	gui_staff_cost_cell_t() : gui_label_buf_t(SYSCOL_TEXT, gui_label_t::left) {}
+
+	void set_grade_breakdown(const cbuffer_t &text)
+	{
+		tooltip_text.clear();
+		tooltip_text.append(text);
+		gui_label_t::set_tooltip(tooltip_text);
+	}
+};
+
+
 void gui_convoy_spec_table_t::insert_maintenance_rows()
 {
 	const uint16 month_now = world()->get_timeline_year_month();
@@ -984,10 +1035,23 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 			else if( i==SPEC_NEED_STAFF ) {
 				if (veh_type->get_total_staff_hundredths() || veh_type->get_total_drivers()) {
 					sint64 staff_cost = 0;
+					cbuffer_t staff_tooltip;
 					const sint32 monthyear = world()->get_timeline_year_month();
 					for (uint16 k = 0; k < MAX_STAFF_TYPES; k++) {
-						const uint32 staff_this_type = ((veh_type->get_staff_hundredths((uint8)k) + 99) / 100) + veh_type->get_drivers((uint8)k);
-						staff_cost += (sint64)world()->get_staff_salary(monthyear, (uint8)k) * staff_this_type;
+						const uint32 staff_hundredths_this_type = veh_type->get_staff_hundredths((uint8)k);
+						const uint32 drivers_this_type = veh_type->get_drivers((uint8)k);
+						if (staff_hundredths_this_type == 0 && drivers_this_type == 0) {
+							continue;
+						}
+						const uint32 staff_this_type = ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
+						const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)k) * staff_this_type;
+						const sint64 adjusted_this_type = world()->calc_adjusted_monthly_figure(raw_this_type);
+						staff_cost += raw_this_type;
+						char key[32];
+						snprintf(key, sizeof(key), "Staff type %i", (sint32)k);
+						staff_tooltip.printf("%s: %u", translator::translate(key), staff_this_type);
+						staff_tooltip.append_money((double)adjusted_this_type / 100.0, "/month");
+						staff_tooltip.append("\n");
 					}
 					staff_cost = world()->calc_adjusted_monthly_figure(staff_cost);
 					add_table(2,1)->set_spacing(scr_size(2,1));
@@ -998,9 +1062,10 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 						else {
 							new_component<gui_empty_t>();
 						}
-						gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+						gui_staff_cost_cell_t *lb = new_component<gui_staff_cost_cell_t>();
 						lb->buf().append_money((double)staff_cost / 100.0, "/month");
 						lb->update();
+						lb->set_grade_breakdown(staff_tooltip);
 					}
 					end_table();
 				}
@@ -1227,7 +1292,7 @@ void gui_convoy_spec_table_t::insert_constraints_rows()
 
 			switch (i) {
 				case SPEC_IS_TALL:
-					if( veh_type->get_fixed_cost() ) {
+					if( veh_type->get_is_tall() ) {
 						lb->buf().append("*");
 						lb->set_color(COL_WARNING);
 					}

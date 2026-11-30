@@ -11203,6 +11203,9 @@ bool tool_change_line_t::init( player_t *player )
  * 's' : sells a vehicle (+vehicle_name) uses the newest
  * 'r' : removes a vehicle (+number in convoi)
  * 'R' : removes all vehicles including (+number in convoi) to end
+ * 'm' : toggles mothballing of a loose vehicle (+index in the depot vehicle list)
+ * 'p' : moves a Consist to the front of the maintenance queue
+ * 'P' : moves a Consist to the back of the maintenance queue
  */
 bool tool_change_depot_t::init( player_t *player )
 {
@@ -11310,6 +11313,42 @@ bool tool_change_depot_t::init( player_t *player )
 					// copy succeeded
 					player->book_convoi_number(1, cnv->front()->get_waytype());
 				}
+			}
+			break;
+		}
+		case 'm': { // toggle mothballing of a loose vehicle
+			const int index = atoi(p);
+			int current = 0;
+			for (vehicle_t *v : depot->get_vehicle_list()) {
+				if (current++ == index) {
+					// A vehicle that is still coupled to a Consist is not loose
+					// and cannot be mothballed; vehicle_t::mothball() refuses it.
+					// A vehicle with depot work in the queue stays in service
+					// until that work is complete.
+					if (v->get_convoi() == NULL && (v->get_is_mothballed() || !v->has_depot_job())) {
+						if (v->get_is_mothballed()) {
+							v->un_mothball();
+						}
+						else {
+							v->mothball();
+						}
+						depot->update_win();
+					}
+					break;
+				}
+			}
+			break;
+		}
+		case 'p':   // prioritise a Consist's maintenance
+		case 'P': { // deprioritise a Consist's maintenance
+			if (cnv.is_bound()) {
+				if (tool == 'p') {
+					depot->prioritise_for_maintenance(cnv);
+				}
+				else {
+					depot->depriortise_for_maintenance(cnv);
+				}
+				depot->update_win();
 			}
 			break;
 		}

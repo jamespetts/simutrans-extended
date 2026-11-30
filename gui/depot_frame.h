@@ -22,6 +22,10 @@
 
 class vehicle_desc_t;
 
+// Open the stock and maintenance window for a depot. The depot frame's
+// Depot stock button and the UI-automation screenshot hook both use this.
+void open_depot_stock_window(depot_t *depot);
+
 /**
  * Depot frame, handles all interaction with a vehicle depot.
  */
@@ -62,6 +66,7 @@ private:
 	button_t bt_schedule;
 	button_t bt_sell;
 	button_t bt_details;
+	button_t bt_stock;
 
 	cbuffer_t txt_convoi_cost;
 
@@ -94,6 +99,7 @@ private:
 	gui_convoy_assembler_t convoy_assembler;
 
 	gui_image_t img_bolt;
+	gui_image_t img_traction_fuel;
 
 	linehandle_t selected_line, last_selected_line;
 

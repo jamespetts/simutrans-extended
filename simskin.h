@@ -28,6 +28,9 @@ class vehicle_desc_t;
  */
 const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh);
 
+// The same mapping for a raw vehicle_desc_t::engine_t value.
+const skin_desc_t *get_engine_fuel_symbol(uint8 engine_type);
+
 
 class skinverwaltung_t {
 public:

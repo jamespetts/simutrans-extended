@@ -38,9 +38,14 @@
 #define VEHICLE_FILTER_RELEVANT 1
 #define VEHICLE_FILTER_GOODS_OFFSET 2
 
+class vehicle_t;
+
 class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listener_t
 {
 	const vehicle_desc_t *veh_type;
+	// The vehicle instance whose condition is shown, or NULL for a purchase-list
+	// vehicle that has no instance yet.
+	const vehicle_t *vehicle = NULL;
 
 	bool is_secondary_view = false;
 	button_t bt_main_view, bt_secondary_view;
@@ -53,10 +58,11 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 public:
 	gui_vehicle_spec_t(const vehicle_desc_t* v=NULL);
 
-	// NULL=clear, resale value is used only in va_sell mode
-	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0, uint8 availability=255)
+	// NULL=clear, resale value is used only in va_sell mode. A non-NULL
+	// vehicle instance supplies the condition rows for an existing vehicle.
+	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0, uint8 availability=255, const vehicle_t *veh = NULL)
 	{
-		veh_type = v; update(action, resale_value, current_livery, availability);
+		veh_type = v; vehicle = veh; update(action, resale_value, current_livery, availability);
 	}
 
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
@@ -244,6 +250,7 @@ private:
 
 	// cache old values
 	const vehicle_desc_t *old_veh_type;
+	const vehicle_t *old_vehicle = NULL;
 	uint8 old_availability = 255;
 
 	// add a single vehicle (helper function)
@@ -269,6 +276,9 @@ private:
 
 	// Reflects changes when upgrading to the target vehicle
 	void init_convoy_color_bars(vector_tpl<const vehicle_desc_t *>*vehs);
+
+	// Add a consist-summary header with a specification symbol when one exists.
+	gui_table_header_t *add_consist_spec_header(const char *text, const skin_desc_t *symbol);
 
 	// returns the image_id of the latest available livery of the vehicle
 	image_id get_latest_available_livery_image_id(const vehicle_desc_t *vinfo);

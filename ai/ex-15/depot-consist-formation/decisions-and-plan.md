@@ -157,9 +157,11 @@ work.
 7. **Replacement integration.** Build the one-shot order from `replace_data_t`, keep the existing
    replacement UI, and preserve the replacement's purchase, sale and upgrade rules. Test
    `on_maintenance`, `on_overhaul`, retained stock, existing stock and in-place upgrades.
-8. **Pooling and diagnostics.** Add the depot pool view, Recipient editing, the "awaiting" report,
-   the "target met, held as spare" report and the "withdrawal in progress" report. Add the help
-   page.
+8. **Pooling and diagnostics.** The **Depot stock** window (`depot_stock_frame_t` in
+   `gui/depot_frame.cc`, described in [gui](../../gui.md#depot-stock-and-maintenance-window))
+   provides the loose vehicle list, mothball controls and maintenance queue priority. Still to add:
+   Recipient editing, depot pooling, the "awaiting" report, the "target met, held as spare" report,
+   the "withdrawal in progress" report and the help page.
 9. **Persistence, network and performance.** Save and load mid-assembly and mid-withdrawal, join a
    loopback client mid-assembly, verify two-process determinism, and add the dirty-flag and
    wake-up scheduling.

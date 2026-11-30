@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-convoy combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -30,9 +30,9 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   freeplay settings.
 - **Availability** is the percentage of its working life for which a vehicle is
   available for transport service rather than being maintained.
-- **Convoy** is the historic and code name for a **Consist**: the coupled formation
-  of vehicles represented by `convoi_t`. The user interface calls the object a
-  Consist.
+- **Consist** is the current name for the object represented by `convoi_t`: the
+  coupled formation of vehicles. **Convoy** is its historic and code name. The user
+  interface and all new work use Consist; see the [glossary](../glossary.md#vehicles-and-operations).
 - **Livery** is a vehicle's configured paint scheme.
 - **Livery scheme** is a named set of liveries with introduction and retirement
   dates, represented by `livery_scheme_t`.
@@ -114,9 +114,12 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   starts up to `max_vehicles_under_maintenance` jobs at once and starts the next
   waiting job when a place frees. A Convoy leaves when all of its vehicles are
   complete. `depot_t::prioritise_for_maintenance()` and
-  `depot_t::depriortise_for_maintenance()` reorder
-  `depot_t::under_maintenance`; they do not reorder the per-vehicle queue, which
-  is ordered by `depot_queue_index`. Those methods have no callers.
+  `depot_t::depriortise_for_maintenance()` move a Consist's waiting vehicles to the
+  front or back of the waiting jobs in `depot_t::maintenance_queue` through
+  `depot_t::move_consist_jobs_in_queue()`, renumber `vehicle_t::depot_queue_index`
+  in queue order and call `depot_t::refresh_depot_queue()`. A job already in
+  progress keeps its place and release time. The depot stock window commits these
+  operations through `TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'`.
 - A line stores `simline_t::max_convoys_at_depot`, the maximum number of its
   convoys that may hold a depot maintenance place at the same depot at the same time.
   `convoi_t::advance_schedule()` checks `simline_t::has_depot_maintenance_slot()`
@@ -431,7 +434,17 @@ been driven; it does not consider wear or overhaul history. The preferred
 direction is an in-game second-hand market with player-set prices and a scrap
 price fallback, so a wear-adjusted formula is not required now.
 
-## Outstanding user-interface work (future session)
+## User-interface work
+
+The **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`) shows
+the loose vehicles in `depot_t::vehicles` and the maintenance jobs in
+`depot_t::maintenance_queue`. It provides the mothball checkbox for a loose
+vehicle (`TOOL_CHANGE_DEPOT` subcommand `'m'`), the one month's fixed cost that the
+transition charges beside it, and the queue-priority arrows for a Consist (`'p'`
+and `'P'`). The window is described in
+[gui](../gui.md#depot-stock-and-maintenance-window).
+
+The following controls remain outstanding:
 
 - **Per-line depot maintenance limit control.** The value is stored and
   enforced, but no control exists. Add a line-management control that commits
@@ -439,13 +452,6 @@ price fallback, so a wear-adjusted formula is not required now.
 - **Per-line overhaul grouping percentage control.** The value is stored and
   defaults from simuconf, but no control exists. Add one that commits through
   `TOOL_CHANGE_LINE`.
-- **Maintenance queue controls.** Add depot-window controls that call
-  `depot_t::prioritise_for_maintenance()` and
-  `depot_t::depriortise_for_maintenance()`. The serialised queue order affects
-  wait times, so the controls must commit through a depot tool command.
-- **Mothball controls.** Add controls for `vehicle_t::mothball()` and
-  `vehicle_t::un_mothball()` for vehicles stored in a depot, committed through a
-  depot tool command.
 - **Replacement timing controls.** Expose `on_maintenance` and `on_overhaul`
   from `replace_data_t::replacement_time` in `gui/replace_frame.cc`. Leave
   `on_replenish` hidden until the range-stop runtime exists.
@@ -462,7 +468,8 @@ price fallback, so a wear-adjusted formula is not required now.
   the recorded before-wait and after-wait meanings? The design meanings are
   explicit; this is an implementation verification, not an open mechanic.
 - Can the maintenance countdown and queue survive save/reload exactly? The queue
-  and convoy state are serialised and validated, but no behavioural test exists.
+  and consist state are serialised and validated, and priority renumbers
+  `vehicle_t::depot_queue_index`, but no behavioural test exists.
 - Does the `100 / starting_availability` purchase-price compensation balance?
   The recorded formula and the recorded 75% example disagree; the formula is
   implemented, but no play-test has compared simplified and realistic modes.
@@ -478,8 +485,8 @@ price fallback, so a wear-adjusted formula is not required now.
 ## Resumption order
 
 1. Add behavioural tests for the per-line depot limit, the 90% grouping rule,
-   the replacement delay, duration, queue progress, urgent diversion and
-   affordability.
+   the replacement delay, duration, queue progress, urgent diversion,
+   affordability and the reordered maintenance queue.
 2. Verify save/reload and two-process determinism of the new line and settings
    fields, the active-service counter, the queue and the overhaul financial
    state.

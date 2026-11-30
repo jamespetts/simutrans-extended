@@ -142,6 +142,7 @@ depot_t::depot_t(koord3d pos, player_t *player, const building_tile_desc_t *t) :
 depot_t::~depot_t()
 {
 	destroy_win((ptrdiff_t)this);
+	destroy_win(magic_depot_stock + (ptrdiff_t)this);
 	all_depots.remove(this);
 	const grund_t* gr = welt->lookup(get_pos());
 	if(gr)
@@ -1508,20 +1509,102 @@ void depot_t::register_for_maintenance(convoihandle_t cnv)
 
 void depot_t::prioritise_for_maintenance(convoihandle_t cnv)
 {
-	if (!under_maintenance.remove(cnv))
+	if (!cnv.is_bound() || !under_maintenance.remove(cnv))
 	{
 		return;
 	}
 	under_maintenance.insert_at(0, cnv);
+	move_consist_jobs_in_queue(cnv, true);
 }
 
 void depot_t::depriortise_for_maintenance(convoihandle_t cnv)
 {
-	if (!under_maintenance.remove(cnv))
+	if (!cnv.is_bound() || !under_maintenance.remove(cnv))
 	{
 		return;
 	}
 	under_maintenance.append(cnv);
+	move_consist_jobs_in_queue(cnv, false);
+}
+
+void depot_t::move_consist_jobs_in_queue(convoihandle_t cnv, bool to_front)
+{
+	if (!cnv.is_bound())
+	{
+		return;
+	}
+
+	// Only waiting jobs can be reordered: a job in progress keeps its release
+	// time. Jobs that are not waiting stay ahead of the waiting jobs, so the
+	// projection in reproject_depot_jobs() sees the occupied maintenance places
+	// before it projects the waiting jobs onto them.
+	vector_tpl<vehicle_t*> moved;
+	vector_tpl<vehicle_t*> other_waiting;
+	vector_tpl<vehicle_t*> non_waiting;
+	for (vehicle_t *v : maintenance_queue)
+	{
+		if (v == NULL)
+		{
+			continue;
+		}
+		if (v->get_depot_job_state() != vehicle_t::depot_job_waiting)
+		{
+			non_waiting.append(v);
+		}
+		else if (v->get_convoi() == cnv.get_rep())
+		{
+			moved.append(v);
+		}
+		else
+		{
+			other_waiting.append(v);
+		}
+	}
+
+	if (moved.empty())
+	{
+		return;
+	}
+
+	maintenance_queue.clear();
+	for (vehicle_t *v : non_waiting)
+	{
+		maintenance_queue.append(v);
+	}
+	if (to_front)
+	{
+		for (vehicle_t *v : moved)
+		{
+			maintenance_queue.append(v);
+		}
+		for (vehicle_t *v : other_waiting)
+		{
+			maintenance_queue.append(v);
+		}
+	}
+	else
+	{
+		for (vehicle_t *v : other_waiting)
+		{
+			maintenance_queue.append(v);
+		}
+		for (vehicle_t *v : moved)
+		{
+			maintenance_queue.append(v);
+		}
+	}
+
+	// Rebuild the saved order so a reload restores the player's priority.
+	for (uint32 i = 0; i < maintenance_queue.get_count(); i++)
+	{
+		maintenance_queue[i]->set_depot_queue_index(i);
+	}
+	if (next_maintenance_queue_index < maintenance_queue.get_count())
+	{
+		next_maintenance_queue_index = maintenance_queue.get_count();
+	}
+
+	refresh_depot_queue();
 }
 
 uint8 depot_t::count_in_progress_depot_jobs() const

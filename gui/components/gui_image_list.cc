@@ -119,14 +119,13 @@ void gui_image_list_t::draw(scr_coord parent_pos)
 					sprintf(text, "%d", idata.count);
 				}
 
-				// Let's make a black background to ensure visibility
-				for(int iy = -3; iy < 0; iy++) {
-					for(int ix = 1; ix < 4; ix++) {
-						display_proportional_clip_rgb(xpos + ix, ypos + iy + 1, text, ALIGN_LEFT, SYSCOL_TEXT_SHADOW, true);
-					}
-				}
-				// Display the number white on black
-				display_proportional_clip_rgb(xpos + 2, ypos - 1, text, ALIGN_LEFT, SYSCOL_TEXT_HIGHLIGHT, true);
+				// Solid black badge inside the cell so the number stays legible
+				// on every vehicle image and theme. The theme font may have a thin
+				// digit (the Old Railway serif "1" in particular); a high-contrast
+				// background helps without changing the theme face.
+				const scr_coord_val text_width = proportional_string_width(text);
+				display_fillbox_wh_clip_rgb(xpos + 1, ypos + 1, text_width + 4, LINEASCENT + 2, color_idx_to_rgb(COL_BLACK), true);
+				display_proportional_clip_rgb(xpos + 3, ypos + 1, text, ALIGN_LEFT, SYSCOL_TD_TEXT_SELECTED, true);
 			}
 
 			// If necessary, display upgradable symbol: 1=upgradeable, 2=has available upgrade target

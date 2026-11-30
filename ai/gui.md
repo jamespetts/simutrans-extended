@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30)
 ---
 # GUI
 
@@ -65,6 +65,17 @@ for planned accessibility, first-run and explanation work see
 - `button_t::draw` (components/gui_button.cc) adds `D_H_SPACE` to the gap between the
   text area and a button image placed on the right.
 
+## Depot header
+
+The depot title row shows the depot name input, the electrification bolt when the
+depot's way is electrified, the fuel symbol for the depot's traction type, and the
+traction-type text. `depot_frame_t::init` resolves the fuel symbol with
+`get_engine_fuel_symbol`; a depot that accepts several traction types uses the
+generic `skinverwaltung_t::vehicle_fuel` drop, and a single electric depot uses
+the small `skinverwaltung_t::electricity` bolt rather than the 21x27
+`vehicle_fuel_electric` table symbol. A depot with no powered traction types hides
+the fuel symbol.
+
 ## Depot vehicle specification
 
 The specification below the depot vehicle list is `gui_vehicle_spec_t`
@@ -88,6 +99,18 @@ vehicle in the purchase list it is
 `vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
 the capacity, loading time and catering table span the full width below the three
 columns, because their text is wider than any one column should be.
+
+`gui_vehicle_spec_t` also shows rows describing the condition of the hovered
+vehicle when it is an existing `vehicle_t` in a consist in the depot. The rows
+show the last overhaul date and count (`vehicle_t::get_overhaul_time()`,
+`vehicle_t::get_overhaul_count()`), the distance or takeoff count since the last
+overhaul, the distance since the last maintenance
+(`vehicle_t::get_km_since_last_maintenance()`) and since the last replenishment
+(`vehicle_t::get_km_since_last_replenishment()`), the remaining range for a
+vehicle with a non-zero `vehicle_desc_t::get_range()`, whether
+`vehicle_t::is_overhaul_needed()` is true, and a `Mothballed` row when
+`vehicle_t::get_is_mothballed()` is true. A vehicle in the purchase list has no
+instance and shows only the descriptor values.
 
 `gui_availability_bar_t` (gui/components/gui_speedbar.*) fills the whole track
 to the supplied availability percentage in one colour: red below 25 percent,
@@ -138,6 +161,23 @@ specification table also shows the selected convoy's remaining range
 vehicle with a non-zero range. The term limiting replenishment time is defined
 in [range-stops-replenishment](ex-15/range-stops-replenishment.md).
 
+### Assembled consist summary symbols
+
+`gui_convoy_assembler_t::add_consist_spec_header` adds the headers of the
+`cont_convoi_spec` table, which summarises the consist above the vehicle lists.
+It uses `gui_table_header_with_symbol_t` when the theme defines the symbol:
+`skinverwaltung_t::vehicle_price` for Cost, `vehicle_maintenance` for
+maintenance, `tooltip_speed` for maximum speed, `tooltip_weight` for weight and
+maximum axle load, `vehicle_fuel_electric` for power, `tooltip_distance` for
+maximum brake force, `tooltip_durability` for the way wear factor,
+`tooltip_speed` for rolling resistance, `vehicle_range` for range and
+`vehicle_replenishment` for time to replenish. The helper reserves the 22-pixel
+symbol column with `set_padding`, so the text starts after the icon. It uses the
+symbol only when its visible width and height are at most `LINEASCENT + 2`;
+larger theme symbols, such as the tooltip symbols, are omitted so the compact
+summary rows stay at text height. A theme without a suitable symbol shows the
+text without an icon.
+
 ## Consist details window
 
 `gui_convoy_spec_table_t` (gui/convoi_detail_t.*) uses
@@ -153,6 +193,86 @@ numeric percentage.
 The fuel-symbol choice is shared with the depot specification through
 `get_vehicle_fuel_symbol` (simskin.*), so both windows use the same
 traction-to-symbol mapping.
+
+`gui_convoy_spec_table_t::add_payload_table_header` gives the payload rows the
+same symbol treatment through `get_payload_row_symbol`:
+`skinverwaltung_t::goods` for mixed-load prohibition, `passengers` for the
+catering level, `mail` for travelling post office, `waiting_time` for minimum and
+maximum loading time, and `comfort` for maximum comfortable and tolerable journey
+time. The constraints rows use `alerts` for too tall for low bridges and
+`reverse_arrows` for tilting equipment. The staff-cost cell is a
+`gui_staff_cost_cell_t`, which owns a `cbuffer_t` containing one line per staff
+grade and exposes it as a tooltip; `gui_label_t::set_tooltip` stores the pointer,
+so the cell owns the text.
+
+## Depot stock and maintenance window
+
+The **Depot stock** button in `depot_frame_t` opens `depot_stock_frame_t`
+(gui/depot_frame.cc). The window has two scroll areas that expand when the window
+is enlarged. The first shows one compact row per vehicle in `depot_t::vehicles`,
+the depot's loose vehicle list: the vehicle's own side-view image in its current
+livery, the vehicle name, an availability bar and percentage, the distance since
+the last overhaul, a colour-coded state box, and a mothball checkbox with one
+month's fixed cost beside it. The name cell starts at a minimum width and takes any
+extra horizontal space when the window is widened; the full name is also available
+as a mouseover. The state box is green for an available or completed vehicle,
+yellow for a vehicle waiting for a maintenance place, orange for work in
+progress, and grey for a mothballed vehicle; its tooltip names the state.
+`gui_colorbox_t::draw` shows the tooltip for both framed and unframed boxes, so a
+plain colour box is still explained on mouseover. A mothballed vehicle's name uses
+`SYSCOL_TEXT_INACTIVE`.
+
+The mothball checkbox sends `TOOL_CHANGE_DEPOT` subcommand `'m'` with the
+vehicle's index in that list; `tool_change_depot_t::init` calls
+`vehicle_t::mothball()` or `vehicle_t::un_mothball()`. `vehicle_t::mothball()`
+refuses a vehicle that is still coupled to a consist or has bio traction
+(`vehicle_desc_t::engine_t::bio`, animal haulage), so the checkbox is disabled for
+those vehicles and for a vehicle with depot work in the queue. The amount shown
+beside the checkbox is `world()->calc_adjusted_monthly_figure(vehicle_t::get_fixed_cost(welt))`.
+`mothball()` and `un_mothball()` pass `get_fixed_cost(welt)` to
+`player_t::book_vehicle_maintenance()`, which applies the same
+`calc_adjusted_monthly_figure()` adjustment, so the displayed amount matches the
+amount actually booked.
+
+The second area lists each consist in `depot_t::under_maintenance` and each loose
+vehicle job in `depot_t::maintenance_queue` with the same compact row shape: the
+first vehicle's side-view image, the name, a state box, the queue position, the
+remaining time, and the up and down priority buttons. The number of vehicles in
+progress against `building_desc_t::get_max_vehicles_under_maintenance()` is shown
+as `in progress/capacity` beside a maintenance spanner. The arrow buttons send
+`TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'`.
+
+Both tables have a compact single-line header row. The loose-vehicle headers are
+Vehicle, Availability, Since overhaul, State and Mothball; the queue headers are
+Job, State, Order, Remaining and Priority. Every header except Vehicle has a
+tooltip; the Mothball tooltip explains that both transitions charge one month's
+fixed cost, and the State tooltip lists the possible states. `gui_stock_table_t`
+keeps its natural row heights but takes extra width from the window. It pins the
+header widths while the column widths are distributed and stretches the headers
+to their columns afterwards, so only the name column absorbs the extra width.
+`rebuild()` recalculates the scroll-pane sizes after a row changes; without that,
+toggling the mothball checkbox leaves the pane with a stale content size and it
+can draw a partially scrolled or blank list.
+`depot_t::prioritise_for_maintenance()` and
+`depot_t::depriortise_for_maintenance()` call
+`depot_t::move_consist_jobs_in_queue`, which moves the consist's waiting vehicles
+to the front or back of the waiting jobs in `maintenance_queue`, renumbers
+`vehicle_t::depot_queue_index` in queue order and calls
+`depot_t::refresh_depot_queue()`. Jobs already in progress keep their place and
+release time (`vehicle_t::get_depot_release_time()`). Both the mothball and the
+queue controls commit through the tool system described in
+[sync and determinism](sync-and-determinism.md), so every peer applies them; the
+window is display-only otherwise.
+
+`gui_depot_stock_scrollpane_t` gives each pane a minimum height of six or seven
+label rows and no maximum height, so the frame's table layout gives extra window
+height to the panes instead of keeping them at a fixed height.
+
+`gui_image_list_t::draw` draws a vehicle count or locomotive number inside a
+solid black badge at the top-left of the vehicle image, with
+`SYSCOL_TD_TEXT_SELECTED` text. The badge is inside the cell, so the top of a
+scroll pane cannot clip it, and the black background keeps a thin serif digit
+legible.
 
 ## Settings dialogue tabs
 
@@ -347,7 +467,10 @@ the same relative order.
   theme keeps the same text size, and its `.tab` comments out `font_size`. Old Railway uses
   `fonts/LiberationSerif-Bold.ttf`; its large variant sets `font_size = 16`. Liberation Sans
   and Liberation Serif are licensed under the SIL Open Font License; `Prop-Latin1.bdf` is
-  covered by the project's Artistic License.
+  covered by the project's Artistic License. The Old Railway small theme uses 12-pixel
+  `gui_frame_left`, `gui_frame_top`, `gui_frame_right` and `gui_frame_bottom` values; its
+  bevel is thicker than the default, and the default 8-pixel margins left the text against
+  the bevel.
 
 ## Tooling
 

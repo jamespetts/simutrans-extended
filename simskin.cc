@@ -136,12 +136,9 @@ const skin_desc_t* skinverwaltung_t::tunnel_texture     = NULL;
 slist_tpl<const skin_desc_t *>skinverwaltung_t::extra_obj;
 
 
-const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh)
+const skin_desc_t *get_engine_fuel_symbol(uint8 engine_type)
 {
-	if (veh == NULL || veh->get_power() == 0) {
-		return NULL;
-	}
-	switch (veh->get_engine_type()) {
+	switch ((vehicle_desc_t::engine_t)engine_type) {
 		case vehicle_desc_t::steam:   return skinverwaltung_t::vehicle_fuel_steam;
 		case vehicle_desc_t::diesel:  return skinverwaltung_t::vehicle_fuel_diesel;
 		case vehicle_desc_t::petrol:  return skinverwaltung_t::vehicle_fuel_petrol;
@@ -154,6 +151,15 @@ const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh)
 		case vehicle_desc_t::sail:    return NULL;
 		default:                      return skinverwaltung_t::vehicle_fuel;
 	}
+}
+
+
+const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh)
+{
+	if (veh == NULL || veh->get_power() == 0) {
+		return NULL;
+	}
+	return get_engine_fuel_symbol((uint8)veh->get_engine_type());
 }
 
 

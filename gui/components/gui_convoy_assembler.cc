@@ -18,6 +18,7 @@
 
 #include "../../simskin.h"
 #include "../../simworld.h"
+#include "../../display/simgraph.h"
 #include "../../simconvoi.h"
 #include "../../convoy.h"
 #include "../simwin.h"
@@ -33,6 +34,7 @@
 #include "../../dataobj/livery_scheme.h"
 #include "../../utils/simstring.h"
 #include "../../vehicle/vehicle.h"
+#include "../../vehicle/air_vehicle.h"
 #include "../../descriptor/building_desc.h"
 #include "../../descriptor/vehicle_desc.h"
 #include "../../player/simplay.h"
@@ -446,6 +448,89 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					}
 					end_table();
 
+					// Condition of an existing vehicle. A purchase-list vehicle has
+					// no instance yet and keeps the descriptor-level values above.
+					if (vehicle != NULL) {
+						gui_aligned_container_t *condition_table = add_table(3,0);
+						condition_table->set_spacing(scr_size(D_H_SPACE,1));
+						condition_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
+						{
+							const bool no_overhauls = veh_type->get_max_distance_between_overhauls() == 0 && veh_type->get_max_takeoffs() == 0;
+
+							// Last overhaul date and count.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+							new_component<gui_table_header_t>("Last overhauled:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							if (no_overhauls) {
+								td->buf().append(translator::translate("no overhauls required"));
+								td->set_color(SYSCOL_TEXT_WEAK);
+							}
+							else if (vehicle->get_overhaul_count() > 0) {
+								td->buf().printf("%s (%u)", translator::get_year_month(vehicle->get_overhaul_time()), vehicle->get_overhaul_count());
+							}
+							else {
+								td->buf().append(translator::translate("never"));
+							}
+							td->update();
+
+							// Distance or takeoffs since the last overhaul.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+							new_component<gui_table_header_t>("since_last_overhaul", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							if (veh_type->get_waytype() == air_wt && veh_type->get_max_takeoffs() > 0) {
+								const air_vehicle_t *aircraft = dynamic_cast<const air_vehicle_t *>(vehicle);
+								td->buf().printf("%u takeoffs", aircraft != NULL ? aircraft->get_number_of_takeoffs() : 0u);
+							}
+							else {
+								td->buf().printf("%u km", vehicle->get_km_since_last_overhaul());
+							}
+							td->update();
+
+							// Distance since routine maintenance.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_maintenance);
+							new_component<gui_table_header_t>("since_last_maintenance", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().printf("%u km", vehicle->get_km_since_last_maintenance());
+							td->update();
+
+							if (veh_type->get_range() > 0) {
+								// Distance since replenishment.
+								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_replenishment);
+								new_component<gui_table_header_t>("since_last_replenishment", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf("%u km", vehicle->get_km_since_last_replenish());
+								td->update();
+
+								// Remaining range from the replenishment counter.
+								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_range);
+								new_component<gui_table_header_t>("Remaining range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								td = new_component<gui_table_cell_buf_t>();
+								const uint32 range = veh_type->get_range();
+								const uint32 used = vehicle->get_km_since_last_replenish();
+								td->buf().printf("%u km", range > used ? range - used : 0u);
+								td->update();
+							}
+
+							// Whether the vehicle is due for an overhaul now.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+							new_component<gui_table_header_t>("Overhaul due", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().append(translator::translate(vehicle->is_overhaul_needed() ? "YES" : "no"));
+							td->set_color(vehicle->is_overhaul_needed() ? COL_DANGER : SYSCOL_TEXT_WEAK);
+							td->update();
+
+							if (vehicle->get_is_mothballed()) {
+								add_vehicle_spec_symbol(condition_table, NULL);
+								new_component<gui_table_header_t>("Mothballed", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().append(translator::translate("YES"));
+								td->set_color(SYSCOL_TEXT_WEAK);
+								td->update();
+							}
+						}
+						end_table();
+					}
+
 					gui_aligned_container_t *constraint_table = add_table(2,0);
 					constraint_table->set_spacing(scr_size(D_H_SPACE, 1));
 					constraint_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
@@ -792,6 +877,35 @@ gui_convoy_assembler_t::gui_convoy_assembler_t(replace_frame_t *frame) :
 }
 
 
+gui_table_header_t *gui_convoy_assembler_t::add_consist_spec_header(const char *text, const skin_desc_t *symbol)
+{
+	// The consist summary is a compact table. Some theme symbols (the tooltip
+	// symbols in particular) are drawn for a full tooltip and are taller than a
+	// text line; using them here makes the summary rows oversized. Keep only
+	// symbols that fit the line height.
+	bool use_symbol = false;
+	if (symbol != NULL) {
+		const image_id image = symbol->get_image_id(0);
+		if (image != IMG_EMPTY) {
+			scr_coord_val xoff, yoff, width, height;
+			display_get_image_offset(image, &xoff, &yoff, &width, &height);
+			use_symbol = width <= LINEASCENT + 2 && height <= LINEASCENT + 2;
+		}
+	}
+
+	gui_table_header_t *header;
+	if (use_symbol) {
+		header = cont_convoi_spec.new_component<gui_table_header_with_symbol_t>(text, symbol->get_image_id(0), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+	}
+	else {
+		header = cont_convoi_spec.new_component<gui_table_header_t>(text, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+	}
+	// Reserve the symbol column so all label text starts at the same x.
+	header->set_padding(scr_size(22, 2));
+	return header;
+}
+
+
 void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool electrified)
 {
 	way_type = wt;
@@ -847,12 +961,12 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 				tbl->set_spacing(scr_size(1,1));
 				tbl->set_margin(scr_size(2,2), scr_size(2,2));
 				{
-					cont_convoi_spec.new_component<gui_table_header_t>("Cost:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Cost:", skinverwaltung_t::vehicle_price);
 					cont_convoi_spec.add_component(&lb_convoi_cost);
-					cont_convoi_spec.new_component<gui_table_header_t>("maintenance", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("maintenance", skinverwaltung_t::vehicle_maintenance);
 					cont_convoi_spec.add_component(&lb_convoi_maintenance);
 
-					cont_convoi_spec.new_component<gui_table_header_t>("Max. speed:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Max. speed:", skinverwaltung_t::tooltip_speed);
 					cont_convoi_spec.add_table(2,1);
 					{
 						cont_convoi_spec.add_component(&img_alert_speed);
@@ -860,10 +974,10 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 						cont_convoi_spec.add_component(&lb_convoi_speed);
 					}
 					cont_convoi_spec.end_table();
-					cont_convoi_spec.new_component<gui_table_header_t>("Weight:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Weight:", skinverwaltung_t::tooltip_weight);
 					cont_convoi_spec.add_component(&lb_convoi_weight);
 
-					cont_convoi_spec.new_component<gui_table_header_t>("Power:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Power:", skinverwaltung_t::vehicle_fuel_electric);
 					cont_convoi_spec.add_table(2,1);
 					{
 						img_alert_power.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
@@ -871,21 +985,21 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 						cont_convoi_spec.add_component(&lb_convoi_power);
 					}
 					cont_convoi_spec.end_table();
-					cont_convoi_spec.new_component<gui_table_header_t>("Max. axle load:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Max. axle load:", skinverwaltung_t::tooltip_weight);
 					cont_convoi_spec.add_component(&lb_convoi_axle_load);
 
-					cont_convoi_spec.new_component<gui_table_header_t>("Max. brake force:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Max. brake force:", skinverwaltung_t::tooltip_distance);
 					cont_convoi_spec.add_component(&lb_convoi_brake_force);
-					cont_convoi_spec.new_component<gui_table_header_t>("Way wear factor", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Way wear factor", skinverwaltung_t::tooltip_durability);
 					cont_convoi_spec.add_component(&lb_convoi_way_wear);
 
 					cont_convoi_spec.add_component(&lb_convoi_brake_distance,2);
-					cont_convoi_spec.new_component<gui_table_header_t>("Rolling resistance:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Rolling resistance:", skinverwaltung_t::tooltip_speed);
 					cont_convoi_spec.add_component(&lb_convoi_rolling_resistance);
 
-					cont_convoi_spec.new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("Range", skinverwaltung_t::vehicle_range);
 					cont_convoi_spec.add_component(&lb_convoi_range);
-					cont_convoi_spec.new_component<gui_table_header_t>("replenishment_seconds", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
 					cont_convoi_spec.add_component(&lb_convoi_replenishment);
 				}
 				cont_convoi_spec.end_table();
@@ -2562,6 +2676,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 	uint16 selected_livery_index= livery_scheme_index;
 	sint64 resale_value = SINT64_MAX_VALUE;
 	uint8 availability = 255;
+	const vehicle_t *vehicle = NULL;
 	scr_coord relpos = scr_coord( 0, ((gui_scrollpane_t *)tabs.get_aktives_tab())->get_scroll_y() );
 	int sel_index = lst->index_at(pos + tabs.get_pos() - relpos, mouse_pos.x, mouse_pos.y - tabs.get_required_size().h);
 
@@ -2747,6 +2862,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 				{
 					veh_type = cnv->get_vehicle( sel_index )->get_desc();
 					availability = cnv->get_vehicle( sel_index )->get_availability();
+					vehicle = cnv->get_vehicle( sel_index );
 					selected_livery_index = cnv->get_livery_scheme_index();
 
 					// mark selected vehicle in convoi
@@ -2796,9 +2912,10 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 		}
 	}
 
-	if (veh_type != old_veh_type || availability != old_availability) {
+	if (veh_type != old_veh_type || availability != old_availability || vehicle != old_vehicle) {
 		old_veh_type = veh_type;
 		old_availability = availability;
+		old_vehicle = vehicle;
 
 		if( veh_type==NULL ) {
 			// nothing select, initialize
@@ -2828,15 +2945,15 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 			if (convoi_number!=-1 && (veh_action!=va_upgrade)) {
 				const uint16 month_now = world()->get_timeline_year_month();
 				if (veh_action == va_upgrade && veh_type->has_available_upgrade(month_now)) {
-					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, 0, availability); // upgrade mode
+					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, 0, availability, vehicle); // upgrade mode
 				}
 				else {
 					// show Resale value:
-					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, resale_value, availability);
+					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, resale_value, availability, vehicle);
 				}
 			}
 			else {
-				cont_vspec.set_vehicle(veh_type, (veh_type->is_available_only_as_upgrade()&& veh_action!=va_sell) ? va_upgrade : veh_action, selected_livery_index, resale_value, availability);
+				cont_vspec.set_vehicle(veh_type, (veh_type->is_available_only_as_upgrade()&& veh_action!=va_sell) ? va_upgrade : veh_action, selected_livery_index, resale_value, availability, vehicle);
 			}
 
 			if (depot_frame) {

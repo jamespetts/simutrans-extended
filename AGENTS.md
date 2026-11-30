@@ -120,6 +120,11 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     letter in documentation, and do not describe past code: documentation covers current
     behaviour and planned future behaviour, while Git records past code. If planned behaviour
     differs from current behaviour, describe the planned behaviour separately.
+17. New work uses "consist", never "convoy": code identifiers, code comments, English
+    translation strings and documentation. Existing identifiers and older documents that
+    contain "convoy" are not renamed; `convoi_t`, `convoihandle_t`, `simconvoi.cc` and
+    similar historical names stay as they are. The glossary defines Consist and records
+    Convoy as its historic name.
 
 
 ## Commit messages

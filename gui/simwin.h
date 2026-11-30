@@ -144,6 +144,7 @@ enum magic_numbers {
 	//magic_info_pointer, //unused
 	magic_halt_route_detail, // not saved; base for the halt/destination pair
 	magic_loan_frame,
+	magic_depot_stock, // added to the depot's address so each depot has one
 	magic_max
 };
 

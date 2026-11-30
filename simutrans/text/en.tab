@@ -5485,7 +5485,7 @@ Traveling post office income per km (full consist):
 catering_income_pr_km_(full_convoy):
 Catering income per km (full consist):
 see_and_change_the_class_assignments
-See and change the prices
+View and change the rates charged for travel on this consist (will affect who/what can travel)
 unlimited
 Unlimited
 range
@@ -7272,3 +7272,103 @@ Convoy
 Consist
 tooltip_maint
 Maintenance
+Cash accounting
+Cash accounting
+Accrual accounting
+Accrual accounting
+Show revenue and costs when earned and incurred, including depreciation
+Show revenue and costs when earned and incurred, including depreciation
+Show cash received and paid in the period
+Show cash received and paid in the period
+Depot stock
+Depot stock
+Loose vehicles
+Loose vehicles
+Maintenance queue
+Maintenance queue
+No loose vehicles in this depot
+No loose vehicles in this depot
+No maintenance jobs
+No maintenance jobs
+since_last_maintenance
+Since last maintenance
+since_last_replenishment
+Since last replenishment
+Remaining range
+Remaining range
+Overhaul due
+Overhaul due
+Mothballed
+Mothballed
+Move this consist to the front of the maintenance queue.
+Move this consist to the front of the maintenance queue.
+Move this consist to the back of the maintenance queue.
+Move this consist to the back of the maintenance queue.
+Return this vehicle to service and charge one month of fixed cost.
+Return this vehicle to service and charge one month of fixed cost.
+Take this vehicle out of service and charge one month of fixed cost.
+Take this vehicle out of service and charge one month of fixed cost.
+Show the loose vehicles and the maintenance queue in this depot
+Show the loose vehicles and the maintenance queue in this depot
+Last overhauled:
+Last overhauled:
+no overhauls required
+No overhauls required
+Availability
+Availability
+Vehicle
+Vehicle
+Since overhaul
+Since overhaul
+State
+State
+Mothball
+Mothball
+Job
+Job
+Order
+Order
+Remaining
+Remaining
+Priority
+Priority
+Distance since the last overhaul
+Distance since the last overhaul
+Maintenance places in use / total places
+Maintenance places in use / total places
+Queue position
+Queue position
+Time until released
+Time until released
+Waiting for a maintenance place
+Waiting for a maintenance place
+Maintenance in progress
+Maintenance in progress
+Maintenance complete
+Maintenance complete
+At least one vehicle is being maintained
+At least one vehicle is being maintained
+Availability of the vehicle; lower availability means longer maintenance.
+The proportion of time that this vehicle spends in use rather than being maintained
+Distance the vehicle has travelled since its last overhaul.
+Distance that this vehicle has travelled since its last overhaul.
+Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.
+Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.
+Mothball or return this vehicle to service. Each transition charges one month's fixed cost.
+Whether the vehicle is mothballed and the cost to mothball/unmothball it
+One month's fixed cost, charged when the vehicle is mothballed or returned to service.
+The cost of mothballing/unmothballing this vehicle
+Vehicles stored loose in this depot, available for consist assembly.
+Vehicles stored loose in this depot, available for use in consists.
+Vehicles and consists waiting for or receiving maintenance in this depot.
+Vehicles and consist waiting for or receiving maintenance in this depot.
+Consist or loose vehicle in the maintenance queue.
+Consist or loose vehicle in the maintenance queue.
+Waiting for a maintenance place, maintenance in progress, or complete.
+Waiting for a maintenance place, maintenance in progress, or complete.
+Position in the maintenance queue.
+Position in the maintenance queue.
+Time until this job is released.
+Time until this job is released.
+Move this consist or vehicle to the front or back of the maintenance queue.
+Move this consist or vehicle to the front or back of the maintenance queue.

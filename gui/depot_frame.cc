@@ -52,6 +52,630 @@
 
 #include "depot_frame.h"
 #include "convoi_detail_t.h"
+#include "components/gui_colorbox.h"
+#include "components/gui_table.h"
+
+
+// A scroll pane with a minimum viewport height for the depot stock and queue
+// lists. The pane takes any extra height the window gives it, so enlarging the
+// window enlarges the list.
+class gui_depot_stock_scrollpane_t : public gui_scrollpane_t
+{
+	scr_coord_val min_viewport_height;
+public:
+	gui_depot_stock_scrollpane_t(gui_component_t *comp, scr_coord_val height) : gui_scrollpane_t(comp, false, true), min_viewport_height(height) {}
+
+	scr_size get_min_size() const OVERRIDE
+	{
+		// Use the table's natural width so the frame grows to fit every column,
+		// and reserve the vertical scrollbar so it cannot cover the last one.
+		return scr_size(comp->get_min_size().w + D_SCROLLBAR_WIDTH, min_viewport_height);
+	}
+	scr_size get_max_size() const OVERRIDE { return scr_size(gui_scrollpane_t::get_max_size().w, scr_size::inf.h); }
+};
+
+
+/**
+ * Shows the loose vehicles stored in a depot and the depot maintenance queue.
+ * Loose vehicles can be mothballed here; a consist's queue position can be
+ * changed here. Both actions commit through TOOL_CHANGE_DEPOT so every peer
+ * applies them.
+ */
+// A table that keeps its natural row heights but takes any extra width the
+// window gives it. gui_aligned_container_t::set_shrink_to_min() constrains both
+// axes, which would stop the name column from expanding horizontally.
+//
+// Header cells are pinned to their minimum width while the column widths are
+// distributed, so they cannot ratchet wider and absorb the space that belongs to
+// the expanding name column. They are stretched to their columns after layout.
+class gui_stock_table_t : public gui_aligned_container_t
+{
+	vector_tpl<gui_table_header_t*> headers;
+
+public:
+	void clear_headers() { headers.clear(); }
+	void add_header(gui_table_header_t *header) { headers.append(header); }
+
+	void set_size(scr_size size) OVERRIDE
+	{
+		for (gui_table_header_t *const header : headers) {
+			header->set_size(header->get_min_size());
+		}
+
+		gui_aligned_container_t::set_size(size);
+
+		for (uint32 i = 0; i < headers.get_count(); i++) {
+			gui_table_header_t *const header = headers[i];
+			const scr_coord_val right = i + 1 < headers.get_count() ? headers[i + 1]->get_pos().x - D_H_SPACE : get_size().w - D_H_SPACE;
+			const scr_coord_val width = max(header->get_min_size().w, right - header->get_pos().x);
+			header->set_size(scr_size(width, header->get_size().h));
+		}
+	}
+
+	scr_size get_max_size() const OVERRIDE { return scr_size(scr_size::inf.w, get_min_size().h); }
+};
+
+
+// A name cell with a small minimum width but no maximum width. The table gives
+// the spare horizontal space to this cell when the window is widened, so the
+// vehicle name grows instead of staying clipped at a fixed width.
+class gui_expanding_label_t : public gui_label_buf_t
+{
+	scr_coord_val min_width;
+public:
+	gui_expanding_label_t(scr_coord_val min_width_) : gui_label_buf_t(SYSCOL_TEXT, gui_label_t::left), min_width(min_width_) {}
+
+	scr_size get_min_size() const OVERRIDE { return scr_size(min_width, D_LABEL_HEIGHT); }
+	scr_size get_max_size() const OVERRIDE { return scr_size(scr_size::inf.w, D_LABEL_HEIGHT); }
+};
+
+
+static gui_table_header_t *add_stock_header(gui_stock_table_t *table, const char *text, const char *tooltip, gui_label_t::align_t align = gui_label_t::left)
+{
+	gui_table_header_t *header = table->new_component<gui_table_header_t>(text, SYSCOL_TH_BACKGROUND_LEFT, align);
+	header->set_tooltip(translator::translate(tooltip));
+	header->set_fixed_width(proportional_string_width(translator::translate(text)) + 2);
+	table->add_header(header);
+	return header;
+}
+
+
+class depot_stock_frame_t : public gui_frame_t, private action_listener_t
+{
+	depot_t *depot;
+	gui_stock_table_t cont_stock, cont_queue;
+	gui_depot_stock_scrollpane_t scroll_stock, scroll_queue;
+	gui_label_buf_t lb_capacity;
+	vector_tpl<button_t*> stock_buttons;
+	vector_tpl<uint32> stock_indices;
+	vector_tpl<button_t*> queue_up_buttons;
+	vector_tpl<button_t*> queue_down_buttons;
+	vector_tpl<convoihandle_t> queue_consists;
+	vector_tpl<gui_label_buf_t*> consist_remaining_labels;
+	vector_tpl<uint32> loose_job_queue_indices;
+	vector_tpl<gui_label_buf_t*> loose_remaining_labels;
+	uint32 cached_signature = 0xFFFFFFFFu;
+
+	uint32 calc_signature() const;
+	void rebuild();
+	void update_remaining_labels();
+
+public:
+	depot_stock_frame_t(depot_t *d);
+
+	void draw(scr_coord pos, scr_size size) OVERRIDE;
+	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
+	const char *get_help_filename() const OVERRIDE { return "depot.txt"; }
+};
+
+
+uint32 depot_stock_frame_t::calc_signature() const
+{
+	uint32 signature = 2166136261u;
+	const auto mix = [&signature](uint32 value) {
+		signature = (signature ^ value) * 16777619u;
+	};
+
+	mix(depot->get_vehicle_list().get_count());
+	for (vehicle_t *v : depot->get_vehicle_list()) {
+		mix((uint32)v->get_is_mothballed());
+		mix(v->get_availability());
+		mix(v->get_km_since_last_overhaul());
+		mix(v->has_depot_job() ? (uint32)v->get_depot_job_state() + 1 : 0u);
+		mix(v->get_depot_queue_index());
+	}
+
+	mix(depot->get_maintenance_queue().get_count());
+	for (vehicle_t *v : depot->get_maintenance_queue()) {
+		mix(v->get_depot_job_state());
+		mix(v->get_depot_queue_index());
+	}
+
+	mix(depot->get_under_maintenance().get_count());
+	for (convoihandle_t cnv : depot->get_under_maintenance()) {
+		mix(cnv.get_id());
+	}
+
+	mix((uint32)world()->get_active_player_nr());
+
+	return signature;
+}
+
+
+depot_stock_frame_t::depot_stock_frame_t(depot_t *d) :
+	gui_frame_t("Depot stock"),
+	depot(d),
+	scroll_stock(&cont_stock, D_LABEL_HEIGHT * 6),
+	scroll_queue(&cont_queue, D_LABEL_HEIGHT * 7)
+{
+	// The compact rows are narrower than the default scroll-pane cap; allow the
+	// pane to take the table's natural width instead of clipping its right edge.
+	scroll_stock.set_min_width(1024);
+	scroll_queue.set_min_width(1024);
+	set_table_layout(1,0);
+	set_margin(scr_size(D_MARGIN_LEFT, D_MARGIN_TOP), scr_size(D_MARGIN_RIGHT, D_MARGIN_BOTTOM));
+	set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+
+	gui_label_t *stock_heading = new_component<gui_label_t>("Loose vehicles", SYSCOL_TEXT_STRONG);
+	stock_heading->set_tooltip(translator::translate("Vehicles stored loose in this depot, available for consist assembly."));
+	add_component(&scroll_stock);
+
+	add_table(3,1);
+	{
+		gui_label_t *queue_heading = new_component<gui_label_t>("Maintenance queue", SYSCOL_TEXT_STRONG);
+		queue_heading->set_tooltip(translator::translate("Vehicles and consists waiting for or receiving maintenance in this depot."));
+		if (skinverwaltung_t::vehicle_maintenance != NULL) {
+			new_component<gui_image_t>(skinverwaltung_t::vehicle_maintenance->get_image_id(0), 0, ALIGN_CENTER_V, true)->set_tooltip(translator::translate("Maintenance places in use / total places"));
+		}
+		else {
+			new_component<gui_empty_t>();
+		}
+		add_component(&lb_capacity);
+	}
+	end_table();
+	add_component(&scroll_queue);
+
+	rebuild();
+
+	scr_size min_size = get_min_size();
+	min_size.w = max(min_size.w, D_DEFAULT_WIDTH) + D_SCROLLBAR_WIDTH + D_H_SPACE;
+	set_min_windowsize(min_size);
+	set_windowsize(scr_size(min_size.w, max(min_size.h, D_DEFAULT_HEIGHT + 10 * D_LABEL_HEIGHT)));
+	set_resizemode(diagonal_resize);
+}
+
+
+void depot_stock_frame_t::rebuild()
+{
+	cached_signature = calc_signature();
+
+	const bool can_edit = player_t::check_owner(depot->get_owner(), world()->get_active_player());
+	const sint64 now = world()->get_ticks();
+	const uint16 capacity = (uint16)max(1, (int)depot->get_tile()->get_desc()->get_max_vehicles_under_maintenance());
+
+	lb_capacity.buf().printf("%u/%u", (uint32)depot->count_in_progress_depot_jobs(), (uint32)capacity);
+	lb_capacity.set_tooltip(translator::translate("Maintenance places in use / total places"));
+	lb_capacity.update();
+
+	// Loose vehicles: compact rows led by the waytype icon. The name is clipped
+	// to a fixed width and the full name is available as a mouseover.
+	cont_stock.clear_headers();
+	cont_stock.remove_all();
+	cont_stock.set_table_layout(6,0);
+	cont_stock.set_spacing(scr_size(D_H_SPACE, 2));
+	stock_buttons.clear();
+	stock_indices.clear();
+
+	cont_stock.new_component<gui_empty_t>();
+	gui_table_header_t *vehicle_header = cont_stock.new_component<gui_table_header_t>("Vehicle", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+	vehicle_header->set_fixed_width(proportional_string_width(translator::translate("Vehicle")) + 2);
+	cont_stock.add_header(vehicle_header);
+	add_stock_header(&cont_stock, "Availability", "Availability of the vehicle; lower availability means longer maintenance.");
+	add_stock_header(&cont_stock, "Since overhaul", "Distance the vehicle has travelled since its last overhaul.");
+	add_stock_header(&cont_stock, "State", "Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.");
+	add_stock_header(&cont_stock, "Mothball", "Mothball or return this vehicle to service. Each transition charges one month's fixed cost.");
+
+	uint32 vehicle_index = 0;
+	bool any_vehicle = false;
+	for (vehicle_t *v : depot->get_vehicle_list()) {
+		any_vehicle = true;
+		stock_indices.append(vehicle_index++);
+
+		const image_id vehicle_image = v->get_desc()->get_image_id(ribi_t::dir_southwest, goods_manager_t::none, v->get_current_livery());
+		if (vehicle_image != IMG_EMPTY) {
+			cont_stock.new_component<gui_image_t>(vehicle_image, depot->get_owner_nr(), ALIGN_CENTER_V, true);
+		}
+		else {
+			cont_stock.new_component<gui_empty_t>();
+		}
+
+		gui_expanding_label_t *name = cont_stock.new_component<gui_expanding_label_t>(D_BUTTON_WIDTH * 2);
+		name->buf().append(translator::translate(v->get_desc()->get_name()));
+		name->set_tooltip(translator::translate(v->get_desc()->get_name()));
+		name->set_color(v->get_is_mothballed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+		name->update();
+
+		gui_aligned_container_t *availability = cont_stock.add_table(2,1);
+		availability->set_spacing(scr_size(2,1));
+		{
+			gui_availability_bar_t *bar = availability->new_component<gui_availability_bar_t>();
+			bar->set_size(scr_size(D_BUTTON_WIDTH / 2, max(4, LINEASCENT / 2 + 2)));
+			bar->set_availability(v->get_availability());
+			gui_label_buf_t *percent = availability->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+			percent->set_fixed_width(proportional_string_width("100%") + 2);
+			percent->buf().printf("%u%%", (uint32)v->get_availability());
+			percent->set_tooltip(translator::translate("Availability"));
+			percent->update();
+		}
+		cont_stock.end_table();
+
+		gui_label_buf_t *since_overhaul = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		since_overhaul->set_fixed_width(proportional_string_width("88888 km") + 2);
+		since_overhaul->buf().printf("%u km", v->get_km_since_last_overhaul());
+		since_overhaul->set_tooltip(translator::translate("Distance since the last overhaul"));
+		since_overhaul->update();
+
+		PIXVAL state_color = COL_SAFETY;
+		const char *state_tooltip = "Available";
+		if (v->has_depot_job()) {
+			switch (v->get_depot_job_state()) {
+				case vehicle_t::depot_job_waiting:
+					state_color = COL_CAUTION;
+					state_tooltip = "Waiting for a maintenance place";
+					break;
+				case vehicle_t::depot_job_in_progress:
+					state_color = COL_WARNING;
+					state_tooltip = "Maintenance in progress";
+					break;
+				case vehicle_t::depot_job_complete:
+					state_tooltip = "Maintenance complete";
+					break;
+				default:
+					break;
+			}
+		}
+		else if (v->get_is_mothballed()) {
+			state_color = COL_INACTIVE;
+			state_tooltip = "Mothballed";
+		}
+		gui_colorbox_t *state = cont_stock.new_component<gui_colorbox_t>();
+		state->init(state_color, scr_size(10, 10), true, false);
+		state->set_tooltip(translator::translate(state_tooltip));
+
+		cont_stock.add_table(2,1)->set_spacing(scr_size(2,1));
+		{
+			button_t *bt = cont_stock.new_component<button_t>();
+			bt->init(button_t::square_state, "");
+			bt->pressed = v->get_is_mothballed();
+			bt->set_tooltip(v->get_is_mothballed() ? "Return this vehicle to service and charge one month of fixed cost." : "Take this vehicle out of service and charge one month of fixed cost.");
+			bt->add_listener(this);
+			if (!can_edit || v->get_convoi() != NULL || v->has_depot_job() || v->get_desc()->get_engine_type() == vehicle_desc_t::engine_t::bio) {
+				bt->disable();
+			}
+			stock_buttons.append(bt);
+
+			char cost_text[128];
+			// book_vehicle_maintenance() applies calc_adjusted_monthly_figure, so
+			// show the same adjusted amount that the mothball transition books.
+			const sint64 mothball_cost = world()->calc_adjusted_monthly_figure(v->get_fixed_cost(welt));
+			money_to_string(cost_text, (double)mothball_cost / 100.0, true);
+			gui_label_buf_t *cost = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+			cost->buf().append(cost_text);
+			cost->set_tooltip(translator::translate("One month's fixed cost, charged when the vehicle is mothballed or returned to service."));
+			cost->update();
+			cost->set_fixed_width(proportional_string_width(cost_text) + 2);
+		}
+		cont_stock.end_table();
+	}
+
+	if (!any_vehicle) {
+		cont_stock.new_component_span<gui_label_t>("No loose vehicles in this depot", 6);
+	}
+
+	// Maintenance queue: one row per Consist, then one row per loose job.
+	cont_queue.clear_headers();
+	cont_queue.remove_all();
+	cont_queue.set_table_layout(7,0);
+	cont_queue.set_spacing(scr_size(D_H_SPACE, 2));
+	queue_up_buttons.clear();
+	queue_down_buttons.clear();
+	queue_consists.clear();
+	consist_remaining_labels.clear();
+	loose_job_queue_indices.clear();
+	loose_remaining_labels.clear();
+
+	cont_queue.new_component<gui_empty_t>();
+	add_stock_header(&cont_queue, "Job", "Consist or loose vehicle in the maintenance queue.");
+	add_stock_header(&cont_queue, "State", "Waiting for a maintenance place, maintenance in progress, or complete.");
+	add_stock_header(&cont_queue, "Order", "Position in the maintenance queue.", gui_label_t::right);
+	add_stock_header(&cont_queue, "Remaining", "Time until this job is released.", gui_label_t::right);
+	gui_table_header_t *priority_header = cont_queue.new_component_span<gui_table_header_t>("Priority", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+	priority_header->set_tooltip(translator::translate("Move this consist or vehicle to the front or back of the maintenance queue."));
+	priority_header->set_fixed_width(max(proportional_string_width(translator::translate("Priority")), D_BUTTON_HEIGHT * 2 + D_H_SPACE) + 2);
+	cont_queue.add_header(priority_header);
+
+	bool any_job = false;
+	for (convoihandle_t cnv : depot->get_under_maintenance()) {
+		if (!cnv.is_bound()) {
+			continue;
+		}
+		any_job = true;
+
+		uint16 working = 0;
+		uint16 waiting = 0;
+		uint32 consist_queue_order = UINT32_MAX;
+		for (vehicle_t *v : depot->get_maintenance_queue()) {
+			if (v->get_convoi() == cnv.get_rep()) {
+				if (v->get_depot_queue_index() < consist_queue_order) {
+					consist_queue_order = v->get_depot_queue_index();
+				}
+				if (v->get_depot_job_state() == vehicle_t::depot_job_in_progress) {
+					working++;
+				}
+				else if (v->get_depot_job_state() == vehicle_t::depot_job_waiting) {
+					waiting++;
+				}
+			}
+		}
+
+		image_id consist_image = IMG_EMPTY;
+		if (cnv->get_vehicle_count() > 0) {
+			vehicle_t *const front = cnv->get_vehicle(0);
+			consist_image = front->get_desc()->get_image_id(ribi_t::dir_southwest, goods_manager_t::none, front->get_current_livery());
+		}
+		if (consist_image != IMG_EMPTY) {
+			cont_queue.new_component<gui_image_t>(consist_image, depot->get_owner_nr(), ALIGN_CENTER_V, true);
+		}
+		else {
+			cont_queue.new_component<gui_empty_t>();
+		}
+
+		gui_expanding_label_t *name = cont_queue.new_component<gui_expanding_label_t>(D_BUTTON_WIDTH * 2);
+		name->buf().append(cnv->get_name());
+		name->set_tooltip(cnv->get_name());
+		name->update();
+
+		const PIXVAL state_color = working > 0 ? COL_WARNING : (waiting > 0 ? COL_CAUTION : COL_SAFETY);
+		const char *state_tooltip = working > 0 ? "At least one vehicle is being maintained" : (waiting > 0 ? "Waiting for a maintenance place" : "Maintenance complete");
+		gui_colorbox_t *state = cont_queue.new_component<gui_colorbox_t>();
+		state->init(state_color, scr_size(10, 10), true, false);
+		state->set_tooltip(translator::translate(state_tooltip));
+
+		const sint64 remaining = depot->convoy_maintenance_remaining(cnv);
+		gui_label_buf_t *order_label = cont_queue.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		order_label->set_fixed_width(proportional_string_width("888") + 2);
+		if (consist_queue_order != UINT32_MAX) {
+			order_label->buf().printf("%u", consist_queue_order + 1);
+		}
+		else {
+			order_label->buf().append("-");
+			order_label->set_color(SYSCOL_TEXT_WEAK);
+		}
+		order_label->set_tooltip(translator::translate("Queue position"));
+		order_label->update();
+
+		gui_label_buf_t *remaining_label = cont_queue.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		remaining_label->set_fixed_width(proportional_string_width("00:00:00") + 2);
+		if (remaining > 0) {
+			char time_as_clock[32];
+			world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), remaining);
+			remaining_label->buf().append(time_as_clock);
+		}
+		else {
+			remaining_label->buf().append("-");
+			remaining_label->set_color(SYSCOL_TEXT_WEAK);
+		}
+		remaining_label->set_tooltip(translator::translate("Time until released"));
+		remaining_label->update();
+		consist_remaining_labels.append(remaining_label);
+
+		button_t *up = cont_queue.new_component<button_t>();
+		up->init(button_t::arrowup, NULL);
+		up->set_tooltip("Move this consist to the front of the maintenance queue.");
+		up->add_listener(this);
+		if (!can_edit) {
+			up->disable();
+		}
+		queue_up_buttons.append(up);
+
+		button_t *down = cont_queue.new_component<button_t>();
+		down->init(button_t::arrowdown, NULL);
+		down->set_tooltip("Move this consist to the back of the maintenance queue.");
+		down->add_listener(this);
+		if (!can_edit) {
+			down->disable();
+		}
+		queue_down_buttons.append(down);
+		queue_consists.append(cnv);
+	}
+
+	for (vehicle_t *v : depot->get_maintenance_queue()) {
+		if (v->get_convoi() != NULL) {
+			continue;
+		}
+		any_job = true;
+
+		const image_id vehicle_image = v->get_desc()->get_image_id(ribi_t::dir_southwest, goods_manager_t::none, v->get_current_livery());
+		if (vehicle_image != IMG_EMPTY) {
+			cont_queue.new_component<gui_image_t>(vehicle_image, depot->get_owner_nr(), ALIGN_CENTER_V, true);
+		}
+		else {
+			cont_queue.new_component<gui_empty_t>();
+		}
+
+		gui_expanding_label_t *name = cont_queue.new_component<gui_expanding_label_t>(D_BUTTON_WIDTH * 2);
+		name->buf().append(translator::translate(v->get_desc()->get_name()));
+		name->set_tooltip(translator::translate(v->get_desc()->get_name()));
+		name->update();
+
+		PIXVAL state_color = COL_CAUTION;
+		const char *state_tooltip = "Waiting for a maintenance place";
+		if (v->get_depot_job_state() == vehicle_t::depot_job_in_progress) {
+			state_color = COL_WARNING;
+			state_tooltip = "Maintenance in progress";
+		}
+		else if (v->get_depot_job_state() == vehicle_t::depot_job_complete) {
+			state_color = COL_SAFETY;
+			state_tooltip = "Maintenance complete";
+		}
+		gui_colorbox_t *state = cont_queue.new_component<gui_colorbox_t>();
+		state->init(state_color, scr_size(10, 10), true, false);
+		state->set_tooltip(translator::translate(state_tooltip));
+
+		gui_label_buf_t *order_label = cont_queue.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		order_label->set_fixed_width(proportional_string_width("888") + 2);
+		order_label->buf().printf("%u", v->get_depot_queue_index() + 1);
+		order_label->set_tooltip(translator::translate("Queue position"));
+		order_label->update();
+
+		sint64 remaining = 0;
+		if (v->get_depot_job_state() == vehicle_t::depot_job_in_progress) {
+			remaining = v->get_depot_release_time() > now ? v->get_depot_release_time() - now : 0;
+		}
+		else if (v->get_depot_job_state() == vehicle_t::depot_job_waiting) {
+			const sint64 release = v->get_depot_release_time();
+			remaining = release > now ? release - now : v->get_depot_job_duration();
+		}
+		gui_label_buf_t *remaining_label = cont_queue.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+		remaining_label->set_fixed_width(proportional_string_width("00:00:00") + 2);
+		if (remaining > 0) {
+			char time_as_clock[32];
+			world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), remaining);
+			remaining_label->buf().append(time_as_clock);
+		}
+		else {
+			remaining_label->buf().append("-");
+			remaining_label->set_color(SYSCOL_TEXT_WEAK);
+		}
+		remaining_label->set_tooltip(translator::translate("Time until released"));
+		remaining_label->update();
+		loose_job_queue_indices.append(v->get_depot_queue_index());
+		loose_remaining_labels.append(remaining_label);
+
+		cont_queue.new_component<gui_empty_t>();
+		cont_queue.new_component<gui_empty_t>();
+	}
+
+	if (!any_job) {
+		cont_queue.new_component_span<gui_label_t>("No maintenance jobs", 7);
+	}
+
+	// Recalculate the tables and their scroll panes after the rebuild. Without
+	// this, changing a row (for example, clicking the mothball checkbox) leaves
+	// the scroll pane with the old content size and it can draw a stale or
+	// partially scrolled list until the window is resized.
+	if (scroll_stock.get_size().w > 0) {
+		scroll_stock.set_size(scroll_stock.get_size());
+	}
+	if (scroll_queue.get_size().w > 0) {
+		scroll_queue.set_size(scroll_queue.get_size());
+	}
+}
+
+
+void depot_stock_frame_t::update_remaining_labels()
+{
+	const sint64 now = world()->get_ticks();
+
+	for (uint32 i = 0; i < consist_remaining_labels.get_count() && i < queue_consists.get_count(); i++) {
+		if (!queue_consists[i].is_bound()) {
+			continue;
+		}
+		const sint64 remaining = depot->convoy_maintenance_remaining(queue_consists[i]);
+		if (remaining > 0) {
+			char time_as_clock[32];
+			world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), remaining);
+			consist_remaining_labels[i]->buf().append(time_as_clock);
+			consist_remaining_labels[i]->set_color(SYSCOL_TEXT);
+		}
+		else {
+			consist_remaining_labels[i]->buf().append("-");
+			consist_remaining_labels[i]->set_color(SYSCOL_TEXT_WEAK);
+		}
+		consist_remaining_labels[i]->update();
+	}
+
+	for (uint32 i = 0; i < loose_remaining_labels.get_count() && i < loose_job_queue_indices.get_count(); i++) {
+		vehicle_t *v = NULL;
+		const uint32 queue_index = loose_job_queue_indices[i];
+		for (vehicle_t *candidate : depot->get_maintenance_queue()) {
+			if (candidate->get_depot_queue_index() == queue_index && candidate->get_convoi() == NULL) {
+				v = candidate;
+				break;
+			}
+		}
+		if (v == NULL) {
+			continue;
+		}
+		sint64 remaining = 0;
+		if (v->get_depot_job_state() == vehicle_t::depot_job_in_progress) {
+			remaining = v->get_depot_release_time() > now ? v->get_depot_release_time() - now : 0;
+		}
+		else if (v->get_depot_job_state() == vehicle_t::depot_job_waiting) {
+			const sint64 release = v->get_depot_release_time();
+			remaining = release > now ? release - now : v->get_depot_job_duration();
+		}
+		if (remaining > 0) {
+			char time_as_clock[32];
+			world()->sprintf_ticks(time_as_clock, sizeof(time_as_clock), remaining);
+			loose_remaining_labels[i]->buf().append(time_as_clock);
+			loose_remaining_labels[i]->set_color(SYSCOL_TEXT);
+		}
+		else {
+			loose_remaining_labels[i]->buf().append("-");
+			loose_remaining_labels[i]->set_color(SYSCOL_TEXT_WEAK);
+		}
+		loose_remaining_labels[i]->update();
+	}
+}
+
+
+void depot_stock_frame_t::draw(scr_coord pos, scr_size size)
+{
+	if (calc_signature() != cached_signature) {
+		rebuild();
+	}
+	else {
+		update_remaining_labels();
+	}
+	gui_frame_t::draw(pos, size);
+}
+
+
+bool depot_stock_frame_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (!player_t::check_owner(depot->get_owner(), world()->get_active_player())) {
+		return true;
+	}
+
+	for (uint32 i = 0; i < stock_buttons.get_count(); i++) {
+		if (comp == stock_buttons[i]) {
+			cbuffer_t extra;
+			extra.printf("%u", stock_indices[i]);
+			depot->call_depot_tool('m', convoihandle_t(), extra);
+			cached_signature = 0xFFFFFFFFu;
+			return true;
+		}
+	}
+
+	for (uint32 i = 0; i < queue_consists.get_count(); i++) {
+		if (comp == queue_up_buttons[i] || comp == queue_down_buttons[i]) {
+			if (queue_consists[i].is_bound()) {
+				depot->call_depot_tool(comp == queue_up_buttons[i] ? 'p' : 'P', queue_consists[i], NULL);
+				cached_signature = 0xFFFFFFFFu;
+			}
+			return true;
+		}
+	}
+
+	return false;
+}
+
+
+void open_depot_stock_window(depot_t *depot)
+{
+	create_win({ 40, 40 }, new depot_stock_frame_t(depot), w_info, magic_depot_stock + (ptrdiff_t)depot);
+}
 
 
 bool depot_frame_t::compare_line(linehandle_t const& a, linehandle_t const& b)
@@ -162,6 +786,41 @@ DBG_DEBUG("depot_frame_t::depot_frame_t()","get_max_convoi_length()=%i",depot->g
 	}
 	lb_traction_types.update();
 
+	// Show the fuel symbol of the depot's traction type next to its name. A
+	// depot that accepts several traction types uses the generic fuel symbol.
+	const uint16 traction_types = depot->get_traction_types();
+	const skin_desc_t *traction_fuel = NULL;
+	if (traction_types == 65535) {
+		traction_fuel = skinverwaltung_t::vehicle_fuel;
+	}
+	else if (traction_types != 0) {
+		int first_type = -1;
+		uint8 type_count = 0;
+		for (uint16 i = 0; i < vehicle_desc_t::MAX_TRACTION_TYPE; i++) {
+			if (traction_types & (1 << i)) {
+				if (first_type < 0) {
+					first_type = i;
+				}
+				type_count++;
+			}
+		}
+		if (type_count == 1 && first_type == vehicle_desc_t::electric && skinverwaltung_t::electricity != NULL) {
+			// The table-size electric fuel glyph is 21x27; the small Electricity
+			// bolt keeps the depot header at text height.
+			traction_fuel = skinverwaltung_t::electricity;
+		}
+		else {
+			traction_fuel = (type_count > 1 || first_type < 0) ? skinverwaltung_t::vehicle_fuel : get_engine_fuel_symbol((uint8)first_type);
+		}
+	}
+	if (traction_fuel != NULL) {
+		img_traction_fuel.set_image(traction_fuel->get_image_id(0), true);
+		img_traction_fuel.set_visible(true);
+	}
+	else {
+		img_traction_fuel.set_visible(false);
+	}
+
 	convoy_assembler.update_convoi();
 
 	line_selector.set_width(convoy_selector.get_size().w);
@@ -187,7 +846,7 @@ void depot_frame_t::init_table()
 	set_margin(scr_size(0,0), scr_size(0,0));
 
 	add_table(1,0)->set_margin(scr_size(D_MARGIN_LEFT, D_MARGIN_TOP), scr_size(D_MARGIN_RIGHT, 0));
-		add_table(3,1);
+		add_table(4,1);
 		{
 			name_input.set_text(name, sizeof(name));
 			name_input.add_listener(this);
@@ -197,6 +856,10 @@ void depot_frame_t::init_table()
 			img_bolt.set_image(skinverwaltung_t::electricity->get_image_id(0), true);
 			img_bolt.set_rigid(true);
 			add_component(&img_bolt);
+
+			// Fuel symbol for the depot's traction type.
+			img_traction_fuel.set_rigid(true);
+			add_component(&img_traction_fuel);
 			lb_traction_types.set_color(SYSCOL_TRACTION_TYPE);
 			add_component(&lb_traction_types);
 		}
@@ -265,7 +928,7 @@ void depot_frame_t::init_table()
 		/*
 		* [ACTIONS]
 		*/
-		add_table(5,1)->set_force_equal_columns(true);
+		add_table(6,1)->set_force_equal_columns(true);
 			bt_start.init(button_t::roundbox | button_t::flexible, "Start");
 			bt_start.add_listener(this);
 			bt_start.set_tooltip("Start the selected vehicle(s)");
@@ -295,6 +958,11 @@ void depot_frame_t::init_table()
 			bt_details.set_tooltip("Open the convoy detail window");
 			bt_details.disable();
 			add_component(&bt_details);
+
+			bt_stock.init(button_t::roundbox | button_t::flexible, "Depot stock");
+			bt_stock.add_listener(this);
+			bt_stock.set_tooltip("Show the loose vehicles and the maintenance queue in this depot");
+			add_component(&bt_stock);
 		end_table();
 	end_table();
 
@@ -599,6 +1267,10 @@ bool depot_frame_t::action_triggered( gui_action_creator_t *comp, value_t p)
 		}
 		else if (comp == &bt_details) {
 			create_win({ 20, 20 }, new convoi_detail_t(cnv), w_info, magic_convoi_detail + cnv.get_id());
+			return true;
+		}
+		else if (comp == &bt_stock) {
+			open_depot_stock_window(depot);
 			return true;
 		}
 		else if(  comp == &bt_copy_convoi  )

@@ -140,10 +140,10 @@ gui_button_height = 16
 gui_button_width = 96
 gui_edit_height = 16
 
-gui_frame_left = 8
-gui_frame_top = 8
-gui_frame_right = 8
-gui_frame_bottom = 8
+gui_frame_left = 12
+gui_frame_top = 12
+gui_frame_right = 12
+gui_frame_bottom = 12
 gui_hspace = 4
 gui_vspace = 4
 gui_divider_vsize = 6

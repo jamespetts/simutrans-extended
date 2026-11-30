@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -131,9 +131,11 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   resumes at the current schedule entry; only `store` visits detach it (`depot_t::convoi_arrived`).
 - Status text: `MAINTENANCE`, `OVERHAUL` and `REPLENISHING` display a translated status and the
   remaining wait in the convoy information window.
-- Gaps: `prioritise_for_maintenance` / `depriortise_for_maintenance` have no callers — depot queue
-  controls are future user-interface work. The cargo policy at a maintenance visit and the
-  per-line depot limit are open questions in [depot-maintenance](depot-maintenance.md).
+- `depot_t::prioritise_for_maintenance()` and `depot_t::depriortise_for_maintenance()` are called
+  through `TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'`; they move a Consist's waiting vehicles to
+  the front or back of the waiting jobs in `depot_t::maintenance_queue`. The cargo policy at a
+  maintenance visit and
+  the per-line depot limit are open questions in [depot-maintenance](depot-maintenance.md).
 
 ## Staff costs — IMPLEMENTED
 
@@ -229,11 +231,14 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - Mothballing — vehicle_t::mothball / un_mothball / get_is_mothballed (rdwr ≥ 15); mothballed
   vehicles excluded from re-combination pools. Simulation side implemented (Jan 2023
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg202994.html]); the flag's readers run
-  (fixed-cost booking in simconvoi.cc, depot handling in simdepot.cc), but the setters
-  mothball()/un_mothball() have no callers and there is no UI, so the flag cannot be set in play.
-  Cost mechanics verified as intended: the vehicle is taken out of monthly fixed costs and one
-  month's fixed cost is charged at each transition (`add_maintenance`/`book_vehicle_maintenance` in
-  mothball/un_mothball).
+  (fixed-cost booking in simconvoi.cc, depot handling in simdepot.cc). The
+  [depot stock window](../gui.md#depot-stock-and-maintenance-window) calls mothball() and
+  un_mothball() through `TOOL_CHANGE_DEPOT` subcommand `'m'` for a vehicle in `depot_t::vehicles`;
+  the checkbox is disabled for a vehicle still coupled to a Consist, with bio traction
+  (`vehicle_desc_t::engine_t::bio`, animal haulage) or with depot work in the queue. Cost mechanics
+  verified as intended: the vehicle is taken out of monthly fixed
+  costs and one month's fixed cost is charged at each transition
+  (`add_maintenance`/`book_vehicle_maintenance` in mothball/un_mothball).
 - Self-contained catering — self_contained_catering .dat flag: catering serves only that vehicle
   rather than the whole consist. Implemented (Jun 2022
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg200693.html]).

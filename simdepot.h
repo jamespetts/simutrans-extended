@@ -164,6 +164,10 @@ public:
 	unsigned vehicle_count() const { return vehicles.get_count(); }
 	slist_tpl<vehicle_t*> & get_vehicle_list() { return vehicles; }
 
+	// Read-only views for the depot stock and maintenance window.
+	const vector_tpl<convoihandle_t> & get_under_maintenance() const { return under_maintenance; }
+	const vector_tpl<vehicle_t*> & get_maintenance_queue() const { return maintenance_queue; }
+
 	/**
 	 * A new vehicle is bought and added to the vehicle list.
 	 * The new vehicle in the list is returned.
@@ -325,6 +329,10 @@ public:
 
 private:
 	linehandle_t last_selected_line;
+
+	// Move a Consist's waiting vehicles to the front or back of the waiting
+	// jobs in the per-vehicle maintenance queue and renumber the queue.
+	void move_consist_jobs_in_queue(convoihandle_t cnv, bool to_front);
 
 	/**
 	 * Used to block new actions from depot frame gui when convois are being added to the depot.

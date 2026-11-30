@@ -50,6 +50,16 @@ void gui_colorbox_t::draw(scr_coord offset)
 	}
 	else {
 		display_fillbox_wh_clip_rgb(offset.x, offset.y, width, height, color, true);
+
+		// An unframed box still needs its tooltip. display_colorbox_with_tooltip()
+		// cannot be used here because it draws the frame as well.
+		if (tooltip != NULL) {
+			const scr_coord mouse = get_mouse_pos();
+			if (offset.x <= mouse.x && offset.y <= mouse.y && offset.x + width > mouse.x && offset.y + height > mouse.y) {
+				const scr_coord tooltip_pos{ mouse.x + TOOLTIP_MOUSE_OFFSET_X + D_H_SPACE, offset.y + height + height / 2 + TOOLTIP_MOUSE_OFFSET_Y / 2 + D_V_SPACE };
+				win_set_tooltip(tooltip_pos, tooltip);
+			}
+		}
 	}
 }
 

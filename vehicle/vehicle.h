@@ -1066,6 +1066,7 @@ public:
 	}
 	sint64 get_depot_release_time() const { return depot_release_time; }
 	uint32 get_depot_queue_index() const { return depot_queue_index; }
+	void set_depot_queue_index(uint32 index) { depot_queue_index = index; }
 	sint64 get_depot_job_duration() const { return depot_job_duration; }
 	void set_depot_job_duration(sint64 duration) { depot_job_duration = duration; }
 	void set_depot_release_time(sint64 release_time) { depot_release_time = release_time; }

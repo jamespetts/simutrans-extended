@@ -324,7 +324,11 @@ up to `building_desc_t::get_max_vehicles_under_maintenance()` vehicles at a time
 (`depot_t::complete_depot_jobs()`), and projects the release times of waiting jobs with one free
 time per maintenance place (`depot_t::reproject_depot_jobs()`). A Convoy leaves when every one of
 its vehicles is complete (`depot_t::convoy_maintenance_complete()`), whether or not a Depot Consist
-Order decomposed it.
+Order decomposed it. The queue-priority controls in the **Depot stock** window
+([gui](../../gui.md#depot-stock-and-maintenance-window)) call
+`depot_t::prioritise_for_maintenance()` and `depot_t::depriortise_for_maintenance()`, which move the
+Consist's waiting jobs between the ends of the waiting group and renumber `depot_queue_index`; a job
+in progress keeps its release time.
 
 The queue is rebuilt after a load by `depot_t::rebuild_maintenance_queue()`, which scans
 `depot_t::vehicles` and the vehicles of every Convoy in `convois`, sorts by `depot_queue_index`,
@@ -333,8 +337,9 @@ and repairs `next_maintenance_queue_index`. `depot_t::validate_maintenance_queue
 
 A vehicle in the Depot Vehicle Pool that becomes due for maintenance or overhaul is worked on as
 soon as it becomes due, unless it is mothballed. The pool-side due-work check is not yet wired into
-`depot_t::sync_step()`; the current phase queues vehicles that arrive in a Convoy. Mothballing has
-no interface in the current code and is deferred.
+`depot_t::sync_step()`; the current phase queues vehicles that arrive in a Consist. The **Depot stock**
+window provides the Mothball and Unmothball controls; see
+[gui](../../gui.md#depot-stock-and-maintenance-window).
 
 ### A pool-only solver
 
