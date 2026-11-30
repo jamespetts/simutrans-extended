@@ -368,7 +368,6 @@ void prices_frame_t::build_table(section_t& s)
 	s.page.set_spacing(scr_size(0, 0));
 
 	s.head.set_table_layout(1, 0);
-	s.head.set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_MARGIN_RIGHT, 0));
 
 	s.head.add_component(&s.note_table);
 	// Breathing room between the note and the controls (finance-window idiom).
@@ -430,6 +429,11 @@ void prices_frame_t::build_table(section_t& s)
 	s.cont.end_table();
 
 	s.page.add_component(&s.head);
+	// gui_aligned_container_t::add_component clears the margins of an aligned
+	// container it takes, so the head's margins are set after it joins the page.
+	// They keep the note and the toggle buttons clear of the window frame, level
+	// with the scrolled grid's own margins.
+	s.head.set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_MARGIN_RIGHT, 0));
 	s.page.add_component(&s.scrolly);
 }
 
