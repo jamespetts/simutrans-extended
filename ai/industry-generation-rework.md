@@ -1,12 +1,14 @@
 ---
 status: draft
-verified: ex-15 @ d1c49a519 (base) / ex-15-new-industry-generation @ 7f6176960 (rework)
+verified: ex-15 @ d1c49a519 (base) / ex-15 @ 7f6176960 (rework); merge status and save conversion (2026-12-01 working tree)
 ---
 # Industry generation: chain-complete (base) vs consumption-centric (rework)
 
 **Covers:** the generation/infill/density-basis mechanics only — `factory_builder_t::increase_industry_density` and its helpers, `factory_builder_t::build_link`/`build_chain_link`, the density accounting sites in simfab.cc and simworld.cc, `karte_t::init`/`karte_t::new_month`/`karte_t::load` industry paths, `stadt_t::check_bau_factory`, and the mapgen industry-count setting/label. Base subsystem architecture, descriptors, contracts, production model, closure/upgrade → [industry](industry.md). Defects in the rework → [bug-industry-generation](bug-industry-generation.md). Merge/branch status → [ex-15](ex-15.md).
 
-Two designs coexist on two branches. This doc records both, mechanism by mechanism, because both are live code. When the rework lands, collapse this to the single current design.
+Two designs remain in the repository: the base design on `master` and the consumption-centric rework
+on `ex-15`. This doc records both, mechanism by mechanism, because both are live code on their
+respective branches. The rework is merged into `ex-15`.
 
 ## Design intent (normative)
 
@@ -76,7 +78,7 @@ The rework exists to serve these stated goals; they are the test it must be judg
 ### Save-load density basis
 
 - Base: `karte_t::load` reads `industry_density_proportion` per extended version (with a compressed-form conversion for the older Extended series) and reconstructs `actual_industry_density` counting all non-power factories.
-- Rework: adds `karte_t::recalc_idp()` — derives consumer-only density, average overproduction across final goods, and back-derives a consumer-basis proportion clamped against the loaded value — and `karte_t::recalc_actual_density()`. Recalculation is invoked for pre-15 extended versions. No `EX_SAVE_MINOR` bump accompanies the change of basis.
+- Rework: adds `karte_t::recalc_idp()` — derives consumer-only density, average overproduction across final goods, and back-derives a consumer-basis proportion clamped against the loaded value — and `karte_t::recalc_actual_density()`. Saves written before Extended 15 revision 1 ([savegame-versioning](savegame-versioning.md)) convert the stored proportion from the all-industry basis on load; Extended 15 revision 1 and later read the consumer-basis proportion directly.
 
 ## Invariants introduced or altered
 

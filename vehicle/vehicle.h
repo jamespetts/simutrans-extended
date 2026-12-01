@@ -504,10 +504,19 @@ protected:
 	bool do_not_auto_upgrade : 1;
 	bool is_mothballed : 1;
 
+	// A vehicle bought from another company may be returned to that company
+	// for the price paid until it is first used. The seller pays the refund
+	// and the vehicle returns to the seller's depot.
+	bool second_hand_refundable : 1;
+	sint64 second_hand_price;
+	uint8 second_hand_seller_nr;
+	koord3d second_hand_return_depot;
+
 	uint32 km_since_new;
 	uint32 km_since_last_overhaul;
 	uint32 km_since_last_maintenance;
 	uint32 km_since_last_replenish;
+	uint32 recharge_ticks = 0; // fractional progress of battery recharge on electrified track
 	uint32 last_maintenance_month;
 	uint32 last_overhaul_month;
 	sint64 last_maintenance_time;
@@ -715,7 +724,8 @@ public:
 
 	void set_direction_steps(sint16 value) { direction_steps = value; }
 
-	void step_km(uint32 km) { km_since_new += km; km_since_last_overhaul += km; km_since_last_maintenance += km; km_since_last_replenish += km; }
+	void step_km(uint32 km);
+	void recharge_battery(uint32 ticks);
 
 	void fix_class_accommodations();
 
@@ -879,7 +889,7 @@ public:
 	bool is_last() const {return last;}
 
 	// marks the vehicle as really used
-	void set_driven() { has_driven = true; }
+	void set_driven() { has_driven = true; clear_second_hand_purchase(); }
 
 	virtual void set_convoi(convoi_t *c);
 
@@ -914,6 +924,37 @@ public:
 	virtual void rdwr_from_convoi(loadsave_t *file);
 
 	sint64 calc_sale_value() const;
+
+	/**
+	 * The value paid for the vehicle if it is scrapped now. This is a
+	 * percentage of the current replacement price and does not depend on the
+	 * vehicle's age or condition.
+	 */
+	sint64 calc_scrap_value() const;
+
+	/**
+	 * The amount the current owner receives if the vehicle is returned while
+	 * still refundable. A second-hand vehicle is refundable for the price paid
+	 * until it is first used; a new vehicle is refundable at its full purchase
+	 * price until it is first used. Returns 0 when no refund applies (the
+	 * vehicle is then sold for scrap).
+	 */
+	sint64 get_refund_value() const;
+
+	void set_second_hand_purchase(sint64 price, uint8 seller_nr, const koord3d &return_depot);
+	void clear_second_hand_purchase();
+	bool is_second_hand_refundable() const { return second_hand_refundable; }
+	uint8 get_second_hand_seller_nr() const { return second_hand_seller_nr; }
+	const koord3d &get_second_hand_return_depot() const { return second_hand_return_depot; }
+
+	uint32 get_km_since_new() const { return km_since_new; }
+
+	/**
+	 * The cost of moving this vehicle over the straight line between two
+	 * depots, using its current running cost and fuel cost per kilometre.
+	 * The cost is an abstracted delivery charge, not a simulated journey.
+	 */
+	sint64 calc_delivery_cost(const koord3d &from, const koord3d &to) const;
 
 	// true, if this vehicle did not moved for some time
 	bool is_stuck() OVERRIDE;
@@ -1019,7 +1060,7 @@ public:
 
 	// Restore the vehicle's range after a replenishment dwell. The Convoy owns
 	// the dwell time and state.
-	void reset_replenishment() { km_since_last_replenish = 0; }
+	void reset_replenishment() { km_since_last_replenish = 0; recharge_ticks = 0; }
 	// Apply routine maintenance to the vehicle. The caller owns the wait time
 	// through the depot job fields.
 	void maintain();

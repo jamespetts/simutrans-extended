@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab control section and Target Fleet Size status; other sections not rechecked)
 ---
 # Depot consist formation: fleet size and withdrawal
 
@@ -25,8 +25,8 @@ Depot Consist Order and Depot Vehicle Pool](../depot-consist-formation.md#terms)
 
 ### Definition
 
-The Target Fleet Size is the number of Deployed Convoys a line aims to keep running
-[PROPOSED]. It is stored per line as `simline_t::target_convoy_count` and defaults to 0. A target
+The Target Fleet Size is the number of Deployed Convoys a line aims to keep running. It is stored
+per line as `simline_t::target_convoy_count` and defaults to 0. A target
 of 0 means that the line has no target; every assembled Consist is started and every Convoy
 completing maintenance resumes service.
 
@@ -55,7 +55,7 @@ zero service.
 
 ### Below the target: dispatch
 
-Every depot departure checks the target [PROPOSED]:
+Every depot departure checks the target:
 
 1. Count the line's Deployed Convoys.
 2. If the count is below the target, or the target is 0, start the Convoy.
@@ -143,17 +143,17 @@ Convoy or vehicles are available.
 
 ### Control
 
-The line management window gains a "Target consists" number control and a readout of:
+The line management window's **Fleet** tab has a **Target consists** number control and a **Fleet
+status** table showing:
 
 - Deployed Convoys;
 - Held Convoys;
 - Convoys under maintenance or overhaul;
-- the total fleet;
-- the monthly fixed cost of the Held Convoys and the Depot Vehicle Pool.
+- the total assigned fleet;
+- the monthly fixed cost of the Held Convoys and the Depot Vehicle Pool (the "Held/pool cost" row).
 
-The control commits through a new `TOOL_CHANGE_LINE` case; it must not mutate `simline_t` from the
-GUI [CODE]; see [sync and determinism](../../sync-and-determinism.md). The field is saved per line
-under the next `EX_SAVE_MINOR`.
+The control commits through `TOOL_CHANGE_LINE` case `'n'`; it does not mutate `simline_t` from the
+GUI [CODE]; see [sync and determinism](../../sync-and-determinism.md). The field is saved per line.
 
 ## Automatic adjustment of the target
 

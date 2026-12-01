@@ -504,6 +504,7 @@ settings_t::settings_t() :
 
 
 	used_vehicle_reduction = 0;
+	scrap_value_percent = 5;
 
 	// some network thing to keep client in sync
 	random_counter = 0; // will be set when actually saving
@@ -1601,6 +1602,15 @@ void settings_t::rdwr(loadsave_t *file)
 			file->rdwr_short( used_vehicle_reduction );
 		}
 
+		if (file->is_version_ex_atleast(15, 26))
+		{
+			file->rdwr_short(scrap_value_percent);
+		}
+		else if (file->is_loading())
+		{
+			scrap_value_percent = 5;
+		}
+
 		if(file->get_extended_version() >= 8)
 		{
 			if(file->get_extended_version() < 11)
@@ -2612,6 +2622,7 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 
 	allow_buying_obsolete_vehicles = contents.get_int( "allow_buying_obsolete_vehicles", allow_buying_obsolete_vehicles ) != 0;
 	used_vehicle_reduction         = contents.get_int_clamped( "used_vehicle_reduction", used_vehicle_reduction, 0, 1000 );
+	scrap_value_percent            = contents.get_int_clamped( "scrap_value_percent", scrap_value_percent, 0, 100 );
 	traffic_level                  = contents.get_int_clamped( "citycar_level",          traffic_level,          0, 16);
 	citycar_fill_mode              = contents.get_int_clamped( "citycar_fill_mode",      citycar_fill_mode,      0, 1);
 	stadtauto_duration             = contents.get_int_clamped( "default_citycar_life",   stadtauto_duration,     0, 1200 );

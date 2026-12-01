@@ -1239,3 +1239,108 @@ function test_schedule_replenishment_range_guard()
 	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(10, 12, 0), coord3d(10, 14, 0), "" + wt_rail), null)
 	RESET_ALL_PLAYER_FUNDS()
 }
+
+// One slot with an explicit category. A null specific vehicle creates a
+// category-only slot, which is enough for the carried-category table and has no
+// class requirement.
+function make_test_order_slot(catg, must_carry_class, specific)
+{
+	local slot = consist_order_element_x()
+	slot.catg = catg
+	if (specific != null) {
+		local alt = vehicle_description_x()
+		alt.specific_vehicle = specific
+		alt.must_carry_class = must_carry_class
+		slot.alternatives = [alt]
+	}
+	else {
+		slot.alternatives = []
+	}
+	return slot
+}
+
+
+// A Depot Consist Order describes the consist formed at the depot, not what
+// the schedule carries at a stop. parse_orders() must leave it out of the
+// stop-order category and class tables. A schedule whose only order is a depot
+// order has no stop orders, so the convoy falls back to the vehicles it
+// actually carries.
+function test_schedule_depot_order_not_stop_order()
+{
+	local pl = player_x(0)
+	RESET_ALL_PLAYER_FUNDS()
+	local rail_desc = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	ASSERT_TRUE(rail_desc != null)
+	ASSERT_EQUAL(command_x.build_way(pl, coord3d(9, 9, 0), coord3d(9, 11, 0), rail_desc, true), null)
+	ASSERT_EQUAL(command_x.build_depot(pl, coord3d(9, 9, 0), get_depot_by_wt(wt_rail)), null)
+	local station = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	ASSERT_TRUE(station != null)
+	ASSERT_EQUAL(command_x(tool_build_station).work(pl, coord3d(9, 10, 0), station.get_name()), null)
+	local depot = depot_x(9, 9, 0)
+	ASSERT_TRUE(depot != null)
+
+	local vehicles = vehicle_desc_x.get_available_vehicles(wt_rail)
+	local loco = null
+	local coach = null
+	foreach (a in vehicles) {
+		if (!a.can_be_first() || a.get_power() == 0) { continue }
+		foreach (b in vehicles) {
+			if (vehicle_desc_x.is_coupling_allowed(a, b) && b.can_be_last() && !b.needs_electrification()) {
+				loco = a
+				coach = b
+				break
+			}
+		}
+		if (loco != null) { break }
+	}
+	ASSERT_TRUE(loco != null)
+	ASSERT_TRUE(coach != null)
+	ASSERT_TRUE(depot.append_vehicle(pl, convoy_x(0), loco))
+	local cnv = depot.get_convoy_list()[0]
+	ASSERT_TRUE(cnv != null)
+	ASSERT_TRUE(depot.append_vehicle(pl, cnv, coach))
+
+	local passenger_catg = good_desc_x.passenger.get_catg_index()
+	local stop_entry = schedule_entry_x(coord3d(9, 10, 0), 0, 0)
+	stop_entry.unique_entry_id = 11
+	local depot_entry = schedule_entry_x(coord3d(9, 9, 0), 0, 0)
+	depot_entry.unique_entry_id = 12
+
+	local stop_order = consist_order_x()
+	stop_order.slots = [make_test_order_slot(passenger_catg, 2, coach)]
+
+	// The depot order names a lower passenger class and a goods category that
+	// no stop order carries. Neither may reach the stop-order tables.
+	local depot_order = consist_order_x()
+	depot_order.slots = [
+		make_test_order_slot(passenger_catg, 0, coach),
+		make_test_order_slot(2, 0, null)
+	]
+
+	local sched = schedule_x(wt_rail, [stop_entry, depot_entry])
+	sched.orders.rawset(11, stop_order)
+	sched.orders.rawset(12, depot_order)
+	ASSERT_EQUAL(cnv.change_schedule(pl, sched), true)
+	local back = cnv.get_schedule()
+	ASSERT_TRUE(back != null)
+	ASSERT_TRUE(back.has_consist_orders())
+	ASSERT_TRUE(back.carries_category(passenger_catg))
+	ASSERT_FALSE(back.carries_category(2))
+	ASSERT_EQUAL(back.min_class_carried(passenger_catg), 2)
+
+	// A schedule with only a depot order has no stop orders. The convoy must
+	// fall back to the passenger vehicles it actually carries.
+	local depot_only = schedule_x(wt_rail, [depot_entry, schedule_entry_x(coord3d(9, 11, 0), 0, 0)])
+	depot_only.orders.rawset(12, depot_order)
+	ASSERT_EQUAL(cnv.change_schedule(pl, depot_only), true)
+	local back_only = cnv.get_schedule()
+	ASSERT_FALSE(back_only.has_consist_orders())
+	ASSERT_TRUE(cnv.carries_category(passenger_catg))
+	ASSERT_FALSE(cnv.carries_category(2))
+
+	ASSERT_EQUAL(cnv.destroy(pl), true)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(9, 10, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(9, 9, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(9, 9, 0), coord3d(9, 11, 0), "" + wt_rail), null)
+	RESET_ALL_PLAYER_FUNDS()
+}

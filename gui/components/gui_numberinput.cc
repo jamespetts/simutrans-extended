@@ -120,7 +120,8 @@ void gui_numberinput_t::set_value(sint32 new_value)
 	value = clamp( new_value, min_value, max_value );
 
 	gui_frame_t *win = win_get_top();
-	if(  win  &&  win->get_focus()!=this  ) {
+	const bool editing = win != NULL && win->get_focus() == this;
+	if(  win  &&  !editing  ) {
 		// final value should be correct, but during editing wrong values are allowed
 		new_value = value;
 	}
@@ -129,16 +130,26 @@ void gui_numberinput_t::set_value(sint32 new_value)
 		char formatted_text[20];
 		format_fixed_point(formatted_text, new_value, decimals);
 		if (strcmp(textinp.get_text(), formatted_text) != 0) {
-			strcpy(textbuffer, formatted_text);
-			textinp.set_text(textbuffer, 20);
+			if (editing) {
+				textinp.set_text_preserving_caret(formatted_text, textbuffer, 20);
+			}
+			else {
+				strcpy(textbuffer, formatted_text);
+				textinp.set_text(textbuffer, 20);
+			}
 		}
 	}
 	else if (formatted) {
 		char formatted_text[20];
 		number_to_string(formatted_text, (double)new_value, 0);
 		if (strcmp(textinp.get_text(), formatted_text) != 0) {
-			strcpy(textbuffer, formatted_text);
-			textinp.set_text(textbuffer, 20);
+			if (editing) {
+				textinp.set_text_preserving_caret(formatted_text, textbuffer, 20);
+			}
+			else {
+				strcpy(textbuffer, formatted_text);
+				textinp.set_text(textbuffer, 20);
+			}
 		}
 	}
 	else if(  textbuffer[0]<32  ||  new_value != get_text_value()  ) {

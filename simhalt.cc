@@ -7625,8 +7625,8 @@ void haltestelle_t::evacuate_loose_vehicles()
 			}
 			else
 			{
-				// No depot of the right type and owner: sell at the current value.
-				const sint64 value = v->calc_sale_value();
+				// No depot of the right type and owner: sell for scrap.
+				const sint64 value = v->calc_scrap_value();
 				if (owner)
 				{
 					owner->book_new_vehicle(value, pos, v->get_desc()->get_waytype());

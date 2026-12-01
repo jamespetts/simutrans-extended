@@ -511,6 +511,10 @@ void karte_t::destroy()
 	is_sound = false; // karte_t::play_sound_area_clipped needs valid zeiger (pointer/drawer)
 	begin_world_change();
 	destroying = true;
+	if (second_hand_market != NULL)
+	{
+		second_hand_market->clear();
+	}
 	DBG_MESSAGE("karte_t::destroy()", "destroying world");
 
 #ifdef MULTI_THREAD
@@ -3453,6 +3457,7 @@ karte_t::karte_t() :
 	map_counter = 0;
 
 	msg = new message_t();
+	second_hand_market = new second_hand_market_t();
 	cached_size.x = 0;
 	cached_size.y = 0;
 
@@ -3507,6 +3512,8 @@ karte_t::~karte_t()
 	// not deleting the tools of this map ...
 	delete viewport;
 	delete msg;
+	delete second_hand_market;
+	second_hand_market = NULL;
 
 	delete[] commuter_targets;
 	delete[] visitor_targets;
@@ -5092,6 +5099,13 @@ void karte_t::new_month()
 	ki_kontroll_t* playerwin = (ki_kontroll_t*)win_get_magic(magic_ki_kontroll_t);
 	if(  playerwin  ) {
 		playerwin->update_data();
+	}
+
+	// Liquidation listings lose value each month and disappear when their
+	// liquidation period ends.
+	if (second_hand_market != NULL)
+	{
+		second_hand_market->new_month();
 	}
 
 	INT_CHECK("simworld 3175");
@@ -9620,6 +9634,9 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 		}
 	DBG_MESSAGE("karte_t::save(loadsave_t *file)", "saved fabs");
 	}
+
+	second_hand_market->rdwr(file);
+	DBG_MESSAGE("karte_t::rdwr_gamestate()", "rdwr second-hand market");
 
 	if (file->is_loading()) {
 		// load linemanagement status (and lines)

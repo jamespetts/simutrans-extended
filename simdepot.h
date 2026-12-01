@@ -17,6 +17,106 @@ class vehicle_t;
 class depot_frame_t;
 class vehicle_desc_t;
 class gui_convoy_assembler;
+class player_t;
+class depot_t;
+
+enum second_hand_source_t
+{
+	second_hand_player,
+	second_hand_liquidation
+};
+
+
+/**
+ * Fill `chain` with the vehicle types that must run together with `desc`, in
+ * front-to-rear order, including `desc` itself. A neighbouring type is added
+ * only when each type names the other as its sole coupling partner, so the
+ * chain is the same whichever of its members is passed in.
+ */
+void get_compulsory_coupling_chain(const vehicle_desc_t *desc, slist_tpl<const vehicle_desc_t *> &chain);
+
+/**
+ * One vehicle offered for sale by a player. The market owns the vehicle while
+ * the listing exists; the vehicle is not in a depot and cannot be used.
+ */
+class second_hand_listing_t
+{
+public:
+	vehicle_t *vehicle;
+	uint32 id;
+	uint8 seller_nr;
+	sint64 price;
+	sint64 initial_price;
+	sint64 floor_price;
+	sint32 start_month;
+	sint32 end_month;
+	uint8 source;
+	koord3d origin_depot;
+
+	second_hand_listing_t();
+};
+
+
+/**
+ * The world-wide market in second-hand vehicles. Listings are part of the
+ * synchronised world state and are saved with the world.
+ */
+class second_hand_market_t
+{
+	slist_tpl<second_hand_listing_t *> listings;
+	uint32 next_id;
+
+public:
+	second_hand_market_t();
+	~second_hand_market_t();
+
+	void clear();
+
+	const slist_tpl<second_hand_listing_t *> &get_listings() const { return listings; }
+
+	second_hand_listing_t *find_listing(uint32 id) const;
+
+	// Takes ownership of the vehicle and the listing.
+	void add_listing(second_hand_listing_t *listing);
+
+	// Removes the listing. The caller keeps ownership of the vehicle when
+	// delete_vehicle is false and must remove the vehicle itself.
+	void remove_listing(second_hand_listing_t *listing, bool delete_vehicle);
+
+	// Creates and adds a player or liquidation listing.
+	second_hand_listing_t *list_vehicle(vehicle_t *vehicle, player_t *seller, sint64 price, const koord3d &origin_depot, uint8 source, sint32 end_month);
+
+	// Fill `result` with the listings that form the compulsory coupled set
+	// containing `listing`, in front-to-rear order. Returns false when a type
+	// in the set has no listing from the same seller at the same depot;
+	// `result` still contains the listings that were found.
+	bool get_coupled_listings(const second_hand_listing_t *listing, vector_tpl<second_hand_listing_t *> &result) const;
+
+	// The amount a buyer at `buying_depot` pays for the set returned by
+	// get_coupled_listings(): sale prices, delivery costs and return-to-service
+	// charges. Sets `complete` to false when the set is incomplete.
+	sint64 get_coupled_purchase_cost(const second_hand_listing_t *listing, const koord3d &buying_depot, bool &complete) const;
+
+	// Lists every loose vehicle and every stored Convoy of a player who is in
+	// liquidation. Convoys still on the map are listed when they reach a depot.
+	void list_player_vehicles(player_t *player);
+
+	// Removes every listing of a player. Used when the player is removed.
+	void remove_player_listings(player_t *player, bool delete_vehicles);
+
+	// Moves a player's listings to another player, used when a company is
+	// taken over.
+	void transfer_player_listings(player_t *from, player_t *to);
+
+	// Re-prices liquidation listings and removes those whose liquidation
+	// period has ended.
+	void new_month();
+
+	sint32 get_liquidation_end_month(player_t *player) const;
+	sint64 get_liquidation_floor(vehicle_t *vehicle, sint64 initial_price) const;
+
+	void rdwr(loadsave_t *file);
+};
 
 
 /**
@@ -179,9 +279,31 @@ public:
 	void upgrade_vehicle(convoihandle_t cnv, const vehicle_desc_t* vb);
 
 	/**
-	 * Sell a vehicle from the vehicle list.
+	 * Sell a vehicle from the vehicle list. A new vehicle that has never been
+	 * used, or a refundable second-hand vehicle, is refunded; every other
+	 * vehicle is scrapped.
 	 */
 	void sell_vehicle(vehicle_t* veh);
+
+	/**
+	 * The amount the owner receives if the vehicle is disposed of now, and
+	 * whether that amount is a refund rather than scrap. A second-hand refund
+	 * requires the seller to have a suitable depot to receive the vehicle.
+	 */
+	sint64 get_disposal_value(vehicle_t *veh, bool &refund);
+
+	/**
+	 * True when the vehicle is loose and can be offered for sale now.
+	 */
+	bool is_vehicle_listable(const vehicle_t *veh) const;
+
+	/**
+	 * Fill `group` with the loose vehicles that must be offered for sale
+	 * together: `veh` and one matching vehicle for every other type in its
+	 * compulsory coupled set, in front-to-rear order. Returns false when a
+	 * required vehicle is missing or cannot be listed.
+	 */
+	bool get_vehicle_group_for_sale(vehicle_t *veh, vector_tpl<vehicle_t *> &group) const;
 
 	/**
 	 * Returns the waytype for a certain vehicle; only way to distinguish differnt depots ...

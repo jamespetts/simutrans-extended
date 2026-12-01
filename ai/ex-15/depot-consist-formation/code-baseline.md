@@ -1,11 +1,11 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree)
 ---
 # Depot consist formation: code baseline
 
 Parent: [depot consist formation](../depot-consist-formation.md). This document records the
-current code that the design reuses and the refactors it needs. Persistence, network, determinism,
+current code that the design uses and the implementation status of each part. Persistence, network, determinism,
 performance, failure modes and the test plan are in
 [remote-and-persistence](remote-and-persistence.md). Tags: `[CODE]` is verified against the
 checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
@@ -30,9 +30,9 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - `consist_order_frame_t` (gui/consist_order_gui.cc) edits an order. It includes a consist copier
   (`consist_order_t::set_convoy_order()`), a vehicle picker, rule-based alternatives and a
   list-level verdict [CODE].
-- `schedule_gui_t` hides the settings tab containing `bt_consist_order` on non-station entries
-  [CODE gui/schedule_gui.cc]. Depot entries therefore cannot author an order through the current
-  GUI.
+- `schedule_gui_t` shows the stop-level order settings only on station entries. Depot entries carry
+  a **Departure consist** tab with `bt_depot_consist_order`, which opens the same
+  `consist_order_frame_t` [CODE gui/schedule_gui.cc].
 
 ### Matching and commit
 
@@ -47,12 +47,13 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   `match_consist_order()`, and commits with `convoi_t::commit_recombined_consist()`. It accepts a
   `depot_t*` parameter. `convoi_t::get_recombination_available_vehicles()` already reads
   `dep->access_convoy_list()` and `dep->get_vehicle_list()` when the parameter is non-null [CODE].
-  The `access_convoy_list()` part includes other Convoys in the depot, including Held Convoys. The
-  design draws only from the loose list `depot_t::vehicles`, so the depot solver must not reuse
-  that part unchanged.
-- The depot branch is dead: the only live call site is `convoi_t::hat_gehalten()`, which passes
-  `nullptr`. `convoi_t::process_current_entry_consist_order()` also passes `nullptr` [CODE
-  `simconvoi.cc`]. The data and matching code are therefore the main reuse point.
+  The `access_convoy_list()` part includes other Convoys in the depot, including Held Convoys. Depot
+  assembly draws only from the loose list `depot_t::vehicles`, so it does not use that part.
+- `convoi_t::process_consist_order()` accepts a `depot_t*` parameter, but its live call sites pass
+  `nullptr`: `convoi_t::hat_gehalten()` and `convoi_t::process_current_entry_consist_order()`.
+  Depot assembly calls `convoi_t::match_consist_order()` directly from
+  `depot_t::try_assemble_convoy()` and `depot_t::try_form_new_convoy()` [CODE `simconvoi.cc`;
+  `simdepot.cc`]. The data and matching code are the main reuse point.
 - `convoi_t::commit_recombined_consist()` moves vehicles with `convoi_t::add_vehicle()`,
   `convoi_t::remove_vehicle_at()` and `convoi_t::substitute_vehicle()`, applies the chosen
   orientations with `vehicle_t::set_reversed()`, and collects displaced vehicles into loose
@@ -77,7 +78,7 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   `(welt->ticks_per_world_month * desc->get_overhaul_month_tenths()) / 10`.
   `vehicle_t::overhaul(convoi_t *context)` applies the work, resets the counters, books the
   overhaul or upgrade cost, increments `overhauls`, applies an automatic upgrade and updates the
-  livery; it no longer sets the Convoy state or `wait_lock`. `context` supplies the Convoy whose
+  livery; it does not set the Convoy state or `wait_lock`. `context` supplies the Convoy whose
   name and livery scheme are updated when the vehicle is loose [CODE vehicle/vehicle.cc].
 - `convoi_t::remove_vehicle_at()` calls `v->set_convoi(NULL)` [CODE `simconvoi.cc`];
   `depot_t::remove_vehicle()` then appends the detached vehicle to `depot_t::vehicles`. The new
@@ -97,17 +98,16 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   which calls `depot_t::start_convoi(self, false)`; that call removes the Convoy from `convois` and
   `under_maintenance`, and `start_convoi()` clears the Convoy's vehicle jobs. A Convoy that cannot
   start remains in the depot by design.
-- `depot_t::convoi_arrived()` no longer calls `release_maintained_vehicles()` for a mixed visit.
-  A blank order leaves the Convoy together; a non-blank order decomposes it and Depot Assembly
-  re-forms it. See [Depot Consist Order execution](#depot-consist-order-execution).
+- `depot_t::convoi_arrived()` handles a mixed visit through the Depot Consist Order. A blank order
+  leaves the Convoy together; a non-blank order decomposes it and Depot Assembly re-forms it. See
+  [Depot Consist Order execution](#depot-consist-order-execution).
 - Maintenance and overhaul completion happens in `convoi_t::step()`: when `wait_lock <= 0`, it
   advances past the depot entry if that is still current and sets `ROUTING_1` [CODE
-  `simconvoi.cc`]. The design's Target Fleet Size check and Depot Assembly must intercept this
-  transition; otherwise an Original Convoy leaves the depot without the departure check. The
-  natural hook is `depot_t::sync_step()`: before it lets the jobs of a Convoy complete, it checks
-  the target and the pending assembly. If the target is met, it converts the Convoy to a Held
-  Convoy. If the order is still waiting for other vehicles, it holds the Convoy in its maintenance
-  state. In neither case does it let `convoi_t::step()` set `ROUTING_1`.
+  `simconvoi.cc`]. The Target Fleet Size check and Depot Assembly intercept this transition.
+  `depot_t::should_hold_convoy()` keeps a Convoy in the depot when the target is met or a
+  Withdrawal is pending, and `depot_t::awaiting_assembly` holds a Convoy whose order is not yet
+  satisfied through `depot_t::convoy_maintenance_complete()`. In neither case does
+  `convoi_t::step()` set `ROUTING_1`.
 
 ### Depot Consist Order execution
 
@@ -141,10 +141,9 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - `schedule_gui_t` shows a **Departure consist** tab on depot entries, with a
   `bt_depot_consist_order` button that opens the same `consist_order_frame_t` as the stop-level
   order [CODE `gui/schedule_gui.cc`].
-- `release_maintained_vehicles()` and its split/held-Convoy helpers are removed. The former
-  `maintenance-split`, `maintenance-split-invalid`, `maintenance-split-unreachable` and
-  `maintenance-cross-convoy` cases are replaced by `depot-order` and `depot-order-exclude`
-  [CODE `tests/pending-runtime/maintenance-cases/`].
+- `depot_t::try_assemble_convoy()` and `depot_t::try_form_new_convoy()` implement the order path.
+  The `depot-order` and `depot-order-exclude` cases in
+  `tests/pending-runtime/maintenance-cases/` cover it [CODE].
 
 ### Depot vehicle pool and primitives
 
@@ -243,46 +242,48 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - `TOOL_CHANGE_LINE` case `'n'` sets the target and case `'p'` sets the policy. The script API
   `line_x.set_target_convoy_count()` invokes case `'n'`
   [CODE `simtool.cc`; `script/api/api_line.cc`].
-- `schedule_list_gui_t` has a **Fleet** tab with the target and policy controls, the fleet summary,
-  load factors, the maximum-consists estimate and one row per scheduled depot [CODE
-  `gui/schedule_list.cc`]. The Consists tab **Maintenance** column is not implemented.
+- `schedule_list_gui_t` has a **Fleet** tab with the target and depot-limit controls, the fleet
+  status table, the automatic adjustment policy, the schedule-spacing controls, a block for each
+  depot entry in the schedule and the vehicles-due-for-overhaul table [CODE
+  `gui/schedule_list.cc`]. Each depot block has the counts row; a block with an order also has a
+  status line, one row per slot with the available and in-maintenance matches, and a Held consists
+  row. The slot tooltips list the matching vehicle names. The Consists tab **Maintenance** column
+  is not implemented.
 
 ## Reuse map
 
-| Requirement | Existing entity | Gap |
+| Requirement | Existing entity | Implementation |
 |---|---|---|
-| Describe the departing Consist | `consist_order_t`, `schedule_t::orders` | None for the first version; the data model already supports slots, alternatives, wildcards, optional slots and recipients. |
-| Match an order against vehicles | `convoi_t::match_consist_order()`, `vehicle_t::matches_consist_order_element()`, `consist_order_t::check()` | The matcher is a `convoi_t` member with a current-Convoy shadow; a New Convoy has no current Convoy. A pool-only solver is needed, or a temporary candidate Convoy. |
-| Read the depot pool | `depot_t::get_vehicle_list()` | The design draws only from the loose list. `get_recombination_available_vehicles()` also reads `access_convoy_list()`, which would dismantle other Convoys; the depot solver must not use that branch unchanged. Add release-time, recipient and due-work checks. |
-| Detach vehicles | `convoi_t::remove_vehicle_at()`, `depot_t::vehicles.append()` | Set position, leading/last flags, recipient and release time; clear `cnv`. |
-| Create a Convoy | `depot_t::add_convoi()` | Set schedule, line, name, livery, statistics booking and target check. |
-| Copy the schedule past the depot | `copy_schedule_past_depot()` in simdepot.cc | File-local today; reuse or expose. It rejects a one-entry schedule. |
-| Start a Convoy without GUI effects | `convoi_t::start(dep)` | Reuse; `depot_t::start_convoi()` has window and depot-frame side effects and is not suitable for automatic assembly. |
-| Route check | `vehicle_t::calc_route()` | Reuse the call `depot_t::start_convoi()` makes. |
-| Ownership | `player_t::allows_access_to()`, `consist_owners_permitted()` | The matcher already applies the Multi-Owner Access Rule; the depot solver must use the same helper. |
-| Fixed costs | `depot_t::new_month()`, `convoi_t::new_month()` | Reuse; no new charge. |
-| Recipients | `vehicle_t::loose_recipient_id`, `_flags` | Reuse; add depot-pool pickup checks. |
-| Replacement | `replace_data_t`, `convoi_t::replace_now()` | Convert the replacement vehicle list into a one-shot order and defer the order's clear until departure. |
-| Line target | None | New `simline_t::target_convoy_count`, a new `TOOL_CHANGE_LINE` case, a control and a save field. |
-| Depot order UI | `consist_order_frame_t` | Show the settings tab on depot entries; add a depot pool/held view and diagnostics. |
+| Describe the departing Consist | `consist_order_t`, `schedule_t::orders` | Implemented. The data model supports slots, alternatives, wildcards, optional slots and recipients. |
+| Match an order against vehicles | `convoi_t::match_consist_order()`, `vehicle_t::matches_consist_order_element()`, `consist_order_t::check()` | Implemented. `depot_t::try_assemble_convoy()` passes the Original Convoy's forward consist as the shadow; `depot_t::try_form_new_convoy()` passes an empty shadow for the New Convoy arrangement. |
+| Read the depot pool | `depot_t::get_vehicle_list()` | Implemented for job completion, `vehicle_t::depot_release_time` and the mothballed flag. The Recipient filter remains to be added. |
+| Detach vehicles | `convoi_t::remove_vehicle_at()`, `depot_t::vehicles.append()` | Implemented. Decomposition sets the recipient and release time; the commit sets the position and leading/last flags; `convoi_t::remove_vehicle_at()` clears `cnv`. |
+| Create a Convoy | `depot_t::add_convoi()` | Implemented in `depot_t::try_form_new_convoy()`, which sets the schedule, line, name, livery and home depot, checks the route and starts the Convoy. |
+| Copy the schedule past the depot | `copy_schedule_past_depot()` in simdepot.cc | Implemented for depot assembly. The function rejects a one-entry schedule. |
+| Start a Convoy without GUI effects | `convoi_t::start(dep)` | Implemented. `depot_t::start_convoi()` retains its window and depot-frame side effects for player actions. |
+| Route check | `vehicle_t::calc_route()` | Implemented in `depot_t::try_form_new_convoy()`. |
+| Ownership | `player_t::allows_access_to()`, `consist_owners_permitted()` | Implemented. The matcher applies the Multi-Owner Access Rule. |
+| Fixed costs | `depot_t::new_month()`, `convoi_t::new_month()` | Implemented; no new charge. |
+| Recipients | `vehicle_t::loose_recipient_id`, `_flags` | Set on decomposition. Pickup filtering in depot assembly remains to be added. |
+| Replacement | `replace_data_t`, `convoi_t::replace_now()` | Remaining. The replacement vehicle list must become a one-shot order and the order's clear must wait until departure. |
+| Line target | `simline_t::target_convoy_count` | Implemented with `TOOL_CHANGE_LINE` case `'n'`, the Fleet tab control and saved state. |
+| Depot order UI | `consist_order_frame_t` | Implemented for depot entries through the **Departure consist** tab. The Consists tab Maintenance column, depot pool view and diagnostics remain. |
 
-## Required refactors
+## Implemented refactors and remaining changes
 
 ### Work duration without a Convoy
 
-The current `vehicle_t::maintain()` and `vehicle_t::overhaul()` both set the Convoy state and
-`wait_lock` and both dereference `cnv`. A detached vehicle has `cnv == NULL`. The refactor must
-separate three things:
-
-1. Computing the duration (from `active_service_time`, availability, or the overhaul month tenths).
-2. Applying the work to the vehicle (counter resets, cost booking, overhaul count and upgrade).
-3. Assigning the duration to the Convoy `wait_lock` or to the vehicle's Release Time.
+`vehicle_t::maintain()` and `vehicle_t::overhaul(convoi_t *context)` apply the work without setting
+the Convoy state or `wait_lock`. `depot_t::convoi_arrived()` computes each vehicle's duration;
+`depot_t::queue_convoy_maintenance()` and `depot_t::queue_pool_vehicle_maintenance()` assign the
+per-vehicle job. `convoi_t::sync_step()` reads the depot's remaining time while the Convoy is in
+`MAINTENANCE` or `OVERHAUL`.
 
 `vehicle_t::overhaul(convoi_t *context)` reads `context->front()` and
 `context->get_livery_scheme_index()` to rename the Convoy and update the livery when an automatic
 upgrade applies [CODE `vehicle/vehicle.cc`]. `context` is the arriving Convoy, so a loose vehicle
 can be overhauled with no Convoy by passing NULL; the livery update is then skipped. The
-blank-order path now uses the same per-vehicle queue and produces the same total wait as a queue of
+blank-order path uses the same per-vehicle queue and produces the same total wait as a queue of
 the Consist's vehicles rather than a multiplied whole-Convoy wait.
 
 ### Per-vehicle job state
@@ -300,13 +301,10 @@ the Consist's vehicles rather than a multiplied whole-Convoy wait.
 All four fields are saved in `vehicle_t::rdwr_from_convoi()` under `EX_SAVE_MINOR` 24, with
 defaults 0 for older saves. A vehicle inside a Convoy may have a pending job while the Convoy is
 under maintenance; `depot_t::rebuild_maintenance_queue()` restores the queue from the saved fields
-after a load. A vehicle in `depot_t::vehicles` whose work is due is queued immediately unless it is
-mothballed; the pool-side due-work check is not yet wired into `depot_t::sync_step()`.
+after a load. A vehicle is queued when it enters `depot_t::vehicles` if its work is due; the
+pool-side due-work check that would queue it later is not yet wired into `depot_t::sync_step()`.
 
-The alternative is a depot-side list of `(vehicle_t*, release_time, state, queue_index, duration)`.
-It avoids four fields on every vehicle but needs matching on load, because `vehicle_t` has no
-persistent id. The per-vehicle fields are simpler and travel with the vehicle if the player moves
-it; they are the implemented form.
+The per-vehicle fields travel with the vehicle when the player moves it.
 
 ### Per-vehicle work and the depot queue
 
@@ -336,42 +334,45 @@ The queue is rebuilt after a load by `depot_t::rebuild_maintenance_queue()`, whi
 and repairs `next_maintenance_queue_index`. `depot_t::validate_maintenance_queue()` calls it from
 `karte_t::load()`. The per-vehicle fields and the next index are saved under `EX_SAVE_MINOR` 24.
 
-A vehicle in the Depot Vehicle Pool that becomes due for maintenance or overhaul is worked on as
-soon as it becomes due, unless it is mothballed. The pool-side due-work check is not yet wired into
-`depot_t::sync_step()`; the current phase queues vehicles that arrive in a Consist. The **Depot stock**
+The Depot Vehicle Pool queues a vehicle for maintenance or overhaul when it enters the pool if its
+work is due. The design also gives the work to a stored vehicle when the work becomes due later;
+that pool-side check is not yet wired into `depot_t::sync_step()`. The **Depot stock**
 window provides the Mothball and Unmothball controls; see
 [gui](../../gui.md#depot-stock-and-maintenance-window).
 
-### A pool-only solver
+### Depot assembly pool filters
 
-`convoi_t::match_consist_order()` can match an order against an arbitrary `available_vehicles` vector,
-but it is a `convoi_t` member and uses the current Convoy's forward shadow for orientation and
-displacement. A New Convoy has no current Convoy. The recommended implementation is a
-`depot_consist_solver_t` that:
+`depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build the available
+list from `depot_t::vehicles` and filter out vehicles with an incomplete depot job, a future
+`vehicle_t::depot_release_time` or the mothballed flag. They do not yet filter the Recipient.
+`convoi_t::get_recombination_available_vehicles()` applies the Recipient filter to the stop's
+laid-over pool, so the depot path is the remaining gap.
 
-- takes the order, the Depot Vehicle Pool and, optionally, the Lead Vehicle;
-- reuses `vehicle_t::matches_consist_order_element()`, the coupling predicates, the power and cab
-  checks, the Multi-Owner Access Rule helper and the orientation helpers from `simconvoi.cc`;
-  `consist_owners_permitted()` is file-local to `simconvoi.cc`, so a solver in another translation
-  unit needs an exposed equivalent or must live in `simconvoi.cc`;
-- returns the final Consist and orientations without changing state;
-- uses a deterministic search order and the existing 16,384-candidate limit from
-  `paired_exchange_solver_t` (an implementation limit, not a game quantity);
-- is called by the commit path, which sets each vehicle's depot position and leading/last flags,
-  moves the vehicles and starts the Convoy. `depot_t::append_vehicle()` performs the position and
-  flag work for a Convoy; a direct `convoi_t::add_vehicle()` path must do the same.
+### Matching for the New Convoy arrangement
 
-Reusing `match_consist_order()` with a temporary empty `convoi_t` is possible but would misuse the
-`convoi_t`'s displacement semantics and the Convoy's own vehicles. A separate solver is clearer.
+`depot_t::try_form_new_convoy()` calls `source->match_consist_order()` with an empty shadow
+vector. The matcher therefore selects the whole Consist from the Depot Vehicle Pool and the
+Original Convoy's own vehicles are not candidates. The pass uses the same slot matching, coupling
+predicates, power and cab checks, Multi-Owner Access Rule and orientation helpers as the Original
+Convoy arrangement. A successful result is committed by `depot_t::try_form_new_convoy()`: it
+creates the new Convoy with `depot_t::add_convoi(false)`, moves the chosen vehicles, sets the
+leading and last flags, copies the schedule past the depot, sets the line, livery and name,
+checks the route and starts the Convoy with `convoi_t::start()`.
 
 ### Path explorer
 
 `schedule_t::parse_orders()` derives `catg_carried_from`, `catg_carried_to`,
 `passenger_min_class_carried_from/to` and `mail_min_class_carried_from/to` from every entry that
-has an order [CODE dataobj/schedule.cc]. A Depot Consist Order starts a Consist at the depot; it is
-not a stop through-journey boundary and has no through passengers or goods. The function must skip
-depot entries, or the path explorer can record invalid through connexions or a false category
-change at the depot. This is a required change in `dataobj/schedule.cc`.
+has a stop order [CODE dataobj/schedule.cc]. A Depot Consist Order starts a Consist at the depot;
+it is not a stop through-journey boundary and has no through passengers or goods. The function
+skips depot entries through the private `schedule_t::entry_is_depot()` helper, which checks
+`world()->lookup(entries[index].pos)->get_depot()`. `stop_orders_present` records whether any
+non-depot order exists, and `has_consist_orders()` returns it.
+
+`schedule_t::has_consist_orders()` distinguishes a schedule whose only order is a Depot Consist
+Order from a schedule with stop orders. In the former case the stop-order tables are empty and the
+callers fall back to the actual convoy's `get_goods_catg_index()`; the depot order remains in
+`schedule_t::orders` for `depot_t::convoi_arrived()` and Depot Assembly.
 
 
 Persistence, network, determinism, performance, failure modes and the test plan are in

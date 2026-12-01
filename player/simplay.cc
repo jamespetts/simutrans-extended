@@ -654,6 +654,17 @@ void player_t::calc_assets()
 		}
 	}
 
+	// vehicles offered for sale remain the seller's assets until sold
+	if (welt->get_second_hand_market() != NULL) {
+		for (second_hand_listing_t *const listing : welt->get_second_hand_market()->get_listings()) {
+			if (listing->seller_nr == player_nr && listing->vehicle != NULL && listing->vehicle->get_desc() != NULL) {
+				const sint64 restwert = listing->vehicle->calc_sale_value();
+				assets[TT_ALL] += restwert;
+				assets[finance->translate_waytype_to_tt(listing->vehicle->get_desc()->get_waytype())] += restwert;
+			}
+		}
+	}
+
 	finance->set_assets(assets);
 }
 
@@ -714,11 +725,24 @@ void player_t::begin_liquidation()
 	{
 		access[i] = true;
 	}
+
+	// Put every vehicle that is already in a depot on the second-hand market.
+	// Convoys still on the map are listed when they reach a depot.
+	if (welt->get_second_hand_market() != NULL)
+	{
+		welt->get_second_hand_market()->list_player_vehicles(this);
+	}
 }
 
 void player_t::complete_liquidation()
 {
 	DBG_MESSAGE("player_t::complete_liquidation()","Removing convois");
+
+	// Unsold vehicles are presumed scrapped at the end of the liquidation.
+	if (welt->get_second_hand_market() != NULL)
+	{
+		welt->get_second_hand_market()->remove_player_listings(this, true);
+	}
 
 	for (size_t i = welt->convoys().get_count(); i-- != 0;) {
 		convoihandle_t const cnv = welt->convoys()[i];
@@ -1203,6 +1227,19 @@ void player_t::report_vehicle_problem(convoihandle_t cnv,const koord3d position)
 			{
 				koord3d destination = position;
 				schedule_t* const sch = cnv->get_schedule();
+				if (sch == NULL)
+				{
+					// A convoy under construction in a depot has no schedule yet.
+					// It can still fail the traction-mode check before one is set.
+					DBG_MESSAGE("player_t::report_vehicle_problem", "Vehicle %s is out of range before a schedule was set", cnv->get_name());
+					if (this == welt->get_active_player())
+					{
+						cbuffer_t buf;
+						buf.printf("%s %s", cnv->get_name(), translator::translate("out of range"));
+						welt->get_message()->add_message((const char *)buf, cnv->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | player_nr, cnv->front()->get_base_image());
+					}
+					break;
+				}
 				const uint8 entries = sch->get_count();
 				uint8 count = 0;
 				while(count <= entries && !haltestelle_t::get_halt(destination, this).is_bound() && (welt->lookup_kartenboden(destination.get_2d()) == NULL || !welt->lookup_kartenboden(destination.get_2d())->get_depot()))
@@ -1468,6 +1505,12 @@ void player_t::take_over(player_t* target_player)
 {
 	// Pay for the takeover
 	finance->book_account(-target_player->calc_takeover_cost());
+
+	// The taking-over company acquires the target's second-hand listings.
+	if (welt->get_second_hand_market() != NULL)
+	{
+		welt->get_second_hand_market()->transfer_player_listings(target_player, this);
+	}
 /*
 	if (check_solvency() != player_t::in_liquidation)
 	{

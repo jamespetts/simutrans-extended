@@ -61,6 +61,131 @@ static uint16 read_comfort_time(tabfileobj_t &obj, const char *base_name, uint8 
 }
 
 
+static char *trim_ascii(char *text)
+{
+	while (*text == ' ' || *text == '\t')
+	{
+		text++;
+	}
+	char *end = text + strlen(text);
+	while (end > text && (end[-1] == ' ' || end[-1] == '\t'))
+	{
+		*--end = 0;
+	}
+	return text;
+}
+
+static uint8 parse_engine_types(tabfileobj_t &obj, vehicle_desc_t::engine_t *types)
+{
+	const char *text = obj.get("engine_type");
+	if (*text == 0)
+	{
+		return 0;
+	}
+	char buffer[256];
+	tstrncpy(buffer, text, sizeof(buffer));
+	char *comment = strchr(buffer, '#');
+	if (comment != NULL)
+	{
+		*comment = 0;
+	}
+	uint8 count = 0;
+	char *token = strtok(buffer, ",");
+	while (token != NULL)
+	{
+		char *name = trim_ascii(token);
+		const vehicle_desc_t::engine_t type = vehicle_desc_t::get_engine_type(name);
+		if (type == vehicle_desc_t::unknown)
+		{
+			dbg->fatal(obj_writer_t::last_name, "unknown engine type '%s' in engine_type list", name);
+		}
+		if (count >= vehicle_desc_t::MAX_TRACTION_MODES)
+		{
+			dbg->fatal(obj_writer_t::last_name, "more than %u traction modes", vehicle_desc_t::MAX_TRACTION_MODES);
+		}
+		for (uint8 i = 0; i < count; i++)
+		{
+			if (types[i] == type)
+			{
+				dbg->fatal(obj_writer_t::last_name, "duplicate engine type '%s' in engine_type list", name);
+			}
+		}
+		types[count++] = type;
+		token = strtok(NULL, ",");
+	}
+
+	uint8 battery_index = 0xFF;
+	bool has_electric = false;
+	for (uint8 i = 0; i < count; i++)
+	{
+		if (types[i] == vehicle_desc_t::electric)
+		{
+			has_electric = true;
+		}
+		else if (types[i] == vehicle_desc_t::battery && battery_index == 0xFF)
+		{
+			battery_index = i;
+		}
+	}
+	if (has_electric && types[0] != vehicle_desc_t::electric)
+	{
+		dbg->fatal(obj_writer_t::last_name, "electric traction must be the first engine_type");
+	}
+	if (battery_index != 0xFF)
+	{
+		for (uint8 i = 0; i < battery_index; i++)
+		{
+			if (types[i] != vehicle_desc_t::electric)
+			{
+				dbg->fatal(obj_writer_t::last_name, "battery traction must precede every non-electric engine_type");
+			}
+		}
+	}
+	return count;
+}
+
+static void parse_mode_values(tabfileobj_t &obj, const char *key, uint32 *values, uint8 mode_count, uint32 def)
+{
+	for (uint8 i = 0; i < mode_count; i++)
+	{
+		values[i] = def;
+	}
+	const char *text = obj.get(key);
+	if (*text == 0)
+	{
+		return;
+	}
+	char buffer[512];
+	tstrncpy(buffer, text, sizeof(buffer));
+	char *comment = strchr(buffer, '#');
+	if (comment != NULL)
+	{
+		*comment = 0;
+	}
+	uint8 count = 0;
+	char *token = strtok(buffer, ",");
+	while (token != NULL)
+	{
+		if (count >= mode_count)
+		{
+			dbg->fatal(obj_writer_t::last_name, "%s has more values than the %u engine_type modes", key, mode_count);
+		}
+		values[count++] = (uint32)strtoul(trim_ascii(token), NULL, 10);
+		token = strtok(NULL, ",");
+	}
+	if (count == 1)
+	{
+		for (uint8 i = 1; i < mode_count; i++)
+		{
+			values[i] = values[0];
+		}
+	}
+	else if (count != mode_count)
+	{
+		dbg->fatal(obj_writer_t::last_name, "%s has %u values but engine_type declares %u modes", key, count, mode_count);
+	}
+}
+
 /**
  * Writes vehicle node data to file
  *
@@ -93,6 +218,57 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// per-class data (capacity, comfort and journey times) and the optional
 	// sound name, staff and driver entries are added below.
 	int total_len = 185;
+
+	vehicle_desc_t::engine_t engine_types[vehicle_desc_t::MAX_TRACTION_MODES];
+	const uint8 declared_mode_count = parse_engine_types(obj, engine_types);
+	const uint8 mode_count = declared_mode_count ? declared_mode_count : 1;
+	if (declared_mode_count == 0)
+	{
+		engine_types[0] = vehicle_desc_t::unknown;
+	}
+
+	bool has_mode_constraints = false;
+	for (uint8 mode = 0; mode < declared_mode_count && !has_mode_constraints; mode++)
+	{
+		for (uint8 bit = 0; bit < 8; bit++)
+		{
+			char key[64];
+			sprintf(key, "way_constraint_permissive_mode[%u][%u]", mode, bit);
+			if (obj.get_int(key, 255) < 8)
+			{
+				has_mode_constraints = true;
+				break;
+			}
+			sprintf(key, "way_constraint_prohibitive_mode[%u][%u]", mode, bit);
+			if (obj.get_int(key, 255) < 8)
+			{
+				has_mode_constraints = true;
+				break;
+			}
+		}
+	}
+	const bool write_mode_table = declared_mode_count > 1 || has_mode_constraints;
+	if (write_mode_table)
+	{
+		total_len += 1 + mode_count * 27;
+	}
+
+	uint32 mode_power[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_tractive_effort[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_gear[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_topspeed[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_range[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_fuel_per_km[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_calibration_speed[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_cut_off_speed[vehicle_desc_t::MAX_TRACTION_MODES];
+	parse_mode_values(obj, "power", mode_power, mode_count, 0);
+	parse_mode_values(obj, "tractive_effort", mode_tractive_effort, mode_count, 0);
+	parse_mode_values(obj, "gear", mode_gear, mode_count, 100);
+	parse_mode_values(obj, "speed", mode_topspeed, mode_count, 0);
+	parse_mode_values(obj, "range", mode_range, mode_count, 0);
+	parse_mode_values(obj, "fuel_per_km", mode_fuel_per_km, mode_count, 0);
+	parse_mode_values(obj, "calibration_speed", mode_calibration_speed, mode_count, 0);
+	parse_mode_values(obj, "cut_off_speed", mode_cut_off_speed, mode_count, 0);
 
 	// must be done here, since it may affect the len of the header!
 	string sound_str = ltrim( obj.get("sound") );
@@ -239,7 +415,8 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0xD00 - 64-bit cost and upgrade price appended at the end
 	// Standard 11, 0xE00 - 64-bit fixed cost and overhaul costs appended at the end
 	// Standard 11, 0xF00 - maximum months between overhauls appended at the end
-	version += 0xF00;
+	// Standard 11, 0x1000 - traction-mode table appended at the end
+	version += write_mode_table ? 0x1000 : 0xF00;
 
 	node.write_uint16(fp, version, pos);
 
@@ -273,7 +450,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	*/
 
 	// Top speed of this vehicle. Must be greater than 0
-	uint16 topspeed = obj.get_int("speed", 0);
+	uint16 topspeed = (uint16)mode_topspeed[0];
 	node.write_uint16(fp, topspeed, pos);
 	pos += sizeof(topspeed);
 
@@ -297,7 +474,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	pos += sizeof(uint16);
 
 	// Power of this vehicle in KW
-	uint32 power = obj.get_int("power", 0);
+	uint32 power = mode_power[0];
 	node.write_uint32(fp, power, pos);
 	pos += sizeof(uint32);
 
@@ -328,7 +505,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	pos += sizeof(uint16);
 
 	// Engine gear (power multiplier)
-	uint16 gear = (obj.get_int("gear", 100) * 64) / 100;
+	uint16 gear = (uint16)((mode_gear[0] * 64) / 100);
 	node.write_uint16(fp, gear, pos);
 	pos += sizeof(uint16);
 
@@ -350,8 +527,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 		uv8 = vehicle_desc_t::electric;
 	}
 	else {
-		const char* engine_type = obj.get("engine_type");
-		uv8 = vehicle_desc_t::get_engine_type(engine_type);
+		uv8 = (uint8)engine_types[0];
 	}
 	node.write_uint8(fp, uv8, pos);
 	pos += sizeof(uint8);
@@ -942,6 +1118,28 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	node.write_uint8(fp, prohibitive_way_constraints, pos);
 	pos += sizeof(uint8);
 
+	uint8 mode_permissive[vehicle_desc_t::MAX_TRACTION_MODES] = { 0 };
+	uint8 mode_prohibitive[vehicle_desc_t::MAX_TRACTION_MODES] = { 0 };
+	for (uint8 mode = 0; mode < declared_mode_count; mode++)
+	{
+		for (uint8 bit = 0; bit < 8; bit++)
+		{
+			char mode_buf[80];
+			sprintf(mode_buf, "way_constraint_permissive_mode[%u][%u]", mode, bit);
+			const uint8 tmp_permissive = (obj.get_int(mode_buf, 255));
+			sprintf(mode_buf, "way_constraint_prohibitive_mode[%u][%u]", mode, bit);
+			const uint8 tmp_prohibitive = (obj.get_int(mode_buf, 255));
+			if (tmp_permissive < 8)
+			{
+				mode_permissive[mode] |= (uint8)(1 << tmp_permissive);
+			}
+			if (tmp_prohibitive < 8)
+			{
+				mode_prohibitive[mode] |= (uint8)(1 << tmp_prohibitive);
+			}
+		}
+	}
+
 	// Catering level. 0 = no catering.
 	// Higher numbers, better catering.
 	// Catering boosts passenger revenue.
@@ -1102,7 +1300,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 
 	// Tractive effort
 	// @author: jamespetts
-	uint16 tractive_effort = obj.get_int("tractive_effort", 0);
+	uint16 tractive_effort = (uint16)mode_tractive_effort[0];
 	node.write_uint16(fp, tractive_effort, pos);
 	pos += sizeof(uint16);
 
@@ -1169,7 +1367,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	node.write_uint16(fp, minimum_runway_length, pos);
 	pos += sizeof(minimum_runway_length);
 
-	uint16 range = obj.get_int("range", 0);
+	uint16 range = (uint16)mode_range[0];
 	node.write_uint16(fp, range, pos);
 	pos += sizeof(range);
 
@@ -1198,15 +1396,15 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	node.write_uint8(fp, self_contained_catering, pos);
 	pos += sizeof(self_contained_catering);
 
-	uint32 calibration_speed = obj.get_int("calibration_speed", 0);
+	uint32 calibration_speed = mode_calibration_speed[0];
 	node.write_uint32(fp, calibration_speed, pos);
 	pos += sizeof(calibration_speed);
 
-	uint32 cut_off_speed = obj.get_int("cut_off_speed", 0);
+	uint32 cut_off_speed = mode_cut_off_speed[0];
 	node.write_uint32(fp, cut_off_speed, pos);
 	pos += sizeof(cut_off_speed);
 
-	uint32 fuel_per_km = obj.get_int("fuel_per_km", 0);
+	uint32 fuel_per_km = mode_fuel_per_km[0];
 	node.write_uint32(fp, fuel_per_km, pos);
 	pos += sizeof(fuel_per_km);
 
@@ -1358,6 +1556,39 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	uint16 max_months_between_overhauls = obj.get_int("max_months_between_overhauls", 0);
 	node.write_uint16(fp, max_months_between_overhauls, pos);
 	pos += sizeof(max_months_between_overhauls);
+
+	// Extended version 15 appends the traction-mode table after the version 14
+	// tail. The main body above holds mode 0 for readers that stop at version 14.
+	if (write_mode_table)
+	{
+		node.write_uint8(fp, mode_count, pos);
+		pos += sizeof(uint8);
+		for (uint8 mode = 0; mode < mode_count; mode++)
+		{
+			node.write_uint8(fp, (uint8)engine_types[mode], pos);
+			pos += sizeof(uint8);
+			node.write_uint32(fp, mode_power[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint16(fp, (uint16)mode_tractive_effort[mode], pos);
+			pos += sizeof(uint16);
+			node.write_uint16(fp, (uint16)((mode_gear[mode] * 64) / 100), pos);
+			pos += sizeof(uint16);
+			node.write_uint16(fp, (uint16)mode_topspeed[mode], pos);
+			pos += sizeof(uint16);
+			node.write_uint16(fp, (uint16)mode_range[mode], pos);
+			pos += sizeof(uint16);
+			node.write_uint32(fp, mode_fuel_per_km[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint32(fp, mode_calibration_speed[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint32(fp, mode_cut_off_speed[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint8(fp, mode_permissive[mode], pos);
+			pos += sizeof(uint8);
+			node.write_uint8(fp, mode_prohibitive[mode], pos);
+			pos += sizeof(uint8);
+		}
+	}
 
 	node.write(fp);
 }

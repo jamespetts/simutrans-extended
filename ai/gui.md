@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree); light Old Railway ticker background for player-coloured messages (2026-12-01 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); Fleet tab contents and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown and multi-mode vehicle specification table (2026-11-30 working tree); second-hand market listing and purchase controls (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree); light Old Railway ticker background for player-coloured messages (2026-12-01 working tree); second-hand market listing and purchase controls, coupled-set listing, price step and reset, seller colour, available count, second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); coupled-set listing, price step and reset, seller colour and available count (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
 ---
 # GUI
 
@@ -81,13 +81,37 @@ the fuel symbol.
 The specification below the depot vehicle list is `gui_vehicle_spec_t`
 (gui/components/gui_convoy_assembler.*). The main view has three columns:
 technical data on the left, prices in the middle and operational data on the
-right. The prices column shows the purchase price, or the upgrade price or
-resale value according to the selected action, then distance-based and fixed
-maintenance, fuel cost, the staff cost and the initial overhaul cost. The staff cost is followed by one row per staff type with the paid
+right. The prices column shows the purchase price, or the upgrade price, the
+refund or scrap value, or the second-hand sale price according to the selected
+action, then distance-based and fixed maintenance, fuel cost, the staff cost and
+the initial overhaul cost. A second-hand listing adds delivery cost and total
+rows below the sale price, and a return-to-service row for a mothballed listing.
+When the listing has companion vehicles that must run with it (see
+[the second-hand vehicle market](ex-15/economy-and-vehicles.md#second-hand-vehicle-market--implemented)),
+a `Coupled vehicles (N):` row shows their combined sale, delivery and
+return-to-service cost, and the Total includes that amount. The Total label is
+indented by extra padding and its value uses `SYSCOL_TEXT`, so indentation rather
+than colour marks the total.
+The staff cost is followed by one row per staff type with the paid
 headcount and monthly wage. Headcount is
 `vehicle_desc_t::get_staff_hundredths()` rounded up per type plus
 `vehicle_desc_t::get_drivers()`, matching the per-type rounding in
 `convoi_t::get_salaries`.
+
+Immediately below the vehicle name, the specification states `New vehicle` for a
+purchase-list entry that buys a new vehicle, `Already owned stock` for a loose
+vehicle already in the depot (loose stock), or `Second-hand vehicle` for a market
+listing. A vehicle already in a Consist has none of these lines. An entry for
+loose stock shows a `Sale value:` row, the vehicle's
+`vehicle_t::calc_sale_value()`, instead of a purchase price. For a second-hand listing, a further line shows `Seller: <company>` and
+`Listed: <year-month>`. The `Seller:` and `Listed:` labels use
+`SYSCOL_OUT_OF_PRODUCTION`; the company name uses the seller's player colour,
+`color_idx_to_rgb(seller->get_player_color1() + env_t::gui_player_color_dark)`,
+matching the company name in other windows. A further line shows
+`Available: <n>`, the number of vehicles of the same type offered for sale by
+other companies in the world market, with a tooltip explaining the count. The
+count is separate from the vehicle count badge in the purchase list, which
+second-hand entries do not show.
 
 The operational column shows the introduction and retirement dates, an
 availability bar with the numeric availability, the way constraints and, when
@@ -101,12 +125,28 @@ shown as `H:MM:SS`, or `M:SS` below one hour, by
 `karte_t::sprintf_time_secs`. The row is shown for every vehicle with a non-zero
 range; a descriptor with a zero replenishment time shows `0:00`. Overhaul and
 maintenance distances are formatted with `number_to_string`, which applies the
-configured thousands separator. For a vehicle hovered in a depot convoy,
-availability is the vehicle instance's `vehicle_t::get_availability()`; for a
-vehicle in the purchase list it is
+configured thousands separator. For a vehicle in a depot convoy, and for an entry
+for loose stock or a second-hand listing, availability is the hovered vehicle
+instance's `vehicle_t::get_availability()`; for a new-vehicle entry it is
 `vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
 the capacity, loading time and catering table span the full width below the three
 columns, because their text is wider than any one column should be.
+
+A multi-mode vehicle replaces the single `Max. speed`, `Range`, `Power`, `Gear`
+and fuel rows with a full-width traction-mode table below the three columns. The
+table has one header row and one row per declared mode in priority order, with
+an icon column and the columns `Mode`, `Power / tractive effort`, `Max. speed`,
+`Range`, `Fuel rate` and `Fuel cost`. The icon column carries the mode's fuel
+symbol; the Mode cell carries the mode number and the translated
+`vehicle_builder_t::engine_type_names` text. A range
+of zero shows `unlimited` for a non-electric mode and `unlimited on electrified
+way` for electric mode. The fuel rate uses `Wh/km` for electric, battery,
+fuel-cell and hydrogen modes, `mL/km` for diesel, petrol and bio modes and
+`kg/km` for steam. Mode Way Constraints appear in the constraint area as one
+wrapped row that groups the modes that declare them. The single-mode layout and
+the fixed viewport height
+are unchanged; the removed single-mode rows make room for the table in the common
+two- and three-mode cases.
 
 The way-constraint rows use `gui_fixedwidth_textarea_t` with a width of
 `D_BUTTON_WIDTH * 2`. A long constraint such as
@@ -117,25 +157,30 @@ them at the start of `update()` and in its destructor, because the text areas
 hold pointers to those buffers.
 
 `gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT`
-and 25 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row
-per configured limit (distance, time and flight cycles), one extra row and the
-margin, keeping the common three-column specification, including an
-overcrowded-capacity row, from showing a vertical scrollbar at the default
-window size. Taller specifications still scroll inside the fixed viewport.
+and 30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row
+per configured limit (distance, time and flight cycles), the condition rows, one
+extra row and the margin, keeping the common three-column specification,
+including an overcrowded-capacity row, from showing a vertical scrollbar at the
+default window size. Taller specifications still scroll inside the fixed
+viewport.
 
 `gui_vehicle_spec_t` also shows rows describing the condition of the hovered
-vehicle when it is an existing `vehicle_t` in a consist in the depot. The rows
-show the last overhaul date and count (`vehicle_t::get_overhaul_time()`,
-`vehicle_t::get_overhaul_count()`); for each configured overhaul limit, the
-current count against that limit (`vehicle_t::get_km_since_last_overhaul()`,
+vehicle when it is an existing `vehicle_t` in a consist in the depot, a loose
+vehicle in the depot, or a second-hand listing. The rows show the date manufactured
+(`vehicle_t::get_purchase_time()`), the odometer
+(`vehicle_t::get_km_since_new()`), the current wear-adjusted running cost
+(`vehicle_t::get_running_cost()`), the last overhaul date and count
+(`vehicle_t::get_overhaul_time()`, `vehicle_t::get_overhaul_count()`); for each
+configured overhaul limit, the current count against that limit
+(`vehicle_t::get_km_since_last_overhaul()`,
 `vehicle_t::get_months_since_last_overhaul()` and
 `vehicle_t::get_takeoffs_since_last_overhaul()`); the distance since the last
 maintenance (`vehicle_t::get_km_since_last_maintenance()`) and since the last
 replenishment (`vehicle_t::get_km_since_last_replenishment()`); the remaining
 range for a vehicle with a non-zero `vehicle_desc_t::get_range()`; whether
 `vehicle_t::is_overhaul_due()` is true; and a `Mothballed` row when
-`vehicle_t::get_is_mothballed()` is true. A vehicle in the purchase list has no
-instance and shows only the descriptor values.
+`vehicle_t::get_is_mothballed()` is true. A new-vehicle entry in the purchase
+list has no instance and shows only the descriptor values.
 
 When `settings_t::get_simplified_maintenance()` is true, the availability row
 shows the disabled notice instead of the availability bar, and the overhaul
@@ -191,7 +236,7 @@ symbol keep an empty icon cell so the columns stay aligned.
 
 `gui_vehicle_spec_scrollpane_t` wraps the specification in a fixed-height
 vertical scroll pane. Its height is
-`max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 25 + D_MARGIN_BOTTOM)`, so a taller
+`max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM)`, so a taller
 specification scrolls instead of increasing the depot window's minimum height or
 overflowing its bottom. It does not show a horizontal
 scrollbar. Its minimum width is the specification content width plus `D_H_SPACE`,
@@ -265,11 +310,14 @@ so the cell owns the text.
 The **Depot stock** button in `depot_frame_t` opens `depot_stock_frame_t`
 (gui/depot_frame.cc). The window has two scroll areas that expand when the window
 is enlarged. The first shows one compact row per vehicle in `depot_t::vehicles`,
-the depot's loose vehicle list: the vehicle's own side-view image in its current
-livery, the vehicle name, an availability bar and percentage, the overhaul
-counter closest to its own limit (distance, months or flight cycles), a
-colour-coded state box, and a mothball checkbox with one month's fixed
-maintenance beside it. The Since overhaul cell shows the counter with the greatest fraction
+the depot's loose vehicle list, and one row per `second_hand_listing_t` whose
+`second_hand_listing_t::seller_nr` is the depot owner and whose
+`second_hand_listing_t::origin_depot` is this depot. A row shows the vehicle's
+own side-view image in its current livery, the vehicle name, an availability bar
+and percentage, the overhaul counter closest to its own limit (distance, months
+or flight cycles), a colour-coded state box, a mothball checkbox with one
+month's fixed maintenance beside it, a For sale checkbox and a Price number
+input. The Since overhaul cell shows the counter with the greatest fraction
 of its limit and names that limit's unit. It uses `COL_DANGER` when
 `vehicle_t::is_overhaul_due()` is true. Its tooltip repeats the due state and
 explains the choice; outside simplified maintenance mode, a vehicle with no
@@ -278,13 +326,15 @@ at a minimum width and takes any
 extra horizontal space when the window is widened; the full name is also available
 as a mouseover. The state box is green for an available or completed vehicle,
 yellow for a vehicle waiting for a maintenance place or replenishing its range,
-orange for work in progress, and grey for a mothballed vehicle; its tooltip
-names the state. A loose vehicle with no maintenance job but a future
+orange for work in progress, grey for a mothballed vehicle and
+`SYSCOL_OUT_OF_PRODUCTION` for a vehicle offered for sale; its tooltip names the
+state. A loose vehicle with no maintenance job but a future
 `vehicle_t::depot_release_time` is replenishing and is not yet available to a
 depot consist order.
 `gui_colorbox_t::draw` shows the tooltip for both framed and unframed boxes, so a
 plain colour box is still explained on mouseover. A mothballed vehicle's name uses
-`SYSCOL_TEXT_INACTIVE`.
+`SYSCOL_TEXT_INACTIVE`; a listed vehicle's name uses
+`SYSCOL_OUT_OF_PRODUCTION`.
 
 When `settings_t::get_simplified_maintenance()` is true, the Depot stock window
 greys the Availability and Since overhaul headers and values, replaces the
@@ -305,6 +355,27 @@ beside the checkbox is `world()->calc_adjusted_monthly_figure(vehicle_t::get_fix
 `calc_adjusted_monthly_figure()` adjustment, so the displayed amount matches the
 amount actually booked.
 
+The For sale checkbox sends `TOOL_CHANGE_DEPOT` subcommand `'h'` with the
+clicked vehicle's index in `depot_t::vehicles` and the Price value.
+`depot_t::get_vehicle_group_for_sale()` adds every vehicle in the clicked
+vehicle's compulsory coupled set (defined under
+[the second-hand vehicle market](ex-15/economy-and-vehicles.md#second-hand-vehicle-market--implemented)),
+so the locomotive and its tender are listed together. The group leaves
+`depot_t::vehicles` and is owned by `second_hand_market_t`; each row remains with
+its checkbox ticked. Clicking a ticked checkbox sends `'j'` and returns the
+whole coupled set to `depot_t::vehicles`. Changing the Price of a listed vehicle
+sends `'k'`. The suggested price is `vehicle_t::calc_sale_value()` in whole
+currency units. The Price arrows change the value by `get_price_step()`: one
+percent of the suggested price, rounded down to 1, 2 or 5 times a power of ten,
+with a minimum of one currency unit. The **Reset** button beside the Price input
+restores the suggested price and, for a listed vehicle, sends `'k'` with the new
+price. The checkbox is disabled when any vehicle in the coupled set is missing
+from the depot's loose vehicle list, has depot work, has a future
+`vehicle_t::depot_release_time`, or has the mothball flag set; the mothball
+checkbox is disabled for a listed vehicle. A listed vehicle remains the
+seller's asset and still incurs its monthly fixed maintenance through
+`depot_t::new_month()`.
+
 The second area lists each consist in `depot_t::under_maintenance` and each loose
 vehicle job in `depot_t::maintenance_queue` with the same compact row shape: the
 first vehicle's side-view image, the name, a state box, the queue position, the
@@ -314,11 +385,13 @@ as `in progress/capacity` beside a maintenance spanner. The arrow buttons send
 `TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'`.
 
 Both tables have a compact single-line header row. The loose-vehicle headers are
-Vehicle, Availability, Since overhaul, State and Mothball; the queue headers are
-Job, State, Order, Remaining and Priority. Every header except Vehicle has a
-tooltip; the Mothball tooltip explains that both transitions charge one month's
-fixed maintenance, the State tooltip lists the possible states, and the Since overhaul
-tooltip explains that the cell shows the counter closest to its limit. `gui_stock_table_t`
+Vehicle, Availability, Since overhaul, State, Mothball, For sale and Price; the
+queue headers are Job, State, Order, Remaining and Priority. Every header except
+Vehicle has a tooltip; the Mothball tooltip explains that both transitions charge
+one month's fixed maintenance, the State tooltip lists the possible states, the
+Since overhaul tooltip explains that the cell shows the counter closest to its
+limit, and the For sale and Price tooltips explain the listing controls.
+`gui_stock_table_t`
 keeps its natural row heights but takes extra width from the window. It pins the
 header widths while the column widths are distributed and stretches the headers
 to their columns afterwards, so only the name column absorbs the extra width.
@@ -331,7 +404,7 @@ can draw a partially scrolled or blank list.
 to the front or back of the waiting jobs in `maintenance_queue`, renumbers
 `vehicle_t::depot_queue_index` in queue order and calls
 `depot_t::refresh_depot_queue()`. Jobs already in progress keep their place and
-release time (`vehicle_t::get_depot_release_time()`). Both the mothball and the
+release time (`vehicle_t::get_depot_release_time()`). The mothball, sale and
 queue controls commit through the tool system described in
 [sync and determinism](sync-and-determinism.md), so every peer applies them; the
 window is display-only otherwise.
@@ -344,7 +417,18 @@ height to the panes instead of keeping them at a fixed height.
 solid black badge at the top-left of the vehicle image, with
 `SYSCOL_TD_TEXT_SELECTED` text. The badge is inside the cell, so the top of a
 scroll pane cannot clip it, and the black background keeps a thin serif digit
-legible.
+legible. A new-vehicle entry leaves `gui_image_list_t::image_data_t::count` at
+zero, so it has no count badge. An entry for loose stock uses `count` for the
+number of vehicles of that type in the depot. A second-hand entry sets
+`gui_image_list_t::image_data_t::second_hand` instead; `gui_image_list_t::draw`
+draws a compact `2nd` badge in the same black badge style at the top-left of its
+image, and the entry has no count badge. The badge is text, not a theme symbol,
+so it stays small and legible over the vehicle image. The entries for loose
+stock and the second-hand entries are inserted next to the new entry of the
+same vehicle type, so the new, loose-stock and second-hand versions are adjacent
+when the relevant filters are on; an entry with no matching new entry is
+appended after the tab's other entries. Entries for loose stock follow the New
+filter because they are an alternative to buying new.
 
 ## Line management Fleet tab
 
@@ -366,6 +450,18 @@ overhaul against `vehicle_desc_t::get_max_months_between_overhauls()`, or flight
 cycles against `vehicle_desc_t::get_max_takeoffs()` for an aircraft. In
 simplified maintenance mode the table is replaced by the notice "Overhaul
 tracking is disabled in simplified maintenance mode."
+
+The tab also has the **Target consists** control, the **Fleet status** table
+(Deployed, Held, Under maintenance, Total assigned, Pool consists available,
+Maximum that can run now, and the held/pool monthly cost), the **Automatically
+adjust consists to match demand** policy controls, the schedule-spacing controls
+and a block for each depot entry in the schedule. A depot block has the counts
+row. A block for an entry with an order also has a status line, one row per slot
+with the count of available and in-maintenance vehicles, and a **Held consists**
+row. The slot tooltips list the matching vehicle names. The layout is in
+[interface](ex-15/depot-consist-formation/interface.md#fleet-tab); the spacing
+behaviour is in [fleet and schedule-spacing synchronisation](ex-15/depot-consist-formation/fleet-spacing-sync.md).
+The **Consists** tab (the `"Convoys"` source string) has no **Maintenance** column.
 
 ## Line management Depots tab
 

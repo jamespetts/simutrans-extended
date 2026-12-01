@@ -730,6 +730,8 @@ private:
 	uint8 allow_buying_obsolete_vehicles;
 	// vehicle value is decrease by this factor/1000 when a vehicle leaved the depot
 	sint16 used_vehicle_reduction;
+	// Scrap value as a percentage of the vehicle's current replacement price.
+	sint16 scrap_value_percent;
 
 	uint32 random_counter;
 	uint32 frames_per_second; // only used in network mode ...
@@ -1361,6 +1363,7 @@ public:
 	void set_industry_increase_every( uint32 n ) { industry_increase = n; }
 
 	sint16 get_used_vehicle_reduction() const { return used_vehicle_reduction; }
+	sint16 get_scrap_value_percent() const { return scrap_value_percent; }
 
 	void set_player_color_to_default( player_t *player ) const;
 	void set_default_player_color(uint8 player_nr, uint8 color1, uint8 color2);

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 684d570f9 (implementation, GUI and explorer tests) plus working-tree recombination runtime (2026-11-13); routing-search engine @ a203862c1 (2026-11-07); Y-division design revised 2026-11-07; discharge boundary and paired runtime 2026-11-13; through-wagon model 2026-11-17; loose-stock recipient at pickup @ b501f13f3 (2026-11-15); paired reload fixture @ fa85a59b8 (2026-11-14); ex-15 @ 9d2b75ecea (2026-11-20, runtime through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and goods continuity resolved by the two-system design)
+verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 684d570f9 (implementation, GUI and explorer tests) plus working-tree recombination runtime (2026-11-13); routing-search engine @ a203862c1 (2026-11-07); Y-division design revised 2026-11-07; discharge boundary and paired runtime 2026-11-13; through-wagon model 2026-11-17; loose-stock recipient at pickup @ b501f13f3 (2026-11-15); paired reload fixture @ fa85a59b8 (2026-11-14); ex-15 @ 9d2b75ecea (2026-11-20, runtime through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and goods continuity resolved by the two-system design); co-requirement status (2026-12-01 working tree)
 ---
 # ex-15: through-journey path-explorer traversal
 
@@ -336,7 +336,8 @@ exchange runtime is also implemented and passes its fixture. Freight continuity 
 load in a vehicle that changes consist follow the through-wagon model and the loading credit in
 [cargo-continuity](recombination-design/cargo-continuity.md); passenger portion grouping remains
 outstanding. The editor checks each list for completeness, power and valid ends and shows which part
-of a divided or joined train it describes. The remaining co-requirements are outstanding.
+of a divided or joined train it describes. Passenger portion grouping is the remaining named
+runtime co-requirement.
 
 ## Implementation stages
 

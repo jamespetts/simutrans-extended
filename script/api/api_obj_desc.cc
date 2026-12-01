@@ -598,7 +598,7 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 * @returns maximum distance in kilometres before the vehicle must be
 	 * replenished; zero means no restriction
 	 */
-	register_method(vm, &vehicle_desc_t::get_range, "get_range");
+	register_method(vm, static_cast<uint16 (vehicle_desc_t::*)() const>(&vehicle_desc_t::get_range), "get_range");
 	/**
 	 * Checks if the coupling of @p first and @p second is possible in this order.
 	 * @param first

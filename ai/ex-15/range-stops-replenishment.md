@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display); depot storage replenishment timing, pool release times, automatic schedule markers and line advisory (2026-11-30 working tree)
+verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display); depot storage replenishment timing, pool release times, automatic schedule markers, line advisory and multi-traction counter/recharge (2026-11-30 working tree); implementation-plan status (2026-12-01 working tree)
 ---
 # ex-15 range stops and replenishment
 
@@ -217,6 +217,17 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   `convoi_t::get_min_remaining_range()` reduces it with the descriptor range to
   the smallest remaining range among the convoy's vehicles with a non-zero
   range.
+- For a multi-mode vehicle, the counter tracks the first consumable traction mode
+  (`vehicle_desc_t::get_tracked_consumable_mode()`). `vehicle_t::step_km()`
+  advances it only while the consist's active mode is that mode, so electric
+  running on the wires consumes no diesel or battery range. While the active
+  mode is electric and the tracked mode is battery,
+  `vehicle_t::recharge_battery()` counts the counter down at the standard
+  replenishment rate, restoring the full range over
+  `vehicle_desc_t::get_replenishment_seconds()`. A diesel tank does not refill on
+  the wires. The counter is serialised; the recharge fractional accumulator is
+  not, and all peers rebuild it from zero on load. Multi-traction runtime:
+  [bimode-vehicles](bimode-vehicles.md).
 
 ### Schedule authoring, facilities and runtime
 
@@ -300,14 +311,12 @@ cover mixed-range consists, facility failure, out-of-range recovery, depot
 replenishment timing, replacement, save/reload or two-process determinism. The
 automatic and forced schedule markers have no behavioural test.
 
-## Implementation plan
+## Remaining implementation
 
-1. Add the consist-order validation for the one-sided receive, split-off portion,
-   paired exchange and depot assembly.
-2. Add replacement on replenishment: expose `on_replenish`, make
+1. Add replacement on replenishment: expose `on_replenish`, make
    `convoi_t::replace_now()` use the current depot, and preserve
    `reverse_schedule`.
-3. Add behavioural tests for mixed-range consists, facility failure,
+2. Add behavioural tests for mixed-range consists, facility failure,
    re-combination, depot timing, replacement, save/reload and two-process
    determinism.
 

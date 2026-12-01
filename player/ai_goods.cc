@@ -518,7 +518,7 @@ void ai_goods_t::create_rail_transport_vehicle(const koord platz1, const koord p
 	koord3d pos2 = welt->lookup_kartenboden(platz2)->get_pos();
 
 	// probably need to electrify the track?
-	if(  rail_engine->get_engine_type()==vehicle_desc_t::electric  ) {
+	if(  rail_engine->get_engine_type()==vehicle_desc_t::electric  &&  !rail_engine->has_non_electric_mode()  ) {
 		// we need overhead wires
 		const way_obj_desc_t *e = wayobj_t::get_overhead_line(track_wt, welt->get_timeline_year_month());
 		tool_build_wayobj_t tool;
@@ -1287,7 +1287,7 @@ DBG_MESSAGE("ai_goods_t::step()","remove already constructed rail between %i,%i 
 
 				// apparently we got the totally wrong vehicle here ...
 				// (but we will delete it only, if we need, because it may be needed for a chain)
-				bool delete_this = (finance->get_account_overdrawn() > 0)  &&  (gewinn < -cnv->calc_sale_value());
+				bool delete_this = (finance->get_account_overdrawn() > 0)  &&  (gewinn < -cnv->calc_scrap_value());
 
 				// check for empty vehicles (likely stuck) that are making no plus and remove them ...
 				// take care, that the vehicle is old enough ...

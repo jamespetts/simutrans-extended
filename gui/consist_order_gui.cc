@@ -1293,7 +1293,8 @@ static bool pool_desc_buyable(const vehicle_desc_t *desc, waytype_t waytype, uin
 
 
 // The vehicles an order or rule may draw on: the player's own fleet (convoys
-// and depots), plus anything currently buyable new. Deduplicated by descriptor.
+// and depots), anything currently buyable new, and vehicle types currently
+// offered second-hand by another player. Deduplicated by descriptor.
 static void collect_vehicle_pool(player_t *player, waytype_t waytype, uint8 catg, vector_tpl<const vehicle_desc_t*> &out)
 {
 	out.clear();
@@ -1303,6 +1304,18 @@ static void collect_vehicle_pool(player_t *player, waytype_t waytype, uint8 catg
 	for (auto const desc : vehicle_builder_t::get_info(waytype)) {
 		if (pool_desc_buyable(desc, waytype, catg) && !out.is_contained(desc)) {
 			out.append(desc);
+		}
+	}
+	if (world()->get_second_hand_market() != NULL) {
+		for (second_hand_listing_t *const listing : world()->get_second_hand_market()->get_listings()) {
+			if (listing->vehicle == NULL
+				|| (player != NULL && listing->seller_nr == player->get_player_nr())) {
+				continue;
+			}
+			const vehicle_desc_t *desc = listing->vehicle->get_desc();
+			if (desc != NULL && pool_desc_matches(desc, waytype, catg) && !out.is_contained(desc)) {
+				out.append(desc);
+			}
 		}
 	}
 	if (player != nullptr) {
@@ -1723,6 +1736,7 @@ void consist_order_frame_t::save_order()
 		if (order.get_count()) {
 			schedule->orders.put(unique_entry_id, order);
 		}
+		schedule->parse_orders();
 	}
 }
 

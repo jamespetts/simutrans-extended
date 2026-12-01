@@ -1,11 +1,12 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree)
 ---
 # ex-15: depot consist formation
 
-**Covers:** the design for changing the consist of a `convoi_t` at a depot. This document proposes
-behaviour and changes no code. Current code facts and reuse points are in
+**Covers:** the design and implementation status for changing the consist of a `convoi_t` at a
+depot. `[CODE]` marks behaviour verified against the checked-out tree; `[PROPOSED]` marks planned
+behaviour. Current code facts and reuse points are in
 [code-baseline](depot-consist-formation/code-baseline.md). Persistence, network, determinism,
 performance and the test plan are in
 [remote-and-persistence](depot-consist-formation/remote-and-persistence.md). The Target Fleet
@@ -14,16 +15,16 @@ Size and withdrawal are in [fleet-size](depot-consist-formation/fleet-size.md); 
 [replacement-integration](depot-consist-formation/replacement-integration.md).
 
 Read this before implementing a Depot Consist Order, a Depot Vehicle Pool, a Target Fleet Size, or
-the replacement integration. It generalises the automatic release rule described in
-[depot maintenance](depot-maintenance.md#releasing-maintained-vehicles-from-overhauling-convoys).
+the replacement integration. The mixed maintenance and overhaul visit is described in
+[depot maintenance](depot-maintenance.md#depot-consist-orders-on-a-mixed-visit).
 
 Tags: `[CODE]` marks a fact verified against the checked-out code. `[PROPOSED]` marks a rule this
 design proposes and the code does not implement. `[OPEN]` marks a question that needs a user
 decision or further investigation.
 
 The per-vehicle depot maintenance queue, the Depot Consist Order on a depot entry, Decomposition,
-the Original Convoy arrangement and the New Convoy arrangement are implemented on ex-15 [CODE]. The
-Target Fleet Size, the Fleet tab and the replacement integration remain [PROPOSED]. The New Convoy
+the Original Convoy arrangement, the New Convoy arrangement, the Target Fleet Size and the Fleet tab
+are implemented on ex-15 [CODE]. The replacement integration remains [PROPOSED]. The New Convoy
 arrangement has no runtime test yet because the rail fixture has only one powered vehicle; a
 two-locomotive fixture is the next test addition.
 
@@ -169,25 +170,31 @@ stop.
 A moved vehicle is an Available Vehicle when its Release Time has been reached, it is not
 mothballed, and its recipient setting permits the assembling Convoy to take it [PROPOSED].
 
-The depot must also handle a pool vehicle that becomes due for routine maintenance while it is
-stored. A distance-based counter and the aircraft takeoff counter do not advance while the vehicle
-is in a depot, but the months-based routine-maintenance interval can make a stored vehicle due
-[CODE `vehicle/vehicle.cc`]. A vehicle can also have been overdue for an overhaul when it was
-stored. When such a vehicle is selected for assembly, the depot applies the work that is due,
-books the cost to the vehicle's owner, and sets its Release Time before the Consist can depart. A
-vehicle that is due for an overhaul it cannot afford is not available; the depot reports the
-reason.
+The design also gives a pool vehicle that becomes due for routine maintenance while it is stored the
+work before it can depart. A distance-based counter and the aircraft takeoff counter do not advance
+while the vehicle is in a depot, but the months-based routine-maintenance interval can make a stored
+vehicle due [CODE `vehicle/vehicle.cc`]. A vehicle can also have been overdue for an overhaul when
+it was stored. In the design, when such a vehicle is selected for assembly, the depot applies the
+work that is due, books the cost to the vehicle's owner, and sets its Release Time before the
+Consist can depart. A vehicle that is due for an overhaul it cannot afford is not available; the
+depot reports the reason [PROPOSED].
 
-A vehicle whose work is in progress can be scrapped, but cannot be listed on the secondhand market
-or moved to another Convoy or depot [PROPOSED]. Scrapping is the current sell path: it deletes the
-vehicle immediately and abandons the remaining work. Secondhand listing and moves wait until the
-Release Time. The depot window shows the vehicle's state and release date; the sale options are
-described in [interface](depot-consist-formation/interface.md).
+A vehicle whose work is in progress can be scrapped, but cannot be listed on the second-hand market
+or moved to another Convoy or depot. Scrapping deletes the vehicle immediately and abandons the
+remaining work. Second-hand listing and moves wait until the Release Time. The depot window shows
+the vehicle's state and release date; the sale options are described in
+[interface](depot-consist-formation/interface.md).
+
+Current gaps: `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build
+the available list from `depot_t::vehicles` by filtering incomplete depot jobs, future
+`vehicle_t::depot_release_time` values and mothballed vehicles; they do not yet filter the
+Recipient, and `depot_t::sync_step()` does not queue a stored vehicle when its work becomes due
+[CODE].
 
 ### Depot Assembly
 
-The depot attempts Depot Assembly when a trigger occurs. The Original Convoy arrangement is
-implemented; the New Convoy arrangement is proposed [CODE for the Original Convoy arrangement]:
+The depot attempts Depot Assembly when a trigger occurs. The Original Convoy arrangement and the
+New Convoy arrangement are implemented [CODE]:
 
 - a vehicle's Release Time is reached;
 - a Convoy arrives at the depot with a non-blank order;
@@ -245,7 +252,7 @@ is visible rather than silent.
 
 When the Original Convoy departs, it keeps its `convoi_t` id, name, line, schedule,
 `home_depot`, statistics, `replace_data_t`, `withdraw` flag and livery scheme (defined in
-[depot maintenance](depot-maintenance.md#terms)). It is the same object that arrived [PROPOSED].
+[depot maintenance](depot-maintenance.md#terms)). It is the same object that arrived [CODE].
 The Lead Vehicle is in slot 0. It departs only when every vehicle in its Consist is released, so a
 blank-order visit also waits for the whole Consist's per-vehicle work.
 
@@ -284,7 +291,7 @@ player can sell it or edit the order.
 ### Target Fleet Size
 
 A line may store a Target Fleet Size: the number of Deployed Convoys it aims to keep in service
-[PROPOSED]. The field is `simline_t::target_convoy_count`, with default 0. 0 means that the line
+[CODE]. The field is `simline_t::target_convoy_count`, with default 0. 0 means that the line
 has no target.
 
 The target governs both directions:
@@ -318,27 +325,28 @@ The target is a dispatch and withdrawal target, not an instantaneous hard cap. A
 already serving continues to its next safe point, so passengers and cargo are not stranded. The
 line may remain above the target while a withdrawal is in progress.
 
-The line management window shows the deployed, held and under-maintenance counts and a control for
-the target. The control commits through a new `TOOL_CHANGE_LINE` case and the field is saved per
-line under the next `EX_SAVE_MINOR`. The detailed semantics, the withdrawal priority, the counting
+The line management window's Fleet tab shows the Deployed, Held and Under maintenance counts and the
+**Target consists** control. The control commits through `TOOL_CHANGE_LINE` case `'n'`; the field
+is saved per line. The detailed semantics, the withdrawal priority, the counting
 rules and the automatic adjustment are in
 [fleet-size](depot-consist-formation/fleet-size.md).
 
 ### Replacement
 
 Replacement remains the player-facing `replace_data_t` recipe and its `gui/replace_frame.cc`
-interface. When the replacer fires, it supplies a one-shot Depot Consist Order for the Original
-Convoy's next departure, and the same Depot Assembly engine evaluates it. The replacement runs
-before the maintenance and overhaul classification, keeps the Original Convoy's identity, and
-preserves the existing sale, retention, existing-stock and in-place-upgrade rules. The detailed
-integration is in
+interface. The planned integration supplies a one-shot Depot Consist Order for the Original
+Convoy's next departure, and the same Depot Assembly engine evaluates it. The planned replacement
+runs before the maintenance and overhaul classification, keeps the Original Convoy's identity, and
+preserves the existing sale, retention, existing-stock and in-place-upgrade rules [PROPOSED]. The
+detailed integration is in
 [replacement-integration](depot-consist-formation/replacement-integration.md).
 
 ### Pooling, seasonal demand and fleet conversion
 
-The default recipient is the same line; the player can set a vehicle's recipient to Any in the
-depot window to pool it for any line using that depot. Seasonal demand can change the Target Fleet
-Size, and fleet conversion uses prioritised alternatives in the order. The detailed rules are in
+The default recipient is the same line. The player can set the vehicles released by a Depot Consist
+Order to **Any** through the order's `available_to` recipient setting; a per-vehicle recipient
+control in the depot window is not implemented. Seasonal demand can change the Target Fleet Size, and
+fleet conversion uses prioritised alternatives in the order. The detailed rules are in
 [interface](depot-consist-formation/interface.md) and
 [fleet-size](depot-consist-formation/fleet-size.md).
 

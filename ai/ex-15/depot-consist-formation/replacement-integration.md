@@ -59,9 +59,9 @@ The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `s
 - `on_overhaul` applies it when at least one vehicle is due for an overhaul.
 - `immediate`, `manual` and `automatic` send the Convoy to its home depot and apply the order on
   arrival.
-- `on_replenish` starts the replacement process at the next replenishment and applies the order at
-  the next depot on the Convoy's schedule, or at the home depot when `use_home_depot` is set. The
-  settled behaviour is in the [range-stop runtime](../range-stops-replenishment.md).
+- `on_replenish` is not connected [CODE]. The settled trigger starts the replacement process at the next
+  replenishment and applies the order at the next depot on the Convoy's schedule, or at the home
+  depot when `use_home_depot` is set. See the [range-stop runtime](../range-stops-replenishment.md).
 
 ## Policy choices
 

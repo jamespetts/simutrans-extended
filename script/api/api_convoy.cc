@@ -138,6 +138,19 @@ bool convoy_set_maintenance_due_for_testing(convoi_t *cnv, sint32 index, bool ur
 	return v->set_maintenance_due_for_testing(urgent);
 }
 
+// Scenario-only test hook. True when the vehicle's depot maintenance or
+// overhaul job is complete or absent. Used to observe when the Lead Vehicle is
+// no longer holding a depot assembly back.
+bool convoy_depot_job_complete_for_testing(convoi_t *cnv, sint32 index)
+{
+	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	vehicle_t *v = cnv->get_vehicle((uint16)index);
+	return v != NULL && (v->get_depot_job_state() == vehicle_t::depot_job_none || v->is_depot_job_complete());
+}
+
 // Scenario-only test hook. Sets the cached full range that the schedule
 // feasibility check reads. Normal gameplay derives the value from the convoy's
 // vehicles in convoi_t::calc_min_range(). Returns true when the convoy exists
@@ -486,6 +499,20 @@ call_tool_init convoy_change_schedule(convoi_t *cnv, player_t *player, schedule_
 	return "Invalid schedule provided";
 }
 
+// Wrappers take a non-const convoy pointer so that the script API's
+// param<convoi_t*> specialization applies; the convoy methods themselves do not
+// modify the convoy.
+bool convoy_carries_category(convoi_t *cnv, uint8 catg)
+{
+	return cnv != NULL && cnv->carries_this_category(catg);
+}
+
+bool convoy_carries_class(convoi_t *cnv, uint8 catg, uint8 g_class)
+{
+	return cnv != NULL && cnv->carries_this_or_lower_class(catg, g_class);
+}
+
+
 void export_convoy(HSQUIRRELVM vm, bool scenario)
 {
 	/**
@@ -559,6 +586,17 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 	 * @returns array
 	 */
 	register_method(vm, &convoi_t::get_goods_catg_index, "get_goods_catg_index");
+	/**
+	 * @param catg category index
+	 * @returns true when the convoy's schedule carries the category
+	 */
+	register_method(vm, &convoy_carries_category, "carries_category", true);
+	/**
+	 * @param catg category index
+	 * @param g_class passenger or mail class
+	 * @returns true when the convoy's schedule carries this class or a lower one
+	 */
+	register_method(vm, &convoy_carries_class, "carries_class", true);
 	/**
 	 * Returns waytype of convoy.
 	 * @returns waytype
@@ -759,6 +797,7 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_set_maintenance_due_for_testing, "set_maintenance_due_for_testing", true);
+		register_method(vm, &convoy_depot_job_complete_for_testing, "is_depot_job_complete_for_testing", true);
 		/**
 		 * Scenario-only test hook. Sets the cached full range that
 		 * schedule_t::check_replenishment_range() reads for schedule commits.

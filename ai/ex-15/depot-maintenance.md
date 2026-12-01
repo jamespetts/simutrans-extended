@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -379,25 +379,20 @@ The mode is therefore cheaper to operate but more expensive to buy. It is not
 precisely economically comparable to full maintenance, and play-testing is
 needed to confirm that the formula balances.
 
-### Depot Consist Orders replace the automatic release rule
+### Depot Consist Orders on a mixed visit
 
-`depot_t::convoi_arrived()` no longer calls `release_maintained_vehicles()`. A
-blank Depot Consist Order leaves the Convoy together through a mixed
-maintenance and overhaul visit; the per-vehicle queue releases each vehicle
-when its own work is complete, and the Convoy leaves when all of its vehicles
-are released. A non-blank order decomposes the Convoy on arrival: the Lead
-Vehicle stays in the Original Convoy and every other vehicle waits in the
-Depot Vehicle Pool. `depot_t::try_assemble_convoy()` re-forms the Consist from
-the pool when the order can be satisfied.
+`depot_t::convoi_arrived()` handles a mixed maintenance and overhaul visit through the Depot Consist
+Order. A blank order leaves the Convoy together; the per-vehicle queue releases each vehicle when
+its own work is complete, and the Convoy leaves when all of its vehicles are released. A non-blank
+order decomposes the Convoy on arrival: the Lead Vehicle stays in the Original Convoy and every
+other vehicle waits in the Depot Vehicle Pool. `depot_t::try_assemble_convoy()` re-forms the
+Consist from the pool when the order can be satisfied.
 
 The behaviour, the recipient rules and the failure modes are in
 [depot consist formation](depot-consist-formation.md#decomposition) and
-[Depot Assembly](depot-consist-formation.md#depot-assembly). The former
-automatic-release tests `maintenance-split`, `maintenance-split-invalid`,
-`maintenance-split-unreachable` and `maintenance-cross-convoy` were removed;
-`depot-order` and `depot-order-exclude` in
-`tests/pending-runtime/maintenance-cases/` cover the order path. The two-train
-pooling case is deferred until the New Convoy arrangement exists.
+[Depot Assembly](depot-consist-formation.md#depot-assembly). `depot-order` and
+`depot-order-exclude` in `tests/pending-runtime/maintenance-cases/` cover the order path. The
+two-train pooling case is deferred until a two-locomotive fixture exists.
 
 ## Decisions, deferrals and open questions
 
@@ -478,40 +473,46 @@ question; the last-halt set-down remains the protection.
 The per-line limit that decides whether a convoy may take a depot maintenance
 place is recorded in the Depot visits section above.
 
-### Composition of consists from non-identical rolling stock (open)
+### Composition of consists from non-identical rolling stock
 
-The automatic release and combination rules assume that the maintenance-only
-vehicles from two convoys can be fitted together and that a trailer stays with
-its leader. They do not define:
+Depot Consist Orders define composition from non-identical rolling stock: each slot names a goods
+category and a prioritised list of specific vehicles or rules; `consist_order_t::check()` reports a
+broken coupling chain, missing power or an invalid end; and `depot_t::try_assemble_convoy()` and
+`depot_t::try_form_new_convoy()` match the slots from the Depot Vehicle Pool with
+`convoi_t::match_consist_order()`. The pool may hold vehicles from more than two Convoys. The player
+authors the order, and an unsatisfied slot leaves the Convoy in the depot with a report.
 
-- how a consist may be composed from different but compatible vehicle types;
-- whether the game should check the leftover overhaul set, or automatically
-  re-form it after the overhaul;
-- how more than two convoys, or several possible partners, should be paired.
-
-These are open design questions. They may require a fuller vehicle-management
-system. The current rule handles the two-convoy case and leaves the leftover
-overhaul sets to the player.
-
-### Resale value and the second-hand market (open)
+### Resale value and the second-hand market
 
 `vehicle_t::calc_sale_value()` depreciates by age and by whether the vehicle has
-been driven; it does not consider wear or overhaul history. The preferred
-direction is an in-game second-hand market with player-set prices and a scrap
-price fallback, so a wear-adjusted formula is not required now.
+been driven; it does not consider wear or overhaul history. It is the suggested
+asking price for a second-hand listing and the asset value used by
+`player_t::calc_assets()`.
+
+`vehicle_t::calc_scrap_value()` is the fallback disposal value: a percentage of
+`vehicle_desc_t::get_value()` set by `settings_t::get_scrap_value_percent()`.
+`depot_t::get_disposal_value()` decides between a refund and scrap for a vehicle
+in a depot. The market, listing, purchase, delivery charge, refund and
+liquidation rules are described in the
+[second-hand vehicle market](economy-and-vehicles.md#second-hand-vehicle-market--implemented)
+section of the economy registry.
 
 ## User-interface work
 
 The **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`) shows
-the loose vehicles in `depot_t::vehicles` and the maintenance jobs in
-`depot_t::maintenance_queue`. It provides the mothball checkbox for a loose
-vehicle (`TOOL_CHANGE_DEPOT` subcommand `'m'`), the one month's fixed maintenance that the
-transition charges beside it, and the queue-priority arrows for a Consist (`'p'`
-and `'P'`). The window is described in
-[gui](../gui.md#depot-stock-and-maintenance-window).
+the loose vehicles in `depot_t::vehicles`, the seller's `second_hand_listing_t`
+entries at that depot, and the maintenance jobs in `depot_t::maintenance_queue`.
+It provides the mothball checkbox for a loose vehicle (`TOOL_CHANGE_DEPOT`
+subcommand `'m'`), the one month's fixed maintenance that the transition charges
+beside it, the For sale checkbox and Price input (`'h'`, `'j'` and `'k'`), and
+the queue-priority arrows for a Consist (`'p'` and `'P'`). The window is
+described in [gui](../gui.md#depot-stock-and-maintenance-window).
 
 The line management window (`schedule_list_gui_t` in `gui/schedule_list.cc`) has
-a **Fleet** tab and a **Depots** tab. The Fleet tab adds:
+a **Fleet** tab and a **Depots** tab. The Fleet tab has the Target consists
+control, the Fleet status table, the automatic adjustment policy and the
+schedule-spacing controls; [interface](depot-consist-formation/interface.md#fleet-tab)
+gives the full layout. Its maintenance controls are:
 
 - a per-line depot maintenance limit number input and Apply button, which commit
   `TOOL_CHANGE_LINE` command `'D'` with the value of
@@ -521,6 +522,13 @@ a **Fleet** tab and a **Depots** tab. The Fleet tab adds:
   with the vehicle name, the Consist name and the due reason. The due reason
   shows the distance, month or flight-cycle count against its limit, separately or
   together when more than one limit is exceeded.
+
+A Fleet tab depot block with an order gives the counts and an estimate of the
+complete Consists that each [Depot Consist Order](depot-consist-formation.md#terms)
+can form from its non-optional slots, then a status line, one row per slot with
+the available and in-maintenance matches, and a Held consists row. The slot
+tooltips list the matching vehicle names. The Consists tab has no Maintenance
+column.
 
 The Depots tab adds:
 

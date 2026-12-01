@@ -15,6 +15,8 @@ Projects marked with [*B] are projects that are balance critical (i.e., those th
 
 Another suggestion by Moblet, the idea is that vehicles would cost more per kilometre to maintain the more kilometres that that they have accumulated to simulate the fact that vehicles wear out and become less reliable. It has been suggested that the increase not be linear, but rather follow a "sigmoid curve" (i.e., an S-shaped curve), increasing slowly initially, then increasing more quickly, before slowly flattening out to a cap specified in the .dat files. We need, I think, at least two parameters in the .dat files: the maximum maintenance cost for a vehicle, and the number of kilometres that the vehicle has to travel before reaching that maximum cost.
 
+Implemented on ex-15; see [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
+
 ## Vehicle overhauls [*B] <15>
 
 Just as ways need to be renewed from time to time, so do vehicles need to be overhauled. This would represent a recurring large operating cost (revenue expenditure, not capital expenditure) that would have the effect of making the cost of maintaining vehicles non-constant over their life. The idea would be to simulate only major overhauls, i.e., those that vehicles have only two or three (or perhaps four or five for long-lived vehicles) in their lifetimes.
@@ -22,6 +24,8 @@ Just as ways need to be renewed from time to time, so do vehicles need to be ove
 At its simplest, this could just be dealt with by two figures in the .dat files: an overhaul frequency (in kilometres, not time) and an overhaul cost. The overhaul cost would then automatically be debited after the specified number of kilometres had expired. It would probably need to be a bit more sophisticated than this, however, as players might want to defer an overhaul to wait for the vehicles to be replaced by something better (in which case, overhauling them would be wasteful). There must be some cost to deferring an overhaul, however, or else players would always defer overhauls, and an increased maintenance cost of vehicles overdue for overhauls would seem to be a sensible way of doing that. Also, at overhaul, the vehicles should update themselves to the latest available livery in the current scheme, or, if there are no available liveries in the current scheme, pick a scheme in which a livery is available, and update to that (this should be quite simple to do; I could add this part if that would be easier).
 
 Similar GUI considerations apply to this as to the way renewals.
+
+Implemented on ex-15; see [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
 
 ## Convoy re-combination [*B] <15>
 
@@ -32,6 +36,9 @@ Quite how to implement this will need careful consideration: it should not be to
 This could well work in conjunction with a system in which convoys must regularly visit depots for maintenance; a semi-automated system could perhaps then determine that a schedule requires a convoy at a particular time, and assemble one from vehicles waiting for use in the depot according to pre-set rules. This might end up being rather complicated, however, so consideration will need to be given to how and to what extent that this can be made workable.
 
 This also needs a fix of vehicle alignment issues in certain paksets to work.
+
+Implemented on ex-15; the remaining open questions are in
+[ex-15/schedule-and-consists](ex-15/schedule-and-consists.md).
 
 ## Depot visits and availability [*B] <15>
 
@@ -45,6 +52,9 @@ This mechanism means that players should be freed from the need to ensure that t
 
 This regular call to a depot will then make overhauls, replacements and upgrades much easier, as these can simply be performed on the convoy's next routine visit to the depot rather than (as is currently the case for replacements) convoys going to the depot all at once, which players report can cause considerable disruption and be difficult to manage.
 
+Implemented on ex-15 as a conditionally skipped depot entry: the entry is skipped unless
+`convoi_t::is_maintenance_needed()` is true. See [ex-15/depot-maintenance](ex-15/depot-maintenance.md).
+
 ## Variation of costs and revenues over time [*B] <15>
 
 A significant economic factor affecting transport (and many other things besides) has been price instability: the increase in the cost of labour over time is the most significant example, but there are others. This has had profound impacts on transport over time: tram networks which had been profitable in the 1910s and 1920s became unprofitable in the 1930s because of the increase in labour costs, and this loss of profit was a great incentive in the switch to trolleybuses, which had much lower overheads, as there were no rails to maintain. Similarly, steam traction on railways became prohibitively expensive to run in the 1950s and 1960s as a result of this dynamic, whereas before the Second World War, it had been possible to run a highly profitable rail network using only steam traction. As a result of the increasing prominence of labour costs in all overheads, the tendency has been over the decades since the middle of the 20th century to buy more and more expensive and sophisticated equipment, which, by virtue of that sophistication, needs less labour to operate; previously, it would have been more economical to have used simpler and cheaper equipment and employed more staff.
@@ -52,6 +62,21 @@ A significant economic factor affecting transport (and many other things besides
 Also, inflation itself is a worthwhile thing to simulate: it would be highly unfortunate if a transport company could build up a small fortune in the 1790s with a canal network, shut down in 1830, wait dormant with a treasure trove of cash in the bank accumulating interest until about 1960, and then start an enormous airline. Inflation gives players due incentive to put their capital to good use.
 
 The best way of simulating these things, I think, is to use the existing .tab file system to have a set of time-based (percentage) factors for prices specified in a "prices.tab" file. Without a prices.tab file, prices would work as they do now: being fixed in amount throughout the game, and taken directly from the .dat files, adjusted for the meters per tile and bits per month settings as appropriate. A prices.tab file would contain a line for each type of item (for example, "monthly_canal_maintenance" or "per_km_vehicle_maintenance_diesel") together with comma separated pairs of years and percentage factors. At a percentage factor of 100, the base prices would prevail: at a factor of 200, twice the base price would prevail, and at a factor of 50, half the base price. These values would vary over time according to the dates specified, and would be tapered automatically between the specified points (so, for example, if the .dat file provided, "1750, 50, 1850, 200", the value in 1800 would be extrapolated as 100). There would need to be a new menu item (perhaps grouped with the lists) to show these price factors now, last year, 5 years ago and 10 years ago (or possibly at any arbitrary time between now and the game start date) so that players can see the effect of inflation. Each month, the inflation adjusted prices for each of the various types of price bearing items (goods, ways, vehicles, buildings, etc.) would be recalculated based on the most up-to-date value calculated from prices.tab.
+
+Implemented on ex-15; the price index window is `prices_frame_t`. See
+[ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
+
+## Bi-mode and tri-mode vehicles <15>
+
+Rail vehicles such as the Class 800 and Class 73 use more than one traction type on one
+service. The pakset object needs an ordered list of traction modes, each with its own
+performance, range, fuel rate and mode-specific way constraints, and the consist needs to
+select a mode in priority order (electric, then battery, then the remaining modes). The
+depot specification must show every mode without widening the window or adding an unwanted
+scrollbar. The descriptor, extended version 15 format, runtime selection, battery recharge,
+depot specification and the Class 73/74/800/801 objects are implemented; the Class 93/99
+trimode work and a moving-convoy runtime test remain. Design and current status:
+[bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Vehicle replacer enhancements <15>
 
@@ -63,13 +88,24 @@ Secondly, replacing can cause too much disruption to people's networks as lots o
 
 Thirdly, a small change: all convoys with the same vehicles as each other in any order need to be treated as the same, rather than requiring, as now, that the vehicles be in the same order. Finally, there is demand for a feature that allows replacing of all convoys on a line without regard to their composition.
 
+Implemented on ex-15 in part: replacing all convoys on a line regardless of composition, and
+replacement timed on a maintenance or overhaul visit, are implemented. Stored-vehicle pooling
+across depots, order-insensitive matching and replacement triggered by a replenishment stop
+remain; every replacement still requires a depot visit. See
+[ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md#vehicle-replacer-enhancements--mixed).
+
 ## Interaction between replacer and overhauls <15>
 
 If vehicle overhauls are implemented, it will often be the case that it is most economical for a player to replace vehicles just as they become due for overhaul, rather than either overhaul them or replace them sooner. A simple way of doing this would be to have a new replacer option, "replace instead of overhaul", which would mark the vehicles for replacing, but only actually replace them when they were due for overhaul. Careful consideration would have to be given as to how to deal with trains, where one would not necessarily want to replace the entire convoy just because one of the carriages needed an overhaul (and were replacing just one vehicle might not work because of coupling constraints). Various options (such as: replace when any one vehicle requires an overhaul, replace when all vehicles require overhauls and defer overhauls, or replace when the locomotive requires an overhaul) is the only satisfactory way of which I have yet thought of dealing with this, but suggestions are welcome.
 
+Implemented on ex-15 through `replace_data_t::on_maintenance` and `on_overhaul`; integration with
+Depot Consist Orders remains planned. See [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
+
 ## Second-hand market in vehicles
 
 Players should be able to buy and sell vehicles from each other. At its simplest, this would simply involve changing the existing "sell" option in the depot window to two options: (1) "put up for sale" and "scrap". "Put up for sale" would make the vehicle available for sale to all other players for either a pre-calculated price or a price specified by the seller. The vehicle would remain in the possession of the selling player until another player bought it, and the selling player could withdraw it from sale at any time (thought would have to be given as to how to list vehicles being offered for sale in the GUI: this will be easier when the depots are pooled, as suggested above). Vehicles sent for scrap would be disposed of straight away, and a small amount (a percentage of the vehicle's purchase price, default 5%) paid to the player. Players could buy second-hand vehicles from the depot or replacer windows by selecting a new option from the "buy/sell | upgrade" menu, "buy/sell secondhand" (alternatively, this menu might be redesigned a little), where all secondhand vehicles offered for sale by all other players would be displayed. They should be shown in whatever livery that they currently have, and the information should include the number of km that the vehicles have travelled, their current maintenance cost (having regard to their level of previous use, as described above) and the number of kilometres to and cost of their next overhaul.
+
+Implemented on ex-15; see the [second-hand vehicle market](ex-15/economy-and-vehicles.md#second-hand-vehicle-market--implemented) registry section.
 
 ## Towns generated to serve industries [*B]
 
@@ -123,6 +159,8 @@ Stop comfort as part of comfort influenced routing (time-based comfortable and t
 ## Comfort influenced routing and fares without comfort or speed weighting <15>
 
 Vehicle, stop and walking comfort should affect both passengers' route choice and their journey time tolerance; fares should be per unit of distance (with class multipliers), with the speed bonus and the comfort weighting of revenue removed; and the private car alternative should have a comfort rating from the car type chosen for the journey [RECOLLECTION:2026-11-05]. Design, decisions, implementation status and open questions: [comfort-routing](path-explorer-optimisation/comfort-routing.md).
+
+Implemented on ex-15; see [comfort-routing](path-explorer-optimisation/comfort-routing.md).
 
 ## Public player finances and taxation [*S]
 

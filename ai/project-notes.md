@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion (2026-11-30 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
 ---
 # Project general notes
 
@@ -40,9 +40,24 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 only) Vehicle purchases are capital expenditure; all later vehicle work (maintenance,
   overhauls, automatic upgrades) is revenue expenditure, never capitalised. Rule:
   [ex-15 economy registry](ex-15/economy-and-vehicles.md). [RECOLLECTION:2026-11-24 user statement]
+- (ex-15 working tree) Multi-traction vehicles: `vehicle_desc_t` stores up to four modes;
+  `convoi_t::traction_mode` is a transient cache selected in priority order; the single
+  `km_since_last_replenish` counter tracks the first consumable mode and a battery recharges on
+  electrified track at the standard replenishment rate. [CODE 2026-11-30 working tree;
+  [bimode-vehicles](ex-15/bimode-vehicles.md)]
 - (ex-15 only) Fuel is booked to `ATV_FUEL_COST` by `vehicle_t::book_fuel_consumption`; staff
   is booked to `ATV_STAFF_COST`. Both are included in `ATV_EXPENDITURE`, so accrual operating
   costs include them. [CODE 2026-11-30 working tree]
+- (ex-15 only) Second-hand listings are world state owned by `second_hand_market_t`
+  (`simdepot.*`): a listed vehicle leaves `depot_t::vehicles` but remains the seller's asset
+  and still incurs fixed maintenance at `second_hand_listing_t::origin_depot`. A vehicle is
+  listed and bought together with the vehicle types it must run with; for example, a steam
+  locomotive and its tender are listed and bought as one set. The depot purchase
+  list shows one entry per loose vehicle type; it sends `'a'` or `'i'` to
+  reuse the oldest loose vehicle, while the new entry sends `'A'` or `'I'` to buy
+  new. The market, the per-vehicle second-hand purchase fields and
+  `settings_t::scrap_value_percent` are saved from Extended save revision 26.
+  [CODE 2026-12-01 working tree]
 
 - Use simrand() for a random number with a seed that can be synchronised among server/clients in a network game (i.e. for
   all RNG that needs to be deterministic among clients/server in a network game to stay in sync). Use sim_async_rand()

@@ -647,6 +647,37 @@ void gui_textinput_t::set_text(char *text, size_t max)
 }
 
 
+void gui_textinput_t::set_text_preserving_caret(const char *text, char *buffer, size_t max)
+{
+	// Count the digits before the caret in the old text. The new text may use
+	// thousands separators that were not present while the value was typed.
+	uint32 digits_before_caret = 0;
+	if (this->text != NULL) {
+		for (size_t i = 0; i < head_cursor_pos && this->text[i] != 0; i++) {
+			if (this->text[i] >= '0' && this->text[i] <= '9') {
+				digits_before_caret++;
+			}
+		}
+	}
+
+	tstrncpy(buffer, text, max);
+	this->text = buffer;
+	this->max = max;
+
+	size_t caret = 0;
+	uint32 digits_seen = 0;
+	while (buffer[caret] != 0 && digits_seen < digits_before_caret) {
+		if (buffer[caret] >= '0' && buffer[caret] <= '9') {
+			digits_seen++;
+		}
+		caret++;
+	}
+	head_cursor_pos = caret;
+	tail_cursor_pos = caret;
+	text_dirty = false;
+}
+
+
 
 // needed to set the cursor on the right position
 bool gui_hidden_textinput_t::infowin_event(const event_t *ev)

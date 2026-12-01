@@ -144,6 +144,8 @@ static_assert(sizeof(state_names) / sizeof(state_names[0]) == convoi_t::MAX_STAT
 void convoi_t::reset()
 {
 	is_electric = false;
+	traction_mode = vehicle_desc_t::unknown;
+	traction_types = 0;
 	//sum_gesamtweight = sum_weight = 0;
 	previous_delta_v = 0;
 
@@ -908,7 +910,7 @@ void convoi_t::add_running_cost(sint64 cost, const weg_t *weg)
 		if(waycost_percentage)
 		{
 			sint64 waycost_milli = 0;
-			if(weg->is_electrified() && needs_electrification())
+			if(weg->is_electrified() && is_using_electric_power())
 			{
 				// toll for using electricity
 				grund_t *gr = welt->lookup(weg->get_pos());
@@ -2130,8 +2132,8 @@ bool convoi_t::replace_now(sint32 *upgrade_wait)
 			{
 				if (!replace->get_retain_in_depot())
 				{
-					//Sell any vehicles not upgraded or kept.
-					sint64 value = vehicle[a]->calc_sale_value();
+					//Sell any vehicles not upgraded or kept for scrap.
+					sint64 value = vehicle[a]->calc_scrap_value();
 					waytype_t wt = vehicle[a]->get_desc()->get_waytype();
 					owner->book_new_vehicle(value, dep->get_pos().get_2d(), wt);
 					owner->book_vehicle_number(-1, wt);
@@ -2294,6 +2296,18 @@ void convoi_t::step()
 		{
 			get_owner()->report_vehicle_problem(self, pos);
 		}
+	}
+
+	if (traction_mode == vehicle_desc_t::unknown && vehicle_count > 0)
+	{
+		// A save or a consist built outside the normal metrics path may reach
+		// the first step before a mode has been selected.
+		recalc_metrics();
+	}
+
+	for (uint8 i = 0; i < vehicle_count; i++)
+	{
+		vehicle[i]->recharge_battery(1);
 	}
 
 	if(wait_lock !=0)
@@ -3994,17 +4008,27 @@ void convoi_t::recalc_metrics()
 	recalc_catg_index();
 	calc_classes_carried();
 
-	// still requires electrifications?
-	if (is_electric)
+	// Recompute the available traction types and select a mode for the current way.
+	bool any_powered = false;
+	traction_types = 0;
+	for (uint8 i = 0; i < vehicle_count; i++)
 	{
-		is_electric = false;
-		for (unsigned i = 0; i < vehicle_count; i++)
+		const vehicle_desc_t *const desc = vehicle[i]->get_desc();
+		if (desc->get_power() > 0)
 		{
-			if (vehicle[i]->get_desc()->get_power())
-			{
-				is_electric |= vehicle[i]->get_desc()->get_engine_type() == vehicle_desc_t::electric;
-			}
+			any_powered = true;
+			traction_types |= desc->get_traction_type();
 		}
+	}
+	if (any_powered)
+	{
+		const weg_t *const way = front() != NULL ? front()->get_weg() : NULL;
+		select_traction_mode_for_way(way);
+	}
+	else
+	{
+		traction_mode = vehicle_desc_t::MAX_TRACTION_TYPE;
+		is_electric = false;
 	}
 	calc_min_range();
 	highest_axle_load = calc_highest_axle_load();
@@ -4014,6 +4038,114 @@ void convoi_t::recalc_metrics()
 	{
 		calc_direction_steps();
 	}
+}
+
+bool convoi_t::select_traction_mode_for_way(const weg_t *way)
+{
+	static const vehicle_desc_t::engine_t mode_priority[] = {
+		vehicle_desc_t::electric,
+		vehicle_desc_t::battery,
+		vehicle_desc_t::fuel_cell,
+		vehicle_desc_t::hydrogene,
+		vehicle_desc_t::diesel,
+		vehicle_desc_t::petrol,
+		vehicle_desc_t::bio,
+		vehicle_desc_t::turbine,
+		vehicle_desc_t::steam,
+		vehicle_desc_t::sail
+	};
+
+	if (traction_types == 0)
+	{
+		for (uint8 i = 0; i < vehicle_count; i++)
+		{
+			if (vehicle[i]->get_desc()->get_power() > 0)
+			{
+				traction_types |= vehicle[i]->get_desc()->get_traction_type();
+			}
+		}
+	}
+	if (traction_types == 0)
+	{
+		// An unpowered consist (or an unpowered leading vehicle) has no traction
+		// mode to select; leave the existing movement checks to handle it.
+		traction_mode = vehicle_desc_t::MAX_TRACTION_TYPE;
+		is_electric = false;
+		return true;
+	}
+
+	const bool in_depot = way == NULL || state == INITIAL || is_inside_depot_state(state);
+	for (uint8 p = 0; p < lengthof(mode_priority); p++)
+	{
+		const vehicle_desc_t::engine_t candidate = mode_priority[p];
+		if ((traction_types & (1 << candidate)) == 0)
+		{
+			continue;
+		}
+		if (candidate == vehicle_desc_t::electric && !in_depot && !way->is_electrified())
+		{
+			continue;
+		}
+
+		bool supported = false;
+		bool has_range = in_depot;
+		bool constraints_ok = true;
+		for (uint8 i = 0; i < vehicle_count; i++)
+		{
+			const vehicle_desc_t *const desc = vehicle[i]->get_desc();
+			if (desc->get_power() == 0)
+			{
+				continue;
+			}
+			const uint8 mode = desc->get_mode_index(candidate);
+			if (mode == 0xFF)
+			{
+				continue;
+			}
+			supported = true;
+			if (!in_depot
+				&& !missing_way_constraints_t(desc->get_way_constraints(mode), way->get_way_constraints()).check_next_tile())
+			{
+				constraints_ok = false;
+				break;
+			}
+			const uint16 range = desc->get_range(mode);
+			if (range == 0)
+			{
+				has_range = true;
+			}
+			else if (desc->get_tracked_consumable_mode() == mode
+				&& vehicle[i]->get_km_since_last_replenish() < range)
+			{
+				has_range = true;
+			}
+		}
+
+		if (supported && constraints_ok && has_range)
+		{
+			if (traction_mode != candidate)
+			{
+				// Charge the energy accumulated in the old mode at its own unit cost.
+				book_fuel_consumption();
+				traction_mode = candidate;
+				invalidate_vehicle_summary();
+			}
+			is_electric = candidate == vehicle_desc_t::electric;
+			return true;
+		}
+	}
+
+	traction_mode = vehicle_desc_t::MAX_TRACTION_TYPE;
+	is_electric = false;
+	if (!in_depot && state != OUT_OF_RANGE)
+	{
+		state = OUT_OF_RANGE;
+		if (get_owner() != NULL && self.is_bound())
+		{
+			get_owner()->report_vehicle_problem(self, get_pos());
+		}
+	}
+	return false;
 }
 
 // recalc what good this convoy is moving
@@ -4990,6 +5122,7 @@ void convoi_t::rdwr(loadsave_t *file)
 	else {
 		bool override_monorail = false;
 		is_electric = false;
+		traction_types = 0;
 		for(  uint8 i=0;  i<vehicle_count;  i++  ) {
 			obj_t::typ typ = (obj_t::typ)file->rd_obj_id();
 			vehicle_t *v = 0;
@@ -5055,7 +5188,10 @@ void convoi_t::rdwr(loadsave_t *file)
 				//sum_gear_and_power += (info->get_power() * info->get_gear() *welt->get_settings().get_global_power_factor_percent() + 50) / 100;
 				//sum_weight += info->get_weight();
 				has_obsolete |= welt->use_timeline()  &&  info->is_retired( welt->get_timeline_year_month() );
-				is_electric |= info->get_engine_type()==vehicle_desc_t::electric;
+				if (info->get_power() > 0)
+				{
+					traction_types |= info->get_traction_type();
+				}
 			}
 
 			// some versions save vehicles after leaving depot with koord3d::invalid
@@ -7866,6 +8002,17 @@ sint64 convoi_t::calc_sale_value() const
 }
 
 
+sint64 convoi_t::calc_scrap_value() const
+{
+	sint64 result = 0;
+	for (uint i = 0; i < vehicle_count; i++)
+	{
+		result += vehicle[i]->calc_scrap_value();
+	}
+	return result;
+}
+
+
 /**
  * Calculate loading_level and loading_limit. This depends on current state (loading or not).
  */
@@ -7987,9 +8134,15 @@ void convoi_t::destroy()
 		schedule = NULL;
 	}
 
-	// pay the current value, remove monthly maint
+	// pay the scrap value, remove monthly maint. A Convoy sold through the
+	// depot is disposed of vehicle by vehicle before this teardown runs.
 	waytype_t wt = front() ? front()->get_desc()->get_waytype() : ignore_wt;
-	owner->book_new_vehicle( calc_sale_value(), get_pos().get_2d(), wt);
+	sint64 scrap_value = 0;
+	for (uint8 i = 0; i < vehicle_count; i++)
+	{
+		scrap_value += vehicle[i]->calc_scrap_value();
+	}
+	owner->book_new_vehicle(scrap_value, get_pos().get_2d(), wt);
 
 	for(  uint8 i = vehicle_count;  i-- != 0;  ) {
 		if(  !vehicle[i]->get_flag( obj_t::not_on_map ) && !world()->is_destroying() ) {
@@ -8625,11 +8778,11 @@ bool convoi_t::has_same_vehicles(convoihandle_t other) const
 
 uint16 convoi_t::get_traction_types() const
 {
-	uint16 traction_types = 0;
+	uint16 types = 0;
 	for (uint8 i = 0; i < vehicle_count; i++) {
-		traction_types |= vehicle[i]->get_desc()->get_traction_type();
+		types |= vehicle[i]->get_desc()->get_traction_type();
 	}
-	return traction_types;
+	return types;
 }
 
 /*
@@ -8710,7 +8863,6 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 
 	// Identify this convoi's traction types.  We want to match at least one.
 	uint16 traction_types = 0;
-	uint16 shifter;
 	if(replace)
 	{
 		if (manually_sent && replace->get_replace_at() == replace_data_t::manual)
@@ -8724,8 +8876,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			{
 				continue;
 			}
-			shifter = 1 << replacing_vehicle->get_engine_type();
-			traction_types |= shifter;
+			traction_types |= replacing_vehicle->get_traction_type();
 		}
 	}
 	else
@@ -8736,8 +8887,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			{
 				continue;
 			}
-			shifter = 1 << vehicle[i]->get_desc()->get_engine_type();
-			traction_types |= shifter;
+			traction_types |= vehicle[i]->get_desc()->get_traction_type();
 		}
 	}
 
@@ -10198,7 +10348,7 @@ void convoi_t::update_vehicle_summary(vehicle_summary_t &vehicle)
 	{
 		for (const_iterator i = begin(); i != end(); ++i )
 		{
-			vehicle.add_vehicle(*(*i)->get_desc());
+			vehicle.add_vehicle(*(*i)->get_desc(), traction_mode);
 		}
 		vehicle.update_summary(get_vehicle(count-1)->get_desc()->get_length());
 	}
@@ -10286,7 +10436,7 @@ float32e8_t convoi_t::get_force_summary(const float32e8_t &speed /* in m/s */)
 
 	for (const_iterator i = begin(); i != end(); ++i )
 	{
-		force += (*i)->get_desc()->get_effective_force_index(v);
+		force += (*i)->get_desc()->get_effective_force_index_for_engine(v, traction_mode);
 	}
 
 	//for (array_tpl<vehicle_t*>::iterator i = vehicle.begin(), n = i + get_vehicle_count(); i != n; ++i)
@@ -10302,7 +10452,7 @@ float32e8_t convoi_t::get_power_summary(const float32e8_t &speed /* in m/s */)
 	sint32 v = speed.to_sint32();
 	for (const_iterator i = begin(); i != end(); ++i )
 	{
-		power += (*i)->get_desc()->get_effective_power_index(v);
+		power += (*i)->get_desc()->get_effective_power_index_for_engine(v, traction_mode);
 	}
 	return power_index_to_power(power, welt->get_settings().get_global_power_factor_percent());
 }

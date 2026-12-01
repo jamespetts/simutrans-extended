@@ -1,13 +1,16 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
 **Covers:** descriptor/vehicle_desc.*, vehicle/vehicle.*, vehicle/air_vehicle.cc, simdepot.cc,
-simconvoi.cc (maintenance/replace/finance), dataobj/replace_data.h, gui/replace_frame.*,
-gui/convoi_detail_t.*, gui/prices_frame.*, simworld.{cc,h} (prices/fuel), player/finance.cc, dataobj/settings.*
-(maintenance intervals), descriptor/{reader,writer}/vehicle_*.cc, building_desc (depot capacity).
+simconvoi.cc (maintenance/replace/finance), simtool.cc (depot disposal and second-hand tools),
+dataobj/replace_data.h, gui/replace_frame.*, gui/convoi_detail_t.*, gui/depot_frame.*,
+gui/components/gui_convoy_assembler.* (depot vehicle list and specification),
+gui/prices_frame.*, simworld.{cc,h} (prices/fuel), player/finance.cc, dataobj/settings.*
+(maintenance intervals and scrap percentage), descriptor/{reader,writer}/vehicle_*.cc,
+building_desc (depot capacity).
 
 Per-feature registry for the 15.x programme. Intent sources: forum threads 16980/17852/14991/22054
 (post URLs inline); parent doc: [ex-15](../ex-15.md). Untagged claims are [CODE] at the frontmatter
@@ -46,7 +49,7 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   them, that bypasses inflation adjustment [RECOLLECTION:2026-09-07]. A full audit of all booking
   paths against this requirement is outstanding (open question below).
 
-## Vehicle overhauls — PARTIAL
+## Vehicle overhauls — IMPLEMENTED
 
 - .dat: initial_overhaul_cost (reader default base_cost/5), max_overhaul_cost,
   overhauls_before_max_cost, max_distance_between_overhauls, max_months_between_overhauls,
@@ -93,12 +96,13 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   [depot vehicle specification](../gui.md#depot-vehicle-specification) shows the initial
   overhaul cost, one overhaul interval row for each configured limit and the current count
   against each configured limit for an existing vehicle.
-- Gaps: the open question whether to track a specific conditional depot when a schedule has
-  more than one, the per-line depot limit and the open calibration question about
-  independently timed vehicles are detailed in [depot-maintenance](depot-maintenance.md).
-  Overhaul/replacement integration is future work.
+- Open questions: whether to track a specific conditional depot when a schedule has more than
+  one, the per-line depot limit, and the calibration of independently timed vehicles are detailed
+  in [depot-maintenance](depot-maintenance.md). The replacer's `on_maintenance` and `on_overhaul`
+  timing integrates replacement with overhaul visits; integration with Depot Consist Orders is
+  future work.
 
-## Depot visits & availability — PARTIAL
+## Depot visits & availability — IMPLEMENTED
 
 - The depot time depends on active-service time and availability.
   `vehicle_t::get_maintenance_duration()` returns
@@ -225,9 +229,11 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 
 ## Vehicle replacer enhancements — MIXED
 
-- (a) Stored vehicles pooled across all of a player's depots — ABSENT: replace_now /
-  find_oldest_newest are single-depot (home depot only); replace_frame.cc carries a comment
-  acknowledging the limitation. Still required for 15.x [RECOLLECTION:2026-09-07; roadmap <15>].
+- (a) Stored vehicles pooled across all of a player's depots — ABSENT: `convoi_t::replace_now()`
+  takes existing stock only from `home_depot` through `depot_t::find_oldest_newest()`;
+  `gui/replace_frame.cc` carries a comment acknowledging the limitation. The Depot Vehicle Pool
+  is per depot, so it does not provide cross-depot pooling. Still required for 15.x
+  [RECOLLECTION:2026-09-07; roadmap <15>].
 - (b) Replacement without depot visits / staggered — PARTIAL: replace_data_t::replacement_time
   enum (immediate, on_replenish, on_maintenance, on_overhaul, manual, automatic), rdwr ≥ 15; all
   execution paths require the convoy to be in a depot (convoi_t::step INITIAL,
@@ -244,14 +250,143 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   replace_frame_t::all_convoys_of_this_line mode (line-mode constructor, magic_replace_line),
   opened from line management (schedule_list bt_replace); merged from the ex-15-line-replacement
   lineage; completion message when the line's replacing count reaches 0.
-- Replacer↔overhaul interaction ("replace instead of overhaul") — execution code present but not
-  reachable through the interface: depot_t::convoi_arrived executes replace_now instead of
-  overhauling or maintaining when replace_at is on_overhaul or on_maintenance (remaining vehicles
-  are still overhauled normally). `on_maintenance` now triggers on any maintenance visit, including
-  a visit made only for overhauls; `on_overhaul` requires at least one vehicle due for overhaul. The
-  replacement window sets either value through its replacement timing buttons; both are disabled
-  while `settings_t::get_simplified_maintenance()` is true. The convoy-trigger decision and the
-  broader integration are future work in [depot-maintenance](depot-maintenance.md).
+- Replacer↔overhaul interaction ("replace instead of overhaul") — IMPLEMENTED:
+  `depot_t::convoi_arrived` executes `replace_now()` instead of overhauling or maintaining when
+  `replace_at` is `replace_data_t::on_overhaul` or `replace_data_t::on_maintenance` (remaining
+  vehicles are still overhauled normally). `on_maintenance` triggers on any maintenance visit,
+  including a visit made only for overhauls; `on_overhaul` requires at least one vehicle due for
+  overhaul. The replacement window sets either value through its replacement timing buttons; both
+  are disabled while `settings_t::get_simplified_maintenance()` is true. The broader integration
+  with Depot Consist Orders is future work in
+  [replacement integration](depot-consist-formation/replacement-integration.md).
+
+## Second-hand vehicle market — IMPLEMENTED
+
+The world's market is `second_hand_market_t`; each entry is a
+`second_hand_listing_t`. Both are declared in `simdepot.h` and implemented in
+`simdepot.cc`. `karte_t::get_second_hand_market()` returns the market. The
+market and its listings are synchronised world state.
+
+- **Values.** `vehicle_t::calc_sale_value()` is the recommended second-hand
+  price and the value used by `player_t::calc_assets()`. The scrap value is
+  `vehicle_t::calc_scrap_value()`: `settings_t::get_scrap_value_percent()` of
+  `vehicle_desc_t::get_value()`. The percentage is read from the simuconf key
+  `scrap_value_percent`; its default is 5.
+- **Disposal in a depot.** `depot_t::sell_vehicle()` obtains the disposal value
+  from `depot_t::get_disposal_value()`. A new vehicle that has never been driven
+  and is still at its full value is refunded at `vehicle_desc_t::get_value()`,
+  which is the existing full refund. A second-hand vehicle is refunded at
+  `vehicle_t::second_hand_price` while `vehicle_t::second_hand_refundable` is
+  true, the seller can afford that amount and a suitable depot owned by the
+  seller exists. The refund transfers the amount from the seller to the buyer
+  and returns the vehicle to the seller's depot. The buyer's delivery charge is
+  not refunded. Every other vehicle is scrapped for
+  `vehicle_t::calc_scrap_value()`. `convoi_t::disassemble_convoi(cnv, true)`
+  disposes of each vehicle through `depot_t::sell_vehicle()`.
+- **Coupled sets.** `get_compulsory_coupling_chain()`, declared in `simdepot.h`,
+  returns the vehicle types that must run together with a type, in front-to-rear
+  order. A neighbouring type joins the chain only when each type names the other
+  as its sole coupling partner (`vehicle_desc_t::get_leader()` and
+  `vehicle_desc_t::get_trailer()` both resolve to the neighbour), so the chain is
+  the same from any member. A steam locomotive and its tender are the paradigm
+  case: the locomotive's sole trailer is the tender and the tender's sole leader
+  is the locomotive. In Pak128.Britain, the `GWR-King` and `GWR-King-Tender`
+  follow this pattern.
+  `depot_t::get_vehicle_group_for_sale()` applies the chain to the loose vehicles
+  in one depot; `second_hand_market_t::get_coupled_listings()` applies it to the
+  listings of one seller at one depot, choosing the listing whose id is closest
+  to the selected listing when a type has several listings.
+- **Listing.** In the
+  [Depot stock window](../gui.md#depot-stock-and-maintenance-window), each loose
+  vehicle row has a For sale checkbox and a Price number input. Ticking the
+  checkbox sends `TOOL_CHANGE_DEPOT` subcommand `'h'` with the clicked vehicle's
+  index in `depot_t::vehicles` and its price. The tool lists every vehicle in the
+  compulsory coupled set, using `vehicle_t::calc_sale_value()` for the
+  companions, so a locomotive cannot be listed without its tender and a tender
+  cannot be listed without its locomotive. The vehicles leave
+  `depot_t::vehicles` and are owned by the market while the rows remain in the
+  stock table with their checkboxes ticked. Unticking sends `'j'` and returns the
+  whole coupled set to `depot_t::vehicles`. Editing the price of a listed vehicle
+  sends `'k'`. A vehicle with depot work, a
+  `vehicle_t::depot_release_time` in the future, or the mothball flag set cannot
+  be listed, and the For sale checkbox is disabled unless every vehicle in the
+  coupled set is available in the same depot. The suggested price is
+  `vehicle_t::calc_sale_value()`.
+- **Possession costs.** A listed vehicle remains the seller's asset in
+  `player_t::calc_assets()` at `vehicle_t::calc_sale_value()`. `depot_t::new_month()`
+  charges its monthly fixed maintenance to the seller while
+  `second_hand_listing_t::origin_depot` is that depot.
+- **Stock entries.** The depot vehicle list also shows one entry per loose
+  vehicle type in the depot, placed beside the new entry of the same type, or
+  after the tab's other entries when no new entry is shown. The stock entry
+  carries the count badge
+  (`gui_image_list_t::image_data_t::count`) with the number in stock, uses the
+  oldest matching vehicle's current livery and condition, and shows `Already
+  owned stock` and a `Sale value:` row
+  (`vehicle_t::calc_sale_value()`). Selecting it sends `'a'` or `'i'`, which
+  reuses the oldest matching loose vehicle. The entry for a new vehicle sends
+  `'A'` (append) or `'I'` (insert), which forces a new purchase even when stock
+  exists; an append purchase also buys the vehicle's compulsory coupled
+  companions.
+- **Buying.** The depot vehicle list has New and Secondhand checkboxes
+  (`gui_convoy_assembler_t::show_new` and
+  `gui_convoy_assembler_t::show_second_hand`). A second-hand entry represents one
+  `second_hand_listing_t` in the vehicle's current livery. It carries a compact
+  `2nd` text badge at the top-left of its image and is placed next to the new
+  entry of the same vehicle type, so both versions are visible together when the
+  New and Secondhand filters are on. Its visibility uses the selected vehicle's
+  own coupling check, so a tender listing is hidden where a new tender would be
+  hidden; the locomotive listing carries the coupled set. The vehicle
+  specification states `New vehicle`, `Already owned stock` or `Second-hand
+  vehicle` below the name. The
+  [depot vehicle specification](../gui.md#depot-vehicle-specification) names the
+  seller and listing date below the vehicle name, shows the sale price and the
+  delivery cost, and shows a `Coupled vehicles (N):` row and the combined total
+  when the listing has companions. The delivery cost is
+  `vehicle_t::calc_delivery_cost(second_hand_listing_t::origin_depot, buying depot)`:
+  the sum of `vehicle_t::get_running_cost()` and the vehicle's fuel cost per
+  kilometre, multiplied by the straight-line distance rounded up to whole
+  kilometres. The buyer pays the sale price to the seller and the delivery cost
+  to the running-cost account; the seller receives the sale price.
+  `TOOL_CHANGE_DEPOT` subcommand `'H'` performs the purchase. The tool buys the
+  whole compulsory coupled set returned by
+  `second_hand_market_t::get_coupled_listings()`, so a locomotive and its tender
+  are bought together and a locomotive whose tender is not listed cannot be
+  bought. It transfers ownership, records `vehicle_t::second_hand_price`,
+  `vehicle_t::second_hand_seller_nr` and
+  `vehicle_t::second_hand_return_depot` for each vehicle, and sets
+  `vehicle_t::second_hand_refundable`. A mothballed listing is returned to
+  service on purchase and the buyer pays one month's fixed maintenance through
+  `vehicle_t::un_mothball()`. The buyer must be able to afford the combined sale
+  prices, delivery costs and return-to-service charges, and the combined set
+  must fit the Convoy length limit. A general message names the seller, the
+  vehicle, the buyer and the sale price for each vehicle; it is visible to every
+  player and coloured with the seller's player colour. The consist-order rule
+  editor's `Available vehicles` pool
+  includes second-hand vehicle types offered by other players, alongside the
+  player's fleet and vehicles buyable new.
+- **Refund eligibility.** `vehicle_t::set_driven()`, `vehicle_t::maintain()`,
+  `vehicle_t::overhaul()` and listing the vehicle again clear the second-hand
+  purchase record, so a used, maintained, overhauled or relisted vehicle is
+  scrapped rather than refunded.
+- **Liquidation.** `player_t::begin_liquidation()` calls
+  `second_hand_market_t::list_player_vehicles()`. That method converts existing
+  player listings to liquidation listings at `vehicle_t::calc_sale_value()` and
+  lists the player's loose vehicles and stored consists. `depot_t::convoi_arrived()`
+  lists the vehicles of an arriving consist of a company in liquidation. A
+  liquidation listing records `initial_price`, `floor_price`, `start_month` and
+  `end_month`. `second_hand_market_t::new_month()` changes its `price` linearly
+  from `initial_price` to
+  `floor_price = min(2 * vehicle_t::calc_scrap_value(), initial_price / 2)` over
+  the months to `end_month`, then removes the listing.
+  `player_t::complete_liquidation()` removes remaining listings and deletes their
+  vehicles. `player_t::take_over()` transfers the target company's listings to
+  the taking-over company; a transferred liquidation listing becomes a player
+  listing at its current price.
+- **Save data.** Extended save revision 26 adds the market block in
+  `karte_t::rdwr_gamestate()` after the factory block, the second-hand fields in
+  `vehicle_t::rdwr_from_convoi()`, `settings_t::scrap_value_percent`, and the
+  New and Secondhand flags in `depot_frame_t::rdwr()`.
 
 ## Other vehicle features
 

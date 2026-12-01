@@ -776,6 +776,25 @@ void* script_api::param<schedule_t*>::tag()
 	return (void*)&script_api::param<schedule_t*>::get;
 }
 
+// Wrappers take a non-const schedule pointer so that the script API's
+// param<schedule_t*> specialization applies; the schedule methods themselves do
+// not modify the schedule.
+bool schedule_has_consist_orders(schedule_t *sched)
+{
+	return sched != NULL && sched->has_consist_orders();
+}
+
+bool schedule_carries_category(schedule_t *sched, uint8 catg)
+{
+	return sched != NULL && sched->carries_catg(catg);
+}
+
+uint8 schedule_min_class_carried(schedule_t *sched, uint8 catg)
+{
+	return sched != NULL ? sched->min_class_carried(catg) : 0;
+}
+
+
 void export_schedule(HSQUIRRELVM vm)
 {
 	/**
@@ -916,6 +935,23 @@ void export_schedule(HSQUIRRELVM vm)
 	create_slot(vm, "current_stop", 0);
 	create_slot(vm, "orders", 0);
 #endif
+
+	/**
+	 * @returns true when the schedule has at least one stop consist order.
+	 * Depot Consist Orders describe the consist formed at the depot and are
+	 * not stop orders.
+	 */
+	register_method(vm, &schedule_has_consist_orders, "has_consist_orders", true);
+	/**
+	 * @param catg category index
+	 * @returns true when the schedule carries the category at a stop
+	 */
+	register_method(vm, &schedule_carries_category, "carries_category", true);
+	/**
+	 * @param catg category index
+	 * @returns minimum passenger or mail class carried at a stop
+	 */
+	register_method(vm, &schedule_min_class_carried, "min_class_carried", true);
 
 	end_class(vm);
 }

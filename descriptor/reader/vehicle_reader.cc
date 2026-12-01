@@ -482,11 +482,13 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 14)
+			if(extended_version <= 15)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10. Extended version 14 keeps this
 				// layout and appends max_months_between_overhauls at the end.
+				// Extended version 15 keeps the version 14 layout and appends
+				// the traction-mode table after that field.
 				desc->is_tilting = decode_uint8(p);
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -906,6 +908,54 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			dbg->fatal("vehicle_reader_t::read_node()", "truncated max_months_between_overhauls field for extended version 14");
 		}
 		desc->max_months_between_overhauls = decode_uint16(p);
+	}
+
+	if (extended && extended_version >= 15)
+	{
+		// Extended version 15 appends the traction-mode table.
+		if (p + 1 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated traction-mode count for extended version 15");
+		}
+		const uint8 mode_count = decode_uint8(p);
+		if (mode_count == 0 || mode_count > vehicle_desc_t::MAX_TRACTION_MODES)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "invalid traction-mode count %u for extended version 15", mode_count);
+		}
+		if (p + mode_count * 27 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated traction-mode table for extended version 15");
+		}
+		desc->traction_mode_count = mode_count;
+		for (uint8 i = 0; i < mode_count; i++)
+		{
+			vehicle_desc_t::traction_mode_t &mode = desc->traction_modes[i];
+			mode.engine_type = (vehicle_desc_t::engine_t)decode_uint8(p);
+			mode.power = decode_uint32(p);
+			mode.tractive_effort = decode_uint16(p);
+			mode.gear = decode_uint16(p);
+			mode.topspeed = decode_uint16(p);
+			mode.range = decode_uint16(p);
+			mode.fuel_per_km = decode_uint32(p);
+			mode.calibration_speed = decode_uint32(p);
+			mode.cut_off_speed = decode_uint32(p);
+			mode.way_constraints.set_permissive(decode_uint8(p));
+			mode.way_constraints.set_prohibitive(decode_uint8(p));
+		}
+
+		// TEST: temporary diagnostic for the multi-traction reader.
+		// The main body is the mode 0 compatibility copy. Keep the scalar
+		// fields consistent with the authoritative table.
+		const vehicle_desc_t::traction_mode_t &mode0 = desc->traction_modes[0];
+		desc->engine_type = mode0.engine_type;
+		desc->power = mode0.power;
+		desc->tractive_effort = mode0.tractive_effort;
+		desc->gear = mode0.gear;
+		desc->topspeed = mode0.topspeed;
+		desc->range = mode0.range;
+		desc->fuel_per_km = mode0.fuel_per_km;
+		desc->calibration_speed = mode0.calibration_speed;
+		desc->cut_off_speed = mode0.cut_off_speed;
 	}
 
 	desc->loaded();

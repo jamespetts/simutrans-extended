@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree)
 ---
 # Scripting & tests
 
@@ -41,7 +41,8 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   signalling API tests.
   [EXECUTION-VERIFIED:2026-11-14, 81 of 81 tests; 2026-11-24, 82 of 82 tests; 2026-11-27, 83 of
   83 tests then 84 of 84 tests; 2026-11-29, 84 of 84 after the building and vehicle staff changes,
-  then 85 of 85 after the replenishment commit guard; all run with `-nomidi`].
+  then 85 of 85 after the replenishment commit guard; 2026-12-01, 86 of 86 after the depot-order
+  stop-table test; all run with `-nomidi`].
 - The API was ported from Standard. Extended schedule entries and complete consist orders are
   script-accessible, but other Extended fields remain incomplete, including parts of the
   line/convoy/replacement read model. Use the exported declarations in `script/api/` as the
@@ -105,21 +106,53 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   three-vehicle Consist in the order's vehicle order before the Convoy leaves.
   The `depot-order-exclude` case names only the first two vehicles and leaves
   an overhauled third vehicle in the Depot Vehicle Pool while the original
-  Convoy departs [EXECUTION-VERIFIED:2026-11-25]. The `fleet-target` case raises
-  a line's Target Fleet Size from 0 to 1 and 2, asserts that the lowest-id Held
-  Convoy is dispatched each time, then lowers the target to 1 and asserts that
-  one Deployed Convoy is withdrawn to the depot and held. The
+  Convoy departs [EXECUTION-VERIFIED:2026-11-25]. The `depot-order-mothball`
+  case adds a loose spare vehicle to the Depot Vehicle Pool, mothballs it, and
+  authors an order that needs it. When the Lead Vehicle's depot job is complete,
+  the case asserts that the original Convoy still has only its Lead Vehicle; it
+  then releases the spare and asserts that Depot Assembly forms the ordered
+  Consist. The case fails if the assembly selects the mothballed vehicle
+  [EXECUTION-VERIFIED:2026-12-01, with and without the mothball filter]. The
+  `fleet-target` case raises a line's
+  [Target Fleet Size](ex-15/depot-consist-formation.md#terms) from 0 to 1 and 2,
+  asserts that the lowest-id [Held Convoy](ex-15/depot-consist-formation.md#terms)
+  is dispatched each time, then lowers the target to 1 and asserts that one
+  [Deployed Convoy](ex-15/depot-consist-formation.md#terms) is withdrawn to the depot and held.
+  The withdrawn Convoy becomes a Held Convoy when its depot visit ends. The case waits up to
+  `SERVICE_STEP_LIMIT` (20,000 calls of `is_scenario_completed()`) for that visit, because
+  `depot_t::convoi_arrived()` sets each vehicle's depot job duration to the longer of its
+  maintenance or overhaul duration and `vehicle_t::get_replenishment_duration()`
+  [EXECUTION-VERIFIED:2026-12-01]. The
   `maintenance-withdraw` case withdraws a Convoy while it is in the maintenance
-  queue and asserts that the Convoy is held in INITIAL and stays in the depot's
-  convoy list [EXECUTION-VERIFIED:2026-11-26]. The `mirror` case uses a
+  queue and asserts that the Convoy is held in `INITIAL` and stays in the depot's
+  convoy list after the depot visit ends; its wait uses the same limit for the
+  same reason [EXECUTION-VERIFIED:2026-12-01]. The `mirror` case uses a
   Mirrored Schedule (defined in [depot-maintenance](ex-15/depot-maintenance.md#terms))
-  with a conditional depot at the first entry and four ordinary stops. It
-  injects passengers at the far turning point so the convoy calls at the
-  ordinary stops, makes maintenance due at the first return-leg stop after the
-  turning-point decision, and asserts that the convoy visits the conditional
+  with a depot entry that carries `schedule_entry_t::conditional_skip` at the
+  first entry, followed by four ordinary stops. The
+  fixture switches the Convoy's cached full range off with
+  `convoy_x.set_min_range_for_testing(0)` before the schedule commit: the
+  mirrored line has no
+  [replenishment point](ex-15/range-stops-replenishment.md#terms), because its
+  only depot entry is conditionally skipped and no stop has a replenishment
+  facility, so `schedule_t::check_replenishment_range()` refuses the schedule.
+  The case then injects passengers at the far turning point so the convoy calls
+  at the ordinary stops, makes maintenance due at the first return-leg stop after
+  the turning-point decision, and asserts that the convoy visits the conditional
   depot after `convoi_t::turn_at_skipped_depot()` turns the convoy early at the
   last halt. It passes with the early-turn reset and fails without it
-  [EXECUTION-VERIFIED:2026-11-28].
+  [EXECUTION-VERIFIED:2026-12-01].
+- The schedule and convoy read model exposes `schedule_x.has_consist_orders()`,
+  `schedule_x.carries_category(catg)`, `schedule_x.min_class_carried(catg)`,
+  `convoy_x.carries_category(catg)` and `convoy_x.carries_class(catg, class)`. The
+  scenario-only depot hooks `add_mothballed_vehicle_for_testing`, `get_vehicle_count`,
+  `is_vehicle_mothballed` and `set_vehicle_mothballed_for_testing`, together with
+  `convoy_x.is_depot_job_complete_for_testing(index)`, support the `depot-order-mothball`
+  case. The main-suite `test_schedule_depot_order_not_stop_order` case authors a stop order
+  and a depot order together and asserts that the depot order contributes neither its goods
+  category nor its lower passenger class to the stop tables. It also asserts that a
+  depot-only order leaves `has_consist_orders()` false and that the convoy falls back to
+  the passenger vehicles it actually carries.
 - The `service-frequency` pending-runtime case runs the maintenance line for two laps, so the
   convoy leaves a stop and then leaves the depot between the laps. It asserts that
   `simline_t::get_service_frequency` reports a positive lap time after the second stop departure,

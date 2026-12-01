@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree)
 ---
 # Depot consist formation: decisions, plan and open questions
 
@@ -50,25 +50,28 @@ The code baseline is in [code-baseline](code-baseline.md).
    [RECOLLECTION:2026-11-25 user statement]. Recorded in
    [fleet-size](fleet-size.md#choosing-which-convoy-to-withdraw).
 5. **Automatic fleet adjustment.** The passenger load-factor guard is fixed (done). A goods load
-   factor is to be added. Automatic adjustment is in scope for this feature, not deferred. The line
-   management window gains a **Fleet** tab after the **Consists** tab. The goods load factor uses a
+   factor is added. Automatic adjustment is in scope for this feature, not deferred. The line
+   management window has a **Fleet** tab after the **Consists** tab. The goods load factor uses a
    new `LINE_GOODS_CAPACITY` line counter; the line chart gains a **Freight capacity** curve with
    its own colour and translation entry. The policy uses the last two complete months, not a
    per-line window setting. Accepted [RECOLLECTION:2026-11-25 user statement].
-6. **Fleet tab contents.** The tab shows the number of Convoys on the line, the current average
-   loading, the depots served by the line, and for each depot the matching vehicles currently loose
+6. **Fleet tab contents.** The tab shows the number of Convoys on the line, the average loading,
+   the depots served by the line, and for each depot the matching vehicles that are loose
    or under maintenance. Depots without a Depot Consist Order are greyed out with an explanatory
    mouseover; Convoys under maintenance at those depots are still listed under them. The tab states
    the maximum number of Consists that can run at present from the available vehicles. The Consists
-   tab gains a **Maintenance** column showing each Convoy's maintenance state. Accepted.
+   tab was to gain a **Maintenance** column showing each Convoy's maintenance state. Accepted. The
+   implemented Fleet tab shows the depot counts, a per-slot breakdown of matching vehicles and a
+   status line for the order. The Consists tab Maintenance column is not implemented.
 7. **Replacement precedence.** The replacement order takes priority over a schedule order on the
    same visit. The player is warned in the replacement window, and the depot reports that the
    schedule order was not applied. Accepted with the explicit warning.
 8. **Recipient, sale and depot limit.** The default Recipient is the same line; `Any` is opt-in. A
    pool vehicle can be scrapped while its work is in progress; secondhand listing and moves wait
-   until the Release Time. The selling mechanism is planned to split into immediate scrap and a
-   secondhand listing. The current full-value "Refund" for a new vehicle that has never left its
-   depot remains the return-to-manufacturer undo. The per-line depot limit remains an arrival
+   until the Release Time. The selling mechanism uses immediate refund or scrap through
+   `depot_t::sell_vehicle()`, and a secondhand listing through the Depot stock window. The
+   full-value "Refund" for a new vehicle that has never left its depot remains the
+   return-to-manufacturer undo. The per-line depot limit remains an arrival
    policy, separate from the target; a Held Convoy and the Depot Vehicle Pool do not count against
    it. The explanation is rewritten in
    [interface](interface.md#recipient-sale-and-the-per-line-depot-limit).
@@ -162,14 +165,13 @@ work.
    `gui/depot_frame.cc`, described in [gui](../../gui.md#depot-stock-and-maintenance-window))
    provides the loose vehicle list, mothball controls and maintenance queue priority. Still to add:
    Recipient editing, depot pooling, the "awaiting" report, the "target met, held as spare" report,
-   the "withdrawal in progress" report and the help page.
+   the "withdrawal in progress" report, the help page, the Recipient filter in depot
+   assembly, and the pool-side due-work check in `depot_t::sync_step()`.
 9. **Persistence, network and performance.** Save and load mid-assembly and mid-withdrawal, join a
    loopback client mid-assembly, verify two-process determinism, and add the dirty-flag and
    wake-up scheduling.
-10. **Interface design.** The Fleet tab, the Consists tab Maintenance column and the depot pool view
-    are designed by a subagent after the data model and controls exist. The subagent works to the
-    information architecture in [interface](interface.md) and [fleet-size](fleet-size.md) and to a
-    high visual and interaction standard.
+10. **Interface design.** The Fleet tab and the **Depot stock** window are implemented. The
+    Consists tab Maintenance column and the depot pool view remain to be designed.
 
 ## Documentation impact
 
@@ -196,10 +198,6 @@ When the design is implemented, these documents need changes:
 
 - How should a Held Convoy in a depot that is not on its line's route be dispatched? The design
   checks a route to the next schedule entry and reports failure; the player must move or sell it.
-- Does the path explorer's `schedule_t::parse_orders()` need to skip depot orders? The function
-  derives carried-category tables from every order [CODE `dataobj/schedule.cc`]. A depot order
-  describes a Consist that starts at the depot, not a through journey; treating it as a stop order
-  could create invalid through connexions. The design expects a service boundary at the depot.
 - How should the Target Fleet Size count a Convoy in `ENTERING_DEPOT`, `ROUTING_1`,
   `LEAVING_DEPOT` or `NO_ROUTE`? The design counts `ENTERING_DEPOT` as inside the depot (not
   Deployed) and `ROUTING_1`/`LEAVING_DEPOT` as Deployed (about to leave). `NO_ROUTE` is counted as

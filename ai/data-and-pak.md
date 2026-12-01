@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30)
+verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree)
 ---
 # Data, descriptors & pak format
 
@@ -123,7 +123,7 @@ descriptor/reader/*_reader.cc].
 | Object type | Base version | Extended version | Appended values |
 |---|---|---|---|
 | Way | 6 | 3 | `price64` at offset 53, `way_only_cost64` at offset 61; node 69 bytes |
-| Vehicle | 11 | 14 | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64`, then the 16-bit `max_months_between_overhauls`, after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name |
+| Vehicle | 11 | 14 (15 for multi-mode) | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64`, then the 16-bit `max_months_between_overhauls`, after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name; extended version 15 then appends the traction-mode table |
 | Bridge | 9 | 2 | `price64` at offset 38; node 46 bytes |
 | Tunnel | 5 | 4 | `price64`, then the present sub-costs, then the present sub-maintenances, in the flag order described below |
 | Way object | 1 | 2 | `price64` at offset 23; node 31 bytes |
@@ -173,9 +173,10 @@ appended `uint64` values [CODE descriptor/writer/way_writer.cc,
 descriptor/reader/way_reader.cc].
 
 **Vehicles.** `vehicle_writer_t` emits base version 11 and extended version 14
-(`0x800B | EX_VER` plus `0xF00`). The existing data ends with the optional sound
-file name and the version 12 tail, `cost64` and `upgrade64`. Extended version 13
-appends three signed 64-bit values in this order: `fixed_cost64`,
+(`0x800B | EX_VER` plus `0xF00`) for a single-mode vehicle without mode-specific
+constraints. The existing data ends with the optional sound file name and the
+version 12 tail, `cost64` and `upgrade64`. Extended version 13 appends three
+signed 64-bit values in this order: `fixed_cost64`,
 `initial_overhaul_cost64` and `max_overhaul_cost64`. Extended version 14 then
 appends the 16-bit `max_months_between_overhauls`, where zero means that the
 descriptor sets no time-based overhaul limit. The offset of the appended data
@@ -184,6 +185,44 @@ The old 32-bit `fixed_cost`, `initial_overhaul_cost` and `max_overhaul_cost`
 fields remain in place and receive the low 32 bits of their 64-bit values; a
 vehicle that omits the fixed cost stores zero in the old field, because that
 field has no sentinel meaning.
+
+**Multi-mode vehicles.** Extended version 15 (`0x1000` added to the version
+stamp) appends a traction-mode table after `max_months_between_overhauls`. The
+writer emits extended version 15 when a descriptor declares two or more traction
+modes, or a mode-specific constraint on its single mode. The main body holds the
+values of mode 0, so a reader that stops at version 14 sees a coherent
+single-mode vehicle.
+
+The version 15 tail is one `uint8` mode count followed by one 27-byte record per
+mode in priority order:
+
+| Field | Size |
+|---|---|---|
+| `engine_type` | `uint8` |
+| `power` | `uint32` |
+| `tractive_effort` | `uint16` |
+| `gear` | `uint16` |
+| `topspeed` | `uint16` |
+| `range` | `uint16` |
+| `fuel_per_km` | `uint32` |
+| `calibration_speed` | `uint32` |
+| `cut_off_speed` | `uint32` |
+| permissive way constraints | `uint8` |
+| prohibitive way constraints | `uint8` |
+
+The two constraint bytes hold only the mode's own constraints; the general way
+constraints remain in the main body. `vehicle_reader_t` reads the existing
+version 14 layout and then the table, bounds-checks it and calls `dbg->fatal` if
+it is truncated. It rejects a version above 15. `vehicle_desc_t::calc_checksum`
+includes the mode count and every per-mode field and constraint mask.
+
+In the `.dat` source, `engine_type` is a comma-separated list in priority order.
+The keys `power`, `tractive_effort`, `gear`, `speed`, `range`, `fuel_per_km`,
+`calibration_speed` and `cut_off_speed` each hold either one value, which applies
+to every mode, or one value per mode. `way_constraint_permissive_mode[mode][bit]`
+and `way_constraint_prohibitive_mode[mode][bit]` declare mode-specific
+constraints. A single-mode descriptor may use `_mode[0]`; the writer then emits
+the one-record table. `MAKEOBJ_VERSION` is 60.22 for this format.
 
 An absent fixed or initial overhaul cost is stored in the appended field as
 `SINT64_MAX_VALUE`. `vehicle_reader_t` for extended version 13 maps an absent
@@ -317,7 +356,7 @@ high 32-bit halves separately so the byte stream is identical on every
 architecture. `obj_desc_transport_related_t::calc_checksum` includes `base_cost`
 and `way_only_cost`; `vehicle_desc_t::calc_checksum` includes
 `base_upgrade_price`, `base_fixed_cost`, `base_initial_overhaul_cost`,
-`base_max_overhaul_cost` and `max_months_between_overhauls`;
+`base_max_overhaul_cost`, `max_months_between_overhauls` and the traction-mode table;
 `tunnel_desc_t::calc_checksum` includes the six
 sub-costs and the two sub-maintenances;
 `roadsign_desc_t::calc_checksum` includes `base_way_only_cost`;
@@ -328,8 +367,8 @@ descriptor/tunnel_desc.cc, descriptor/roadsign_desc.h,
 descriptor/building_desc.cc, descriptor/groundobj_desc.h, network/checksum.*]. The
 pier reader sets `base_cost` from the appended price so that the base-class
 checksum covers the pier cost [CODE descriptor/reader/pier_reader.cc]. These
-checksum inputs include the widened fields and `max_months_between_overhauls`,
-so all peers must run the same build. No savegame version changes: descriptors are rebuilt from the pak on load
+checksum inputs include the widened fields, `max_months_between_overhauls` and the
+traction-mode table, so all peers must run the same build. No savegame version changes: descriptors are rebuilt from the pak on load
 and are not stored in savegames.
 
 ## Tests
@@ -387,6 +426,10 @@ scale to 1000 m/tile so that the scaled price equals the pakset value before
 inflation; because the test fixture uses the timeline, the scenario compares the
 ratio of the two costs of each type instead of asserting the exact inflated
 values [CODE tests/large-price, scripts/run-large-price-test.ps1].
+
+The multi-mode vehicle format is checked by compiling the whole `New/trains` source tree
+and by loading the rebuilt `trains.pak` through `-generate_map`. No automated scenario
+asserts the per-mode descriptor values yet.
 
 ## Not yet covered here
 

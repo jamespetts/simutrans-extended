@@ -1,17 +1,17 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet and Depots tab contents checked against gui/schedule_list.cc; Recipient and remaining-work claims corrected); per-slot breakdown (2026-11-30 working tree); second-hand sale controls (2026-11-30 working tree); coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
 ---
 # Depot consist formation: interface
 
-Parent: [depot consist formation](../depot-consist-formation.md). This document defines the
-Recipient, sale and per-line depot limit controls, the Fleet tab, the Consists tab Maintenance
-column, and the interface design process. Tags: `[CODE]` is verified against the checked-out
-tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
+Parent: [depot consist formation](../depot-consist-formation.md). This document describes the
+Recipient, sale and per-line depot limit controls, the Fleet and Depots tabs, and the planned
+Consists tab Maintenance column and depot pool view. Tags: `[CODE]` is verified against the
+checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 
 ## Recipient, sale and the per-line depot limit
 
-These three controls are separate from the Target Fleet Size and are often confused with it.
+These three features are separate from the Target Fleet Size and are often confused with it.
 
 ### Recipient
 
@@ -26,27 +26,46 @@ Convoy that may take the vehicle:
 - **Named line or Convoy**: only that line or Convoy may take the vehicle.
 
 The Depot Consist Order's `available_to` setting controls the Recipient of the vehicles that the
-order releases [CODE `dataobj/consist_order_t.h`]. The player can change a vehicle's Recipient in
-the depot pool view. The Recipient does not change the vehicle's owner or livery.
+order releases [CODE `dataobj/consist_order_t.h`]. The player can also change the Recipient of a
+wagon in a laid-over Consist at a halt in the halt detail window (`gui_halt_loose_vehicles_t` in
+`gui/halt_detail.cc`) [CODE]. A depot pool view (a window listing the loose vehicles in a depot)
+that lets the player change a vehicle's Recipient is not implemented. The Recipient does not change
+the vehicle's owner or livery.
 
-### Sale, scrap, secondhand and move during work
+### Sale, scrap, second-hand and move during work
 
-The selling mechanism is planned to split into two operations [PROPOSED]:
+The depot sell action disposes of each vehicle through `depot_t::sell_vehicle()`.
+`depot_t::get_disposal_value()` selects the disposal value:
 
-- **Scrap**: sell the vehicle immediately for its current scrap value. This is the current sell
-  behaviour: `depot_t::sell_vehicle()` books `vehicle_t::calc_sale_value()` and deletes the vehicle.
-  Scrap is allowed while the vehicle's maintenance or overhaul work is in progress; the remaining
-  work is abandoned.
-- **Secondhand listing**: offer the vehicle to other players at a player-set price. This is a
-  planned feature. It is allowed only when the vehicle is an Available Vehicle, whose Release Time
-  has been reached, because a buyer must not receive a vehicle that is still in works.
+- **Refund**: a new vehicle that has never been driven and is still at its full
+  value is refunded at `vehicle_desc_t::get_value()`. A second-hand vehicle is
+  refunded at `vehicle_t::second_hand_price` while
+  `vehicle_t::second_hand_refundable` is true, the seller can afford the amount
+  and a suitable seller depot exists. The refund returns the vehicle to the
+  seller's depot. `depot_frame_t::set_resale_value()` labels the button
+  "Refund" when every vehicle in the selected Consist is refundable.
+- **Scrap**: every other vehicle is sold for
+  `vehicle_t::calc_scrap_value()`. Scrap is allowed while the vehicle's
+  maintenance or overhaul work is in progress; the remaining work is abandoned.
 
-The current depot window already distinguishes the full-value case: when the nominal cost equals the
-resale value, `depot_frame_t::set_resale_value()` labels the button "Refund" and returns the vehicle
-for a full refund. That is the return-to-manufacturer undo for a new vehicle that has never left its
-depot, and it remains unchanged [CODE `gui/depot_frame.cc`].
+The [Depot stock window](../../gui.md#depot-stock-and-maintenance-window) also
+offers a loose vehicle to other players. The For sale checkbox sends
+`TOOL_CHANGE_DEPOT` subcommand `'h'` with the asking price. The tool lists the
+whole compulsory coupled set, so a locomotive and its tender are offered
+together; `depot_t::get_vehicle_group_for_sale()` returns the set. The vehicles
+leave `depot_t::vehicles` and are owned by `second_hand_market_t`; their rows
+remain in the stock table with the checkboxes ticked until they are sold or
+withdrawn. Unticking sends `'j'` and withdraws the whole set. Second-hand
+listing is allowed only when every vehicle in the set is an Available Vehicle
+and its Release Time has been reached, because a buyer must not receive a
+vehicle that is still in works.
 
-Moving a vehicle to another Convoy or depot while its work is in progress remains refused; the work
+The depot purchase list also shows a separate entry for each loose vehicle type
+in the depot, beside the new entry of the same type. Selecting the entry for a
+loose vehicle sends `'a'` or `'i'` and reuses the oldest matching loose vehicle;
+the new entry sends `'A'` or `'I'` and buys a new vehicle even when stock exists.
+
+Moving a vehicle to another Convoy or depot while its work is in progress is refused; the work
 state is not transferable. An Available Vehicle can be moved. A scrap sale during work deletes the
 vehicle and therefore also removes any pending order that named it; the order becomes unsatisfiable
 and is reported.
@@ -75,52 +94,84 @@ button commit `TOOL_CHANGE_LINE` command `'D'`; the control is disabled while
 ### Depot schedule entry
 
 A depot entry in the schedule window shows a **Departure consist** tab instead of the stop
-settings tabs [CODE `gui/schedule_gui.cc`]. The tab has the **Modify consist** button, which opens
-the existing `consist_order_frame_t`, and a status line that reads "unchanged" when the order is
-blank and "order set" when it is not. The window title and tooltip identify the order as the
-depot's departure consist, not a stop-level recombination [PROPOSED for the final wording].
+settings tabs [CODE `gui/schedule_gui.cc`]. The tab has the **Modify consist at this stop** button
+(the shared `modify_consist` string), which opens the existing `consist_order_frame_t`, and a
+status line that reads "Departure consist: unchanged" when the order is blank and "Departure
+consist: order set" when it is not. The tooltip identifies the order as the depot's departure
+consist. A depot-specific button label is not implemented.
 
 ### Fleet tab
 
-The line management window has a **Fleet** tab immediately after the **Consists** tab [CODE
-`gui/schedule_list.cc`]. It shows, from top to bottom:
+The line management window has a **Fleet** tab immediately after the **Consists** tab (the
+`"Convoys"` source string in `gui/schedule_list.cc`, translated to "Consists" in
+`simutrans/text/en.tab`) [CODE `gui/schedule_list.cc`]. From top to bottom it has:
 
-1. **Target and policy controls.** The Target Fleet Size number and a **Set** button; the automatic
-   policy switch; `fleet_target_min`, `fleet_target_max`, the add/remove thresholds in tenths of a
-   percent and the add/remove month counts; and a **Set policy** button. The controls commit through
-   `TOOL_CHANGE_LINE` cases `'n'` and `'p'`. The policy uses the last two complete months; the
-   window is not a control. The tab also has the per-line depot maintenance limit
-   (`TOOL_CHANGE_LINE` case `'D'`) and the vehicles-due-for-overhaul table described in
-   [depot maintenance](../depot-maintenance.md#user-interface-work).
-2. **Fleet summary.** Deployed, Held, under-maintenance and total Convoys; the monthly fixed cost of
-   the Held Convoys and the Depot Vehicle Pool. The passenger and goods load factors for last month
-   and for the two-month policy window, and the higher value that the automatic policy uses. The
-   line chart's **Freight capacity** curve shows the goods denominator over time.
-3. **Depots served by the line.** One row per depot that the line's schedule visits. The row shows
-   whether the depot has a Depot Consist Order, how many of the line's Convoys are under maintenance
-   there, how many pool vehicles it holds, how many of those are available, and the estimated number
-   of complete Consists the order can form. A depot without an order is greyed out with a mouseover:
-   "This depot has no departure consist order. Add one on the depot's schedule entry to re-form
-   trains here."
-4. **Maximum Consists that can run now.** The Deployed count plus the Held count plus the estimated
-   pool Consists from each depot with an order. The estimate is the smallest number of available
-   vehicles matching any one slot, capped by the number that the pool can supply; it is a practical
-   greedy count, not an optimal packing.
-5. **Schedule spacing controls.** The line's frequency, the optional frequency-to-fleet
-   synchronisation, the same-shift setting, and one shift input per timed stop. The behaviour,
-   formula and cross-schedule trace are in
+1. **Target consists** number input and **Apply** button, then **Depot maintenance places per
+   line** number input and **Apply** button. The **Target consists** input sets
+   `simline_t::target_convoy_count` through `TOOL_CHANGE_LINE` case `'n'`; the **Depot maintenance
+   places per line** input sets `simline_t::max_convoys_at_depot` through case `'D'`. The
+   depot-limit controls are disabled while `settings_t::get_simplified_maintenance()` is true, with
+   the tooltip "Disabled in simplified maintenance mode."
+2. **Fleet status** table with the header row "Fleet status | Consists" and one count row each for
+   Deployed, Held, Under maintenance, Total assigned, Pool consists available and Maximum that can
+   run now, followed by "Held/pool cost: <amount> per month". The **Pool consists available** value
+   is the estimated number of complete Consists that the Depot Consist Orders can form from the
+   depots on the line's schedule. The **Maximum that can run now** value is Deployed plus Held plus
+   Pool consists available.
+3. **Automatically adjust consists to match demand** switch; a **Load factor** table with columns
+   Last Month and Last two months and rows Passengers, Goods and Used for adjustment; the "Add one
+   consist when load factor is at least ... % for ... consecutive months" and "Remove one consist
+   when load factor is at most ... % for ... consecutive months" controls; the "Keep the target
+   between ... and ... consists (maximum 0 = no limit)" controls; **Target consists now** and
+   **Next change** readouts; and the **Apply automatic adjustment** button. The **Used for
+   adjustment** row is the higher of the passenger and goods two-month load factors and is the value
+   the policy uses.
+4. **Spacing (departures/month)** input with the clock interval beside it; **Use the same shift at
+   every stop** switch and shift input; **Schedule frequency sets the number of consists** switch;
+   one shift input for each timed stop when the same-shift switch is off; **Apply spacing** button;
+   and the "Requires: N consists" readout. The behaviour is in
    [fleet and schedule-spacing synchronisation](fleet-spacing-sync.md).
-6. **Diagnostics.** The reasons a Consist cannot be dispatched or withdrawn and the monthly cost of
-   the current spare capacity are not yet shown in the Fleet tab. The depot queue position is shown
-   in the separate **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`). The
-   **Depots** tab shows each schedule depot's queue summary and the state and remaining time of
-   each of the line's Consists in it. The per-slot depot detail and the Consists tab **Maintenance**
-   column remain [PROPOSED].
+5. One block for each depot entry in the line's schedule. A slot is one position in the Depot
+   Consist Order; a required slot is a slot that is not optional, and an optional slot may be left
+   unfilled. The first row reads "<depot>: order set or no order, N under maintenance, N pool (N
+   available), up to N consist(s)". The available count
+   excludes a vehicle with unfinished depot work or a future `vehicle_t::depot_release_time`. The
+   "up to" count is the smallest number of available vehicles matching any required slot of the
+   entry's Depot Consist Order, capped by the number of complete Consists that the available
+   vehicles can fill at one vehicle per slot (`available / required_slots`); it is a practical greedy
+   count, not an optimal packing. Optional slots do not reduce the count. If the order has no
+   required slots, the estimate is the number of available vehicles. A depot entry without an
+   order is greyed out with the tooltip "This depot has no departure consist order. Add one on the
+   depot's schedule entry to re-form trains here."
+   For an entry with an order, the block continues with:
+   - a status line: "All required slots can be filled now.", "All required slots can be filled when
+     maintenance finishes.", "First required slot without a matching vehicle: N", or "The order has
+     no required slots.";
+   - one row for each slot, showing "Slot N (<category>[, optional])" and "N available, N in
+     maintenance". A required slot with no match is red; a slot with only maintenance matches is
+     weak; an optional slot with no match is inactive. The tooltip lists the matching vehicle names
+     under "Available" and "In maintenance";
+   - a **Held consists: N** row when the depot holds Held Convoys of the line, with their names in
+     the tooltip.
+   The per-slot matching checks each slot against the vehicles in the depot. It does not check
+   coupling, power or the order's front and rear constraints; the runtime matcher applies those
+   when it forms the Consist.
+6. **Vehicles due for overhaul** table with columns Vehicle, Consist and Due. Each row is one
+   vehicle for which `vehicle_t::is_overhaul_due()` is true in a Consist assigned to the line. In
+   simplified maintenance mode the table is replaced by "Overhaul tracking is disabled in simplified
+   maintenance mode."
+
+The reasons a Consist cannot be dispatched or withdrawn are not shown. The depot queue position is
+in the separate **Depot stock** window (`depot_stock_frame_t` in `gui/depot_frame.cc`), and the
+**Depots** tab shows each schedule depot's queue summary and the state and remaining time of each
+of the line's Consists in it. The Fleet tab rebuilds the depot blocks at most once per second while
+it is open, so the counts and slot matches can lag a live vehicle change by up to one second.
 
 ### Consists tab
 
-The existing **Consists** tab gains a **Maintenance** column [PROPOSED]. For each `convoi_t` on the
-line it shows the compact state and, where relevant, the remaining work:
+The **Consists** tab has no **Maintenance** column [CODE `gui/schedule_list.cc`]. A proposed
+read-only column, not implemented, would show for each `convoi_t` on the line the compact state
+and, where relevant, the remaining work:
 
 - `DEPLOYED`;
 - `ENTERING DEPOT`;
@@ -132,12 +183,12 @@ line it shows the compact state and, where relevant, the remaining work:
 - `REPLENISHING` or `SHUNTING` when those states apply;
 - `NO ROUTE` with the existing problem report.
 
-The column is read-only. It answers "where is each train in the maintenance cycle?" without opening
-each Convoy's detail window.
+The proposed column is read-only. It answers "where is each train in the maintenance cycle?" without
+opening each Convoy's detail window.
 
 ### Learnability
 
-The current consist-order editor is powerful but assumes the player already understands slots,
+The consist-order editor is powerful but assumes the player already understands slots,
 alternatives, rules, optional slots and recipients. A player who only wants to change which
 carriages a locomotive hauls should not need to learn the rule editor. The depot formation feature
 must have a simple default and a clear explanation of the one rule that matters:
@@ -146,22 +197,24 @@ must have a simple default and a clear explanation of the one rule that matters:
 > departure consist breaks the train up on arrival and forms a new train from the vehicles in the
 > depot when the order can be satisfied.
 
-The default is a Blank Depot Consist Order, so a player who ignores the feature sees the current
-behaviour. The new controls are opt-in. The schedule window's depot entry shows "Unchanged" or
-"Formed from order" with an Edit button; the stop-level order keeps a different label.
+The default is a Blank Depot Consist Order, so a player who ignores the feature sees no change in
+operation. The controls are opt-in. The schedule window's depot entry shows "Departure
+consist: unchanged" or "Departure consist: order set" beside the shared **Modify consist at this
+stop** button. A simpler editor and a depot-specific button label are not implemented.
 
-### UI design process
+### Remaining interface work
 
-The detail of the Fleet and Consists tabs, the depot pool view and the diagnostics is a separate UI
-design task [RECOLLECTION:2026-11-25 user instruction]. It is to be done last, by a subagent, to a
-high standard. The **Depot stock** window in
-[gui](../../gui.md#depot-stock-and-maintenance-window) is implemented as a separate window; it is
-not the full Depot Vehicle Pool view. The Fleet tab, Consists tab **Maintenance** column, Depot
-Vehicle Pool view and diagnostics remain in the design task. The subagent should treat this document as the information architecture and produce:
+The Fleet tab and the **Depot stock** window are implemented. The **Consists** tab **Maintenance**
+column, a depot pool view and the Fleet tab's explanations of why a Consist cannot be dispatched or
+withdrawn are not implemented. The depot pool view would show the vehicles in a depot and let the
+player change each vehicle's Recipient; the **Depot stock** window in
+[gui](../../gui.md#depot-stock-and-maintenance-window) is a separate window and is not that view.
+
+The remaining interface design uses this document's grouping and content as its starting point and
+must produce:
 
 - a legible, well-laid-out, inviting design that fits the existing Simutrans window style;
-- controls grouped by task, with the target and policy first, the fleet summary second and the
-  depot detail third;
+- controls grouped by task, with the task's primary values first and the supporting detail second;
 - an explanation of every non-obvious value, especially the difference between the target, the
   per-line depot limit and the depot's vehicle capacity;
 - the additional information a player needs: overhaul due dates, maintenance queue position, the
@@ -172,14 +225,14 @@ Vehicle Pool view and diagnostics remain in the design task. The subagent should
 
 ## Open questions
 
-- Should the depot pool view label the current sell action "Scrap" until the secondhand market
-  exists, or offer both scrap and listing immediately? The proposal uses the current sell path as
-  scrap and adds listing when the market exists.
-- Should the Fleet tab's "maximum Consists that can run now" count only complete Consists, or also
-  the maximum if the player lengthens or shortens the orders? The proposal counts complete Consists
-  under the current orders.
+- Should the depot pool view label the sell action "Scrap" until the secondhand market exists, or
+  offer both scrap and listing immediately? The proposal uses the sell path as scrap and adds
+  listing when the market exists.
+- Should the Fleet tab's "Maximum that can run now" count only complete Consists, or also the
+  maximum if the player lengthens or shortens the orders? The implemented count uses the required
+  slots under the current orders.
 - Should the replacement window's "replace instead of overhaul" and the Depot Consist Order share
   a single authoring screen eventually? The proposal keeps them separate.
 - Which additional fleet values should the Fleet tab show: vehicle age, value, overhaul due date,
-  load-factor history, monthly spare cost, or depot distance? The UI subagent decides the final set
-  within the information architecture in this document.
+  load-factor history, monthly spare cost, or depot distance? The interface design decides the
+  final set within the grouping and content described in this document.

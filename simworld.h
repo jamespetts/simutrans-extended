@@ -67,6 +67,7 @@ class viewport_t;
 class loadingscreen_t;
 class terraformer_t;
 class schiene_t;
+class second_hand_market_t;
 
 
 #define CHK_RANDS 32
@@ -486,6 +487,11 @@ private:
 	 * Array containing the convois.
 	 */
 	vector_tpl<convoihandle_t> convoi_array;
+
+	/**
+	 * The world-wide market in second-hand vehicles.
+	 */
+	second_hand_market_t *second_hand_market;
 
 	/**
 	 * Array containing the factories.
@@ -1232,6 +1238,8 @@ public:
 	 * Returns the messagebox message container.
 	 */
 	message_t *get_message() const { return msg; }
+
+	second_hand_market_t *get_second_hand_market() const { return second_hand_market; }
 
 	/**
 	 * Set to something useful, if there is a total distance != 0 to show in the bar below.

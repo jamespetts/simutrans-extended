@@ -125,6 +125,7 @@ private:
 	linehandle_t fleet_controls_line, fleet_spacing_line;
 	schedule_t *fleet_spacing_schedule = NULL;
 	uint32 fleet_spacing_revision = 0;
+	uint32 fleet_last_update_ms = 0;
 	uint16 fleet_required_cache = 0;
 	uint16 fleet_required_deployed = 0xFFFF;
 	vector_tpl<gui_numberinput_t *> fleet_shift_inputs;

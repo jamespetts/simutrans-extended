@@ -57,7 +57,7 @@ class schedule_t
 	}
 
 protected:
-	schedule_t() : editing_finished(false), current_stop(0), bidirectional(false), mirrored(false), same_spacing_shift(true), spacing(0) {}
+	schedule_t() : editing_finished(false), current_stop(0), stop_orders_present(false), bidirectional(false), mirrored(false), same_spacing_shift(true), spacing(0) {}
 
 public:
 	enum schedule_type {
@@ -87,6 +87,14 @@ public:
 	* to verify and implement.
 	*/
 	inthashtable_tpl<uint16, consist_order_t, N_BAGS_SMALL> orders;
+
+	/**
+	 * True when at least one order belongs to a stop entry rather than a
+	 * depot entry. Depot Consist Orders describe the consist formed at the
+	 * depot; they do not describe what the schedule carries at a stop.
+	 * Derived by parse_orders() and not serialised.
+	 */
+	bool stop_orders_present;
 
 	/**
 	 * Returns error message if stops are not allowed
@@ -127,6 +135,13 @@ public:
 private:
 
 	uint16 get_next_free_unique_id() const;
+
+	/**
+	 * True when the entry with this unique id stands on a depot tile.
+	 * Entry ids without a matching entry, and entries whose tile cannot be
+	 * looked up, are not depot entries.
+	 */
+	bool entry_is_depot(uint16 unique_id) const;
 
 public:
 	/**

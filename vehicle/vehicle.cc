@@ -1569,6 +1569,10 @@ vehicle_t::vehicle_t(koord3d pos, const vehicle_desc_t* desc, player_t* player) 
 	, do_not_overhaul(false)
 	, do_not_auto_upgrade(false)
 	, is_mothballed(false)
+	, second_hand_refundable(false)
+	, second_hand_price(0)
+	, second_hand_seller_nr(PLAYER_UNOWNED)
+	, second_hand_return_depot(koord3d::invalid)
 	, last_stop_pos(koord3d::invalid)
 	, km_since_new(0u)
 	, km_since_last_overhaul(0u)
@@ -1627,6 +1631,10 @@ vehicle_t::vehicle_t() :
 	, smoke(true)
 	, check_for_finish(false)
 	, has_driven(false)
+	, second_hand_refundable(false)
+	, second_hand_price(0)
+	, second_hand_seller_nr(PLAYER_UNOWNED)
+	, second_hand_return_depot(koord3d::invalid)
 	, loose_recipient_id(0)
 	, loose_recipient_flags(0)
 	, hop_count(0)
@@ -1696,9 +1704,18 @@ grund_t* vehicle_t::hop_check()
 
 		// now check, if we can go here
 		grund_t *bd = welt->lookup(pos_next);
-		if(bd==NULL  ||  !check_next_tile(bd)  ||  cnv->get_route()->empty()) {
+		if (bd == NULL)
+		{
 			// way (weg) not existent (likely destroyed) or no route ...
 			cnv->suche_neue_route();
+			return NULL;
+		}
+		if (!cnv->select_traction_mode_for_way(bd->get_weg(get_waytype())) || !check_next_tile(bd) || cnv->get_route()->empty())
+		{
+			if (cnv->get_state() != convoi_t::OUT_OF_RANGE)
+			{
+				cnv->suche_neue_route();
+			}
 			return NULL;
 		}
 
@@ -2011,7 +2028,8 @@ sint32 vehicle_t::calc_speed_limit(const weg_t *w, const weg_t *weg_previous, fi
 	const bool slope_specific_speed = w->get_desc()->get_topspeed_gradient_1() < w->get_desc()->get_topspeed() || w->get_desc()->get_topspeed_gradient_2() < w->get_desc()->get_topspeed();
 
 	const bool is_tilting = desc->get_tilting();
-	const sint32 base_limit = desc->get_override_way_speed() && !(slope_specific_speed && is_slope) ? SINT32_MAX_VALUE : kmh_to_speed(w->get_max_speed(desc->get_engine_type()==vehicle_desc_t::electric));
+	const bool using_electric = cnv != NULL ? cnv->is_using_electric_power() : desc->get_engine_type() == vehicle_desc_t::electric;
+	const sint32 base_limit = desc->get_override_way_speed() && !(slope_specific_speed && is_slope) ? SINT32_MAX_VALUE : kmh_to_speed(w->get_max_speed(using_electric));
 	const uint32 max_axle_load = w->get_max_axle_load();
 	const uint32 bridge_weight_limit = w->get_bridge_weight_limit();
 	const sint32 total_weight = cnv->get_weight_summary().weight / 1000;
@@ -2301,6 +2319,10 @@ vehicle_t::direction_degrees vehicle_t::get_direction_degrees(ribi_t::dir direct
 void vehicle_t::make_smoke() const
 {
 	// does it smoke at all?
+	if (cnv != NULL && cnv->is_using_electric_power())
+	{
+		return;
+	}
 	if(  smoke  &&  desc->get_smoke()  ) {
 		// only produce smoke when heavily accelerating or steam engine
 		if(  (cnv->get_akt_speed() < (sint32)((cnv->get_vehicle_summary().max_sim_speed * 7u) >> 3) && (route_index < cnv->get_route_infos().get_count() - 4)) ||  desc->get_engine_type() == vehicle_desc_t::steam  ) {
@@ -3533,6 +3555,97 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 	{
 		clear_depot_job();
 	}
+
+	if (file->is_version_ex_atleast(15, 26))
+	{
+		bool refundable = second_hand_refundable;
+		file->rdwr_bool(refundable);
+		second_hand_refundable = refundable;
+		file->rdwr_longlong(second_hand_price);
+		file->rdwr_byte(second_hand_seller_nr);
+		second_hand_return_depot.rdwr(file);
+	}
+	else if (file->is_loading())
+	{
+		clear_second_hand_purchase();
+	}
+}
+
+
+sint64 vehicle_t::calc_scrap_value() const
+{
+	const sint16 percent = welt->get_settings().get_scrap_value_percent();
+	if (percent <= 0 || desc == NULL)
+	{
+		return 0;
+	}
+	return (desc->get_value() * (sint64)percent) / 100;
+}
+
+
+sint64 vehicle_t::get_refund_value() const
+{
+	if (second_hand_refundable)
+	{
+		if (has_depot_job() || second_hand_price <= 0)
+		{
+			return 0;
+		}
+		player_t *seller = welt->get_player(second_hand_seller_nr);
+		player_t *owner = get_owner();
+		if (seller == NULL || seller == owner || seller->check_solvency() == player_t::in_liquidation)
+		{
+			return 0;
+		}
+		return seller->can_afford(second_hand_price) ? second_hand_price : 0;
+	}
+
+	if (!has_driven && calc_sale_value() == desc->get_value())
+	{
+		return desc->get_value();
+	}
+
+	return 0;
+}
+
+
+void vehicle_t::set_second_hand_purchase(sint64 price, uint8 seller_nr, const koord3d &return_depot)
+{
+	second_hand_price = price;
+	second_hand_seller_nr = seller_nr;
+	second_hand_return_depot = return_depot;
+	second_hand_refundable = true;
+}
+
+
+void vehicle_t::clear_second_hand_purchase()
+{
+	second_hand_refundable = false;
+	second_hand_price = 0;
+	second_hand_seller_nr = PLAYER_UNOWNED;
+	second_hand_return_depot = koord3d::invalid;
+}
+
+
+sint64 vehicle_t::calc_delivery_cost(const koord3d &from, const koord3d &to) const
+{
+	if (from == koord3d::invalid || to == koord3d::invalid)
+	{
+		return 0;
+	}
+	const uint32 tiles = shortest_distance(from.get_2d(), to.get_2d());
+	if (tiles == 0 || desc == NULL)
+	{
+		return 0;
+	}
+	const uint32 meters = tiles * (uint32)welt->get_settings().get_meters_per_tile();
+	const uint32 km = (meters + 999u) / 1000u;
+	const sint64 running_cost = get_running_cost(welt);
+	const uint32 divider = welt->get_settings().get_fuel_unit_cost_divider();
+	const sint64 fuel_cost = divider > 0
+		? ((sint64)desc->get_fuel_cost_per_unit() * desc->get_fuel_per_km()) / divider
+		: 0;
+	return (running_cost + fuel_cost) * (sint64)km;
 }
 
 
@@ -3594,7 +3707,13 @@ ribi_t::ribi vehicle_t::get_next_90direction() const {
 
 bool vehicle_t::check_way_constraints(const weg_t &way) const
 {
-	return missing_way_constraints_t(desc->get_way_constraints(), way.get_way_constraints()).check_next_tile();
+	const uint8 mode = desc->get_mode_index(cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type());
+	way_constraints_of_vehicle_t constraints = desc->get_way_constraints();
+	if (mode != 0xFF)
+	{
+		constraints = desc->get_way_constraints(mode);
+	}
+	return missing_way_constraints_t(constraints, way.get_way_constraints()).check_next_tile();
 }
 
 bool vehicle_t::check_access(const weg_t* way) const
@@ -4297,6 +4416,9 @@ sint64 vehicle_t::get_replenishment_duration() const
 
 void vehicle_t::maintain()
 {
+	// A vehicle that has been worked on is no longer unused.
+	clear_second_hand_purchase();
+
 	// Do not call replenish() recursively as this will trigger the wait
 	km_since_last_replenish = 0;
 
@@ -4331,6 +4453,9 @@ bool vehicle_t::overhaul(convoi_t *context)
 		// hold the convoy in the depot (urgent maintenance) or continue.
 		return false;
 	}
+
+	// A vehicle that has been overhauled is no longer unused.
+	clear_second_hand_purchase();
 
 	// Do not call maintain() recursively as this will trigger the wait
 	km_since_last_replenish = 0;
@@ -4548,12 +4673,84 @@ bool vehicle_t::is_wear_affecting_vehicle() const
 	return km_since_last_overhaul > desc->get_availability_decay_start_km();
 }
 
+void vehicle_t::step_km(uint32 km)
+{
+	km_since_new += km;
+	km_since_last_overhaul += km;
+	km_since_last_maintenance += km;
+
+	// Only the first consumable mode has a replenishment counter. Diesel range
+	// therefore falls only while the consist runs on diesel, and battery range
+	// only while it runs on battery.
+	const uint8 tracked = desc->get_tracked_consumable_mode();
+	if (tracked == 0xFF)
+	{
+		return;
+	}
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	if (desc->get_mode_index(mode) == tracked)
+	{
+		km_since_last_replenish += km;
+	}
+}
+
+// Recharge a battery from the electrified way at the same rate as a depot
+// replenishment: the full range over replenishment_seconds.
+void vehicle_t::recharge_battery(uint32 ticks)
+{
+	if (cnv == NULL || !cnv->is_using_electric_power())
+	{
+		return;
+	}
+	if (desc->get_tracked_consumable_engine_type() != vehicle_desc_t::battery)
+	{
+		return;
+	}
+	const uint16 range = desc->get_range();
+	if (range == 0 || km_since_last_replenish == 0)
+	{
+		recharge_ticks = 0;
+		return;
+	}
+	const weg_t *const way = get_weg();
+	if (way == NULL || !way->is_electrified())
+	{
+		return;
+	}
+	const sint64 replenishment_ticks = welt->get_seconds_to_ticks(desc->get_replenishment_seconds());
+	if (replenishment_ticks <= 0)
+	{
+		km_since_last_replenish = 0;
+		recharge_ticks = 0;
+		return;
+	}
+	const uint32 ticks_per_km = (uint32)max((sint64)1, replenishment_ticks / (sint64)range);
+	recharge_ticks += ticks;
+	while (recharge_ticks >= ticks_per_km && km_since_last_replenish > 0)
+	{
+		recharge_ticks -= ticks_per_km;
+		--km_since_last_replenish;
+	}
+	if (km_since_last_replenish == 0)
+	{
+		recharge_ticks = 0;
+	}
+}
+
 uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
 {
 	// This is called whenever a vehicle travels 1km
 
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	const uint8 mode_index = desc->get_mode_index(mode);
+	if (mode_index == 0xFF)
+	{
+		// This vehicle is being hauled; it supplies no traction or fuel.
+		return 0;
+	}
+
 	// First, get the base fuel consumption at the calibration speed
-	const uint32 base_fuel_consumption = desc->get_fuel_per_km();
+	const uint32 base_fuel_consumption = desc->get_fuel_per_km(mode_index);
 
 	if (base_fuel_consumption == 0 || cnv->get_akt_speed() == 0)
 	{
@@ -4561,7 +4758,7 @@ uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
 		return 0;
 	}
 
-	const uint32 calibration_speed = desc->get_calibration_speed();
+	const uint32 calibration_speed = desc->get_calibration_speed(mode_index);
 
 	const uint32 current_speed_kmh = speed_to_kmh(cnv->get_akt_speed());
 
@@ -4601,7 +4798,7 @@ uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
 	// The second part of the calculation: adjust for power output if not accenerating
 
 	const uint32 max_physical_speed_with_current_load = (uint32)max_physical_speed_kmh;
-	const uint32 adjusted_speed = max(current_speed_kmh, desc->get_cut_off_speed());
+	const uint32 adjusted_speed = max(current_speed_kmh, desc->get_cut_off_speed(mode_index));
 
 	const uint32 promille_proportion = (adjusted_speed * 1000u) / max_physical_speed_with_current_load;
 	const uint32 power_adjusted_fuel_consumption = (speed_adjusted_fuel_consumption * promille_proportion) / 1000u;
@@ -4625,7 +4822,9 @@ void vehicle_t::book_fuel_consumption()
 {
 	// For battery traction, this is the electricity cost scaled up by the
 	// battery round-trip efficiency (vehicle_desc_t::get_fuel_cost_per_unit).
-	const sint64 fuel_cost_per_unit = desc->get_fuel_cost_per_unit();
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	const uint8 mode_index = desc->get_mode_index(mode);
+	const sint64 fuel_cost_per_unit = mode_index == 0xFF ? 0 : desc->get_fuel_cost_per_unit(mode_index);
 	const sint64 fuel_cost = -(fuel_cost_per_unit * fuel_used_this_trip) / welt->get_settings().get_fuel_unit_cost_divider();
 
 	cnv->book(fuel_cost, convoi_t::CONVOI_OPERATIONS);
@@ -4718,36 +4917,41 @@ bool vehicle_t::desc_matches_rule(const vehicle_desc_t *desc, uint8 catg_index, 
 		return false;
 	}
 
-	// A rule engine_type of MAX_TRACTION_TYPE means "any engine".
-	if (vde.engine_type != vehicle_desc_t::MAX_TRACTION_TYPE
-		&& vde.engine_type != desc->get_engine_type())
-	{
-		return false;
-	}
-
-	return vde.min_catering <= desc->get_catering_level() && vde.max_catering >= desc->get_catering_level() &&
-
+	if (!(vde.min_catering <= desc->get_catering_level() && vde.max_catering >= desc->get_catering_level() &&
 		vde.min_brake_force <= desc->get_brake_force() && vde.max_brake_force >= desc->get_brake_force() &&
-		vde.min_range <= desc->get_range() && vde.max_range >= desc->get_range() &&
-		vde.min_power <= desc->get_power() && vde.max_power >= desc->get_power() &&
-		vde.min_tractive_effort <= desc->get_tractive_effort() && vde.max_tractive_effort >= desc->get_tractive_effort() &&
-		vde.min_topspeed <= desc->get_topspeed() && vde.max_topspeed >= desc->get_topspeed() &&
-
 		vde.min_weight <= desc->get_weight() && vde.max_weight >= desc->get_weight() &&
 		// Axle load must lie within the allowed window. (The original compared
 		// max_axle_load <= axle_load and never consulted min_axle_load, which
 		// also broke the rule editor's attainability check.)
 		vde.min_axle_load <= desc->get_axle_load() && vde.max_axle_load >= desc->get_axle_load() &&
-
 		vde.min_capacity <= desc->get_total_capacity() && vde.max_capacity >= desc->get_total_capacity() &&
-
 		vde.min_running_cost <= desc->get_running_cost() && vde.max_running_cost >= desc->get_running_cost() &&
 		vde.min_fixed_cost <= desc->get_fixed_cost() && vde.max_fixed_cost >= desc->get_fixed_cost() &&
-
-		vde.min_fuel_per_km <= desc->get_fuel_per_km() && vde.max_fuel_per_km >= desc->get_fuel_per_km() &&
-
 		vde.min_staff_hundredths <= desc->get_total_staff_hundredths() && vde.max_staff_hundredths >= desc->get_total_staff_hundredths() &&
-		vde.min_drivers <= desc->get_total_drivers() && vde.max_drivers >= desc->get_total_drivers();
+		vde.min_drivers <= desc->get_total_drivers() && vde.max_drivers >= desc->get_total_drivers()))
+	{
+		return false;
+	}
+
+	// A rule engine_type of MAX_TRACTION_TYPE means "any engine". The
+	// performance bounds apply when any one traction mode meets all of them.
+	for (uint8 mode = 0; mode < desc->get_traction_mode_count(); mode++)
+	{
+		if (vde.engine_type != vehicle_desc_t::MAX_TRACTION_TYPE
+			&& vde.engine_type != (uint8)desc->get_engine_type(mode))
+		{
+			continue;
+		}
+		if (vde.min_range <= desc->get_range(mode) && vde.max_range >= desc->get_range(mode)
+			&& vde.min_power <= desc->get_power(mode) && vde.max_power >= desc->get_power(mode)
+			&& vde.min_tractive_effort <= desc->get_tractive_effort(mode) && vde.max_tractive_effort >= desc->get_tractive_effort(mode)
+			&& vde.min_topspeed <= desc->get_topspeed(mode) && vde.max_topspeed >= desc->get_topspeed(mode)
+			&& vde.min_fuel_per_km <= desc->get_fuel_per_km(mode) && vde.max_fuel_per_km >= desc->get_fuel_per_km(mode))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 

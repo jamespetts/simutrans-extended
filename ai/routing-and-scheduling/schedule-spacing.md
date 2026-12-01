@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6c404918c3 (2026-11-27); save conversion @ ex-15 @ 55c91fcd7b (2026-11-27); ex-15 @ 4d9aeccb6e plus working-tree trigger wait and round-trip timing changes (2026-11-27)
+verified: ex-15 @ 6c404918c3 (2026-11-27); save conversion @ ex-15 @ 55c91fcd7b (2026-11-27); ex-15 @ 4d9aeccb6e plus working-tree trigger wait and round-trip timing changes (2026-11-27); spacing label and unit @ ce97f6a556 (2026-11-30)
 ---
 # Schedule spacing
 
@@ -54,9 +54,9 @@ the spacing and the measured round-trip time is in
   `unique_entry_id`; the shift is copied with the entry.
 - The schedule editing window (`schedule_gui_t`) exposes spacing only for a line schedule, not
   for a convoy schedule: the controls are built when `cnv.is_bound()` is false. The label is
-  "Spacing (departures/year)" and the number input uses a step of 12, which is one departure per
-  month; the adjacent clock label shows `ticks_per_world_month * 12 / spacing` converted to a
-  clock time.
+  "Spacing (departures/month)"; the stored `spacing` is departures per year, and the number input
+  shows hundredths of a departure per month with a step of 0.10. The adjacent clock label shows
+  `ticks_per_world_month * 12 / spacing` converted to a clock time.
 - The shift control is built when `spacing_shift_mode` is not `SPACING_SHIFT_DISABLED`. The
   same-shift button is built only when the mode is `SPACING_SHIFT_PER_STOP`. The handlers are
   the `numimp_spacing` and `numimp_spacing_shift` cases in `schedule_gui_t::action_triggered`.

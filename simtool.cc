@@ -11369,6 +11369,289 @@ bool tool_change_depot_t::init( player_t *player )
 			}
 			break;
 		}
+		case 'h': { // put a loose vehicle and its compulsory companions up for sale
+			int index = 0;
+			sint64 price = 0;
+			if (sscanf(p, "%d,%lld", &index, &price) != 2 || price < 0)
+			{
+				break;
+			}
+			vehicle_t *clicked = NULL;
+			int current = 0;
+			for (vehicle_t *const v : depot->get_vehicle_list())
+			{
+				if (current++ == index)
+				{
+					clicked = v;
+					break;
+				}
+			}
+			if (clicked == NULL || welt->get_second_hand_market() == NULL)
+			{
+				break;
+			}
+			vector_tpl<vehicle_t *> group;
+			if (!depot->get_vehicle_group_for_sale(clicked, group))
+			{
+				break;
+			}
+			for (vehicle_t *const v : group)
+			{
+				depot->get_vehicle_list().remove(v);
+				depot->remove_vehicle_from_maintenance_queue(v);
+				v->set_pos(koord3d::invalid);
+				v->clear_second_hand_purchase();
+			}
+			for (vehicle_t *const v : group)
+			{
+				const sint64 asking_price = v == clicked ? price : v->calc_sale_value();
+				welt->get_second_hand_market()->list_vehicle(v, player, asking_price, depot->get_pos(), second_hand_player, 0);
+			}
+			depot->update_win();
+			break;
+		}
+
+		case 'j': { // withdraw a vehicle and its compulsory companions from sale
+			const uint32 listing_id = (uint32)atoi(p);
+			if (welt->get_second_hand_market() == NULL)
+			{
+				break;
+			}
+			second_hand_listing_t *const listing = welt->get_second_hand_market()->find_listing(listing_id);
+			if (listing == NULL || listing->seller_nr != player->get_player_nr() || listing->origin_depot != depot->get_pos())
+			{
+				break;
+			}
+			vector_tpl<second_hand_listing_t *> coupled;
+			welt->get_second_hand_market()->get_coupled_listings(listing, coupled);
+			vector_tpl<vehicle_t *> vehicles;
+			for (second_hand_listing_t *const coupled_listing : coupled)
+			{
+				if (coupled_listing->vehicle != NULL)
+				{
+					vehicles.append(coupled_listing->vehicle);
+				}
+			}
+			for (second_hand_listing_t *const coupled_listing : coupled)
+			{
+				welt->get_second_hand_market()->remove_listing(coupled_listing, false);
+			}
+			for (vehicle_t *const vehicle : vehicles)
+			{
+				vehicle->set_pos(depot->get_pos());
+				depot->get_vehicle_list().append(vehicle);
+			}
+			depot->update_win();
+			break;
+		}
+
+		case 'k': { // change the asking price of a listed vehicle
+			uint32 listing_id = 0;
+			sint64 price = 0;
+			if (sscanf(p, "%u,%lld", &listing_id, &price) != 2 || price < 0 || welt->get_second_hand_market() == NULL)
+			{
+				break;
+			}
+			second_hand_listing_t *const listing = welt->get_second_hand_market()->find_listing(listing_id);
+			if (listing != NULL && listing->seller_nr == player->get_player_nr()
+				&& listing->origin_depot == depot->get_pos() && listing->source == second_hand_player)
+			{
+				listing->price = price;
+				depot->update_win();
+			}
+			break;
+		}
+
+		case 'H': { // buy a second-hand vehicle and its compulsory companions from the market
+			depot->clear_command_pending();
+			uint32 listing_id = 0;
+			char action = 'a';
+			if (sscanf(p, "%u,%c", &listing_id, &action) < 1 || welt->get_second_hand_market() == NULL)
+			{
+				break;
+			}
+			second_hand_market_t *const market = welt->get_second_hand_market();
+			second_hand_listing_t *const listing = market->find_listing(listing_id);
+			if (listing == NULL || listing->vehicle == NULL)
+			{
+				break;
+			}
+			player_t *const seller = welt->get_player(listing->seller_nr);
+			if (seller == NULL || seller == player)
+			{
+				break;
+			}
+
+			vector_tpl<second_hand_listing_t *> coupled;
+			if (!market->get_coupled_listings(listing, coupled) || coupled.get_count() == 0)
+			{
+				break;
+			}
+
+			bool valid = true;
+			sint64 total_cost = 0;
+			for (second_hand_listing_t *const coupled_listing : coupled)
+			{
+				vehicle_t *const vehicle = coupled_listing->vehicle;
+				if (vehicle == NULL)
+				{
+					valid = false;
+					break;
+				}
+				const vehicle_desc_t *const desc = vehicle->get_desc();
+				if (desc == NULL || desc->get_waytype() != depot->get_wegtyp()
+					|| (desc->get_power() > 0 && (desc->get_traction_type() & depot->get_traction_types()) == 0)
+					|| coupled_listing->seller_nr != listing->seller_nr
+					|| coupled_listing->origin_depot != listing->origin_depot)
+				{
+					valid = false;
+					break;
+				}
+				total_cost += coupled_listing->price;
+				total_cost += vehicle->calc_delivery_cost(coupled_listing->origin_depot, depot->get_pos());
+				if (vehicle->get_is_mothballed())
+				{
+					total_cost += welt->calc_adjusted_monthly_figure(vehicle->get_fixed_cost(welt));
+				}
+			}
+			if (!valid || !player->can_afford(total_cost))
+			{
+				break;
+			}
+
+			const uint32 added_count = coupled.get_count();
+			if (cnv.is_bound())
+			{
+				if (cnv->get_vehicle_count() + added_count > depot->get_max_convoi_length())
+				{
+					break;
+				}
+			}
+			else if (added_count > depot->get_max_convoi_length())
+			{
+				break;
+			}
+
+			const koord3d origin_depot = listing->origin_depot;
+			const vehicle_desc_t *const group_front = coupled.front()->vehicle->get_desc();
+			const vehicle_desc_t *const group_rear = coupled.back()->vehicle->get_desc();
+
+			// The group must fit the free end of the existing Convoy.
+			if (cnv.is_bound())
+			{
+				const vehicle_t *const end_vehicle = action == 'i' ? cnv->get_vehicle(0) : cnv->get_vehicle(cnv->get_vehicle_count() - 1);
+				if (end_vehicle == NULL)
+				{
+					break;
+				}
+				const bool fits = action == 'i'
+					? group_rear->can_lead(end_vehicle->get_desc()) && end_vehicle->get_desc()->can_follow(group_rear)
+					: group_front->can_follow(end_vehicle->get_desc()) && end_vehicle->get_desc()->can_lead(group_front);
+				if (!fits)
+				{
+					break;
+				}
+			}
+			else if (convoihandle_t::is_exhausted())
+			{
+				if (is_local_execution())
+				{
+					create_win(new news_img("Convoi handles exhausted!"), w_time_delete, magic_none);
+				}
+				break;
+			}
+			else if (!group_front->can_follow(NULL))
+			{
+				// A new convoy starts with the front of the set.
+				break;
+			}
+
+			// The members must be able to follow one another in chain order.
+			bool compatible = true;
+			for (uint32 i = 0; i + 1 < coupled.get_count(); i++)
+			{
+				const vehicle_desc_t *const current = coupled[i]->vehicle->get_desc();
+				const vehicle_desc_t *const next = coupled[i + 1]->vehicle->get_desc();
+				if (!current->can_lead(next) || !next->can_follow(current))
+				{
+					compatible = false;
+					break;
+				}
+			}
+			if (!compatible)
+			{
+				break;
+			}
+
+			vector_tpl<vehicle_t *> vehicles;
+			vector_tpl<sint64> prices;
+			for (second_hand_listing_t *const coupled_listing : coupled)
+			{
+				vehicles.append(coupled_listing->vehicle);
+				prices.append(coupled_listing->price);
+			}
+			for (second_hand_listing_t *const coupled_listing : coupled)
+			{
+				market->remove_listing(coupled_listing, false);
+			}
+
+			if (!cnv.is_bound())
+			{
+				cnv = depot->add_convoi(is_local_execution());
+				cnv->set_name(group_front->get_name());
+				cnv->set_livery_scheme_index(livery_scheme_index);
+				player->book_convoi_number(1, group_front->get_waytype());
+			}
+
+			// Insert the group in front of the existing Convoy by adding its
+			// members in reverse, so that the chain order is preserved.
+			const bool infront = action == 'i';
+			for (uint32 n = 0; n < vehicles.get_count(); n++)
+			{
+				const uint32 i = infront ? vehicles.get_count() - n - 1 : n;
+				vehicle_t *const vehicle = vehicles[i];
+				const vehicle_desc_t *const desc = vehicle->get_desc();
+				const sint64 sale_price = prices[i];
+				const sint64 delivery_cost = vehicle->calc_delivery_cost(origin_depot, depot->get_pos());
+
+				vehicle->set_owner(player);
+				if (vehicle->get_is_mothballed())
+				{
+					// A mothballed vehicle is returned to service on purchase; the
+					// buyer pays the same one month's fixed maintenance as an
+					// ordinary un-mothball transition.
+					vehicle->un_mothball();
+				}
+				vehicle->set_pos(depot->get_pos());
+				vehicle->set_second_hand_purchase(sale_price, seller->get_player_nr(), origin_depot);
+
+				player->book_new_vehicle(-sale_price, depot->get_pos().get_2d(), desc->get_waytype());
+				player->book_vehicle_number(1, desc->get_waytype());
+				seller->book_new_vehicle(sale_price, depot->get_pos().get_2d(), desc->get_waytype());
+				seller->book_vehicle_number(-1, desc->get_waytype());
+				if (delivery_cost > 0)
+				{
+					player->book_running_costs(-delivery_cost, desc->get_waytype());
+				}
+
+				cbuffer_t message;
+				char price[128];
+				money_to_string(price, (double)sale_price / 100.0);
+				message.printf(translator::translate("%s sold %s to %s for %s."),
+					seller->get_name(), translator::translate(desc->get_name()), player->get_name(), price);
+				// General message visible to every player, coloured with the
+				// selling player's colour.
+				welt->get_message()->add_message(message, depot->get_pos().get_2d(), message_t::general,
+					color_idx_to_rgb(seller->get_player_color1() + env_t::gui_player_color_dark));
+
+				depot->append_vehicle(cnv, vehicle, infront, is_local_execution());
+			}
+
+			depot->clear_command_pending();
+			depot->update_win();
+			break;
+		}
+
 		case 'p':   // prioritise a Consist's maintenance
 		case 'P': { // deprioritise a Consist's maintenance
 			if (cnv.is_bound()) {
@@ -11382,12 +11665,16 @@ bool tool_change_depot_t::init( player_t *player )
 			}
 			break;
 		}
-		case 'a':   // append a vehicle
-		case 'i':   // insert a vehicle in front
+		case 'a':   // append a vehicle, reusing loose stock when possible
+		case 'i':   // insert a vehicle in front, reusing loose stock when possible
+		case 'A':   // append a new vehicle, ignoring loose stock
+		case 'I':   // insert a new vehicle in front, ignoring loose stock
 		case 's':   // sells a vehicle
 		case 'u':   // Upgrades a vehicle
 		case 'r':   // removes a vehicle (assumes a valid depot)
 		case 'R': { // removes all vehicles to end (assumes a valid depot)
+			const bool force_new = (tool == 'A' || tool == 'I');
+			const char base_tool = (tool == 'A') ? 'a' : (tool == 'I') ? 'i' : tool;
 			if(  tool=='r'  ||  tool=='R'  ) {
 				// test may fail after double-click on the button:
 				// two remove cmds are sent, only the first will remove, the second should not trigger assertion failure
@@ -11430,7 +11717,7 @@ bool tool_change_depot_t::init( player_t *player )
 					slist_tpl<const vehicle_desc_t *>new_vehicle_info;
 					const vehicle_desc_t *start_info = info;
 
-					if(tool!='a') {
+					if(base_tool!='a') {
 						// start of composition
 						while(  info->get_leader_count() == 1  &&  info->get_leader(0) != NULL  &&  !new_vehicle_info.is_contained(info)  ) {
 							info = info->get_leader(0);
@@ -11440,7 +11727,7 @@ bool tool_change_depot_t::init( player_t *player )
 					}
 					while(info) {
 						new_vehicle_info.append( info );
-						if(info->get_trailer_count()!=1  ||  (tool=='i'  &&  info==start_info) || tool == 'u'   ||  new_vehicle_info.is_contained(info->get_trailer(0)))
+						if(info->get_trailer_count()!=1  ||  (base_tool=='i'  &&  info==start_info) || tool == 'u'   ||  new_vehicle_info.is_contained(info->get_trailer(0)))
 						{
 							// Auto-complete: not used for upgrading.
 							break;
@@ -11462,7 +11749,7 @@ bool tool_change_depot_t::init( player_t *player )
 						info = new_vehicle_info.front();
 						if(  !info->is_available(welt->get_timeline_year_month())  &&  !welt->get_settings().get_allow_buying_obsolete_vehicles()  ) {
 							// only allow append/insert, if in depot do not create new obsolete vehicles
-							if(  !depot->find_oldest_newest(info, true)  ) {
+							if(  force_new  ||  !depot->find_oldest_newest(info, true)  ) {
 								// just fail silent
 								return false;
 							}
@@ -11489,10 +11776,11 @@ bool tool_change_depot_t::init( player_t *player )
 
 							for(  unsigned i=0;  i<new_vehicle_info.get_count();  i++  ) {
 								// insert/append needs reverse order
-								unsigned nr = (tool=='i') ? new_vehicle_info.get_count()-i-1 : i;
-								// We add the oldest vehicle - newer stay for selling
+								unsigned nr = (base_tool=='i') ? new_vehicle_info.get_count()-i-1 : i;
+								// We add the oldest vehicle - newer stay for selling.
+								// The new-vehicle commands skip the stock reuse.
 								const vehicle_desc_t* vb = new_vehicle_info.at(nr);
-								vehicle_t* veh = depot->find_oldest_newest(vb, true);
+								vehicle_t* veh = force_new ? NULL : depot->find_oldest_newest(vb, true);
 								if (veh == NULL && tool != 'u')
 								{
 									// If there are no matching vehicles in the depot,
@@ -11517,7 +11805,7 @@ bool tool_change_depot_t::init( player_t *player )
 								}
 								else
 								{
-									depot->append_vehicle(cnv, veh, tool=='i', is_local_execution());
+									depot->append_vehicle(cnv, veh, base_tool=='i', is_local_execution());
 								}
 							}
 						}

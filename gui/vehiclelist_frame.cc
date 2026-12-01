@@ -641,7 +641,7 @@ void vehiclelist_frame_t::fill_list()
 						}
 						break;
 					default:
-						if (((uint8)veh->get_engine_type()+1) != engine_filter.get_selection()-1) {
+						if (!veh->has_traction_mode((vehicle_desc_t::engine_t)(engine_filter.get_selection() - 2))) {
 							continue;
 						}
 						break;
@@ -726,7 +726,7 @@ void vehiclelist_frame_t::fill_list()
 					}
 					break;
 				default:
-					if (((uint8)veh->get_engine_type()+1) != engine_filter.get_selection()-1) {
+					if (!veh->has_traction_mode((vehicle_desc_t::engine_t)(engine_filter.get_selection() - 2))) {
 						continue;
 					}
 					break;

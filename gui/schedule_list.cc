@@ -55,6 +55,50 @@
 #include "halt_info.h"
 #include "line_color_gui.h"
 
+
+// A Fleet tab depot row that owns a tooltip buffer. gui_label_t stores only
+// the tooltip pointer, so the component that shows a dynamic tooltip must own
+// the text. Used for the per-slot breakdown rows.
+class gui_fleet_detail_label_t : public gui_label_buf_t
+{
+	cbuffer_t tooltip_buffer;
+
+public:
+	gui_fleet_detail_label_t(PIXVAL color = SYSCOL_TEXT, gui_label_t::align_t align = gui_label_t::left) :
+		gui_label_buf_t(color, align)
+	{
+	}
+
+	void set_detail_tooltip(const char *text)
+	{
+		tooltip_buffer.clear();
+		if (text != NULL && text[0] != '\0')
+		{
+			tooltip_buffer.append(text);
+			set_tooltip(tooltip_buffer.get_str());
+		}
+		else
+		{
+			set_tooltip(NULL);
+		}
+	}
+};
+
+
+// True when the vehicle can fill at least one alternative of the slot.
+static bool vehicle_matches_depot_slot(const vehicle_t *v, const consist_order_element_t &element)
+{
+	for (uint32 a = 0; a < element.get_count(); a++)
+	{
+		if (v->matches_consist_order_element(element, a))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+
 void schedule_list_gui_t::register_fleet_label(gui_label_t *label)
 {
 	if (label != NULL)
@@ -1333,8 +1377,14 @@ void schedule_list_gui_t::draw(scr_coord pos, scr_size size)
 		else if (info_tabs.get_active_tab_index() == TAB_FLEET)
 		{
 			// Keep the Fleet tab live without overwriting a control that the
-			// player is editing.
-			update_fleet_tab(false);
+			// player is editing. Rebuilding the per-slot rows is more expensive
+			// than a repaint, so do it at most once per second.
+			const uint32 now_ms = dr_time();
+			if (now_ms - fleet_last_update_ms >= 1000)
+			{
+				fleet_last_update_ms = now_ms;
+				update_fleet_tab(false);
+			}
 		}
 		else if (info_tabs.get_active_tab_index() == TAB_DEPOTS)
 		{
@@ -2375,47 +2425,96 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 			}
 		}
 		uint16 available = 0;
+		vector_tpl<vehicle_t *> available_vehicles;
+		vector_tpl<vehicle_t *> maintenance_vehicles;
 		for (auto const v : dep->get_vehicle_list())
 		{
 			monthly_fixed += v->get_fixed_cost(welt);
 			if ((!v->has_depot_job() || v->is_depot_job_complete()) && v->get_depot_release_time() <= now)
 			{
 				available++;
+				available_vehicles.append(v);
+			}
+			else if (v->has_depot_job() && !v->is_depot_job_complete())
+			{
+				maintenance_vehicles.append(v);
 			}
 		}
+		for (auto const c : dep->get_under_maintenance())
+		{
+			if (!c.is_bound())
+			{
+				continue;
+			}
+			for (uint8 vi = 0; vi < c->get_vehicle_count(); vi++)
+			{
+				vehicle_t *v = c->get_vehicle(vi);
+				if (v != NULL)
+				{
+					maintenance_vehicles.append(v);
+				}
+			}
+		}
+
 		uint16 consists = 0;
+		uint16 required_slots = 0;
+		uint16 first_missing_slot = 0;
+		uint16 min_required_match = 65535;
+		vector_tpl<uint16> slot_available;
+		vector_tpl<uint16> slot_maintenance;
 		if (has_order)
 		{
 			const consist_order_t &order = sch->get_consist_order(entry_id);
 			const uint16 slots = (uint16)order.get_count();
-			uint16 min_match = 65535;
 			for (uint16 s = 0; s < slots; s++)
 			{
-				uint16 match = 0;
-				for (auto const v : dep->get_vehicle_list())
+				const consist_order_element_t &element = order.get_order(s);
+				uint16 match_available = 0;
+				for (auto const v : available_vehicles)
 				{
-					if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
+					if (vehicle_matches_depot_slot(v, element))
 					{
-						continue;
-					}
-					for (uint8 a = 0; a < order.get_order(s).get_count(); a++)
-					{
-						if (v->matches_consist_order_element(order.get_order(s), a))
-						{
-							match++;
-							break;
-						}
+						match_available++;
 					}
 				}
-				min_match = min(min_match, match);
+				uint16 match_maintenance = 0;
+				for (auto const v : maintenance_vehicles)
+				{
+					if (vehicle_matches_depot_slot(v, element))
+					{
+						match_maintenance++;
+					}
+				}
+				slot_available.append(match_available);
+				slot_maintenance.append(match_maintenance);
+				if (!element.is_optional())
+				{
+					required_slots++;
+					min_required_match = min(min_required_match, match_available);
+					if (match_available + match_maintenance == 0 && first_missing_slot == 0)
+					{
+						first_missing_slot = s + 1;
+					}
+				}
 			}
-			if (slots > 0 && min_match != 65535)
+			if (required_slots > 0 && min_required_match != 65535)
 			{
-				consists = min(min_match, available / slots);
+				consists = min(min_required_match, available / required_slots);
+			}
+			else if (required_slots == 0)
+			{
+				// Every slot is optional. One vehicle per consist is the upper
+				// bound; the runtime solver applies the coupling and power rules.
+				consists = available;
 			}
 			pool_consists += consists;
 		}
-		gui_label_buf_t *row = cont_fleet_depots.new_component<gui_label_buf_t>();
+
+		gui_aligned_container_t *block = cont_fleet_depots.new_component<gui_aligned_container_t>();
+		block->set_table_layout(2, 0);
+		block->set_spacing(scr_size(D_H_SPACE, 1));
+
+		gui_label_buf_t *row = block->new_component_span<gui_label_buf_t>(2);
 		fleet_depot_rows.append(row);
 		row->init(has_order ? SYSCOL_TEXT : SYSCOL_BUTTON_TEXT_DISABLED, gui_label_t::left);
 		row->buf().printf("%s: %s, %d under maintenance, %d pool (%d available), up to %d consist(s)",
@@ -2425,6 +2524,137 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 		if (!has_order)
 		{
 			row->set_tooltip("This depot has no departure consist order. Add one on the depot's schedule entry to re-form trains here.");
+		}
+		else
+		{
+			gui_fleet_detail_label_t *status = block->new_component_span<gui_fleet_detail_label_t>(2);
+			if (required_slots == 0)
+			{
+				status->buf().append(translator::translate("The order has no required slots."));
+				status->set_color(SYSCOL_TEXT_WEAK);
+			}
+			else if (first_missing_slot == 0 && min_required_match > 0)
+			{
+				status->buf().append(translator::translate("All required slots can be filled now."));
+				status->set_color(SYSCOL_TEXT);
+			}
+			else if (first_missing_slot == 0)
+			{
+				status->buf().append(translator::translate("All required slots can be filled when maintenance finishes."));
+				status->set_color(SYSCOL_TEXT_WEAK);
+			}
+			else
+			{
+				status->buf().printf(translator::translate("First required slot without a matching vehicle: %u"), (unsigned)first_missing_slot);
+				status->set_color(COL_DANGER);
+			}
+			status->update();
+
+			const consist_order_t &order = sch->get_consist_order(entry_id);
+			for (uint16 s = 0; s < (uint16)order.get_count(); s++)
+			{
+				const consist_order_element_t &element = order.get_order(s);
+				gui_fleet_detail_label_t *slot_label = block->new_component<gui_fleet_detail_label_t>();
+				slot_label->buf().printf(translator::translate("Slot %u"), (unsigned)(s + 1));
+				const uint8 catg = element.get_catg_index();
+				if (catg != goods_manager_t::INDEX_NONE && catg < goods_manager_t::get_max_catg_index())
+				{
+					slot_label->buf().printf(" (%s)", translator::translate(goods_manager_t::get_info_catg_index(catg)->get_catg_name()));
+				}
+				if (element.is_optional())
+				{
+					slot_label->buf().printf(" (%s)", translator::translate("optional"));
+				}
+				slot_label->update();
+
+				gui_fleet_detail_label_t *slot_count = block->new_component<gui_fleet_detail_label_t>(SYSCOL_TEXT, gui_label_t::right);
+				slot_count->buf().printf(translator::translate("%u available, %u in maintenance"), (unsigned)slot_available[s], (unsigned)slot_maintenance[s]);
+				slot_count->update();
+
+				cbuffer_t tip;
+				bool first_name = true;
+				if (slot_available[s] > 0)
+				{
+					tip.printf("%s: ", translator::translate("Available"));
+					for (auto const v : available_vehicles)
+					{
+						if (vehicle_matches_depot_slot(v, element))
+						{
+							if (!first_name)
+							{
+								tip.append(", ");
+							}
+							tip.append(translator::translate(v->get_desc()->get_name()));
+							first_name = false;
+						}
+					}
+				}
+				if (slot_maintenance[s] > 0)
+				{
+					if (tip.len() > 0)
+					{
+						tip.append("\n");
+					}
+					tip.printf("%s: ", translator::translate("In maintenance"));
+					first_name = true;
+					for (auto const v : maintenance_vehicles)
+					{
+						if (vehicle_matches_depot_slot(v, element))
+						{
+							if (!first_name)
+							{
+								tip.append(", ");
+							}
+							tip.append(translator::translate(v->get_desc()->get_name()));
+							first_name = false;
+						}
+					}
+				}
+				if (tip.len() == 0)
+				{
+					tip.append(translator::translate("No matching vehicle."));
+				}
+				slot_label->set_detail_tooltip(tip.get_str());
+				slot_count->set_detail_tooltip(tip.get_str());
+
+				PIXVAL slot_color = SYSCOL_TEXT;
+				if (slot_available[s] == 0)
+				{
+					if (slot_maintenance[s] > 0)
+					{
+						slot_color = SYSCOL_TEXT_WEAK;
+					}
+					else
+					{
+						slot_color = element.is_optional() ? SYSCOL_TEXT_INACTIVE : COL_DANGER;
+					}
+				}
+				slot_label->set_color(slot_color);
+				slot_count->set_color(slot_color);
+			}
+
+			uint16 held_here = 0;
+			cbuffer_t held_tip;
+			for (auto const c : dep->get_convoy_list())
+			{
+				if (c.is_bound() && c->get_line().is_bound() && c->get_line().get_id() == line.get_id()
+					&& c->get_state() == convoi_t::INITIAL)
+				{
+					held_here++;
+					if (held_tip.len() > 0)
+					{
+						held_tip.append("\n");
+					}
+					held_tip.append(c->get_name());
+				}
+			}
+			if (held_here > 0)
+			{
+				gui_fleet_detail_label_t *held_row = block->new_component_span<gui_fleet_detail_label_t>(2);
+				held_row->buf().printf(translator::translate("Held consists: %u"), (unsigned)held_here);
+				held_row->update();
+				held_row->set_detail_tooltip(held_tip.get_str());
+			}
 		}
 	}
 

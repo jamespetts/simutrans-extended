@@ -632,7 +632,7 @@ void existing_convoy_t::update_vehicle_summary(vehicle_summary_t &vehicle)
 	uint32 count = convoy.get_vehicle_count();
 	for (uint32 i = count; i-- > 0; )
 	{
-		vehicle.add_vehicle(*convoy.get_vehicle(i)->get_desc());
+		vehicle.add_vehicle(*convoy.get_vehicle(i)->get_desc(), convoy.get_traction_mode());
 	}
 	if (count > 0)
 	{
@@ -707,7 +707,7 @@ float32e8_t existing_convoy_t::get_force_summary(const float32e8_t &speed /* in 
 	sint32 v = speed.to_sint32();
 	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
 	{
-		force += convoy.get_vehicle(i)->get_desc()->get_effective_force_index(v);
+		force += convoy.get_vehicle(i)->get_desc()->get_effective_force_index_for_engine(v, convoy.get_traction_mode());
 	}
 	return power_index_to_power(force, welt->get_settings().get_global_force_factor_percent());
 }
@@ -719,7 +719,7 @@ float32e8_t existing_convoy_t::get_power_summary(const float32e8_t &speed /* in 
 	sint32 v = speed.to_sint32();
 	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
 	{
-		power += convoy.get_vehicle(i)->get_desc()->get_effective_power_index(v);
+		power += convoy.get_vehicle(i)->get_desc()->get_effective_power_index_for_engine(v, convoy.get_traction_mode());
 	}
 	return power_index_to_power(power, welt->get_settings().get_global_power_factor_percent());
 }

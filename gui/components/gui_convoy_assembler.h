@@ -39,6 +39,7 @@
 #define VEHICLE_FILTER_GOODS_OFFSET 2
 
 class vehicle_t;
+class second_hand_listing_t;
 
 class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listener_t
 {
@@ -46,6 +47,13 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	// The vehicle instance whose condition is shown, or NULL for a purchase-list
 	// vehicle that has no instance yet.
 	const vehicle_t *vehicle = NULL;
+	const second_hand_listing_t *second_hand_listing = NULL;
+	sint64 second_hand_delivery_cost = 0;
+	sint64 second_hand_coupled_cost = 0;
+	uint8 second_hand_coupled_count = 0;
+	// True when the specification describes a loose vehicle already in the
+	// depot's stock rather than a new purchase.
+	bool stock_vehicle = false;
 
 	// Text buffers owned by the way-constraint text areas. The text areas hold
 	// pointers to them, so they must outlive the components built by update().
@@ -66,9 +74,12 @@ public:
 
 	// NULL=clear, resale value is used only in va_sell mode. A non-NULL
 	// vehicle instance supplies the condition rows for an existing vehicle.
-	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0, uint8 availability=255, const vehicle_t *veh = NULL)
+	// A non-NULL listing supplies the market price, seller and listing date.
+	void set_vehicle(const vehicle_desc_t* v = NULL, uint8 action = 0, uint16 current_livery = 65535, sint64 resale_value=0, uint8 availability=255, const vehicle_t *veh = NULL, const second_hand_listing_t *listing = NULL, sint64 delivery_cost = 0, sint64 coupled_cost = 0, uint8 coupled_count = 0, bool stock = false)
 	{
-		veh_type = v; vehicle = veh; update(action, resale_value, current_livery, availability);
+		veh_type = v; vehicle = veh; second_hand_listing = listing; second_hand_delivery_cost = delivery_cost;
+		second_hand_coupled_cost = coupled_cost; second_hand_coupled_count = coupled_count; stock_vehicle = stock;
+		update(action, resale_value, current_livery, availability);
 	}
 
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
@@ -125,7 +136,7 @@ public:
 		// scrollpane shows a vertical scrollbar at the default window size.
 		// The reserve includes one overhaul row per configured limit: distance,
 		// time and flight cycles.
-		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 25 + D_MARGIN_BOTTOM);
+		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM);
 	}
 
 	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }
@@ -150,6 +161,8 @@ public:
 	static scr_coord get_grid(waytype_t wt);
 
 	static bool show_all;               // show available vehicles (same for all depot)
+	static bool show_new;               // show new vehicles in the purchase list
+	static bool show_second_hand;       // show second-hand vehicles in the purchase list
 	static bool show_outdated_vehicles; // shoe vehicled that production is stopped but not increase maintenance yet.
 	static bool show_obsolete_vehicles; // (same for all depot)
 
@@ -238,6 +251,8 @@ private:
 	gui_combobox_t vehicle_filter;
 
 	button_t bt_show_all;
+	button_t bt_show_new;
+	button_t bt_show_second_hand;
 	button_t bt_outdated;
 	button_t bt_obsolete;
 
@@ -254,6 +269,17 @@ private:
 	typedef ptrhashtable_tpl<vehicle_desc_t const*, gui_image_list_t::image_data_t*, N_BAGS_LARGE> vehicle_image_map;
 	vehicle_image_map vehicle_map;
 
+	// Second-hand listing behind each image-list entry.
+	ptrhashtable_tpl<gui_image_list_t::image_data_t*, second_hand_listing_t*, N_BAGS_LARGE> second_hand_map;
+
+	// Representative loose vehicle behind each stock entry. One entry is shown
+	// per vehicle type; its count badge is the number of loose vehicles.
+	ptrhashtable_tpl<gui_image_list_t::image_data_t*, vehicle_t*, N_BAGS_LARGE> stock_map;
+	// Changes when the depot's loose vehicle list changes, so the stock entries
+	// can be rebuilt after a purchase or disposal.
+	uint32 stock_signature = 0xFFFFFFFFu;
+	uint32 calc_stock_signature() const;
+
 	/**
 	 * Update the info text for the vehicle the mouse is over - if any.
 	 */
@@ -263,10 +289,24 @@ private:
 	// cache old values
 	const vehicle_desc_t *old_veh_type;
 	const vehicle_t *old_vehicle = NULL;
+	const second_hand_listing_t *old_second_hand_listing = NULL;
 	uint8 old_availability = 255;
 
 	// add a single vehicle (helper function)
 	void add_to_vehicle_list(const vehicle_desc_t *info);
+	// Apply the commodity and name filters used by the purchase list.
+	bool vehicle_matches_list_filter(const vehicle_desc_t *info) const;
+	// Add one second-hand listing to the appropriate vehicle tab.
+	void add_second_hand_to_vehicle_list(second_hand_listing_t *listing);
+	// Return the tab vector selected by the vehicle type.
+	vector_tpl<gui_image_list_t::image_data_t*> *get_vehicle_tab(const vehicle_desc_t *info);
+	// Append an image-list entry to the tab selected by the vehicle type.
+	void append_to_vehicle_tab(const vehicle_desc_t *info, gui_image_list_t::image_data_t *img_data);
+	// Insert a stock or second-hand entry beside the entries of the same type
+	// so the new, stock and second-hand versions are visible together.
+	void insert_vehicle_tab_entry(const vehicle_desc_t *info, gui_image_list_t::image_data_t *img_data);
+	// Add one entry per loose vehicle type, carrying the number in stock.
+	void add_stock_to_vehicle_list();
 
 	// for convoi image
 	void image_from_convoi_list(uint nr);

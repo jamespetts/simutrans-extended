@@ -97,6 +97,13 @@ public:
 	 */
 	void set_text(char *text, size_t max);
 
+	/**
+	 * Replaces the text in `buffer` with `text` while keeping the caret at the
+	 * same digit position. Unlike set_text(), this does not select the whole
+	 * text, so typing into a formatted number field does not overwrite it.
+	 */
+	void set_text_preserving_caret(const char *text, char *buffer, size_t max);
+
 	// text which is not yet inputed (i.e. for east asian text), assuming either native or utf8 encoding
 	void set_composition_status( char *composition, int target_start, int target_length );
 

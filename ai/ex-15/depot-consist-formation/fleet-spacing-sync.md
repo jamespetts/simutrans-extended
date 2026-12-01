@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6c404918c3 (2026-11-27)
+verified: ex-15 @ 6c404918c3 (2026-11-27); ex-15 @ ce97f6a556 (2026-11-30, Fleet tab control labels and units)
 ---
 # Depot consist formation: fleet and schedule-spacing synchronisation
 
@@ -59,12 +59,13 @@ supplies the dwell allowance.
 
 ## Fleet tab controls
 
-The Fleet tab adds:
+The Fleet tab has:
 
-1. **Spacing (departures/year).** The line's `schedule_t::spacing`, with the same step of 12 as
-   the schedule window. A clock label shows the interval. The input is enabled only when the
-   schedule contains at least one timed stop.
-2. **Frequency sets the number of consists.** The synchronisation checkbox. When it is set:
+1. **Spacing (departures/month).** The line's `schedule_t::spacing`, stored as departures per year
+   and displayed as departures per month with two decimal places, with the same step of 0.10 as the
+   schedule window. A clock label shows the interval. The input is enabled only when the schedule
+   contains at least one timed stop.
+2. **Schedule frequency sets the number of consists.** The synchronisation checkbox. When it is set:
    - the required number of Convoys is computed from the spacing and the measured round-trip
      time;
    - the Target Fleet Size is set to that number;
@@ -74,10 +75,9 @@ The Fleet tab adds:
      target for demand reasons and contradict the frequency.
    The checkbox is enabled only when the schedule has a timed stop and the spacing is non-zero.
 3. **Use the same shift at every stop.** The schedule's `same_spacing_shift` setting. When it is
-   set, the single **Shift** input applies to every schedule entry. When it is clear, the list
-   below shows one Shift input for each timed stop, and each input edits that entry's
-   `spacing_shift`.
-4. **Set spacing.** One commit through `TOOL_CHANGE_LINE` case `'f'`. The command carries the
+   set, the single shift input applies to every schedule entry. When it is clear, the list below
+   shows one shift input for each timed stop, and each input edits that entry's `spacing_shift`.
+4. **Apply spacing.** One commit through `TOOL_CHANGE_LINE` case `'f'`. The command carries the
    frequency, the same-shift setting, the line shift, the synchronisation flag and the per-stop
    shifts. The commit writes the line schedule, propagates it to the line's Convoys through
    `simlinemgmt_t::update_line()`, and then runs the synchronisation.
@@ -99,7 +99,7 @@ runs on:
 - a Convoy joining or leaving the line (`simline_t::add_convoy` / `remove_convoy`), which covers
   a promoted split portion and a Convoy that is destroyed after a join;
 - a Convoy entering a depot (`depot_t::convoi_arrived`), where the Deployed count falls;
-- the Fleet tab's Set spacing command;
+- the Fleet tab's Apply spacing command;
 - a line schedule change that is committed through the line tool, after the new schedule has
   been propagated to the Convoys.
 
@@ -183,7 +183,7 @@ set.
   count is documented above.
 - Should the Fleet tab offer a separate "dynamic allocation" mode that raises the target above
   the frequency requirement for demand, or is the frequency the sole determinant while the
-  checkbox is set? The current implementation makes the two modes mutually exclusive.
+  checkbox is set? The implementation makes the two modes mutually exclusive.
 - Should the spacing synchronisation run when a line is loaded with the flag set and no
-  month has yet elapsed? The current implementation waits for the next monthly update or an
-  explicit Set spacing.
+  month has yet elapsed? The implementation waits for the next monthly update or an
+  explicit Apply spacing.

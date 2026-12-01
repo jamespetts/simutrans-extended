@@ -348,8 +348,14 @@ private:
 	// true, if at least one vehicle of a convoi is obsolete
 	bool has_obsolete;
 
-	// true, if there is at least one engine that requires catenary
+	// true, if the consist is currently drawing electric power
 	bool is_electric;
+
+	// The active traction mode of the consist and the OR of the powered modes
+	// available from its vehicles. Both are derived from the vehicle set and the
+	// current way; they are not serialised.
+	vehicle_desc_t::engine_t traction_mode;
+	uint16 traction_types;
 
 	// True if this is on token block working and the route has been
 	// renewed during the journey.
@@ -889,8 +895,19 @@ public:
 	*/
 	inline linehandle_t get_line() const {return line;}
 
-	/* true, if electrification needed for this convoi */
-	inline bool needs_electrification() const { return is_electric; }
+	/* true, if the convoi has no non-electric powered mode */
+	inline bool needs_electrification() const { return (traction_types & ~(1 << vehicle_desc_t::electric)) == 0; }
+
+	/* The active traction mode selected for the current way. */
+	inline vehicle_desc_t::engine_t get_traction_mode() const { return traction_mode; }
+
+	inline bool is_using_electric_power() const { return traction_mode == vehicle_desc_t::electric; }
+
+	/* OR of the powered traction types available from the convoi's vehicles. */
+	uint16 get_traction_types() const;
+
+	/* Select the highest-priority mode that can run on the given way. */
+	bool select_traction_mode_for_way(const class weg_t *way);
 
 	/**
 	* set line
@@ -1122,9 +1139,6 @@ public:
 	 */
 	inline vehicle_t* get_vehicle(uint16 i) const { return vehicle[i]; }
 
-	// Returns bits of traction types that this convoy has
-	uint16 get_traction_types() const;
-
 	// Upgrades a vehicle in the convoy.
 	void upgrade_vehicle(uint16 i, vehicle_t* v);
 
@@ -1303,6 +1317,12 @@ public:
 	* Calculate the total value of the convoi as the sum of all vehicle values.
 	*/
 	sint64 calc_sale_value() const;
+
+	/**
+	* Calculate the total scrap value of the convoi as the sum of all vehicle
+	* scrap values.
+	*/
+	sint64 calc_scrap_value() const;
 
 	/**
 	* Check if this convoi has entered a depot.

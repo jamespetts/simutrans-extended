@@ -18,6 +18,7 @@
 #include "simline.h"
 #include "simlinemgmt.h"
 #include "simmenu.h"
+#include "simmesg.h"
 #include "path_explorer.h"
 
 #include "gui/depot_frame.h"
@@ -103,6 +104,529 @@ static schedule_t *copy_schedule_past_depot(convoihandle_t source, const koord3d
 
 
 slist_tpl<depot_t *> depot_t::all_depots;
+
+
+void get_compulsory_coupling_chain(const vehicle_desc_t *desc, slist_tpl<const vehicle_desc_t *> &chain)
+{
+	chain.clear();
+	if (desc == NULL)
+	{
+		return;
+	}
+
+	// `desc` stays in the middle of the chain while neighbours are added on
+	// either side.
+	chain.append(desc);
+
+	// Walk towards the front. A link is compulsory only when both vehicles name
+	// the other as their sole coupling partner.
+	const vehicle_desc_t *front = desc;
+	while (front->get_leader_count() == 1)
+	{
+		const vehicle_desc_t *const prev = front->get_leader(0);
+		if (prev == NULL || chain.is_contained(prev)
+			|| prev->get_trailer_count() != 1 || prev->get_trailer(0) != front)
+		{
+			break;
+		}
+		chain.insert(prev);
+		front = prev;
+	}
+
+	// Walk towards the rear.
+	const vehicle_desc_t *rear = desc;
+	while (rear->get_trailer_count() == 1)
+	{
+		const vehicle_desc_t *const next = rear->get_trailer(0);
+		if (next == NULL || chain.is_contained(next)
+			|| next->get_leader_count() != 1 || next->get_leader(0) != rear)
+		{
+			break;
+		}
+		chain.append(next);
+		rear = next;
+	}
+}
+
+
+second_hand_listing_t::second_hand_listing_t() :
+	vehicle(NULL),
+	id(0),
+	seller_nr(PLAYER_UNOWNED),
+	price(0),
+	initial_price(0),
+	floor_price(0),
+	start_month(0),
+	end_month(0),
+	source(second_hand_player),
+	origin_depot(koord3d::invalid)
+{
+}
+
+
+second_hand_market_t::second_hand_market_t() :
+	next_id(1)
+{
+}
+
+
+second_hand_market_t::~second_hand_market_t()
+{
+	clear();
+}
+
+
+void second_hand_market_t::clear()
+{
+	while (!listings.empty())
+	{
+		second_hand_listing_t *listing = listings.remove_first();
+		if (listing->vehicle != NULL)
+		{
+			listing->vehicle->before_delete();
+			delete listing->vehicle;
+		}
+		delete listing;
+	}
+	next_id = 1;
+}
+
+
+second_hand_listing_t *second_hand_market_t::find_listing(uint32 id) const
+{
+	for (second_hand_listing_t *const listing : listings)
+	{
+		if (listing->id == id)
+		{
+			return listing;
+		}
+	}
+	return NULL;
+}
+
+
+void second_hand_market_t::add_listing(second_hand_listing_t *listing)
+{
+	listings.append(listing);
+}
+
+
+void second_hand_market_t::remove_listing(second_hand_listing_t *listing, bool delete_vehicle)
+{
+	if (listing == NULL)
+	{
+		return;
+	}
+	listings.remove(listing);
+	if (delete_vehicle && listing->vehicle != NULL)
+	{
+		listing->vehicle->before_delete();
+		delete listing->vehicle;
+	}
+	delete listing;
+}
+
+
+second_hand_listing_t *second_hand_market_t::list_vehicle(vehicle_t *vehicle, player_t *seller, sint64 price, const koord3d &origin_depot, uint8 source, sint32 end_month)
+{
+	if (vehicle == NULL || seller == NULL)
+	{
+		return NULL;
+	}
+
+	second_hand_listing_t *listing = new second_hand_listing_t();
+	listing->vehicle = vehicle;
+	listing->id = next_id++;
+	listing->seller_nr = (uint8)seller->get_player_nr();
+	listing->price = price;
+	listing->initial_price = price;
+	listing->start_month = world()->get_current_month();
+	listing->end_month = end_month;
+	listing->source = source;
+	listing->origin_depot = origin_depot;
+	listing->floor_price = source == second_hand_liquidation ? get_liquidation_floor(vehicle, price) : 0;
+	add_listing(listing);
+	return listing;
+}
+
+
+bool second_hand_market_t::get_coupled_listings(const second_hand_listing_t *listing, vector_tpl<second_hand_listing_t *> &result) const
+{
+	result.clear();
+	if (listing == NULL || listing->vehicle == NULL || listing->vehicle->get_desc() == NULL)
+	{
+		return false;
+	}
+
+	slist_tpl<const vehicle_desc_t *> chain;
+	get_compulsory_coupling_chain(listing->vehicle->get_desc(), chain);
+
+	bool complete = true;
+	for (const vehicle_desc_t *const desc : chain)
+	{
+		second_hand_listing_t *match = NULL;
+		if (listing->vehicle->get_desc() == desc)
+		{
+			match = const_cast<second_hand_listing_t *>(listing);
+		}
+		else
+		{
+			uint32 best_distance = 0xFFFFFFFFu;
+			for (second_hand_listing_t *const candidate : listings)
+			{
+				if (candidate == listing || candidate->vehicle == NULL || candidate->vehicle->get_desc() != desc)
+				{
+					continue;
+				}
+				if (candidate->seller_nr != listing->seller_nr || candidate->origin_depot != listing->origin_depot)
+				{
+					continue;
+				}
+				const uint32 distance = candidate->id > listing->id ? candidate->id - listing->id : listing->id - candidate->id;
+				if (match == NULL || distance < best_distance
+					|| (distance == best_distance && candidate->id < match->id))
+				{
+					match = candidate;
+					best_distance = distance;
+				}
+			}
+		}
+		if (match == NULL)
+		{
+			complete = false;
+		}
+		else
+		{
+			result.append(match);
+		}
+	}
+
+	return complete && result.get_count() == chain.get_count();
+}
+
+
+sint64 second_hand_market_t::get_coupled_purchase_cost(const second_hand_listing_t *listing, const koord3d &buying_depot, bool &complete) const
+{
+	vector_tpl<second_hand_listing_t *> coupled;
+	complete = get_coupled_listings(listing, coupled);
+
+	sint64 total = 0;
+	for (second_hand_listing_t *const coupled_listing : coupled)
+	{
+		if (coupled_listing->vehicle == NULL)
+		{
+			continue;
+		}
+		total += coupled_listing->price;
+		total += coupled_listing->vehicle->calc_delivery_cost(coupled_listing->origin_depot, buying_depot);
+		if (coupled_listing->vehicle->get_is_mothballed())
+		{
+			total += world()->calc_adjusted_monthly_figure(coupled_listing->vehicle->get_fixed_cost(world()));
+		}
+	}
+	return total;
+}
+
+
+sint32 second_hand_market_t::get_liquidation_end_month(player_t *player) const
+{
+	if (player == NULL)
+	{
+		return world()->get_current_month();
+	}
+	const sint32 months_insolvent = player->get_finance()->get_number_of_months_insolvent();
+	const sint32 remaining = 24 - months_insolvent;
+	return world()->get_current_month() + (remaining > 0 ? remaining : 0);
+}
+
+
+sint64 second_hand_market_t::get_liquidation_floor(vehicle_t *vehicle, sint64 initial_price) const
+{
+	if (vehicle == NULL)
+	{
+		return 0;
+	}
+	const sint64 twice_scrap = vehicle->calc_scrap_value() * 2;
+	const sint64 half_initial = initial_price / 2;
+	return twice_scrap < half_initial ? twice_scrap : half_initial;
+}
+
+
+void second_hand_market_t::list_player_vehicles(player_t *player)
+{
+	if (player == NULL)
+	{
+		return;
+	}
+
+	const sint32 end_month = get_liquidation_end_month(player);
+
+	// A player listing made before liquidation becomes a liquidation listing
+	// at the recommended value, so that the de-rating starts now.
+	for (second_hand_listing_t *const listing : listings)
+	{
+		if (listing->seller_nr == player->get_player_nr() && listing->source == second_hand_player && listing->vehicle != NULL)
+		{
+			listing->source = second_hand_liquidation;
+			listing->initial_price = listing->vehicle->calc_sale_value();
+			listing->price = listing->initial_price;
+			listing->floor_price = get_liquidation_floor(listing->vehicle, listing->initial_price);
+			listing->start_month = world()->get_current_month();
+			listing->end_month = end_month;
+		}
+	}
+
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner() != player)
+		{
+			continue;
+		}
+
+		// Convoys stored in the depot are broken up first. Convoys still on
+		// the map are listed by depot_t::convoi_arrived when they arrive.
+		vector_tpl<convoihandle_t> stored_convoys;
+		for (convoihandle_t cnv : depot->get_convoy_list())
+		{
+			if (cnv.is_bound() && cnv->get_vehicle_count() > 0 && cnv->in_depot())
+			{
+				stored_convoys.append(cnv);
+			}
+		}
+		for (convoihandle_t cnv : stored_convoys)
+		{
+			depot->disassemble_convoi(cnv, false);
+		}
+
+		vector_tpl<vehicle_t *> depot_vehicles;
+		for (vehicle_t *const vehicle : depot->get_vehicle_list())
+		{
+			if (vehicle->get_owner() == player)
+			{
+				depot_vehicles.append(vehicle);
+			}
+		}
+		for (vehicle_t *const vehicle : depot_vehicles)
+		{
+			depot->get_vehicle_list().remove(vehicle);
+			depot->remove_vehicle_from_maintenance_queue(vehicle);
+			list_vehicle(vehicle, player, vehicle->calc_sale_value(), depot->get_pos(), second_hand_liquidation, end_month);
+		}
+	}
+}
+
+
+void second_hand_market_t::remove_player_listings(player_t *player, bool delete_vehicles)
+{
+	if (player == NULL)
+	{
+		return;
+	}
+
+	vector_tpl<second_hand_listing_t *> player_listings;
+	for (second_hand_listing_t *const listing : listings)
+	{
+		if (listing->seller_nr == player->get_player_nr())
+		{
+			player_listings.append(listing);
+		}
+	}
+	for (second_hand_listing_t *const listing : player_listings)
+	{
+		remove_listing(listing, delete_vehicles);
+	}
+}
+
+
+void second_hand_market_t::transfer_player_listings(player_t *from, player_t *to)
+{
+	if (from == NULL || to == NULL)
+	{
+		return;
+	}
+	for (second_hand_listing_t *const listing : listings)
+	{
+		if (listing->seller_nr == from->get_player_nr())
+		{
+			listing->seller_nr = (uint8)to->get_player_nr();
+			if (listing->source == second_hand_liquidation)
+			{
+				listing->source = second_hand_player;
+				listing->initial_price = listing->price;
+				listing->floor_price = 0;
+				listing->start_month = 0;
+				listing->end_month = 0;
+			}
+		}
+	}
+}
+
+
+void second_hand_market_t::new_month()
+{
+	const sint32 current_month = world()->get_current_month();
+	vector_tpl<second_hand_listing_t *> expired;
+
+	for (second_hand_listing_t *const listing : listings)
+	{
+		if (listing->source != second_hand_liquidation)
+		{
+			continue;
+		}
+		if (current_month >= listing->end_month)
+		{
+			expired.append(listing);
+			continue;
+		}
+		if (listing->end_month > listing->start_month)
+		{
+			const sint64 span = listing->end_month - listing->start_month;
+			const sint64 elapsed = current_month - listing->start_month;
+			if (elapsed <= 0)
+			{
+				listing->price = listing->initial_price;
+			}
+			else if (elapsed >= span)
+			{
+				listing->price = listing->floor_price;
+			}
+			else
+			{
+				listing->price = listing->initial_price
+					- ((listing->initial_price - listing->floor_price) * elapsed) / span;
+				if (listing->price < listing->floor_price)
+				{
+					listing->price = listing->floor_price;
+				}
+			}
+		}
+		else
+		{
+			listing->price = listing->floor_price;
+		}
+	}
+
+	for (second_hand_listing_t *const listing : expired)
+	{
+		remove_listing(listing, true);
+	}
+}
+
+
+void second_hand_market_t::rdwr(loadsave_t *file)
+{
+	xml_tag_t t(file, "second_hand_market_t");
+
+	if (!file->is_version_ex_atleast(15, 26))
+	{
+		if (file->is_loading())
+		{
+			clear();
+		}
+		return;
+	}
+
+	if (file->is_saving())
+	{
+		uint32 count = listings.get_count();
+		file->rdwr_long(count);
+		for (second_hand_listing_t *const listing : listings)
+		{
+			file->rdwr_long(listing->id);
+			file->rdwr_byte(listing->seller_nr);
+			file->rdwr_longlong(listing->price);
+			file->rdwr_longlong(listing->initial_price);
+			file->rdwr_longlong(listing->floor_price);
+			sint32 start_month = listing->start_month;
+			sint32 end_month = listing->end_month;
+			file->rdwr_long(start_month);
+			file->rdwr_long(end_month);
+			file->rdwr_byte(listing->source);
+			koord3d origin = listing->origin_depot;
+			origin.rdwr(file);
+			if (listing->vehicle != NULL)
+			{
+				file->wr_obj_id(listing->vehicle->get_typ());
+				listing->vehicle->rdwr_from_convoi(file);
+			}
+			else
+			{
+				file->wr_obj_id(obj_t::undefined);
+			}
+		}
+		file->rdwr_long(next_id);
+	}
+	else
+	{
+		clear();
+		uint32 count = 0;
+		file->rdwr_long(count);
+		for (uint32 i = 0; i < count; i++)
+		{
+			second_hand_listing_t *listing = new second_hand_listing_t();
+			file->rdwr_long(listing->id);
+			file->rdwr_byte(listing->seller_nr);
+			file->rdwr_longlong(listing->price);
+			file->rdwr_longlong(listing->initial_price);
+			file->rdwr_longlong(listing->floor_price);
+			file->rdwr_long(listing->start_month);
+			file->rdwr_long(listing->end_month);
+			file->rdwr_byte(listing->source);
+			listing->origin_depot.rdwr(file);
+
+			obj_t::typ typ = (obj_t::typ)file->rd_obj_id();
+			vehicle_t *vehicle = NULL;
+			const bool first = false;
+			const bool last = false;
+			switch (typ)
+			{
+				case obj_t::old_road_vehicle:
+				case obj_t::road_vehicle: vehicle = new road_vehicle_t(file, first, last); break;
+				case obj_t::old_waggon:
+				case obj_t::rail_vehicle: vehicle = new rail_vehicle_t(file, first, last); break;
+				case obj_t::old_schiff:
+				case obj_t::water_vehicle: vehicle = new water_vehicle_t(file, first, last); break;
+				case obj_t::old_aircraft:
+				case obj_t::air_vehicle: vehicle = new air_vehicle_t(file, first, last); break;
+				case obj_t::old_monorail_vehicle:
+				case obj_t::monorail_vehicle: vehicle = new monorail_rail_vehicle_t(file, first, last); break;
+				case obj_t::maglev_vehicle: vehicle = new maglev_rail_vehicle_t(file, first, last); break;
+				case obj_t::narrowgauge_vehicle: vehicle = new narrowgauge_rail_vehicle_t(file, first, last); break;
+				default: break;
+			}
+
+			if (vehicle == NULL || vehicle->get_desc() == NULL)
+			{
+				delete vehicle;
+				delete listing;
+				continue;
+			}
+
+			vehicle->set_flag(obj_t::not_on_map);
+			vehicle->set_pos(koord3d::invalid);
+			if (vehicle->get_owner() == NULL)
+			{
+				vehicle->set_owner(world()->get_player(listing->seller_nr));
+			}
+			listing->vehicle = vehicle;
+			add_listing(listing);
+			if (listing->id >= next_id)
+			{
+				next_id = listing->id + 1;
+			}
+		}
+		uint32 saved_next_id = next_id;
+		file->rdwr_long(saved_next_id);
+		if (saved_next_id > next_id)
+		{
+			next_id = saved_next_id;
+		}
+		if (next_id == 0)
+		{
+			next_id = 1;
+		}
+	}
+}
 
 
 #ifdef INLINE_OBJ_TYPE
@@ -266,6 +790,43 @@ void depot_t::call_depot_tool( char tool, convoihandle_t cnv, const char *extra,
  */
 void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 {
+	// A Convoy of a company in liquidation is broken up and its vehicles are
+	// offered for sale as soon as it reaches a depot.
+	if (!loading && acnv.is_bound() && acnv->get_owner() != NULL
+		&& acnv->get_owner()->check_solvency() == player_t::in_liquidation
+		&& welt->get_second_hand_market() != NULL)
+	{
+		player_t *const owner = acnv->get_owner();
+		vector_tpl<vehicle_t *> vehicles_for_sale;
+		while (vehicle_t *const vehicle = acnv->remove_vehicle_at(0))
+		{
+			vehicle->discard_cargo();
+			vehicle->set_leading(false);
+			vehicle->set_last(false);
+			vehicles_for_sale.append(vehicle);
+		}
+		awaiting_assembly.remove(acnv);
+		assembly_reported.remove(acnv);
+		remove_convoi(acnv);
+		acnv->self_destruct();
+
+		const sint32 end_month = welt->get_second_hand_market()->get_liquidation_end_month(owner);
+		for (vehicle_t *const vehicle : vehicles_for_sale)
+		{
+			remove_vehicle_from_maintenance_queue(vehicle);
+			if (vehicle->get_owner() == owner)
+			{
+				welt->get_second_hand_market()->list_vehicle(vehicle, owner, vehicle->calc_sale_value(), get_pos(), second_hand_liquidation, end_month);
+			}
+			else
+			{
+				vehicle->set_pos(get_pos());
+				vehicles.append(vehicle);
+			}
+		}
+		return;
+	}
+
 	if (flags & schedule_entry_t::delete_entry)
 	{
 		// Volker: remove depot from schedule
@@ -697,13 +1258,182 @@ void depot_t::remove_vehicles_to_end(convoihandle_t cnv, int ipos)
 }
 
 
+static bool depot_accepts_vehicle_for_return(const depot_t *depot, const vehicle_t *veh)
+{
+	if (depot->get_wegtyp() != veh->get_desc()->get_waytype())
+	{
+		return false;
+	}
+	if (veh->get_desc()->get_power() == 0)
+	{
+		return true;
+	}
+	const uint16 traction = veh->get_desc()->get_traction_type();
+	return traction == 0 || (traction & depot->get_traction_types()) != 0;
+}
+
+
+static depot_t *find_return_depot(vehicle_t *veh, player_t *seller)
+{
+	depot_t *best = NULL;
+	uint32 best_distance = UINT32_MAX_VALUE;
+	const koord3d preferred = veh->get_second_hand_return_depot();
+	const koord3d start = veh->get_pos() == koord3d::invalid ? preferred : veh->get_pos();
+
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner() != seller || !depot_accepts_vehicle_for_return(depot, veh))
+		{
+			continue;
+		}
+		if (preferred != koord3d::invalid && depot->get_pos() == preferred)
+		{
+			return depot;
+		}
+		if (start != koord3d::invalid)
+		{
+			const uint32 distance = shortest_distance(start.get_2d(), depot->get_pos().get_2d());
+			if (distance < best_distance)
+			{
+				best = depot;
+				best_distance = distance;
+			}
+		}
+		else if (best == NULL)
+		{
+			best = depot;
+		}
+	}
+	return best;
+}
+
+
+sint64 depot_t::get_disposal_value(vehicle_t *veh, bool &refund)
+{
+	refund = false;
+	if (veh == NULL)
+	{
+		return 0;
+	}
+
+	const sint64 refund_value = veh->get_refund_value();
+	if (refund_value > 0)
+	{
+		if (!veh->is_second_hand_refundable())
+		{
+			refund = true;
+			return refund_value;
+		}
+		player_t *const seller = welt->get_player(veh->get_second_hand_seller_nr());
+		if (seller != NULL && find_return_depot(veh, seller) != NULL)
+		{
+			refund = true;
+			return refund_value;
+		}
+	}
+	return veh->calc_scrap_value();
+}
+
+
+bool depot_t::is_vehicle_listable(const vehicle_t *veh) const
+{
+	return veh != NULL
+		&& welt->get_second_hand_market() != NULL
+		&& veh->get_owner() == get_owner()
+		&& veh->get_convoi() == NULL
+		&& !veh->has_depot_job()
+		&& !veh->get_is_mothballed()
+		&& veh->get_depot_release_time() <= welt->get_ticks();
+}
+
+
+bool depot_t::get_vehicle_group_for_sale(vehicle_t *veh, vector_tpl<vehicle_t *> &group) const
+{
+	group.clear();
+	if (!is_vehicle_listable(veh))
+	{
+		return false;
+	}
+
+	slist_tpl<const vehicle_desc_t *> chain;
+	get_compulsory_coupling_chain(veh->get_desc(), chain);
+	if (chain.get_count() == 0)
+	{
+		return false;
+	}
+
+	for (const vehicle_desc_t *const desc : chain)
+	{
+		vehicle_t *match = NULL;
+		if (veh->get_desc() == desc)
+		{
+			match = veh;
+		}
+		else
+		{
+			for (vehicle_t *const candidate : vehicles)
+			{
+				if (candidate == veh || group.is_contained(candidate)
+					|| candidate->get_desc() != desc || !is_vehicle_listable(candidate))
+				{
+					continue;
+				}
+				if (match == NULL || candidate->get_purchase_time() < match->get_purchase_time())
+				{
+					match = candidate;
+				}
+			}
+		}
+		if (match == NULL)
+		{
+			group.clear();
+			return false;
+		}
+		group.append(match);
+	}
+
+	return group.get_count() == chain.get_count();
+}
+
+
 void depot_t::sell_vehicle(vehicle_t* veh)
 {
 	remove_vehicle_from_maintenance_queue(veh);
 	vehicles.remove(veh);
-	sint64 cost = veh->calc_sale_value();
-	get_owner()->book_new_vehicle(cost, get_pos().get_2d(), get_waytype() );
-	get_owner()->book_vehicle_number( -1, get_waytype() );
+
+	player_t *const owner = veh->get_owner() != NULL ? veh->get_owner() : get_owner();
+	const waytype_t wt = veh->get_desc()->get_waytype();
+	bool refund = false;
+	const sint64 cost = get_disposal_value(veh, refund);
+
+	if (refund && veh->is_second_hand_refundable())
+	{
+		player_t *const seller = welt->get_player(veh->get_second_hand_seller_nr());
+		depot_t *const return_depot = seller != NULL ? find_return_depot(veh, seller) : NULL;
+		if (seller != NULL && return_depot != NULL)
+		{
+			owner->book_new_vehicle(cost, get_pos().get_2d(), wt);
+			owner->book_vehicle_number(-1, wt);
+			seller->book_new_vehicle(-cost, return_depot->get_pos().get_2d(), wt);
+			seller->book_vehicle_number(1, wt);
+			veh->set_owner(seller);
+			veh->set_pos(return_depot->get_pos());
+			veh->clear_second_hand_purchase();
+			return_depot->get_vehicle_list().append(veh);
+
+			cbuffer_t message;
+			char price[128];
+			money_to_string(price, (double)cost / 100.0);
+			message.printf(translator::translate("%s was returned to your depot; you paid a refund of %s to %s."),
+				translator::translate(veh->get_desc()->get_name()), price, owner->get_name());
+			welt->get_message()->add_message(message, return_depot->get_pos().get_2d(), message_t::general, PLAYER_FLAG | seller->get_player_nr());
+			DBG_MESSAGE("depot_t::sell_vehicle()", "this=%p returns %p to %s", this, veh, seller->get_name());
+			return;
+		}
+	}
+
+	owner->book_new_vehicle(cost, get_pos().get_2d(), wt);
+	owner->book_vehicle_number(-1, wt);
 	DBG_MESSAGE("depot_t::sell_vehicle()", "this=%p sells %p", this, veh);
 	veh->before_delete();
 	delete veh;
@@ -919,6 +1649,18 @@ bool depot_t::disassemble_convoi(convoihandle_t cnv, bool sell)
 				v->set_leading(false);
 				v->set_last(false);
 				vehicles.append(v);
+			}
+		}
+		else
+		{
+			// Dispose of each vehicle through the normal scrap/refund path so
+			// that a refundable second-hand vehicle returns to its seller.
+			while (vehicle_t *const v = cnv->remove_vehicle_at(0))
+			{
+				v->discard_cargo();
+				v->set_leading(false);
+				v->set_last(false);
+				sell_vehicle(v);
 			}
 		}
 
@@ -1423,6 +2165,19 @@ void depot_t::new_month()
 				continue;
 			}
 			fixed_cost_costs += v->get_desc()->get_fixed_cost(welt);
+		}
+	}
+	// Vehicles offered for sale remain in the seller's possession and still
+	// incur their monthly fixed maintenance.
+	if (welt->get_second_hand_market() != NULL)
+	{
+		for (second_hand_listing_t *const listing : welt->get_second_hand_market()->get_listings())
+		{
+			if (listing->seller_nr == get_owner_nr() && listing->origin_depot == get_pos()
+				&& listing->vehicle != NULL && !listing->vehicle->get_is_mothballed())
+			{
+				fixed_cost_costs += listing->vehicle->get_desc()->get_fixed_cost(welt);
+			}
 		}
 	}
 	if (fixed_cost_costs)
@@ -1991,6 +2746,18 @@ void depot_t::rebuild_maintenance_queue()
 	}
 }
 
+// A vehicle in the Depot Vehicle Pool is available to Depot Assembly when its
+// maintenance or overhaul work is complete, its Release Time has passed and it
+// is not mothballed. Mothballed vehicles stay in the pool and are excluded from
+// every arrangement.
+static bool vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now)
+{
+	return v != NULL
+		&& !v->get_is_mothballed()
+		&& !(v->has_depot_job() && !v->is_depot_job_complete())
+		&& v->get_depot_release_time() <= now;
+}
+
 void depot_t::try_assemble_depot_orders()
 {
 	for (uint32 i = 0; i < under_maintenance.get_count(); i++)
@@ -2026,7 +2793,7 @@ void depot_t::try_assemble_depot_orders()
 			vector_tpl<vehicle_t*> available;
 			for (auto v : vehicles)
 			{
-				if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
+				if (!vehicle_is_available_for_depot_assembly(v, now))
 				{
 					continue;
 				}
@@ -2217,7 +2984,7 @@ bool depot_t::try_assemble_convoy(convoihandle_t cnv)
 	vector_tpl<vehicle_t*> available;
 	for (auto v : vehicles)
 	{
-		if ((v->has_depot_job() && !v->is_depot_job_complete()) || v->get_depot_release_time() > now)
+		if (!vehicle_is_available_for_depot_assembly(v, now))
 		{
 			continue;
 		}

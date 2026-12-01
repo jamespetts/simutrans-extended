@@ -4,6 +4,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 #include <algorithm>
 #include <iostream>
@@ -69,7 +70,51 @@ static void add_vehicle_spec_symbol(gui_aligned_container_t *table, const skin_d
 	}
 }
 
+// True when a second-hand listing's compulsory coupled set can be placed at the
+// free end of the current convoy. `veh` is the existing first vehicle for an
+// insert or the existing last vehicle for an append, or NULL when the convoy is
+// empty. `group_front` and `group_rear` are the set's ends.
+static bool second_hand_group_fits(const vehicle_desc_t *group_front, const vehicle_desc_t *group_rear, const vehicle_desc_t *veh, bool insert)
+{
+	if (veh == NULL) {
+		// The front of the set becomes the front of the convoy.
+		return group_front != NULL && group_front->can_follow(NULL);
+	}
+	if (insert) {
+		return group_rear->can_lead(veh) && veh->can_follow(group_rear);
+	}
+	return group_rear->can_follow(veh) && veh->can_lead(group_rear);
+}
+
+// Fill the cost of the companions in a second-hand listing's compulsory coupled
+// set. `delivery` is the selected listing's delivery cost. Leaves the outputs
+// at zero when the set is incomplete or has no companions.
+static void get_second_hand_coupled_cost(const second_hand_listing_t *listing, const koord3d &buying_depot, sint64 delivery, sint64 &coupled_cost, uint8 &coupled_count)
+{
+	coupled_cost = 0;
+	coupled_count = 0;
+	if (listing == NULL || listing->vehicle == NULL || world()->get_second_hand_market() == NULL) {
+		return;
+	}
+	second_hand_market_t *const market = world()->get_second_hand_market();
+	vector_tpl<second_hand_listing_t *> coupled;
+	if (!market->get_coupled_listings(listing, coupled) || coupled.get_count() < 2) {
+		return;
+	}
+	const sint64 activation = listing->vehicle->get_is_mothballed()
+		? world()->calc_adjusted_monthly_figure(listing->vehicle->get_fixed_cost(world()))
+		: 0;
+	bool complete = false;
+	const sint64 total = market->get_coupled_purchase_cost(listing, buying_depot, complete);
+	if (complete) {
+		coupled_cost = total - (listing->price + delivery + activation);
+		coupled_count = (uint8)(coupled.get_count() - 1);
+	}
+}
+
 bool gui_convoy_assembler_t::show_all = false;
+bool gui_convoy_assembler_t::show_new = true;
+bool gui_convoy_assembler_t::show_second_hand = true;
 bool gui_convoy_assembler_t::show_outdated_vehicles = false;
 bool gui_convoy_assembler_t::show_obsolete_vehicles = false;
 
@@ -115,6 +160,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 	if (veh_type != NULL) {
 		const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
 		const char *const simplified_tooltip = translator::translate("Disabled in simplified maintenance mode.");
+		const bool multi_mode = veh_type->get_traction_mode_count() > 1;
 		vehicle_as_potential_convoy_t convoy(*veh_type);
 
 		// Name and traction type
@@ -122,13 +168,69 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 		{
 			new_component<gui_label_t>(translator::translate(veh_type->get_name(), world()->get_settings().get_name_language_id()));
 			if (veh_type->get_power() > 0) {
-				const uint8 et = (uint8)veh_type->get_engine_type() + 1;
 				gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TRACTION_TYPE);
-				lb->buf().printf("(%s)", vehicle_builder_t::engine_type_names[et]);
+				lb->buf().append("(");
+				for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
+					if (mode > 0) {
+						lb->buf().append(" / ");
+					}
+					lb->buf().append(translator::translate(vehicle_builder_t::engine_type_names[(uint8)veh_type->get_engine_type(mode) + 1]));
+				}
+				lb->buf().append(")");
 				lb->update();
 			}
 		}
 		end_table();
+
+		// State plainly whether the specification describes a new vehicle or a
+		// second-hand listing. A vehicle already in a Consist is neither.
+		if (stock_vehicle) {
+			new_component<gui_label_t>("Already owned stock", SYSCOL_TEXT);
+		}
+		else if (second_hand_listing != NULL) {
+			new_component<gui_label_t>("Second-hand vehicle", SYSCOL_OUT_OF_PRODUCTION);
+		}
+		else if (vehicle == NULL && (action == gui_convoy_assembler_t::va_append || action == gui_convoy_assembler_t::va_insert)) {
+			new_component<gui_label_t>("New vehicle", SYSCOL_TEXT);
+		}
+
+		if (second_hand_listing != NULL) {
+			player_t *const seller = world()->get_player(second_hand_listing->seller_nr);
+			add_table(4,1)->set_spacing(scr_size(D_H_SPACE, 1));
+			{
+				gui_label_buf_t *seller_label = new_component<gui_label_buf_t>(SYSCOL_OUT_OF_PRODUCTION);
+				seller_label->buf().printf("%s:", translator::translate("Seller"));
+				seller_label->update();
+				gui_label_t *seller_name = new_component<gui_label_t>(seller != NULL ? seller->get_name() : "unknown");
+				if (seller != NULL) {
+					seller_name->set_color(color_idx_to_rgb(seller->get_player_color1() + env_t::gui_player_color_dark));
+				}
+				else {
+					seller_name->set_color(SYSCOL_OUT_OF_PRODUCTION);
+				}
+				gui_label_buf_t *listed_label = new_component<gui_label_buf_t>(SYSCOL_OUT_OF_PRODUCTION);
+				listed_label->buf().printf("%s:", translator::translate("Listed"));
+				listed_label->update();
+				gui_label_buf_t *listed = new_component<gui_label_buf_t>(SYSCOL_OUT_OF_PRODUCTION);
+				listed->buf().append(translator::get_year_month(second_hand_listing->start_month));
+				listed->update();
+			}
+			end_table();
+
+			uint32 available = 0;
+			if (world()->get_second_hand_market() != NULL) {
+				for (second_hand_listing_t *const other : world()->get_second_hand_market()->get_listings()) {
+					if (other->vehicle != NULL && other->vehicle->get_desc() == veh_type
+						&& other->seller_nr != world()->get_active_player_nr()) {
+						available++;
+					}
+				}
+			}
+			gui_label_buf_t *availability = new_component<gui_label_buf_t>(SYSCOL_TEXT_WEAK);
+			availability->buf().printf("%s: %u", translator::translate("Available"), available);
+			availability->set_tooltip(translator::translate("Vehicles of this type offered for sale by other companies."));
+			availability->update();
+		}
 
 		new_component<gui_margin_t>(0, D_V_SPACE);
 
@@ -147,10 +249,13 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				tbl->set_margin(scr_size(2,1), scr_size(2,1));
 				tbl->set_shrink_to_min(true);
 				{
-					new_component<gui_table_header_t>("Max. speed:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-					gui_table_cell_buf_t *td = new_component<gui_table_cell_buf_t>();
-					td->buf().printf("%3d %s", veh_type->get_topspeed(), "km/h");
-					td->update();
+					gui_table_cell_buf_t *td = NULL;
+					if (!multi_mode) {
+						new_component<gui_table_header_t>("Max. speed:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						gui_table_cell_buf_t *speed_td = new_component<gui_table_cell_buf_t>();
+						speed_td->buf().printf("%3d %s", veh_type->get_topspeed(), "km/h");
+						speed_td->update();
+					}
 
 					new_component<gui_table_header_t>("Weight:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 					td = new_component<gui_table_cell_buf_t>();
@@ -180,20 +285,22 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						td->update();
 					}
 
-					new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-					add_table(2,1)->set_spacing(scr_size(2,1));
-					{
-						new_component<gui_image_t>(get_vehicle_spec_symbol(skinverwaltung_t::vehicle_range), 0, ALIGN_CENTER_V, true);
-						if (veh_type->get_range() == 0) {
-							new_component<gui_table_cell_t>("unlimited");
+					if (!multi_mode) {
+						new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_table(2,1)->set_spacing(scr_size(2,1));
+						{
+							new_component<gui_image_t>(get_vehicle_spec_symbol(skinverwaltung_t::vehicle_range), 0, ALIGN_CENTER_V, true);
+							if (veh_type->get_range() == 0) {
+								new_component<gui_table_cell_t>("unlimited");
+							}
+							else {
+								gui_table_cell_buf_t *range_td = new_component<gui_table_cell_buf_t>();
+								range_td->buf().printf("%i km", veh_type->get_range());
+								range_td->update();
+							}
 						}
-						else {
-							gui_table_cell_buf_t *range_td = new_component<gui_table_cell_buf_t>();
-							range_td->buf().printf("%i km", veh_type->get_range());
-							range_td->update();
-						}
+						end_table();
 					}
-					end_table();
 
 					if (veh_type->get_waytype() == air_wt) {
 						new_component<gui_table_header_t>("Minimum runway length", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
@@ -203,21 +310,23 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					}
 
 					// Engine information:
-					if (veh_type->get_power() > 0) {
-						new_component<gui_table_header_t>("Power:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-						td = new_component<gui_table_cell_buf_t>();
-						td->buf().printf("%4d kW / %d kN", veh_type->get_power(), veh_type->get_tractive_effort());
-						td->update();
-
-						if (veh_type->get_gear() != 64) {
-							new_component<gui_table_header_t>("Gear:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					if (!multi_mode) {
+						if (veh_type->get_power() > 0) {
+							new_component<gui_table_header_t>("Power:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 							td = new_component<gui_table_cell_buf_t>();
-							td->buf().printf("%0.2f : 1", veh_type->get_gear() / 64.0);
+							td->buf().printf("%4d kW / %d kN", veh_type->get_power(), veh_type->get_tractive_effort());
 							td->update();
+
+							if (veh_type->get_gear() != 64) {
+								new_component<gui_table_header_t>("Gear:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf("%0.2f : 1", veh_type->get_gear() / 64.0);
+								td->update();
+							}
 						}
-					}
-					else {
-						new_component_span<gui_label_t>("unpowered", 2);
+						else {
+							new_component_span<gui_label_t>("unpowered", 2);
+						}
 					}
 
 					// Keep a small minimum width, but let the three columns share
@@ -236,12 +345,73 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				price_table->set_shrink_to_min(true);
 				{
 					char tmp[128];
+					if (stock_vehicle)
+					{
+						add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_price);
+						new_component_span<gui_table_header_t>("Sale value:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+						gui_table_cell_buf_t *td = new_component<gui_table_cell_buf_t>();
+						money_to_string(tmp, resale_value / 100.0, false);
+						td->buf().append(tmp);
+						td->update();
+					}
+					else if (second_hand_listing != NULL)
+					{
+						add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_price);
+						new_component_span<gui_table_header_t>("Sale price:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+						gui_table_cell_buf_t *td = new_component<gui_table_cell_buf_t>();
+						money_to_string(tmp, resale_value / 100.0, false);
+						td->buf().append(tmp);
+						td->set_color(SYSCOL_OUT_OF_PRODUCTION);
+						td->set_border_color(COL_DANGER);
+						td->update();
+
+						add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_maintenance);
+						new_component_span<gui_table_header_t>("Delivery:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+						td = new_component<gui_table_cell_buf_t>();
+						money_to_string(tmp, second_hand_delivery_cost / 100.0, false);
+						td->buf().append(tmp);
+						td->update();
+
+						const sint64 activation_cost = vehicle != NULL && vehicle->get_is_mothballed()
+							? world()->calc_adjusted_monthly_figure(vehicle->get_fixed_cost(world()))
+							: 0;
+						if (activation_cost > 0) {
+							add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_maintenance);
+							new_component_span<gui_table_header_t>("Return to service:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+							td = new_component<gui_table_cell_buf_t>();
+							money_to_string(tmp, activation_cost / 100.0, false);
+							td->buf().append(tmp);
+							td->update();
+						}
+
+						if (second_hand_coupled_count > 0) {
+							add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_price);
+							gui_table_header_buf_t *coupled_header = new_component_span<gui_table_header_buf_t>("", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+							coupled_header->buf().printf("%s (%u):", translator::translate("Coupled vehicles"), second_hand_coupled_count);
+							coupled_header->update();
+							td = new_component<gui_table_cell_buf_t>();
+							money_to_string(tmp, second_hand_coupled_cost / 100.0, false);
+							td->buf().append(tmp);
+							td->update();
+						}
+
+						add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_price);
+						gui_table_header_t *total_header = new_component_span<gui_table_header_t>("Total:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+						total_header->set_padding(scr_size(3 + D_H_SPACE * 2, 2));
+						td = new_component<gui_table_cell_buf_t>();
+						money_to_string(tmp, (resale_value + second_hand_delivery_cost + activation_cost + second_hand_coupled_cost) / 100.0, false);
+						td->buf().append(tmp);
+						td->set_color(SYSCOL_TEXT);
+						td->update();
+					}
+					else
 					switch (action)
 					{
 						case gui_convoy_assembler_t::va_sell:
 						{
 							add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_price);
-							new_component_span<gui_table_header_t>("Resale value:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+							const bool refund = vehicle != NULL && vehicle->get_refund_value() > 0;
+							new_component_span<gui_table_header_t>(refund ? "Refund value:" : "Scrap value:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
 							gui_table_cell_buf_t *td = new_component<gui_table_cell_buf_t>();
 							money_to_string(tmp, resale_value / 100.0, false);
 							td->buf().append(tmp);
@@ -288,18 +458,20 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					td->buf().append_money(veh_type->get_adjusted_monthly_fixed_cost() / 100.0, "/month");
 					td->update();
 
-					add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
-					new_component<gui_table_header_t>("fuel_cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-					td = new_component<gui_table_cell_buf_t>();
-					td->set_color(veh_type->get_fuel_per_km() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
-					const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit();
-					const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
-					td->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
-					td->update();
-					td = new_component<gui_table_cell_buf_t>();
-					td->set_color(veh_type->get_calibration_speed() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
-					td->buf().printf("%s %3d %s", "@", veh_type->get_calibration_speed(), "km/h");
-					td->update();
+					if (!multi_mode) {
+						add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
+						new_component<gui_table_header_t>("fuel_cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						td = new_component<gui_table_cell_buf_t>();
+						td->set_color(veh_type->get_fuel_per_km() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+						const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit();
+						const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
+						td->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
+						td->update();
+						td = new_component<gui_table_cell_buf_t>();
+						td->set_color(veh_type->get_calibration_speed() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+						td->buf().printf("%s %3d %s", "@", veh_type->get_calibration_speed(), "km/h");
+						td->update();
+					}
 
 					// Staff wages are rounded up per staff type, matching convoi_t::get_salaries().
 					add_vehicle_spec_symbol(price_table, skinverwaltung_t::vehicle_staff);
@@ -531,6 +703,28 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								&& veh_type->get_max_months_between_overhauls() == 0
 								&& (!is_aircraft || veh_type->get_max_takeoffs() == 0);
 
+							// Date manufactured and odometer.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
+							new_component<gui_table_header_t>("Date manufactured:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().append(translator::get_year_month(vehicle->get_purchase_time()));
+							td->update();
+
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_maintenance);
+							new_component<gui_table_header_t>("Odometer:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							char odometer[32];
+							number_to_string(odometer, vehicle->get_km_since_new(), 0);
+							td->buf().printf("%s km", odometer);
+							td->update();
+
+							// Current wear-adjusted running cost.
+							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_maintenance);
+							new_component<gui_table_header_t>("Current running cost:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().append_money((double)vehicle->get_running_cost(world()) / 100.0, "/km");
+							td->update();
+
 							// Last overhaul date and count.
 							add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_overhaul);
 							gui_table_header_t *header = new_component<gui_table_header_t>("Last overhauled:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
@@ -698,6 +892,53 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							new_component<gui_empty_t>();
 							new_component<gui_margin_t>(1, D_V_SPACE<<1);
 						}
+
+						// Mode-specific way constraints, one wrapped line grouping
+						// the modes that declare them.
+						cbuffer_t *mode_constraints = new cbuffer_t();
+						bool any_mode_constraints = false;
+						for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++)
+						{
+							if (!veh_type->has_mode_way_constraints(mode))
+							{
+								continue;
+							}
+							if (any_mode_constraints)
+							{
+								mode_constraints->append("; ");
+							}
+							mode_constraints->append(translator::translate(vehicle_builder_t::engine_type_names[(uint8)veh_type->get_engine_type(mode) + 1]));
+							mode_constraints->append(": ");
+							const way_constraints_t &mode_constraints_mask = veh_type->get_mode_way_constraints(mode);
+							bool first = true;
+							for (uint8 bit = 0; bit < mode_constraints_mask.get_count(); bit++)
+							{
+								if (!mode_constraints_mask.get_permissive(bit) && !mode_constraints_mask.get_prohibitive(bit))
+								{
+									continue;
+								}
+								if (!first)
+								{
+									mode_constraints->append(", ");
+								}
+								char constraint_key[32];
+								sprintf(constraint_key, mode_constraints_mask.get_permissive(bit) ? "Permissive %i-%i" : "Prohibitive %i-%i", veh_type->get_waytype(), bit);
+								mode_constraints->append(translator::translate(constraint_key));
+								first = false;
+							}
+							any_mode_constraints = true;
+						}
+						if (any_mode_constraints)
+						{
+							new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, 0, ALIGN_CENTER_V, true);
+							new_component<gui_label_t>("Mode constraints:");
+							constraint_texts.append(mode_constraints);
+							new_component<gui_fixedwidth_textarea_t>(mode_constraints, constraint_width);
+						}
+						else
+						{
+							delete mode_constraints;
+						}
 					}
 					end_table();
 
@@ -717,6 +958,79 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				end_table();
 			}
 			end_table();
+
+			if (multi_mode) {
+				gui_aligned_container_t *mode_table = add_table(7,1);
+				mode_table->set_spacing(scr_size(1,1));
+				mode_table->set_table_frame(true, true);
+				mode_table->set_margin(scr_size(2,1), scr_size(2,1));
+				mode_table->set_shrink_to_min(true);
+				add_vehicle_spec_symbol(mode_table, NULL);
+				new_component<gui_table_header_t>("Mode", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Power / tractive effort", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Max. speed", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Fuel rate", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Fuel cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+				for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
+					const vehicle_desc_t::engine_t mode_type = veh_type->get_engine_type(mode);
+					add_vehicle_spec_symbol(mode_table, get_engine_fuel_symbol((uint8)mode_type));
+
+					gui_table_cell_buf_t *mode_cell = new_component<gui_table_cell_buf_t>();
+					mode_cell->buf().printf("%u. %s", mode + 1, translator::translate(vehicle_builder_t::engine_type_names[(uint8)mode_type + 1]));
+					mode_cell->update();
+
+					gui_table_cell_buf_t *power_cell = new_component<gui_table_cell_buf_t>();
+					power_cell->buf().printf("%u kW / %u kN", veh_type->get_power(mode), veh_type->get_tractive_effort(mode));
+					power_cell->update();
+
+					gui_table_cell_buf_t *speed_cell = new_component<gui_table_cell_buf_t>();
+					speed_cell->buf().printf("%u km/h", veh_type->get_topspeed(mode));
+					speed_cell->update();
+
+					gui_table_cell_buf_t *range_cell = new_component<gui_table_cell_buf_t>();
+					if (veh_type->get_range(mode) == 0) {
+						range_cell->buf().append(mode_type == vehicle_desc_t::electric ? translator::translate("unlimited on electrified way") : translator::translate("unlimited"));
+					}
+					else {
+						range_cell->buf().printf("%u km", veh_type->get_range(mode));
+					}
+					range_cell->update();
+
+					const char *fuel_unit = "units/km";
+					switch (mode_type) {
+						case vehicle_desc_t::electric:
+						case vehicle_desc_t::battery:
+						case vehicle_desc_t::fuel_cell:
+						case vehicle_desc_t::hydrogene:
+							fuel_unit = "Wh/km";
+							break;
+						case vehicle_desc_t::diesel:
+						case vehicle_desc_t::petrol:
+						case vehicle_desc_t::bio:
+							fuel_unit = "mL/km";
+							break;
+						case vehicle_desc_t::steam:
+							fuel_unit = "kg/km";
+							break;
+						default:
+							break;
+					}
+					gui_table_cell_buf_t *fuel_rate_cell = new_component<gui_table_cell_buf_t>();
+					fuel_rate_cell->buf().printf("%u %s", veh_type->get_fuel_per_km(mode), fuel_unit);
+					fuel_rate_cell->set_color(veh_type->get_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+					fuel_rate_cell->update();
+
+					const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit(mode);
+					const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+					gui_table_cell_buf_t *fuel_cost_cell = new_component<gui_table_cell_buf_t>();
+					fuel_cost_cell->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
+					fuel_cost_cell->set_color(veh_type->get_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+					fuel_cost_cell->update();
+				}
+				end_table();
+			}
 
 			// The long "Pulls" calculation is a full-width row below the three
 			// columns. Inside the technical column it forced that column wide
@@ -1207,13 +1521,27 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 				end_table();
 
 				// checkboxes
-				add_table(3, 1);
+				add_table(5, 1);
 				{
 					bt_show_all.init(button_t::square_state, "Show all");
 					bt_show_all.set_tooltip("Show also vehicles that do not match for current action.");
 					bt_show_all.pressed = show_all;
 					bt_show_all.add_listener(this);
 					add_component(&bt_show_all);
+
+					bt_show_new.init(button_t::square_state, "New");
+					bt_show_new.set_tooltip("Show new vehicles in the purchase list.");
+					bt_show_new.pressed = show_new;
+					bt_show_new.add_listener(this);
+					add_component(&bt_show_new);
+
+					if (depot_frame) {
+						bt_show_second_hand.init(button_t::square_state, "Secondhand");
+						bt_show_second_hand.set_tooltip("Show vehicles offered for sale by other companies.");
+						bt_show_second_hand.pressed = show_second_hand;
+						bt_show_second_hand.add_listener(this);
+						add_component(&bt_show_second_hand);
+					}
 
 					if( world()->use_timeline() ) {
 						if( world()->get_settings().get_allow_buying_obsolete_vehicles() ) {
@@ -1370,6 +1698,15 @@ gui_convoy_assembler_t::~gui_convoy_assembler_t()
 void gui_convoy_assembler_t::clear_vectors()
 {
 	vehicle_map.clear();
+	second_hand_map.clear();
+	stock_map.clear();
+	stock_signature = 0xFFFFFFFFu;
+	// The rebuilt entries replace the vehicles behind the old selection, so
+	// forget the cached selection as well.
+	old_veh_type = NULL;
+	old_vehicle = NULL;
+	old_second_hand_listing = NULL;
+	old_availability = 255;
 	clear_ptr_vector(pas_vec);
 	clear_ptr_vector(pas2_vec);
 	clear_ptr_vector(electrics_vec);
@@ -1495,6 +1832,16 @@ bool gui_convoy_assembler_t::action_triggered( gui_action_creator_t *comp,value_
 		else if(  comp == &bt_show_all  ) {
 			show_all = (show_all == 0);
 			bt_show_all.pressed = show_all;
+			build_vehicle_lists();
+		}
+		else if( comp == &bt_show_new ) {
+			show_new = !show_new;
+			bt_show_new.pressed = show_new;
+			build_vehicle_lists();
+		}
+		else if( comp == &bt_show_second_hand ) {
+			show_second_hand = !show_second_hand;
+			bt_show_second_hand.pressed = show_second_hand;
 			build_vehicle_lists();
 		}
 		else if(  comp == &name_filter_input  ) {
@@ -1693,30 +2040,201 @@ void gui_convoy_assembler_t::add_to_vehicle_list(const vehicle_desc_t *info)
 
 	gui_image_list_t::image_data_t* img_data = new gui_image_list_t::image_data_t(info->get_name(), get_latest_available_livery_image_id(info));
 
+	// add reference to map
+	vehicle_map.set(info, img_data);
+	append_to_vehicle_tab(info, img_data);
+}
+
+
+vector_tpl<gui_image_list_t::image_data_t*> *gui_convoy_assembler_t::get_vehicle_tab(const vehicle_desc_t *info)
+{
 	// since they come "pre-sorted" for the vehiclebauer, we have to do nothing to keep them sorted
 	if (info->get_freight_type() == goods_manager_t::passengers || info->get_freight_type() == goods_manager_t::mail) {
-		// Distributing passenger and mail cars to three types of tabs
-		if(info->get_engine_type() == vehicle_desc_t::electric) {
-			electrics_vec.append(img_data);
+		// Distributing passenger and mail cars to three types of tabs.
+		// A multi-mode vehicle goes to the general powered tab because it can
+		// leave a non-electrified depot.
+		if (info->get_traction_mode_count() > 1) {
+			return &pas2_vec;
+		}
+		else if(info->get_engine_type() == vehicle_desc_t::electric) {
+			return &electrics_vec;
 		}
 		else if ((info->get_waytype() == track_wt || info->get_waytype() == tram_wt || info->get_waytype() == narrowgauge_wt)
 				&& (info->get_engine_type() != vehicle_desc_t::unknown && info->get_engine_type() != 255))
 		{
-			pas2_vec.append(img_data);
+			return &pas2_vec;
 		}
 		else {
-			pas_vec.append(img_data);
+			return &pas_vec;
 		}
 	}
 	else if(info->get_power() > 0  || (info->get_total_capacity()==0  && (info->get_leader_count() > 0 || info->get_trailer_count() > 0)))
 	{
-		locos_vec.append(img_data);
+		return &locos_vec;
 	}
 	else {
-		waggons_vec.append(img_data);
+		return &waggons_vec;
 	}
-	// add reference to map
-	vehicle_map.set(info, img_data);
+}
+
+
+void gui_convoy_assembler_t::append_to_vehicle_tab(const vehicle_desc_t *info, gui_image_list_t::image_data_t *img_data)
+{
+	get_vehicle_tab(info)->append(img_data);
+}
+
+
+void gui_convoy_assembler_t::insert_vehicle_tab_entry(const vehicle_desc_t *info, gui_image_list_t::image_data_t *img_data)
+{
+	vector_tpl<gui_image_list_t::image_data_t*> *const tab = get_vehicle_tab(info);
+	// Keep the second-hand listings next to the new entry of the same type. If
+	// the new entry is not shown, append the listing to the end of the tab.
+	for (uint32 i = tab->get_count(); i > 0; i--) {
+		gui_image_list_t::image_data_t *const entry = (*tab)[i - 1];
+		if (entry != img_data && entry->text != NULL && strcmp(entry->text, info->get_name()) == 0) {
+			tab->insert_at(i, img_data);
+			return;
+		}
+	}
+	tab->append(img_data);
+}
+
+
+uint32 gui_convoy_assembler_t::calc_stock_signature() const
+{
+	uint32 signature = 2166136261u;
+	const auto mix = [&signature](uint32 value) {
+		signature = (signature ^ value) * 16777619u;
+	};
+	if (depot_frame != NULL) {
+		for (vehicle_t *const v : depot_frame->get_depot()->get_vehicle_list()) {
+			mix((uint32)(ptrdiff_t)v);
+		}
+	}
+	return signature;
+}
+
+
+void gui_convoy_assembler_t::add_stock_to_vehicle_list()
+{
+	if (!show_new || depot_frame == NULL || (veh_action != va_append && veh_action != va_insert)) {
+		return;
+	}
+
+	const vehicle_desc_t *veh = NULL;
+	if (vehicles.get_count() > 0) {
+		veh = (veh_action == va_insert) ? vehicles[0] : vehicles[vehicles.get_count() - 1];
+	}
+
+	vehicle_image_map stock_entries;
+	for (vehicle_t *const v : depot_frame->get_depot()->get_vehicle_list()) {
+		const vehicle_desc_t *const info = v->get_desc();
+		if (info == NULL || !vehicle_matches_list_filter(info)) {
+			continue;
+		}
+		if (!show_all) {
+			if (veh_action == va_insert && (!info->can_lead(veh) || (veh != NULL && !veh->can_follow(info)))) {
+				continue;
+			}
+			if (veh_action == va_append && (!info->can_follow(veh) || (veh != NULL && !veh->can_lead(info)))) {
+				continue;
+			}
+		}
+		gui_image_list_t::image_data_t *img = stock_entries.get(info);
+		if (img == NULL) {
+			img = new gui_image_list_t::image_data_t(info->get_name(), v->get_base_image());
+			img->count = 1;
+			stock_entries.set(info, img);
+			stock_map.set(img, v);
+			insert_vehicle_tab_entry(info, img);
+		}
+		else {
+			img->count++;
+			vehicle_t *const representative = stock_map.get(img);
+			if (representative == NULL || v->get_purchase_time() < representative->get_purchase_time()) {
+				stock_map.set(img, v);
+				img->image = v->get_base_image();
+			}
+		}
+	}
+}
+
+
+bool gui_convoy_assembler_t::vehicle_matches_list_filter(const vehicle_desc_t *info) const
+{
+	if (info == NULL) {
+		return false;
+	}
+	if (selected_filter > 0 && info->get_total_capacity() > 0) {
+		const goods_desc_t *const freight = info->get_freight_type();
+		if (selected_filter == VEHICLE_FILTER_RELEVANT) {
+			if (freight->get_catg_index() >= 3) {
+				bool found = false;
+				for (goods_desc_t const* const i : world()->get_goods_list()) {
+					if (freight->get_catg_index() == i->get_catg_index()) {
+						found = true;
+						break;
+					}
+				}
+				if (!found) {
+					return false;
+				}
+			}
+		}
+		else if (selected_filter > VEHICLE_FILTER_RELEVANT) {
+			const uint32 goods_index = selected_filter - VEHICLE_FILTER_GOODS_OFFSET;
+			if (goods_index < world()->get_goods_list().get_count()) {
+				const goods_desc_t *const selected_good = world()->get_goods_list()[goods_index];
+				if (freight->get_catg_index() != selected_good->get_catg_index()) {
+					return false;
+				}
+			}
+		}
+	}
+
+	return name_filter_value[0] == 0
+		|| utf8caseutf8(info->get_name(), name_filter_value)
+		|| utf8caseutf8(translator::translate(info->get_name()), name_filter_value);
+}
+
+
+void gui_convoy_assembler_t::add_second_hand_to_vehicle_list(second_hand_listing_t *listing)
+{
+	if (listing == NULL || listing->vehicle == NULL) {
+		return;
+	}
+	const vehicle_desc_t *info = listing->vehicle->get_desc();
+	if (info == NULL || !vehicle_matches_list_filter(info)) {
+		return;
+	}
+
+	const vehicle_desc_t *veh = NULL;
+	if (vehicles.get_count() > 0) {
+		veh = (veh_action == va_insert) ? vehicles[0] : vehicles[vehicles.get_count() - 1];
+	}
+	// Use the selected vehicle for visibility, as the new-vehicle list does.
+	// A tender listing therefore stays hidden where a new tender would be
+	// hidden; the locomotive listing carries the coupled set.
+	bool compatible = true;
+	if (!show_all) {
+		if (veh_action == va_insert) {
+			compatible = info->can_lead(veh) && (veh == NULL || veh->can_follow(info));
+		}
+		else if (veh_action == va_append) {
+			compatible = info->can_follow(veh) && (veh == NULL || veh->can_lead(info));
+		}
+		else {
+			return;
+		}
+	}
+	if (!compatible) {
+		return;
+	}
+
+	gui_image_list_t::image_data_t *img_data = new gui_image_list_t::image_data_t(info->get_name(), listing->vehicle->get_base_image());
+	img_data->second_hand = true;
+	second_hand_map.set(img_data, listing);
+	insert_vehicle_tab_entry(info, img_data);
 }
 
 
@@ -1724,13 +2242,15 @@ void gui_convoy_assembler_t::add_to_vehicle_list(const vehicle_desc_t *info)
 // add all current vehicles
 void gui_convoy_assembler_t::build_vehicle_lists()
 {
-	if (vehicle_builder_t::get_info(way_type).empty()) {
+	if (vehicle_builder_t::get_info(way_type).empty()
+		&& (!depot_frame || !show_second_hand || world()->get_second_hand_market() == NULL)) {
 		// there are tracks etc. but now vehicles => do nothing
 		// at least initialize some data
 		if(replace_frame)
 		{
 			replace_frame->update_data(); // TODO: recheck
 		}
+		stock_signature = calc_stock_signature();
 		update_tabs();
 		set_default_spec();
 		return;
@@ -1745,7 +2265,10 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 	sort_by_action = sort_by.get_selection();
 	vector_tpl<const vehicle_desc_t*> typ_list;
 
-	if(!show_all  &&  veh_action==va_sell && depot_frame) {
+	if (!show_new && veh_action != va_sell) {
+		// The New filter is off. Second-hand vehicles are added below.
+	}
+	else if(!show_all  &&  veh_action==va_sell && depot_frame) {
 		// show only sellable vehicles
 		for(vehicle_t* const v : depot_frame->get_depot()->get_vehicle_list()) {
 			vehicle_desc_t const* const d = v->get_desc();
@@ -1765,7 +2288,10 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 	}
 
 	// use this to show only sellable vehicles
-	if(!show_all  &&  veh_action==va_sell && depot_frame) {
+	if (!show_new && veh_action != va_sell) {
+		// The New filter is off. Second-hand vehicles are added below.
+	}
+	else if(!show_all  &&  veh_action==va_sell && depot_frame) {
 		// just list the one to sell
 		for(vehicle_desc_t const* const info : typ_list) {
 			if (vehicle_map.get(info)) continue;
@@ -1782,7 +2308,7 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 
 			// current vehicle
 			if ((depot_frame && depot_frame->get_depot()->is_contained(info)) ||
-				((way_electrified || info->get_engine_type() != vehicle_desc_t::electric) &&
+				((way_electrified || info->has_non_electric_mode() || info->get_engine_type() != vehicle_desc_t::electric) &&
 				(((!info->is_future(month_now)) && (!info->is_retired(month_now))) ||
 					(info->is_retired(month_now) && (((show_obsolete_vehicles && info->is_obsolete(month_now)) ||
 					(show_outdated_vehicles && (!info->is_obsolete(month_now)))))))))
@@ -1900,8 +2426,49 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 			}
 		}
 	}
+	// Loose vehicles already in the depot are shown as separate stock entries
+	// beside the new entry of the same type. They are alternatives to buying
+	// new, so they follow the New filter.
+	add_stock_to_vehicle_list();
+
+	// Second-hand vehicles are individual listings, so they are added after
+	// the new and stock entries. They are only relevant while buying.
+	if (show_second_hand && depot_frame && world()->get_second_hand_market() != NULL
+		&& (veh_action == va_append || veh_action == va_insert))
+	{
+		const depot_t *const depot = depot_frame->get_depot();
+		for (second_hand_listing_t *const listing : world()->get_second_hand_market()->get_listings())
+		{
+			if (listing->vehicle == NULL || listing->seller_nr == depot->get_owner_nr()
+				|| world()->get_player(listing->seller_nr) == NULL)
+			{
+				continue;
+			}
+			const vehicle_desc_t *const info = listing->vehicle->get_desc();
+			if (info == NULL || info->get_waytype() != depot->get_wegtyp())
+			{
+				continue;
+			}
+			if (!way_electrified && info->get_engine_type() == vehicle_desc_t::electric && !info->has_non_electric_mode())
+			{
+				continue;
+			}
+			if (info->get_power() > 0 && (info->get_traction_type() & depot->get_traction_types()) == 0)
+			{
+				continue;
+			}
+			const weg_t *const way = world()->lookup(depot->get_pos())->get_weg(depot->get_waytype());
+			if (way != NULL && !missing_way_constraints_t(info->get_way_constraints(), way->get_way_constraints()).check_next_tile())
+			{
+				continue;
+			}
+			add_second_hand_to_vehicle_list(listing);
+		}
+	}
+
 DBG_DEBUG("gui_convoy_assembler_t::build_vehicle_lists()", "finally %i passenger vehicle, %i  engines, %i good wagons", pas_vec.get_count(), locos_vec.get_count(), waggons_vec.get_count());
 
+	stock_signature = calc_stock_signature();
 	update_data();
 	update_tabs();
 	set_default_spec();
@@ -1929,7 +2496,27 @@ void gui_convoy_assembler_t::set_default_spec()
 	}
 
 	if (veh_list != NULL && !veh_list->empty()) {
-		cont_vspec.set_vehicle(vehicle_builder_t::get_info((*veh_list)[0]->text), va_append, livery_scheme_index);
+		gui_image_list_t::image_data_t *const first = (*veh_list)[0];
+		second_hand_listing_t *const listing = second_hand_map.get(first);
+		if (listing != NULL) {
+			sint64 delivery = 0;
+			sint64 coupled_cost = 0;
+			uint8 coupled_count = 0;
+			if (depot_frame != NULL) {
+				delivery = listing->vehicle->calc_delivery_cost(listing->origin_depot, depot_frame->get_depot()->get_pos());
+				get_second_hand_coupled_cost(listing, depot_frame->get_depot()->get_pos(), delivery, coupled_cost, coupled_count);
+			}
+			cont_vspec.set_vehicle(listing->vehicle->get_desc(), va_append, livery_scheme_index, listing->price, listing->vehicle->get_availability(), listing->vehicle, listing, delivery, coupled_cost, coupled_count);
+		}
+		else {
+			vehicle_t *const stock = stock_map.get(first);
+			if (stock != NULL) {
+				cont_vspec.set_vehicle(stock->get_desc(), va_append, livery_scheme_index, stock->calc_sale_value(), stock->get_availability(), stock, NULL, 0, 0, 0, true);
+			}
+			else {
+				cont_vspec.set_vehicle(vehicle_builder_t::get_info(first->text), va_append, livery_scheme_index);
+			}
+		}
 	}
 	else {
 		cont_vspec.set_vehicle(NULL);
@@ -2065,19 +2652,28 @@ void gui_convoy_assembler_t::update_convoi()
 			translator::translate("Station tiles:"), vsum.tiles);
 		lb_convoi_tiles.update();
 
-		sint64 resale_value = total_cost;
 		if (depot_frame) {
 			convoihandle_t cnv = depot_frame->get_convoy();
 			if (cnv.is_bound())
 			{
-				resale_value = cnv->calc_sale_value();
-				depot_frame->set_resale_value(total_cost, resale_value);
+				sint64 disposal_value = 0;
+				bool all_refund = true;
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					bool refund = false;
+					disposal_value += depot_frame->get_depot()->get_disposal_value(cnv->get_vehicle(i), refund);
+					if (!refund)
+					{
+						all_refund = false;
+					}
+				}
+				depot_frame->set_resale_value(total_cost, disposal_value, all_refund);
 			}
 			else {
 				depot_frame->set_resale_value();
 			}
 		}
-		lb_convoi_cost.set_color(resale_value == total_cost ? SYSCOL_TEXT : SYSCOL_OUT_OF_PRODUCTION);
+		lb_convoi_cost.set_color(SYSCOL_TEXT);
 		lb_convoi_cost.buf().append_money(total_cost / 100.0);
 		lb_convoi_cost.update();
 
@@ -2473,17 +3069,103 @@ void gui_convoy_assembler_t::update_data()
 DBG_DEBUG("gui_convoy_assembler_t::update_data()","current %s with colors %i,%i",info->get_name(),img.lcolor,img.rcolor);
 	}
 
+	for (auto const& i : stock_map) {
+		gui_image_list_t::image_data_t& img = *i.key;
+		vehicle_t *const v = i.value;
+		if (v == NULL || v->get_desc() == NULL) {
+			continue;
+		}
+		const vehicle_desc_t *const info = v->get_desc();
+		img.lcolor = COL_SAFETY;
+		img.rcolor = COL_SAFETY;
+		set_vehicle_bar_shape(&img, info);
+
+		const vehicle_desc_t *veh = NULL;
+		if (vehicles.get_count() > 0) {
+			veh = (veh_action == va_insert) ? vehicles[0] : vehicles[vehicles.get_count() - 1];
+		}
+		if (veh_action == va_insert && (!info->can_lead(veh) || (veh != NULL && !veh->can_follow(info)))) {
+			img.lcolor = COL_DANGER;
+			img.rcolor = COL_DANGER;
+		}
+		else if (veh_action == va_append && (!info->can_follow(veh) || (veh != NULL && !veh->can_lead(info)))) {
+			img.lcolor = COL_DANGER;
+			img.rcolor = COL_DANGER;
+		}
+
+		if (depot_frame != NULL) {
+			const weg_t *way = world()->lookup(depot_frame->get_depot()->get_pos())->get_weg(depot_frame->get_depot()->get_waytype());
+			if (way != NULL && way->get_max_axle_load() > 0
+				&& (info->get_axle_load() * 100) / way->get_max_axle_load()
+					> (world()->get_settings().get_enforce_weight_limits() == 2 ? 100 : 110)
+				&& world()->get_settings().get_enforce_weight_limits() >= 2) {
+				img.lcolor = COL_EXCEED_AXLE_LOAD_LIMIT;
+				img.rcolor = COL_EXCEED_AXLE_LOAD_LIMIT;
+			}
+		}
+	}
+
+	for (auto const& i : second_hand_map) {
+		gui_image_list_t::image_data_t& img = *i.key;
+		const second_hand_listing_t *const listing = i.value;
+		if (listing == NULL || listing->vehicle == NULL) {
+			continue;
+		}
+		const vehicle_desc_t *const info = listing->vehicle->get_desc();
+		img.count = 0;
+		img.lcolor = info->get_vehicle_status_color();
+		img.rcolor = info->get_vehicle_status_color();
+		set_vehicle_bar_shape(&img, info);
+
+		slist_tpl<const vehicle_desc_t *> chain;
+		get_compulsory_coupling_chain(info, chain);
+		const vehicle_desc_t *const group_front = chain.get_count() > 0 ? chain.front() : info;
+		const vehicle_desc_t *const group_rear = chain.get_count() > 0 ? chain.back() : info;
+
+		const vehicle_desc_t *veh = NULL;
+		if (vehicles.get_count() > 0) {
+			veh = (veh_action == va_insert) ? vehicles[0] : vehicles[vehicles.get_count() - 1];
+		}
+		if ((veh_action == va_insert || veh_action == va_append)
+			&& !second_hand_group_fits(group_front, group_rear, veh, veh_action == va_insert)) {
+			img.lcolor = COL_DANGER;
+			img.rcolor = COL_DANGER;
+		}
+
+		if (depot_frame != NULL && world()->get_second_hand_market() != NULL) {
+			bool complete = false;
+			const sint64 total = world()->get_second_hand_market()->get_coupled_purchase_cost(listing, depot_frame->get_depot()->get_pos(), complete);
+			if (!complete) {
+				img.lcolor = COL_DANGER;
+				img.rcolor = COL_DANGER;
+			}
+			else if (!player->can_afford(total)) {
+				img.lcolor = COL_LACK_OF_MONEY;
+				img.rcolor = COL_LACK_OF_MONEY;
+			}
+		}
+
+		if (depot_frame != NULL) {
+			const weg_t *way = world()->lookup(depot_frame->get_depot()->get_pos())->get_weg(depot_frame->get_depot()->get_waytype());
+			if (way != NULL && way->get_max_axle_load() > 0
+				&& (info->get_axle_load() * 100) / way->get_max_axle_load()
+					> (world()->get_settings().get_enforce_weight_limits() == 2 ? 100 : 110)
+				&& world()->get_settings().get_enforce_weight_limits() >= 2) {
+				img.lcolor = COL_EXCEED_AXLE_LOAD_LIMIT;
+				img.rcolor = COL_EXCEED_AXLE_LOAD_LIMIT;
+			}
+		}
+	}
+
 	if (depot_frame)
 	{
-		FOR(slist_tpl<vehicle_t *>, const& iter2, depot_frame->get_depot()->get_vehicle_list())
-		{
-			gui_image_list_t::image_data_t *imgdat=vehicle_map.get(iter2->get_desc());
-			// can fail, if currently not visible
-			if(imgdat)
-			{
-				imgdat->count++;
-				if(veh_action == va_sell)
-				{
+		if (veh_action == va_sell) {
+			// The sell list has one entry per type; its count is the number of
+			// that type in the depot.
+			for (vehicle_t *const v : depot_frame->get_depot()->get_vehicle_list()) {
+				gui_image_list_t::image_data_t *const imgdat = vehicle_map.get(v->get_desc());
+				if (imgdat != NULL) {
+					imgdat->count++;
 					imgdat->lcolor = COL_SAFETY;
 					imgdat->rcolor = COL_SAFETY;
 				}
@@ -2511,8 +3193,22 @@ void gui_convoy_assembler_t::image_from_storage_list(gui_image_list_t::image_dat
 	if(  image_data->lcolor != COL_DANGER  &&  image_data->rcolor != COL_DANGER  ) {
 		const convoihandle_t cnv = depot_frame ? depot_frame->get_depot()->get_convoi(depot_frame->get_icnv()) : replace_frame->get_convoy();
 
+		uint32 added_count = 1;
+		if (depot_frame != NULL) {
+			const second_hand_listing_t *const listing = second_hand_map.get(image_data);
+			const vehicle_t *const stock = stock_map.get(image_data);
+			const vehicle_desc_t *const selected = listing != NULL && listing->vehicle != NULL
+				? listing->vehicle->get_desc()
+				: stock != NULL ? stock->get_desc() : NULL;
+			if (selected != NULL) {
+				slist_tpl<const vehicle_desc_t *> chain;
+				get_compulsory_coupling_chain(selected, chain);
+				added_count = chain.get_count() > 0 ? chain.get_count() : 1;
+			}
+		}
+
 		if(  (veh_action==va_insert||veh_action==va_append) &&  cnv.is_bound()  ) {
-			const uint32 length = vehicles.get_count() + 1;
+			const uint32 length = vehicles.get_count() + added_count;
 			if( length > depot_t::get_max_convoy_length(way_type) ) {
 				// Do not add vehicles over maximum length.
 				create_win(new news_img("Do not add vehicles over maximum length!"), w_time_delete, magic_none);
@@ -2534,14 +3230,42 @@ void gui_convoy_assembler_t::image_from_storage_list(gui_image_list_t::image_dat
 			return;
 		}
 
+		if (depot_frame != NULL) {
+			second_hand_listing_t *const listing = second_hand_map.get(image_data);
+			if (listing != NULL) {
+				if (image_data->lcolor == COL_LACK_OF_MONEY || image_data->rcolor == COL_LACK_OF_MONEY) {
+					return;
+				}
+				cbuffer_t extra;
+				extra.printf("%u,%c", listing->id, veh_action == va_insert ? 'i' : 'a');
+				if (!cnv.is_bound()) {
+					depot_frame->get_depot()->set_command_pending();
+				}
+				depot_frame->get_depot()->call_depot_tool('H', cnv, extra, livery_scheme_index);
+				return;
+			}
+
+			vehicle_t *const stock = stock_map.get(image_data);
+			if (stock != NULL) {
+				if (image_data->lcolor == COL_LACK_OF_MONEY || image_data->rcolor == COL_LACK_OF_MONEY) {
+					return;
+				}
+				if (!cnv.is_bound()) {
+					depot_frame->get_depot()->set_command_pending();
+				}
+				// 'a' and 'i' reuse the oldest matching loose vehicle.
+				depot_frame->get_depot()->call_depot_tool(veh_action == va_insert ? 'i' : 'a', cnv, image_data->text, livery_scheme_index);
+				return;
+			}
+		}
+
 		const vehicle_desc_t *info = vehicle_builder_t::get_info(image_data->text);
 
 		if (depot_frame)
 		{
 			depot_t *depot = depot_frame->get_depot();
 			if( !((image_data->lcolor == COL_LACK_OF_MONEY || image_data->rcolor == COL_LACK_OF_MONEY)
-				&& veh_action != va_sell
-				&& !depot_frame->get_depot()->find_oldest_newest(info, true)) )
+				&& veh_action != va_sell) )
 			{
 				if(  veh_action == va_sell  ) {
 					depot->call_depot_tool( 's', convoihandle_t(), image_data->text, livery_scheme_index );
@@ -2555,7 +3279,9 @@ void gui_convoy_assembler_t::image_from_storage_list(gui_image_list_t::image_dat
 					}
 					if(veh_action != va_upgrade)
 					{
-						depot->call_depot_tool( veh_action == va_insert ? 'i' : 'a', cnv, image_data->text, livery_scheme_index );
+						// The new-vehicle entry always buys new; the stock entry
+						// uses 'a'/'i' to reuse an existing loose vehicle.
+						depot->call_depot_tool( veh_action == va_insert ? 'I' : 'A', cnv, image_data->text, livery_scheme_index );
 					}
 					else
 					{
@@ -2766,6 +3492,13 @@ void gui_convoy_assembler_t::draw(scr_coord offset)
 {
 	if (depot_frame==NULL && replace_frame==NULL) return;
 
+	// A purchase or disposal changes the loose vehicle list. Rebuild the stock
+	// entries before reading the hovered vehicle so the specification cannot
+	// keep referring to a vehicle that has just left the depot.
+	if (calc_stock_signature() != stock_signature) {
+		build_vehicle_lists();
+	}
+
 	update_vehicle_info_text(pos+offset);
 
 	const uint8 player_nr = depot_frame ? depot_frame->get_depot()->get_owner_nr() : replace_frame->get_player_nr();
@@ -2803,6 +3536,8 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 	sint64 resale_value = SINT64_MAX_VALUE;
 	uint8 availability = 255;
 	const vehicle_t *vehicle = NULL;
+	const second_hand_listing_t *second_hand_listing = NULL;
+	bool is_stock = false;
 	scr_coord relpos = scr_coord( 0, ((gui_scrollpane_t *)tabs.get_aktives_tab())->get_scroll_y() );
 	int sel_index = lst->index_at(pos + tabs.get_pos() - relpos, mouse_pos.x, mouse_pos.y - tabs.get_required_size().h);
 
@@ -2818,15 +3553,34 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 	if(  (sel_index != -1)  &&  (tabs.getroffen(get_mouse_pos() - pos)) ) {
 		// cursor over a vehicle in the selection list
 		const vector_tpl<gui_image_list_t::image_data_t*>& vec = (lst == &electrics ? electrics_vec : (lst == &pas ? pas_vec : (lst == &pas2 ? pas2_vec : (lst == &locos ? locos_vec : waggons_vec))));
-		veh_type = vehicle_builder_t::get_info(vec[sel_index]->text);
+		second_hand_listing = second_hand_map.get(vec[sel_index]);
+		if (second_hand_listing != NULL) {
+			veh_type = second_hand_listing->vehicle->get_desc();
+			vehicle = second_hand_listing->vehicle;
+			availability = vehicle->get_availability();
+			resale_value = second_hand_listing->price;
+		}
+		else {
+			vehicle_t *const stock = stock_map.get(vec[sel_index]);
+			if (stock != NULL) {
+				veh_type = stock->get_desc();
+				vehicle = stock;
+				availability = stock->get_availability();
+				resale_value = stock->calc_sale_value();
+				is_stock = true;
+			}
+			else {
+				veh_type = vehicle_builder_t::get_info(vec[sel_index]->text);
+			}
+		}
 
 		// Updated only if the selected vehicle changes
-		if (veh_type != old_veh_type) {
+		if (veh_type != old_veh_type || second_hand_listing != old_second_hand_listing || vehicle != old_vehicle) {
 			if(  vec[sel_index]->lcolor == COL_DANGER ||  veh_action == va_sell || veh_action == va_upgrade) {
 				// don't show new_vehicle_length_sb when can't actually add the highlighted vehicle, or selling from inventory
 				new_vehicle_length_sb_force_zero = true;
 			}
-			if (depot_frame && vec[sel_index]->count > 0) {
+			if (!is_stock && second_hand_listing == NULL && depot_frame && vec[sel_index]->count > 0) {
 				resale_value = depot_frame->calc_sale_value(veh_type);
 			}
 			if(vec[sel_index]->lcolor == COL_EXCEED_AXLE_LOAD_LIMIT)
@@ -2842,8 +3596,20 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 				new_vehicle_length = new_vehicle_length_sb_force_zero ? 0 : veh_type->get_length();
 				uint8 auto_addition_length = 0;
 				if (!new_vehicle_length_sb_force_zero) {
-					auto_addition_length = veh_type->calc_auto_connection_length(!(veh_action == va_insert));
-					vehicle_fluctuation += veh_type->get_auto_connection_vehicle_count(!(veh_action == va_insert));
+					if (second_hand_listing == NULL && !is_stock) {
+						auto_addition_length = veh_type->calc_auto_connection_length(!(veh_action == va_insert));
+						vehicle_fluctuation += veh_type->get_auto_connection_vehicle_count(!(veh_action == va_insert));
+					}
+					else {
+						slist_tpl<const vehicle_desc_t *> chain;
+						get_compulsory_coupling_chain(veh_type, chain);
+						for (const vehicle_desc_t *const desc : chain) {
+							if (desc != veh_type) {
+								auto_addition_length += desc->get_length();
+								vehicle_fluctuation++;
+							}
+						}
+					}
 					vehicle_fluctuation++;
 					lb_convoi_count.set_visible(true);
 				}
@@ -2996,7 +3762,8 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 					// Updated only if the selected vehicle changes
 					if (veh_type != old_veh_type) {
-						resale_value = cnv->get_vehicle( sel_index )->calc_sale_value();
+						bool refund = false;
+						resale_value = depot_frame->get_depot()->get_disposal_value(cnv->get_vehicle(sel_index), refund);
 
 						if (way_type != water_wt && way_type != air_wt) {
 							if (cnv->get_vehicle_count() == 1) {
@@ -3038,10 +3805,11 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 		}
 	}
 
-	if (veh_type != old_veh_type || availability != old_availability || vehicle != old_vehicle) {
+	if (veh_type != old_veh_type || availability != old_availability || vehicle != old_vehicle || second_hand_listing != old_second_hand_listing) {
 		old_veh_type = veh_type;
 		old_availability = availability;
 		old_vehicle = vehicle;
+		old_second_hand_listing = second_hand_listing;
 
 		if( veh_type==NULL ) {
 			// nothing select, initialize
@@ -3074,12 +3842,19 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, 0, availability, vehicle); // upgrade mode
 				}
 				else {
-					// show Resale value:
+					// show disposal or second-hand value
 					cont_vspec.set_vehicle(veh_type, veh_action, selected_livery_index, resale_value, availability, vehicle);
 				}
 			}
 			else {
-				cont_vspec.set_vehicle(veh_type, (veh_type->is_available_only_as_upgrade()&& veh_action!=va_sell) ? va_upgrade : veh_action, selected_livery_index, resale_value, availability, vehicle);
+				sint64 delivery = 0;
+				sint64 coupled_cost = 0;
+				uint8 coupled_count = 0;
+				if (second_hand_listing != NULL && depot_frame != NULL) {
+					delivery = second_hand_listing->vehicle->calc_delivery_cost(second_hand_listing->origin_depot, depot_frame->get_depot()->get_pos());
+					get_second_hand_coupled_cost(second_hand_listing, depot_frame->get_depot()->get_pos(), delivery, coupled_cost, coupled_count);
+				}
+				cont_vspec.set_vehicle(veh_type, (veh_type->is_available_only_as_upgrade()&& veh_action!=va_sell) ? va_upgrade : veh_action, selected_livery_index, resale_value, availability, vehicle, second_hand_listing, delivery, coupled_cost, coupled_count, is_stock);
 			}
 
 			if (depot_frame) {

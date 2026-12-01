@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test (2026-11-30 working tree)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree)
 ---
 # Vehicles, consists & convoys
 
@@ -43,6 +43,45 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   current schedule entry. A vehicle becomes due for overhaul when any one of its distance,
   flight-cycle (takeoff) or time limits is exceeded; `vehicle_t::is_overhaul_due()` is the single
   test. [CODE ex-15 @ e440e8710]
+
+## Multi-traction vehicles [CODE 2026-11-30 working tree]
+
+- `vehicle_desc_t` stores up to `vehicle_desc_t::MAX_TRACTION_MODES` (4) traction
+  modes in priority order. The scalar `engine_type`, `power`, `tractive_effort`,
+  `gear`, `topspeed`, `range`, `fuel_per_km`, `calibration_speed` and
+  `cut_off_speed` fields hold mode 0; the per-mode getters take a mode index.
+  `get_range()` returns the range of the first consumable mode (the first
+  non-electric powered mode), and `get_traction_type()` ORs the powered modes.
+- `convoi_t::select_traction_mode_for_way` selects the consist's active mode
+  before the leading vehicle checks the next tile. The priority is electric,
+  battery, fuel cell, hydrogen, diesel, petrol, bio, turbine, steam, sail. A mode
+  is usable when a powered vehicle supports it, the way is electrified for
+  electric mode, every supporting vehicle passes its mode-specific way
+  constraints, and at least one supporting vehicle has remaining range. Vehicles
+  that do not support the selected mode contribute no power and are hauled.
+- `convoi_t::traction_mode` and `traction_types` are transient caches; they are
+  rebuilt by `convoi_t::recalc_metrics()` after loading. The mode is not
+  serialised. `convoi_t::needs_electrification()` is true when the consist has no
+  non-electric powered mode and answers the route-search question; `convoi_t::is_electric`
+  and `convoi_t::is_using_electric_power()` describe the active mode.
+- One replenishment counter (`vehicle_t::km_since_last_replenish`) tracks the
+  first consumable mode. `vehicle_t::step_km` advances it only while the active
+  mode is that mode, so a bi-mode electric and diesel vehicle consumes diesel
+  range only off the wires. While the active mode is electric and the tracked
+  mode is battery, `vehicle_t::recharge_battery` counts the counter down at the
+  standard replenishment rate: full range over `replenishment_seconds`.
+- `vehicle_t::calc_fuel_consumption`, `vehicle_t::book_fuel_consumption`,
+  `convoi_t::get_power_summary`, `convoi_t::get_force_summary` and
+  `vehicle_summary_t::add_vehicle` use the active mode; a vehicle that does not
+  support it contributes no power, tractive effort or fuel.
+- A descriptor with two consumable modes (for example electric, battery and
+  diesel) needs one counter per mode. The current runtime uses the first and
+  reports the limitation; that work adds per-mode counters and a savegame
+  revision. The Class 73, 74, 800 and 801 are electric and diesel and use the
+  single counter.
+- `gui_vehicle_spec_t` shows the per-mode table; see [gui](gui.md). The pak keys
+  and extended version 15 tail are in [data-and-pak](data-and-pak.md). The
+  design record is [bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Depot storage & convoy teardown [CODE ex-15 @ 343b6b9cb]
 
@@ -100,6 +139,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 - Depots (simdepot; depot GUI → [gui](gui.md)).
 - Vehicle physics hooks: braking/acceleration (Extended-specific — verify scope) [PRIOR → verify].
 - Descriptors & makeobj side → [data-and-pak](data-and-pak.md).
+- Multi-traction vehicles and per-mode performance, range and fuel: [bimode-vehicles](ex-15/bimode-vehicles.md) (implemented; independent range counters for a vehicle with two consumable modes remain).
 - Load/save coupling → [savegame-versioning](savegame-versioning.md).
 
 ## Performance hotspots

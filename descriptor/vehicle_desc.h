@@ -79,6 +79,26 @@ public:
 		MAX_TRACTION_TYPE
 	};
 
+	static const uint8 MAX_TRACTION_MODES = 4;
+
+	/**
+	 * One energy source and traction type of a multi-mode vehicle. The
+	 * descriptor stores these in priority order; index 0 is the primary mode.
+	 */
+	struct traction_mode_t
+	{
+		engine_t engine_type = unknown;
+		uint32 power = 0;
+		uint16 tractive_effort = 0;
+		uint16 gear = GEAR_FACTOR;
+		uint16 topspeed = 0;
+		uint16 range = 0;
+		uint32 fuel_per_km = 0;
+		uint32 calibration_speed = 0;
+		uint32 cut_off_speed = 0;
+		way_constraints_of_vehicle_t way_constraints;
+	};
+
 	enum veh_basic_constraint_t {
 		cannot_be_at_end = 0,
 		can_be_head  = 1,
@@ -242,6 +262,13 @@ private:
 
 	engine_t engine_type;						// diesel, steam, electric (requires electrified ways), fuel_cell, etc.
 
+	// Multi-traction data. A single-mode descriptor leaves traction_mode_count
+	// at zero; loaded() fills mode 0 from the scalar fields above.
+	uint8 traction_mode_count = 0;
+	traction_mode_t traction_modes[MAX_TRACTION_MODES];
+	uint8 mode_index_by_engine_type[MAX_TRACTION_TYPE]; // 0xFF when the vehicle has no such mode
+	uint8 tracked_consumable_mode = 0xFF;		// first non-electric powered mode, 0xFF when none
+
 	uint8 freight_image_type;					// number of freight images (displayed for different goods)
 	uint8 livery_image_type;					// Number of different liveries (@author: jamespetts, April 2011)
 
@@ -318,17 +345,17 @@ private:
 	float32e8_t rolling_resistance;		// The "fr" value in physics calculations.
 
 	// these values are not stored and therefore calculated in loaded():
-	// they are arrays having one element per speed in m/s:
-	uint32 max_speed;     // @author: Bernd Gabriel, May 27, 2012: length of the geared_* arrays (== maximum speed in m/s)
-	uint32 *geared_power; // @author: Bernd Gabriel, Nov  4, 2009: == power * gear in W
-	uint32 *geared_force; // @author: Bernd Gabriel, Dec 12, 2009: == tractive_effort * gear in N
+	// they are arrays having one element per speed in m/s, one array per mode:
+	uint32 max_speed[MAX_TRACTION_MODES];     // @author: Bernd Gabriel, May 27, 2012: length of the geared_* arrays (== maximum speed in m/s)
+	uint32 *geared_power[MAX_TRACTION_MODES]; // @author: Bernd Gabriel, Nov  4, 2009: == power * gear in W
+	uint32 *geared_force[MAX_TRACTION_MODES]; // @author: Bernd Gabriel, Dec 12, 2009: == tractive_effort * gear in N
 	/**
 	 * force threshold speed in km/h.
 	 * Below this threshold the engine works as constant force engine.
 	 * Above this threshold the engine works as constant power engine.
 	 * @author Bernd Gabriel, Nov 4, 2009
 	 */
-	uint32 force_threshold_speed; // @author: Bernd Gabriel, Nov 4, 2009: in m/s
+	uint32 force_threshold_speed[MAX_TRACTION_MODES]; // @author: Bernd Gabriel, Nov 4, 2009: in m/s
 
 	// Obsolescence settings
 	// @author: jamespetts
@@ -361,6 +388,21 @@ private:
 	// @author: Bernd Gabriel, Dec 12, 2009: called as last action in read_node()
 	void loaded();
 
+	void init_traction_mode_data()
+	{
+		for (uint8 i = 0; i < MAX_TRACTION_MODES; i++)
+		{
+			geared_power[i] = NULL;
+			geared_force[i] = NULL;
+			max_speed[i] = 0;
+			force_threshold_speed[i] = 0;
+		}
+		for (uint8 i = 0; i < MAX_TRACTION_TYPE; i++)
+		{
+			mode_index_by_engine_type[i] = 0xFF;
+		}
+	}
+
 	int get_add_to_node() const
 	{
 		if(freight_image_type > 1 && livery_image_type > 1)
@@ -376,12 +418,13 @@ private:
 
 public:
 	// since we have a second constructor
-	vehicle_desc_t() : geared_power(0), geared_force(0) { }
+	vehicle_desc_t() { init_traction_mode_data(); }
 
 	// default vehicle (used for way search and similar tasks)
 	// since it has no images and not even a name node any calls to this will case a crash
 	// Also, capacity and comfort are not initialised here
-	vehicle_desc_t(uint8 wtype, uint16 speed, engine_t engine, uint16 al = 0, uint32 weight = 1) : geared_power(0), geared_force(0) {
+	vehicle_desc_t(uint8 wtype, uint16 speed, engine_t engine, uint16 al = 0, uint32 weight = 1) {
+		init_traction_mode_data();
 		freight_image_type = livery_image_type = 0;
 		price = upgrade_price = 0;
 		overcrowded_capacity = running_cost = intro_date = leader_count = trailer_count = catering_level = upgrades = 0;
@@ -423,8 +466,11 @@ public:
 
 	virtual ~vehicle_desc_t()
 	{
-		delete[] geared_power;
-		delete[] geared_force;
+		for (uint8 i = 0; i < MAX_TRACTION_MODES; i++)
+		{
+			delete[] geared_power[i];
+			delete[] geared_force[i];
+		}
 		delete[] comfort;
 		delete[] capacity;
 		delete[] maximum_comfortable_journey;
@@ -821,13 +867,31 @@ public:
 	sint64 get_upgrade_price() const;
 	bool is_available_only_as_upgrade() const { return available_only_as_upgrade; }
 
-	uint16 get_traction_type() const { return (uint16)(1<<engine_type); }
+	uint16 get_traction_type() const
+	{
+		if (traction_mode_count == 0)
+		{
+			return power && (uint8)engine_type < MAX_TRACTION_TYPE ? (uint16)(1 << engine_type) : 0;
+		}
+		uint16 types = 0;
+		for (uint8 i = 0; i < traction_mode_count; i++)
+		{
+			if (traction_modes[i].power > 0 && (uint8)traction_modes[i].engine_type < MAX_TRACTION_TYPE)
+			{
+				types |= (uint16)(1 << traction_modes[i].engine_type);
+			}
+		}
+		return types;
+	}
 
 	uint8 get_multiple_working_type() const { return multiple_working_type; }
 	bool get_self_contained_catering() const { return self_contained_catering; }
-	uint32 get_calibration_speed() const { return calibration_speed; }
-	uint32 get_cut_off_speed() const { return cut_off_speed; }
-	uint32 get_fuel_per_km() const { return fuel_per_km; }
+	uint32 get_calibration_speed() const { return get_mode_calibration_speed(0); }
+	uint32 get_calibration_speed(uint8 mode) const { return get_mode_calibration_speed(mode); }
+	uint32 get_cut_off_speed() const { return get_mode_cut_off_speed(0); }
+	uint32 get_cut_off_speed(uint8 mode) const { return get_mode_cut_off_speed(mode); }
+	uint32 get_fuel_per_km() const { return get_mode_fuel_per_km(0); }
+	uint32 get_fuel_per_km(uint8 mode) const { return get_mode_fuel_per_km(mode); }
 	uint8 get_battery_round_trip_efficiency() const { return battery_round_trip_efficiency; }
 	uint8 get_fuel_cell_round_trip_efficiency() const { return fuel_cell_round_trip_efficiency; }
 	/**
@@ -839,7 +903,8 @@ public:
 	 * (simuconf.tab, else a hard-coded default). All other traction types use
 	 * their fuel.tab cost directly.
 	 */
-	sint64 get_fuel_cost_per_unit() const;
+	sint64 get_fuel_cost_per_unit() const { return get_fuel_cost_per_unit(0); }
+	sint64 get_fuel_cost_per_unit(uint8 mode) const;
 	sint64 get_initial_overhaul_cost() const;
 	sint64 get_max_overhaul_cost() const;
 	uint16 get_overhauls_before_max_cost() const { return overhauls_before_max_cost; }
@@ -910,25 +975,114 @@ public:
 	// BG, 15.06.2009: the formula for obsolescence formerly implemented twice in get_running_cost() and get_fixed_cost()
 	sint64 calc_running_cost(sint64 base_cost) const;
 
-	float32e8_t get_power_force_ratio() const;
-	uint32 calc_max_force(const uint32 power) const {
-		return power ? (uint32)(power / get_power_force_ratio() + float32e8_t::half).to_sint32() : 0;
+	uint8 get_traction_mode_count() const { return traction_mode_count ? traction_mode_count : 1; }
+	const traction_mode_t &get_traction_mode(uint8 mode) const { return traction_modes[mode < get_traction_mode_count() ? mode : 0]; }
+
+	uint8 get_tracked_consumable_mode() const { return tracked_consumable_mode; }
+
+	engine_t get_tracked_consumable_engine_type() const
+	{
+		return tracked_consumable_mode == 0xFF ? unknown : get_mode_engine_type(tracked_consumable_mode);
 	}
-	uint32 calc_max_power(const uint32 force) const {
-		return force ? (uint32)(force * get_power_force_ratio()).to_sint32() : 0;
+
+	uint8 get_mode_index(engine_t type) const
+	{
+		if ((uint8)type >= MAX_TRACTION_TYPE)
+		{
+			return 0xFF;
+		}
+		if (traction_mode_count == 0)
+		{
+			return engine_type == type ? 0 : 0xFF;
+		}
+		return mode_index_by_engine_type[(uint8)type];
 	}
-	uint32 get_power() const {
-		return power ? power : calc_max_power(tractive_effort);
+
+	bool has_traction_mode(engine_t type) const { return get_mode_index(type) != 0xFF; }
+
+	bool has_electric_mode() const
+	{
+		return get_traction_type() & (1 << electric);
 	}
-	uint32 get_tractive_effort() const {
-		return tractive_effort ? tractive_effort : calc_max_force(power);
+
+	bool has_non_electric_mode() const
+	{
+		return (get_traction_type() & ~(1 << electric)) != 0;
+	}
+
+	uint32 get_mode_power(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].power : (mode == 0 ? power : 0);
+	}
+
+	uint32 get_mode_tractive_effort(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].tractive_effort : (mode == 0 ? tractive_effort : 0);
+	}
+
+	uint16 get_mode_gear(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].gear : (uint16)(mode == 0 ? gear : GEAR_FACTOR);
+	}
+
+	uint16 get_mode_topspeed(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].topspeed : (uint16)(mode == 0 ? topspeed : 0);
+	}
+
+	uint16 get_mode_range(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].range : (uint16)(mode == 0 ? range : 0);
+	}
+
+	uint32 get_mode_fuel_per_km(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].fuel_per_km : (mode == 0 ? fuel_per_km : 0);
+	}
+
+	uint32 get_mode_calibration_speed(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].calibration_speed : (mode == 0 ? calibration_speed : 0);
+	}
+
+	uint32 get_mode_cut_off_speed(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].cut_off_speed : (mode == 0 ? cut_off_speed : 0);
+	}
+
+	engine_t get_mode_engine_type(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].engine_type : (engine_t)(mode == 0 ? engine_type : unknown);
+	}
+
+	uint16 get_topspeed() const { return get_mode_topspeed(0); }
+	uint16 get_topspeed(uint8 mode) const { return get_mode_topspeed(mode); }
+
+	float32e8_t get_power_force_ratio(uint8 mode = 0) const;
+	uint32 calc_max_force(uint8 mode, const uint32 power) const {
+		return power ? (uint32)(power / get_power_force_ratio(mode) + float32e8_t::half).to_sint32() : 0;
+	}
+	uint32 calc_max_power(uint8 mode, const uint32 force) const {
+		return force ? (uint32)(force * get_power_force_ratio(mode)).to_sint32() : 0;
+	}
+	uint32 get_power(uint8 mode = 0) const {
+		const uint32 mode_power = get_mode_power(mode);
+		return mode_power ? mode_power : calc_max_power(mode, get_mode_tractive_effort(mode));
+	}
+	uint32 get_tractive_effort(uint8 mode = 0) const {
+		const uint32 mode_force = get_mode_tractive_effort(mode);
+		return mode_force ? mode_force : calc_max_force(mode, get_mode_power(mode));
 	}
 
 	uint16 get_brake_force() const { return brake_force; }
 
 	uint16 get_minimum_runway_length() const { return minimum_runway_length; }
 
-	uint16 get_range() const { return range; }
+	uint16 get_range() const
+	{
+		return tracked_consumable_mode == 0xFF ? 0 : get_mode_range(tracked_consumable_mode);
+	}
+	uint16 get_range(uint8 mode) const { return get_mode_range(mode); }
 
 	// returns bit flags of bidirectional and has power for drawing formation picture
 	uint8 get_interactivity() const;
@@ -980,13 +1134,15 @@ public:
 	* 64 = 1.00
 	* @return gear value
 	*/
-	uint16 get_gear() const { return gear; }
+	uint16 get_gear() const { return get_mode_gear(0); }
+	uint16 get_gear(uint8 mode) const { return get_mode_gear(mode); }
 
 	/**
 	* @return engine type
 	* eletric engines require an electrified way to run
 	*/
-	engine_t get_engine_type() const { return engine_type; }
+	engine_t get_engine_type() const { return get_mode_engine_type(0); }
+	engine_t get_engine_type(uint8 mode) const { return get_mode_engine_type(mode); }
 
 	/**
 	 * @return the vehicles length in 1/8 of the normal len
@@ -1042,6 +1198,22 @@ public:
 	float32e8_t get_rolling_resistance() const { return rolling_resistance; }
 
 	const way_constraints_of_vehicle_t& get_way_constraints() const { return way_constraints; }
+	const way_constraints_of_vehicle_t& get_mode_way_constraints(uint8 mode) const { return traction_modes[mode].way_constraints; }
+	way_constraints_of_vehicle_t get_way_constraints(uint8 mode) const
+	{
+		way_constraints_of_vehicle_t combined = way_constraints;
+		if (mode < traction_mode_count)
+		{
+			combined.add(traction_modes[mode].way_constraints);
+		}
+		return combined;
+	}
+	bool has_mode_way_constraints(uint8 mode) const
+	{
+		return mode < traction_mode_count
+			&& (traction_modes[mode].way_constraints.get_permissive() != 0
+				|| traction_modes[mode].way_constraints.get_prohibitive() != 0);
+	}
 	void set_way_constraints(const way_constraints_of_vehicle_t& value) { way_constraints = value; }
 
 	/**
@@ -1165,7 +1337,8 @@ public:
 	 * Effective force in N: force_index *welt->get_settings().get_global_power_factor() / GEAR_FACTOR
 	 * @author Bernd Gabriel
 	 */
-	uint32 get_effective_force_index(sint32 speed /* in m/s */ ) const;
+	uint32 get_effective_force_index(sint32 speed /* in m/s */, uint8 mode = 0) const;
+	uint32 get_effective_force_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const;
 
 	/**
 	 * Get effective power index.
@@ -1173,7 +1346,8 @@ public:
 	 * Effective power in W: power_index *welt->get_settings().get_global_power_factor() / GEAR_FACTOR
 	 * @author Bernd Gabriel
 	 */
-	uint32 get_effective_power_index(sint32 speed /* in m/s */ ) const;
+	uint32 get_effective_power_index(sint32 speed /* in m/s */, uint8 mode = 0) const;
+	uint32 get_effective_power_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const;
 
 	void calc_checksum(checksum_t *chk) const;
 

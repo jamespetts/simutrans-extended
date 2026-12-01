@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics)
+verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -104,7 +104,11 @@ explorer's treatment of consist orders.
 - **Path-explorer consist-order integration** — `schedule_t::parse_orders` derives
   catg/min-class carried-to/from tables; `compartment_t::schedule_flags` fragmentation with
   "invalid zones" across consist-order points; extra transfer time after layover/discharge stops.
-  Within a single schedule only (see ABSENT below).
+  `parse_orders` derives the tables for one schedule; the connexion rebuild applies them across a
+  coupling ([yh-path-explorer](yh-path-explorer.md#cross-boundary-condition)). Depot entries are
+  excluded: `schedule_t::entry_is_depot()` skips them and `has_consist_orders()` reports whether
+  any stop order remains. A schedule with only a depot order therefore falls back to the actual
+  convoy's categories and classes.
 - **Y division (uncouple)** — an `uncouple` entry without `couple` divides the convoy when it first
   halts there, provided the entry has a consist order. `convoi_t::resolve_uncouple_target` resolves
   `target_id_uncouple` by the path explorer's rules: without `uncouple_target_is_line_or_cnv` the
@@ -195,7 +199,7 @@ explorer's treatment of consist orders.
   [cargo-continuity](recombination-design/cargo-continuity.md). Passenger load-time portion grouping
   and portion-class boarding rules remain open.
 
-## PARTIAL features
+## Coupling and consist-order details
 
 - **Couple (joining)** — data + GUI target selection (couple_target_selector, line/convoy modes;
   bt_couple sets and clears the `couple` flag) +
@@ -207,8 +211,8 @@ explorer's treatment of consist orders.
   absent (waited for in `convoi_t::AWAITING_RECOMBINATION`, deliberately without a timeout), and
   missing — a broken target, reported and left unexecuted, never pool-assembled. An incomplete
   couple order (flag with no target selected) is removed at commit with a notice naming the stops.
-  Missing: the one-sided receive is the fallback only when the counterpart entry does not carry
-  `uncouple`, which selects the paired exchange instead (see IMPLEMENTED features); an entry carrying
+  The implemented rules are: the one-sided receive is the fallback only when the counterpart entry
+  does not carry `uncouple`, which selects the paired exchange instead (see IMPLEMENTED features); an entry carrying
   both flags is refused. A one-sided receive whose consist order fails with a present target remains
   unexecuted; `convoi_t::process_current_entry_consist_order` reports the failure once per stop with
   `convoi_t::report_consist_order_failed`. `convoi_t::match_consist_order`, including the branch
@@ -262,8 +266,9 @@ explorer's treatment of consist orders.
   (`consist_order_element_t::can_connect`) accepts a bidirectional vehicle that connects in
   either facing, because an order records vehicle types but not which way round each vehicle
   will be when the train is formed. A list-level verdict is IMPLEMENTED: `consist_order_t::check`
-  evaluates the whole list against a pool of vehicle types (the player's fleet plus anything
-  buyable new) and reports the first problem with the affected slot, which the window numbers as a
+  evaluates the whole list against a pool of vehicle types (the player's fleet, anything buyable
+  new, and vehicle types currently offered second-hand by another player) and reports the first
+  problem with the affected slot, which the window numbers as a
   position from the front of the train: an empty list; a slot with no alternative; a slot whose rule
   alternatives match no vehicle in the pool; a break in the coupling chain between two adjacent
   slots; a first vehicle that cannot be at the front; a last vehicle that cannot be at the rear; or
@@ -321,20 +326,24 @@ explorer's treatment of consist orders.
   mirrored target schedules; target changes clear the stored entry id and direction. They are
   compile-verified but have not been exercised in an interactive game. They are additional UI
   work beyond the schedule/consist UI described above.
-- **Range stops & replenishment — ABSENT runtime; scaffold present.** Range descriptors, the
-  out-of-range guard, saved `km_since_last_replenish`, schedule authoring, the `replenish_enable`
-  building flag, `REPLENISHING` and `replace_data_t::on_replenish` exist. Automatic selection,
-  facility lookup, runtime dwell and the replacement trigger are not connected. Detailed current
-  code state, design decisions and resumption order:
-  [range-stops-replenishment](range-stops-replenishment.md) — read before implementing automatic
-  range-stop detection, replenishment dwell, facilities or replacement on replenishment. Dynamic
+- **Range stops & replenishment — IMPLEMENTED.** Range descriptors, the out-of-range guard, saved
+  `km_since_last_replenish`, schedule authoring, the `replenish_enable` building flag,
+  `REPLENISHING`, automatic selection through `convoi_t::needs_replenishment_here()`, facility
+  lookup, runtime dwell and the depot storage timing are implemented.
+  `replace_data_t::on_replenish` has no trigger and remains hidden. Detailed current code state,
+  design decisions and remaining work:
+  [range-stops-replenishment](range-stops-replenishment.md). Dynamic
   (fuel-consumption-derived) range remains rejected by design
   [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg193647.html].
 
-## ABSENT — core outstanding 15.x work [RECOLLECTION:2026-09-07]
+## Core 15.x work status
 
-- **Through-journey path-explorer traversal** — the connexion-rebuild generation reads couple/uncouple
-  targets and records through connexions as direct candidates whose time is the actual recorded
+The through-journey path-explorer traversal and the choose-signal call-on are implemented. Wait-cycle
+detection longer than a direct pair and the whole-schedule referring list remain absent.
+
+- **Through-journey path-explorer traversal — IMPLEMENTED.** The connexion-rebuild generation
+  reads couple/uncouple targets and records through connexions as direct candidates whose time is
+  the actual recorded
   through pair (defined in [yh-path-explorer](yh-path-explorer.md#definitions)), with the existing
   accumulated-leg fallback. There is no routing-search substitution.
   The Y division supplies the runtime divider and the schedule handover. A convoy that is on a line
@@ -357,14 +366,15 @@ explorer's treatment of consist orders.
   work must satisfy the routing-search engine requirements in
   [path-explorer-optimisation](../path-explorer-optimisation.md) [RECOLLECTION:2026-09-19;
   revised 2026-11-07].
-- **Wait-cycle detection beyond a direct pair** — a convoy whose couple entry names an absent
-  target waits in `convoi_t::AWAITING_RECOMBINATION` without a timeout
+- **Wait-cycle detection beyond a direct pair — ABSENT.** A convoy whose couple entry names an
+  absent target waits in `convoi_t::AWAITING_RECOMBINATION` without a timeout
   [RECOLLECTION:2026-11-03 user statement]. A direct pair at one stop resolves because either
   convoy's step re-resolves and executes the exchange. A longer cycle (A waits for B, B for C,
   C for A) is not detected and jams; circular target graphs are refused only where the pair
   reciprocity validation reaches them. Platform blockage is accepted congestion.
-- **Choose-signal call-on for coupling movements** — the choose-signal target decision, target-platform
-  route and call-on admission are implemented. A committed target holds the mover at the signal.
+- **Choose-signal call-on for coupling movements — IMPLEMENTED.** The choose-signal target
+  decision, target-platform route and call-on admission are implemented. A committed target holds
+  the mover at the signal.
   Before the signal routes to a stationary target it calls `convoi_t::can_approach_coupling_target`,
   which solves the configured operation without changing state: `paired_exchange_solver_t` or
   `convoi_t::match_consist_order`. A failure keeps the signal at danger, posts one warning through
@@ -375,7 +385,7 @@ explorer's treatment of consist orders.
   lists and the remaining gaps (including the unscripted holder-to-mover transfer) are in
   [scripting-and-tests/consist-recombination](../scripting-and-tests/consist-recombination.md).
   SHUNTING is a timed pause, not a movement.
-- **Whole-schedule referring list** (warn players editing a schedule others point to) — absent.
+- **Whole-schedule referring list — ABSENT.** Warn players editing a schedule others point to.
 
 ## Coupling semantics and reliability gaps
 

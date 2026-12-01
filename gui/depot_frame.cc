@@ -53,6 +53,7 @@
 #include "depot_frame.h"
 #include "convoi_detail_t.h"
 #include "components/gui_colorbox.h"
+#include "components/gui_numberinput.h"
 #include "components/gui_table.h"
 
 
@@ -181,7 +182,12 @@ class depot_stock_frame_t : public gui_frame_t, private action_listener_t
 	gui_depot_stock_scrollpane_t scroll_stock, scroll_queue;
 	gui_label_buf_t lb_capacity;
 	vector_tpl<button_t*> stock_buttons;
+	vector_tpl<button_t*> stock_sale_buttons;
+	vector_tpl<button_t*> stock_price_reset_buttons;
+	vector_tpl<gui_numberinput_t*> stock_price_inputs;
+	vector_tpl<vehicle_t*> stock_vehicles;
 	vector_tpl<uint32> stock_indices;
+	vector_tpl<uint32> stock_listing_ids;
 	vector_tpl<button_t*> queue_up_buttons;
 	vector_tpl<button_t*> queue_down_buttons;
 	vector_tpl<convoihandle_t> queue_consists;
@@ -201,6 +207,33 @@ public:
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "depot.txt"; }
 };
+
+
+// One percent of the suggested price, rounded down to 1, 2 or 5 times a power
+// of ten so that the arrow buttons stay useful across the price range.
+static sint32 get_price_step(sint64 suggested)
+{
+	sint64 step = suggested / 100;
+	if (step < 1)
+	{
+		return 1;
+	}
+	sint64 magnitude = 1;
+	while (magnitude * 10 <= step)
+	{
+		magnitude *= 10;
+	}
+	const sint64 leading = step / magnitude;
+	if (leading >= 5)
+	{
+		return (sint32)(5 * magnitude);
+	}
+	if (leading >= 2)
+	{
+		return (sint32)(2 * magnitude);
+	}
+	return (sint32)magnitude;
+}
 
 
 uint32 depot_stock_frame_t::calc_signature() const
@@ -230,6 +263,15 @@ uint32 depot_stock_frame_t::calc_signature() const
 	mix(depot->get_under_maintenance().get_count());
 	for (convoihandle_t cnv : depot->get_under_maintenance()) {
 		mix(cnv.get_id());
+	}
+
+	if (world()->get_second_hand_market() != NULL) {
+		for (second_hand_listing_t *const listing : world()->get_second_hand_market()->get_listings()) {
+			if (listing->seller_nr == depot->get_owner_nr() && listing->origin_depot == depot->get_pos() && listing->vehicle != NULL) {
+				mix(listing->id);
+				mix(listing->vehicle->get_availability());
+			}
+		}
 	}
 
 	mix((uint32)world()->get_active_player_nr());
@@ -303,14 +345,20 @@ void depot_stock_frame_t::rebuild()
 	}
 	lb_capacity.update();
 
-	// Loose vehicles: compact rows led by the waytype icon. The name is clipped
-	// to a fixed width and the full name is available as a mouseover.
+	// Loose vehicles and vehicles for sale: compact rows led by the waytype
+	// icon. The name is clipped to a fixed width and the full name is available
+	// as a mouseover.
 	cont_stock.clear_headers();
 	cont_stock.remove_all();
-	cont_stock.set_table_layout(6,0);
+	cont_stock.set_table_layout(8,0);
 	cont_stock.set_spacing(scr_size(D_H_SPACE, 2));
 	stock_buttons.clear();
+	stock_sale_buttons.clear();
+	stock_price_reset_buttons.clear();
+	stock_price_inputs.clear();
+	stock_vehicles.clear();
 	stock_indices.clear();
+	stock_listing_ids.clear();
 
 	cont_stock.new_component<gui_empty_t>();
 	gui_table_header_t *vehicle_header = cont_stock.new_component<gui_table_header_t>("Vehicle", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
@@ -324,14 +372,17 @@ void depot_stock_frame_t::rebuild()
 		since_overhaul_header->set_color(SYSCOL_TEXT_INACTIVE);
 		since_overhaul_header->set_tooltip(simplified_tooltip);
 	}
-	add_stock_header(&cont_stock, "State", "Available, waiting for a maintenance place, maintenance in progress, complete, or mothballed.");
+	add_stock_header(&cont_stock, "State", "Available, waiting for a maintenance place, maintenance in progress, complete, mothballed or for sale.");
 	add_stock_header(&cont_stock, "Mothball", "Mothball or return this vehicle to service. Each transition charges one month's fixed maintenance.");
+	add_stock_header(&cont_stock, "For sale", "Offer this vehicle for sale to other companies, or withdraw an existing offer.");
+	add_stock_header(&cont_stock, "Price", "The asking price. The suggested price is the current second-hand value. The arrows change it by a fraction of that value; Reset restores it.");
 
-	uint32 vehicle_index = 0;
 	bool any_vehicle = false;
-	for (vehicle_t *v : depot->get_vehicle_list()) {
+	const auto add_stock_row = [&](vehicle_t *v, uint32 depot_index, second_hand_listing_t *listing) {
 		any_vehicle = true;
-		stock_indices.append(vehicle_index++);
+		stock_vehicles.append(v);
+		stock_indices.append(depot_index);
+		stock_listing_ids.append(listing != NULL ? listing->id : 0);
 
 		const image_id vehicle_image = v->get_desc()->get_image_id(ribi_t::dir_southwest, goods_manager_t::none, v->get_current_livery());
 		if (vehicle_image != IMG_EMPTY) {
@@ -344,7 +395,7 @@ void depot_stock_frame_t::rebuild()
 		gui_expanding_label_t *name = cont_stock.new_component<gui_expanding_label_t>(D_BUTTON_WIDTH * 2);
 		name->buf().append(translator::translate(v->get_desc()->get_name()));
 		name->set_tooltip(translator::translate(v->get_desc()->get_name()));
-		name->set_color(v->get_is_mothballed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+		name->set_color(listing != NULL ? SYSCOL_OUT_OF_PRODUCTION : (v->get_is_mothballed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT));
 		name->update();
 
 		if (simplified_maintenance) {
@@ -413,7 +464,11 @@ void depot_stock_frame_t::rebuild()
 
 		PIXVAL state_color = COL_SAFETY;
 		const char *state_tooltip = "Available";
-		if (v->has_depot_job()) {
+		if (listing != NULL) {
+			state_color = SYSCOL_OUT_OF_PRODUCTION;
+			state_tooltip = "For sale";
+		}
+		else if (v->has_depot_job()) {
 			switch (v->get_depot_job_state()) {
 				case vehicle_t::depot_job_waiting:
 					state_color = COL_CAUTION;
@@ -446,30 +501,116 @@ void depot_stock_frame_t::rebuild()
 		{
 			button_t *bt = cont_stock.new_component<button_t>();
 			bt->init(button_t::square_state, "");
-			bt->pressed = v->get_is_mothballed();
-			bt->set_tooltip(v->get_is_mothballed() ? "Return this vehicle to service and charge one month of fixed maintenance." : "Take this vehicle out of service and charge one month of fixed maintenance.");
+			bt->pressed = listing == NULL && v->get_is_mothballed();
+			bt->set_tooltip(listing != NULL ? "Withdraw the vehicle from sale before mothballing it." : (v->get_is_mothballed() ? "Return this vehicle to service and charge one month of fixed maintenance." : "Take this vehicle out of service and charge one month of fixed maintenance."));
 			bt->add_listener(this);
-			if (!can_edit || v->get_convoi() != NULL || v->has_depot_job() || v->get_desc()->get_engine_type() == vehicle_desc_t::engine_t::bio) {
+			if (listing != NULL || !can_edit || v->get_convoi() != NULL || v->has_depot_job() || v->get_desc()->get_engine_type() == vehicle_desc_t::engine_t::bio) {
 				bt->disable();
 			}
 			stock_buttons.append(bt);
 
-			char cost_text[128];
-			// book_vehicle_maintenance() applies calc_adjusted_monthly_figure, so
-			// show the same adjusted amount that the mothball transition books.
-			const sint64 mothball_cost = world()->calc_adjusted_monthly_figure(v->get_fixed_cost(welt));
-			money_to_string(cost_text, (double)mothball_cost / 100.0, true);
-			gui_label_buf_t *cost = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
-			cost->buf().append(cost_text);
-			cost->set_tooltip(translator::translate("One month's fixed maintenance, charged when the vehicle is mothballed or returned to service."));
-			cost->update();
-			cost->set_fixed_width(proportional_string_width(cost_text) + 2);
+			if (listing != NULL) {
+				gui_label_buf_t *cost = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT_WEAK, gui_label_t::right);
+				cost->buf().append("-");
+				cost->update();
+			}
+			else {
+				char cost_text[128];
+				// book_vehicle_maintenance() applies calc_adjusted_monthly_figure, so
+				// show the same adjusted amount that the mothball transition books.
+				const sint64 mothball_cost = world()->calc_adjusted_monthly_figure(v->get_fixed_cost(welt));
+				money_to_string(cost_text, (double)mothball_cost / 100.0, true);
+				gui_label_buf_t *cost = cont_stock.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
+				cost->buf().append(cost_text);
+				cost->set_tooltip(translator::translate("One month's fixed maintenance, charged when the vehicle is mothballed or returned to service."));
+				cost->update();
+				cost->set_fixed_width(proportional_string_width(cost_text) + 2);
+			}
 		}
 		cont_stock.end_table();
+
+		const bool is_listed = listing != NULL;
+		vector_tpl<vehicle_t *> sale_group;
+		const bool can_list = can_edit && !is_listed && depot->get_vehicle_group_for_sale(v, sale_group);
+
+		button_t *sale = cont_stock.new_component<button_t>();
+		sale->init(button_t::square_state, "");
+		sale->pressed = is_listed;
+		if (is_listed) {
+			sale->set_tooltip("Withdraw this vehicle and the vehicles that must run with it from sale and return them to the depot.");
+		}
+		else if (sale_group.get_count() > 1) {
+			sale->set_tooltip("Put this vehicle and the vehicles that must run with it up for sale at the prices shown.");
+		}
+		else if (!can_list && depot->is_vehicle_listable(v)) {
+			sale->set_tooltip("This vehicle and the vehicles that must run with it cannot all be listed from this depot.");
+		}
+		else if (!can_list) {
+			sale->set_tooltip("This vehicle cannot be listed while it is in works, mothballed or coupled to a Consist.");
+		}
+		else {
+			sale->set_tooltip("Put this vehicle up for sale at the price shown.");
+		}
+		sale->add_listener(this);
+		if (!can_list && !is_listed) {
+			sale->disable();
+		}
+		stock_sale_buttons.append(sale);
+
+		sint64 asking = is_listed ? listing->price : v->calc_sale_value();
+		asking /= 100;
+		if (asking < 0) {
+			asking = 0;
+		}
+		if (asking > 20000000) {
+			asking = 20000000;
+		}
+		sint64 suggested = v->calc_sale_value() / 100;
+		if (suggested < 0) {
+			suggested = 0;
+		}
+		if (suggested > 20000000) {
+			suggested = 20000000;
+		}
+
+		cont_stock.add_table(2,1)->set_spacing(scr_size(2,1));
+		{
+			gui_numberinput_t *price = cont_stock.new_component<gui_numberinput_t>();
+			price->init((sint32)asking, 0, 20000000, gui_numberinput_t::AUTOLINEAR, false, 8, true);
+			price->set_formatted(true);
+			price->set_increment_mode(get_price_step(suggested));
+			price->add_listener(this);
+			if (!can_edit || (!can_list && !is_listed)) {
+				price->disable();
+			}
+			stock_price_inputs.append(price);
+
+			button_t *reset = cont_stock.new_component<button_t>();
+			reset->init(button_t::roundbox, "Reset");
+			reset->set_tooltip("Reset the asking price to the suggested price.");
+			reset->add_listener(this);
+			if (!can_edit || (!can_list && !is_listed)) {
+				reset->disable();
+			}
+			stock_price_reset_buttons.append(reset);
+		}
+		cont_stock.end_table();
+	};
+
+	uint32 vehicle_index = 0;
+	for (vehicle_t *v : depot->get_vehicle_list()) {
+		add_stock_row(v, vehicle_index++, NULL);
+	}
+	if (world()->get_second_hand_market() != NULL) {
+		for (second_hand_listing_t *const listing : world()->get_second_hand_market()->get_listings()) {
+			if (listing->seller_nr == depot->get_owner_nr() && listing->origin_depot == depot->get_pos() && listing->vehicle != NULL) {
+				add_stock_row(listing->vehicle, 0, listing);
+			}
+		}
 	}
 
 	if (!any_vehicle) {
-		cont_stock.new_component_span<gui_label_t>("No loose vehicles in this depot", 6);
+		cont_stock.new_component_span<gui_label_t>("No loose vehicles in this depot", 8);
 	}
 
 	// Maintenance queue: one row per Consist, then one row per loose job.
@@ -772,6 +913,56 @@ bool depot_stock_frame_t::action_triggered(gui_action_creator_t *comp, value_t)
 			extra.printf("%u", stock_indices[i]);
 			depot->call_depot_tool('m', convoihandle_t(), extra);
 			cached_signature = 0xFFFFFFFFu;
+			return true;
+		}
+	}
+
+	for (uint32 i = 0; i < stock_sale_buttons.get_count() && i < stock_listing_ids.get_count(); i++) {
+		if (comp == stock_sale_buttons[i]) {
+			cbuffer_t extra;
+			if (stock_listing_ids[i] != 0) {
+				extra.printf("%u", stock_listing_ids[i]);
+				depot->call_depot_tool('j', convoihandle_t(), extra);
+			}
+			else if (i < stock_price_inputs.get_count()) {
+				const sint64 price = (sint64)stock_price_inputs[i]->get_value() * 100;
+				extra.printf("%u,%lld", stock_indices[i], price);
+				depot->call_depot_tool('h', convoihandle_t(), extra);
+			}
+			cached_signature = 0xFFFFFFFFu;
+			return true;
+		}
+	}
+
+	for (uint32 i = 0; i < stock_price_reset_buttons.get_count() && i < stock_price_inputs.get_count(); i++) {
+		if (comp == stock_price_reset_buttons[i]) {
+			vehicle_t *const v = i < stock_vehicles.get_count() ? stock_vehicles[i] : NULL;
+			if (v == NULL) {
+				return true;
+			}
+			sint64 suggested = v->calc_sale_value() / 100;
+			if (suggested < 0) {
+				suggested = 0;
+			}
+			if (suggested > 20000000) {
+				suggested = 20000000;
+			}
+			stock_price_inputs[i]->set_value((sint32)suggested);
+			if (i < stock_listing_ids.get_count() && stock_listing_ids[i] != 0) {
+				cbuffer_t extra;
+				extra.printf("%u,%lld", stock_listing_ids[i], suggested * 100);
+				depot->call_depot_tool('k', convoihandle_t(), extra);
+			}
+			return true;
+		}
+	}
+
+	for (uint32 i = 0; i < stock_price_inputs.get_count() && i < stock_listing_ids.get_count(); i++) {
+		if (comp == stock_price_inputs[i] && stock_listing_ids[i] != 0) {
+			cbuffer_t extra;
+			const sint64 price = (sint64)stock_price_inputs[i]->get_value() * 100;
+			extra.printf("%u,%lld", stock_listing_ids[i], price);
+			depot->call_depot_tool('k', convoihandle_t(), extra);
 			return true;
 		}
 	}
@@ -1298,31 +1489,30 @@ sint64 depot_frame_t::calc_sale_value(const vehicle_desc_t *veh_type)
 	sint64 wert = 0;
 	for(vehicle_t* const v : depot->get_vehicle_list()) {
 		if(  v->get_desc() == veh_type  ) {
-			wert += v->calc_sale_value();
+			bool refund = false;
+			wert += depot->get_disposal_value(v, refund);
 		}
 	}
 	return wert;
 }
 
 
-void depot_frame_t::set_resale_value(sint64 nominal_cost, sint64 resale_value)
+void depot_frame_t::set_resale_value(sint64 nominal_cost, sint64 resale_value, bool refund)
 {
-	if (nominal_cost == resale_value) {
+	txt_convoi_cost.clear();
+	char buf[128];
+	money_to_string(buf, resale_value / 100.0);
+	if (refund) {
 		bt_sell.set_text(translator::translate("Refund"));
-		bt_sell.set_tooltip("Return the vehicle(s) for a full refund.");
-	}
-	else if (resale_value == 0) {
-		bt_sell.set_text(translator::translate("Scrap"));
-		bt_sell.set_tooltip("Scrap all vehicles in the convoy.");
-	}
-	else {
-		bt_sell.set_text(translator::translate("verkaufen"));
-		txt_convoi_cost.clear();
-		char buf[128];
-		money_to_string(buf, resale_value/100.0);
-		txt_convoi_cost.printf(translator::translate("Sell the convoy for %s"), buf);
+		txt_convoi_cost.printf(translator::translate("Return the vehicle(s) for a refund of %s."), buf);
 		bt_sell.set_tooltip(txt_convoi_cost);
 	}
+	else {
+		bt_sell.set_text(translator::translate("Scrap"));
+		txt_convoi_cost.printf(translator::translate("Scrap the convoy for %s."), buf);
+		bt_sell.set_tooltip(txt_convoi_cost);
+	}
+	(void)nominal_cost;
 	return;
 }
 
@@ -1726,6 +1916,14 @@ void depot_frame_t::rdwr(loadsave_t *file)
 	file->rdwr_short(convoy_assembler.sort_by_action);
 	//file->rdwr_long(convoy_assembler.selected_filter); // not working
 	file->rdwr_bool(convoy_assembler.show_all);
+	if (file->is_version_ex_atleast(15, 26)) {
+		file->rdwr_bool(convoy_assembler.show_new);
+		file->rdwr_bool(convoy_assembler.show_second_hand);
+	}
+	else if (file->is_loading()) {
+		convoy_assembler.show_new = true;
+		convoy_assembler.show_second_hand = true;
+	}
 	file->rdwr_bool(convoy_assembler.show_outdated_vehicles);
 	file->rdwr_bool(convoy_assembler.show_obsolete_vehicles);
 	file->rdwr_bool(convoy_assembler.sort_reverse);

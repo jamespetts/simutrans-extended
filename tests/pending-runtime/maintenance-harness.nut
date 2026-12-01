@@ -98,9 +98,10 @@ local SPLIT_UNREACHABLE_CASE = ("maintenance_split_unreachable_case" in getroott
 // maintained; train B's carriage is due for overhaul and its locomotive and
 // tender are only maintained. The maintained groups combine into one convoy.
 local CROSS_CONVOY_CASE = ("maintenance_cross_convoy_case" in getroottable()) && ::maintenance_cross_convoy_case
-// The withdraw case destroys a convoy while it is in the maintenance queue and
-// checks that the depot survives the following sync steps and drops the convoy
-// from its lists.
+// The withdraw case toggles withdrawal on a convoy while it is in the
+// maintenance queue and checks that the convoy finishes its depot visit, is
+// held in INITIAL, and stays in the depot's convoy list across the following
+// sync steps.
 local WITHDRAW_CASE = ("maintenance_withdraw_case" in getroottable()) && ::maintenance_withdraw_case
 // The depot-order case authors a Depot Consist Order on the depot entry. The
 // Convoy decomposes on arrival: the Lead Vehicle stays in the original Convoy
@@ -111,7 +112,12 @@ local DEPOT_ORDER_CASE = ("maintenance_depot_order_case" in getroottable()) && :
 // The last vehicle is due for overhaul and is left in the Depot Vehicle Pool
 // while the original Convoy departs with the vehicles the order names.
 local DEPOT_ORDER_EXCLUDE_CASE = ("maintenance_depot_order_exclude_case" in getroottable()) && ::maintenance_depot_order_exclude_case
-local DEPOT_ORDER_ANY_CASE = DEPOT_ORDER_CASE || DEPOT_ORDER_EXCLUDE_CASE
+// The mothball case adds a loose, mothballed spare vehicle to the Depot
+// Vehicle Pool and authors an order that needs it. The order must not use it
+// until it is released, and the original convoy must stay with its Lead
+// Vehicle.
+local DEPOT_ORDER_MOTHBALL_CASE = ("maintenance_depot_order_mothball_case" in getroottable()) && ::maintenance_depot_order_mothball_case
+local DEPOT_ORDER_ANY_CASE = DEPOT_ORDER_CASE || DEPOT_ORDER_EXCLUDE_CASE || DEPOT_ORDER_MOTHBALL_CASE
 // The target case builds two convoys of one line, both held in the depot, and
 // drives the Target Fleet Size: raise it to dispatch Held Convoys, lower it to
 // withdraw a Deployed Convoy to the depot.
@@ -213,6 +219,8 @@ local fixture = {
 	withdraw_steps = 0,
 	withdraw_cleared_steps = 0,
 	order_descs = [],
+	mothball_wait_steps = 0,
+	mothball_ready = false,
 	target_phase = 0,
 	mirror_ready = false,
 	mirror_due_set = false,
@@ -462,6 +470,12 @@ function setup_mirror(pl, depot)
 	]
 	local schedule = schedule_x(WAYTYPE, entries)
 	schedule.mirrored = true
+	// The mirrored line has no replenishment point: its only depot entry is
+	// conditionally skipped and no stop has a replenishment facility. The
+	// schedule commit guard therefore refuses a schedule for a ranged Convoy.
+	// This case covers the conditional depot skip decision, not range, so
+	// switch the range restriction off through the scenario-only test hook.
+	if (!check(cnv.set_min_range_for_testing(0), "switch off the range restriction for the mirror case")) { return false }
 	if (!check_tool(cnv.change_schedule(pl, schedule), "commit the mirrored convoy schedule")) { return false }
 
 	local back = cnv.get_schedule()
@@ -588,12 +602,44 @@ function setup()
 	{
 		local slots = cnv.get_vehicle_snapshot();
 		local descriptors = [];
-		local included = DEPOT_ORDER_EXCLUDE_CASE ? slots.len() - 1 : slots.len();
+		local included = DEPOT_ORDER_EXCLUDE_CASE ? slots.len() - 1 : (DEPOT_ORDER_MOTHBALL_CASE ? 1 : slots.len());
 		for (local i = 0; i < included; i++)
 		{
 			descriptors.append(slots[i].desc);
 		}
-		fixture.order_descs = descriptors;
+
+		if (DEPOT_ORDER_MOTHBALL_CASE)
+		{
+			// The order needs a second vehicle coupled behind the Lead Vehicle.
+			// Add one copy to the Depot Vehicle Pool mothballed; the assembly
+			// must leave it there until the case releases it.
+			local lead = descriptors.len() > 0 ? descriptors[descriptors.len() - 1] : null;
+			if (!check(lead != null, "the mothball case has no Lead Vehicle descriptor")) { return false }
+			local spare = null;
+			foreach (desc in vehicle_desc_x.get_available_vehicles(WAYTYPE))
+			{
+				if (desc == null || !desc.can_be_last()) { continue }
+				if (!vehicle_desc_x.is_coupling_allowed(lead, desc)) { continue }
+				spare = desc
+				if (desc.get_name() != lead.get_name()) { break }
+			}
+			if (!check(spare != null, "no vehicle can couple behind the Lead Vehicle " + lead.get_name())) { return false }
+			if (!check(depot.add_mothballed_vehicle_for_testing(pl, spare), "add the mothballed spare vehicle to the Depot Vehicle Pool")) { return false }
+			descriptors.append(spare)
+			local found = false
+			for (local i = 0; i < depot.get_vehicle_count(); i++)
+			{
+				if (depot.is_vehicle_mothballed(i))
+				{
+					found = true
+					break
+				}
+			}
+			if (!check(found, "the spare vehicle is not mothballed in the Depot Vehicle Pool")) { return false }
+			print("RUNTIME CASE " + case_name + ": added the mothballed spare " + spare.get_name() + " to the Depot Vehicle Pool")
+		}
+
+		fixture.order_descs = descriptors
 
 		if (DEPOT_ORDER_EXCLUDE_CASE)
 		{
@@ -826,12 +872,11 @@ function enter_split_undo_service(cnv, state)
 
 
 // The withdraw case: the convoy is in the maintenance queue. Toggle the
-// withdraw flag through the same tool that the convoy detail window uses. The
-// convoy is empty, because depot_t::convoi_arrived() discards the load, and its
-// state is not INITIAL, so convoi_t::set_withdraw() schedules it for
-// self-destruction. convoi_t::destroy() must remove it from the depot lists
-// before convoi_t::~convoi_t() detaches its convoihandle_t; otherwise the next
-// depot sync step dereferences a null pointer.
+// withdraw flag through the same tool that the convoy detail window uses.
+// convoi_t::set_withdraw() marks the Convoy as withdrawn. Because the Convoy is
+// already inside the depot, it stays in the maintenance queue, finishes its
+// depot visit and is held in INITIAL by depot_t::hold_convoy().
+// observe_withdrawal() checks the held state and the depot's convoy list.
 function enter_withdrawal(cnv, state)
 {
 	fixture.stage = "withdrawing"
@@ -855,8 +900,17 @@ function enter_service(cnv, state)
 		fixture.last_wait = fixture.first_wait
 		fixture.before_availability = slots[0].availability
 		fixture.before_km_overhaul = slots[0].km_since_last_overhaul
-		fixture.stage = "service"
-		print("RUNTIME CASE " + case_name + ": the order decomposed the convoy and left the Lead Vehicle in the original convoy")
+		fixture.stage = DEPOT_ORDER_MOTHBALL_CASE ? "mothball-wait" : "service"
+		if (DEPOT_ORDER_MOTHBALL_CASE)
+		{
+			fixture.mothball_wait_steps = 0
+			fixture.mothball_ready = false
+			print("RUNTIME CASE " + case_name + ": the order decomposed the convoy; the mothballed spare must stay out of the assembly")
+		}
+		else
+		{
+			print("RUNTIME CASE " + case_name + ": the order decomposed the convoy and left the Lead Vehicle in the original convoy")
+		}
 		return true
 	}
 	if (SPLIT_INVALID_CASE || SPLIT_UNREACHABLE_CASE)
@@ -954,6 +1008,69 @@ function observe_service(cnv)
 }
 
 
+// The mothball case: the original convoy must stay with its Lead Vehicle while
+// the spare is mothballed. After a few observation steps, release the spare and
+// let the normal assembly run.
+function observe_mothball_wait(cnv)
+{
+	local slots = cnv.get_vehicle_snapshot()
+	if (!check(slots.len() == 1, "the mothballed spare was used: the original convoy has " + slots.len() + " vehicles"))
+	{
+		return
+	}
+	if (!check(cnv.get_state() == convoy_state_maintenance || cnv.get_state() == convoy_state_overhaul, "the convoy left the depot while the spare was still mothballed"))
+	{
+		return
+	}
+	local found = -1
+	for (local i = 0; i < fixture.depot.get_vehicle_count(); i++)
+	{
+		if (fixture.depot.is_vehicle_mothballed(i))
+		{
+			found = i
+			break
+		}
+	}
+	if (!check(found >= 0, "no mothballed vehicle is in the Depot Vehicle Pool"))
+	{
+		return
+	}
+
+	if (!fixture.mothball_ready)
+	{
+		// Wait until the Lead Vehicle's own depot job is complete. At that point
+		// the order is the only thing holding the convoy in the depot, so a
+		// matcher that ignores the mothballed flag would assemble the spare now.
+		// vehicle_t::depot_job_state_t: 3 = complete, 0 = no job.
+		local lead_job_complete = cnv.is_depot_job_complete_for_testing(0)
+		if (!lead_job_complete)
+		{
+			++fixture.mothball_wait_steps
+			if (fixture.mothball_wait_steps > SERVICE_STEP_LIMIT)
+			{
+				fail("the Lead Vehicle's depot job did not finish within " + SERVICE_STEP_LIMIT + " observation steps")
+			}
+			return
+		}
+		fixture.mothball_ready = true
+		fixture.mothball_wait_steps = 0
+		print("RUNTIME CASE " + case_name + ": the Lead Vehicle's work is complete; the spare is still mothballed")
+	}
+
+	++fixture.mothball_wait_steps
+	if (fixture.mothball_wait_steps < 10)
+	{
+		return
+	}
+	if (!check(fixture.depot.set_vehicle_mothballed_for_testing(found, false), "release the mothballed spare vehicle"))
+	{
+		return
+	}
+	print("RUNTIME CASE " + case_name + ": the mothballed spare stayed out of the assembly; released it")
+	fixture.stage = "service"
+}
+
+
 function observe_departure(cnv)
 {
 	local slots = cnv.get_vehicle_snapshot()
@@ -1002,10 +1119,10 @@ function observe_departure(cnv)
 }
 
 
-// The withdraw case: a withdrawn convoy is no longer sold when it becomes
-// empty. It finishes its depot visit and is held in INITIAL in the depot's
-// convoy list. The process must survive several further sync steps, because
-// depot_t::sync_step() walks the maintenance queue every step.
+// The withdraw case: a withdrawn Convoy finishes its depot visit and is held
+// in INITIAL in the depot's convoy list. The process must survive several
+// further sync steps, because depot_t::sync_step() walks the maintenance queue
+// every step.
 function observe_withdrawal()
 {
 	local cnv = convoy_x(fixture.convoy_id)
@@ -1018,9 +1135,9 @@ function observe_withdrawal()
 	if (cnv.get_state() != convoy_state_initial)
 	{
 		++fixture.withdraw_steps
-		if (fixture.withdraw_steps > DEPARTURE_STEP_LIMIT)
+		if (fixture.withdraw_steps > SERVICE_STEP_LIMIT)
 		{
-			fail("the withdrawn convoy did not become INITIAL within " + DEPARTURE_STEP_LIMIT + " observation steps (state " + cnv.get_state() + ")")
+			fail("the withdrawn convoy did not become INITIAL within " + SERVICE_STEP_LIMIT + " observation steps (state " + cnv.get_state() + ")")
 		}
 		return
 	}
@@ -1235,9 +1352,9 @@ function observe_target_fleet()
 	}
 
 	++fixture.travel_steps
-	if (fixture.travel_steps > DEPARTURE_STEP_LIMIT)
+	if (fixture.travel_steps > SERVICE_STEP_LIMIT)
 	{
-		fail("the withdrawn Convoy did not become INITIAL within " + DEPARTURE_STEP_LIMIT + " observation steps")
+		fail("the withdrawn Convoy did not become INITIAL within " + SERVICE_STEP_LIMIT + " observation steps")
 	}
 }
 
@@ -1505,6 +1622,11 @@ function observe()
 	if (fixture.stage == "split")
 	{
 		observe_split()
+		return
+	}
+	if (fixture.stage == "mothball-wait")
+	{
+		observe_mothball_wait(cnv)
 		return
 	}
 	if (fixture.stage == "service")

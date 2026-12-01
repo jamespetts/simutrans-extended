@@ -272,6 +272,7 @@ void schedule_t::cleanup()
 		}
 	}
 	make_current_stop_valid();
+	parse_orders();
 }
 
 
@@ -293,6 +294,7 @@ bool schedule_t::remove()
 	}
 
 	make_current_stop_valid();
+	parse_orders();
 	return ok;
 }
 
@@ -303,8 +305,14 @@ void schedule_t::remove_entry( uint8 delete_enty )
 	if( current_stop > delete_enty ) {
 		current_stop--;
 	}
+	const uint16 removed_id = delete_enty < entries.get_count() ? entries[delete_enty].unique_entry_id : 0;
 	bool ok = entries.remove_at(delete_enty);
+	if (ok && removed_id != 0)
+	{
+		orders.remove(removed_id);
+	}
 	make_current_stop_valid();
+	parse_orders();
 }
 
 
@@ -834,6 +842,7 @@ void schedule_t::remove_couple_without_target(karte_t *welt)
 		txt.append(removed_stops);
 		create_win(new news_img(txt), w_time_delete, magic_none);
 	}
+	parse_orders();
 }
 
 
@@ -1709,7 +1718,18 @@ uint16 schedule_t::get_next_free_unique_id() const
 
 bool schedule_t::has_consist_orders() const
 {
-	return !orders.empty();
+	return stop_orders_present;
+}
+
+bool schedule_t::entry_is_depot(uint16 unique_id) const
+{
+	const uint8 index = get_entry_from_unique_id(unique_id);
+	if (index == 255 || world() == NULL)
+	{
+		return false;
+	}
+	const grund_t *gr = world()->lookup(entries[index].pos);
+	return gr != NULL && gr->get_depot() != NULL;
 }
 
 uint8 schedule_t::get_entry_from_unique_id(uint16 unique_id) const
@@ -1742,6 +1762,8 @@ void schedule_t::parse_orders()
 	mail_min_class_carried_to.clear();
 	mail_min_class_carried_from.clear();
 
+	stop_orders_present = false;
+
 	if (orders.empty())
 	{
 		return;
@@ -1750,6 +1772,11 @@ void schedule_t::parse_orders()
 	for (auto order : orders)
 	{
 		const uint16 unique_id = order.key;
+		if (get_entry_from_unique_id(unique_id) == 255 || entry_is_depot(unique_id))
+		{
+			continue;
+		}
+		stop_orders_present = true;
 		vector_tpl<uint8> category_vector;
 		uint8 min_class_passenger = goods_manager_t::passengers->get_number_of_classes();
 		uint8 min_class_mail = goods_manager_t::mail->get_number_of_classes();
@@ -1804,7 +1831,7 @@ void schedule_t::parse_orders()
 
 	for (uint8 i = 0; i < entries.get_count(); i++)
 	{
-		if (orders.is_contained(entries[i].unique_entry_id))
+		if (orders.is_contained(entries[i].unique_entry_id) && !entry_is_depot(entries[i].unique_entry_id))
 		{
 			if (first_order == 255)
 			{
@@ -1850,7 +1877,7 @@ void schedule_t::parse_orders()
 	}
 
 	// And now go back to the beginning of the schedule
-	if (first_order < entries.get_count() && orders.is_contained(entries[first_order].unique_entry_id))
+	if (first_order < entries.get_count() && orders.is_contained(entries[first_order].unique_entry_id) && !entry_is_depot(entries[first_order].unique_entry_id))
 	{
 		if (!categories.empty())
 		{

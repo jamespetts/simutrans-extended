@@ -463,7 +463,7 @@ const vehicle_desc_t *vehicle_builder_t::vehicle_search( waytype_t wt, const uin
 
 			// engine, but not allowed to lead a convoi, or no power at all or no electrics allowed
 			if(target_weight) {
-				if(test_desc->get_power()==0  ||  !test_desc->can_follow(NULL)  ||  (!include_electric  &&  test_desc->get_engine_type()==vehicle_desc_t::electric) ) {
+				if(test_desc->get_power()==0  ||  !test_desc->can_follow(NULL)  ||  (!include_electric  &&  !test_desc->has_non_electric_mode()) ) {
 					continue;
 				}
 			}
@@ -592,7 +592,7 @@ const vehicle_desc_t *vehicle_builder_t::get_best_matching( waytype_t wt, const 
 			}
 
 			// ignore vehicles that need electrification
-			if(test_desc->get_power()>0  &&  test_desc->get_engine_type()==vehicle_desc_t::electric) {
+			if(test_desc->get_power()>0  &&  test_desc->get_engine_type()==vehicle_desc_t::electric && !test_desc->has_non_electric_mode()) {
 				continue;
 			}
 

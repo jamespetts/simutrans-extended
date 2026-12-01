@@ -137,11 +137,12 @@ struct vehicle_summary_t
 		max_speed = KMH_SPEED_UNLIMITED; // if there is no vehicle, there is no speed limit!
 	}
 
-	inline void add_vehicle(const vehicle_desc_t &b)
+	inline void add_vehicle(const vehicle_desc_t &b, vehicle_desc_t::engine_t mode = vehicle_desc_t::unknown)
 	{
 		length += b.get_length();
 		weight += b.get_weight();
-		max_speed = min(max_speed, b.get_topspeed());
+		const uint8 mode_index = b.get_mode_index(mode);
+		max_speed = min(max_speed, mode_index == 0xFF ? b.get_topspeed() : b.get_topspeed(mode_index));
 	}
 
 	// call update_summary() after all vehicles have been added.

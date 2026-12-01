@@ -108,6 +108,17 @@ void gui_image_list_t::draw(scr_coord parent_pos)
 			//display_base_img(idata.image, xpos + placement.x, ypos + placement.y, player_nr, false, true);
 			display_base_img(idata.image, xpos + x, ypos + y, player_nr, false, true);
 
+			// A second-hand entry carries a compact text badge at the top left,
+			// where the depot count badge would otherwise sit. The badge is
+			// drawn in the same style as the count badge so it is legible over
+			// the vehicle image without covering a large area.
+			if (idata.second_hand) {
+				const char *const marker = translator::translate("2nd");
+				const scr_coord_val marker_width = proportional_string_width(marker);
+				display_fillbox_wh_clip_rgb(xpos + 1, ypos + 1, marker_width + 4, LINEASCENT + 2, color_idx_to_rgb(COL_BLACK), true);
+				display_proportional_clip_rgb(xpos + 3, ypos + 1, marker, ALIGN_LEFT, SYSCOL_TD_TEXT_SELECTED, true);
+			}
+
 			// If necessary, display a number:
 			if(idata.count != 0) {
 				char text[20];

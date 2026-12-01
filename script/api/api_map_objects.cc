@@ -15,6 +15,8 @@
 #include "../../obj/simobj.h"
 #include "../../simdepot.h"
 #include "../../simworld.h"
+#include "../../dataobj/environment.h"
+#include "../../network/network_socket_list.h"
 #include "../../boden/grund.h"
 #include "../../dataobj/scenario.h"
 #include "../../descriptor/ground_desc.h"
@@ -400,6 +402,80 @@ vector_tpl<convoihandle_t> const& depot_get_convoy_list(depot_t *depot)
 	return list;
 }
 
+// A scenario script runs on the server only. These test hooks mutate simulation
+// state directly instead of travelling as a network command, so a connected
+// client would not apply the change and would desynchronise. Refuse the call
+// rather than create a silent desync. A client that joins later receives the
+// server's complete saved state, so mutating the world is safe while no client
+// is connected.
+static bool script_may_change_for_testing()
+{
+	return !env_t::networkmode
+		|| (env_t::server
+			&& socket_list_t::get_connected_clients() == 0
+			&& socket_list_t::get_playing_clients() == 0);
+}
+
+// Scenario-only test hook. Creates a normal loose vehicle in the Depot Vehicle
+// Pool and mothballs it. The purchase is not booked, so the test can create the
+// state under test without depending on prices. Returns true when the vehicle
+// was created and is mothballed.
+bool depot_add_mothballed_vehicle_for_testing(depot_t *depot, player_t *player, const vehicle_desc_t *desc)
+{
+	if (depot == NULL || player == NULL || desc == NULL || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	vehicle_t *v = depot->buy_vehicle(desc, 0);
+	if (v == NULL)
+	{
+		return false;
+	}
+	v->mothball();
+	return v->get_is_mothballed();
+}
+
+// Scenario-only test hook. Number of loose vehicles in the Depot Vehicle Pool.
+sint32 depot_get_vehicle_count(depot_t *depot)
+{
+	return depot != NULL ? (sint32)depot->get_vehicle_list().get_count() : -1;
+}
+
+// Scenario-only test hook. Whether the loose vehicle at this index is mothballed.
+bool depot_is_vehicle_mothballed(depot_t *depot, sint32 index)
+{
+	if (depot == NULL || index < 0 || (uint32)index >= depot->get_vehicle_list().get_count())
+	{
+		return false;
+	}
+	const vehicle_t *v = depot->get_vehicle_list().at((uint32)index);
+	return v != NULL && v->get_is_mothballed();
+}
+
+// Scenario-only test hook. Mothballs or unmothballs the loose vehicle at this
+// index. Returns true when the vehicle's state matches the requested value.
+bool depot_set_vehicle_mothballed_for_testing(depot_t *depot, sint32 index, bool mothballed)
+{
+	if (depot == NULL || index < 0 || (uint32)index >= depot->get_vehicle_list().get_count() || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	vehicle_t *v = depot->get_vehicle_list().at((uint32)index);
+	if (v == NULL)
+	{
+		return false;
+	}
+	if (mothballed)
+	{
+		v->mothball();
+	}
+	else
+	{
+		v->un_mothball();
+	}
+	return v->get_is_mothballed() == mothballed;
+}
+
 vector_tpl<depot_t*> const& get_depot_list(player_t *player, waytype_t wt)
 {
 	static vector_tpl<depot_t*> list;
@@ -520,7 +596,7 @@ my_ribi_t way_get_reserved_direction(weg_t* w)
 	return my_ribi_t(sch ? sch->get_reserved_direction() : (ribi_t::ribi)ribi_t::none);
 }
 
-void export_map_objects(HSQUIRRELVM vm)
+void export_map_objects(HSQUIRRELVM vm, bool scenario)
 {
 	/**
 	 * Class to access objects on the map
@@ -704,6 +780,46 @@ void export_map_objects(HSQUIRRELVM vm)
 	 * @returns list of convoys sitting in this depot
 	 */
 	register_method(vm, &depot_get_convoy_list, "get_convoy_list", true);
+	if (scenario) {
+		/**
+		 * Scenario-only test hook. Creates a loose vehicle in the Depot Vehicle
+		 * Pool and mothballs it, without booking the purchase. Returns true when
+		 * the vehicle was created and is mothballed.
+		 * @param pl owner of the vehicle
+		 * @param desc vehicle descriptor
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &depot_add_mothballed_vehicle_for_testing, "add_mothballed_vehicle_for_testing", true);
+		/**
+		 * Scenario-only test hook. Number of loose vehicles in the Depot Vehicle
+		 * Pool.
+		 * @returns vehicle count, or -1 for an invalid depot
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &depot_get_vehicle_count, "get_vehicle_count", true);
+		/**
+		 * Scenario-only test hook. Whether the loose vehicle at this index is
+		 * mothballed.
+		 * @param index position in the Depot Vehicle Pool
+		 * @returns true when the vehicle is mothballed
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &depot_is_vehicle_mothballed, "is_vehicle_mothballed", true);
+		/**
+		 * Scenario-only test hook. Mothballs or unmothballs the loose vehicle at
+		 * this index.
+		 * @param index position in the Depot Vehicle Pool
+		 * @param mothballed requested state
+		 * @returns true when the vehicle's state matches the request
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &depot_set_vehicle_mothballed_for_testing, "set_vehicle_mothballed_for_testing", true);
+	}
 	/**
 	 * List of all depots of player @p pl of way-type @p wt
 	 * @param pl

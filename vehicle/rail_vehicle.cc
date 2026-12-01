@@ -253,9 +253,10 @@ bool rail_vehicle_t::check_next_tile(const grund_t *bd) const
 
 	// diesel and steam engines can use electrified track as well.
 	// also allow driving on foreign tracks ...
-	const bool needs_no_electric = !(cnv!=NULL ? cnv->needs_electrification() : desc->get_engine_type() == vehicle_desc_t::electric);
+	const bool needs_electric = (cnv != NULL) ? cnv->needs_electrification() : desc->get_engine_type() == vehicle_desc_t::electric;
+	const bool using_electric = (cnv != NULL) ? cnv->is_using_electric_power() : desc->get_engine_type() == vehicle_desc_t::electric;
 
-	if((!needs_no_electric && !sch->is_electrified()) || (sch->get_max_speed(needs_no_electric) == 0 && speed_limit < INT_MAX) || (cnv ? !cnv->check_way_constraints_of_all_vehicles(*sch) : !check_way_constraints(*sch)))
+	if((needs_electric && !sch->is_electrified()) || (sch->get_max_speed(using_electric) == 0 && speed_limit < INT_MAX) || (cnv ? !cnv->check_way_constraints_of_all_vehicles(*sch) : !check_way_constraints(*sch)))
 	{
 		return false;
 	}
@@ -331,8 +332,8 @@ int rail_vehicle_t::get_cost(const grund_t *gr, const sint32 max_speed, ribi_t::
 	}
 
 	// add cost for going (with maximum speed, cost is 10)
-	const bool needs_no_electric = !(cnv != NULL ? cnv->needs_electrification() : desc->get_engine_type() == vehicle_desc_t::electric);
-	const sint32 max_tile_speed = w->get_max_speed(needs_no_electric);
+	const bool using_electric = (cnv != NULL) ? cnv->is_using_electric_power() : desc->get_engine_type() == vehicle_desc_t::electric;
+	const sint32 max_tile_speed = w->get_max_speed(using_electric);
 	int costs = (max_speed <= max_tile_speed) ? 10 : 40 - (30 * max_tile_speed) / max_speed;
 	if (desc->get_override_way_speed())
 	{
