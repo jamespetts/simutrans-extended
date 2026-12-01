@@ -696,7 +696,8 @@ void cbuffer_t::append_fixed(uint32 n)
 
 void cbuffer_t::append_bool(bool value)
 {
-	append(value ? '1' : '0');
+	// Append the character, not the numeric value of its code.
+	append(value ? "1" : "0");
 }
 
 uint8 cbuffer_t::decode_uint8(const char* &p)
@@ -734,8 +735,7 @@ uint32 cbuffer_t::decode_uint32(const char* &p)
 
 bool cbuffer_t::decode_bool(const char* &p)
 {
-	char bool_char = *p;
-	return (bool)atoi(&bool_char);
+	return *p++ == '1';
 }
 
 // remove whitespace and unprinatable characters

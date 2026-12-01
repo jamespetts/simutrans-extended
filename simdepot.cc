@@ -932,33 +932,42 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		vehicles_to_maintain.clear();
 	}
 
-	const replace_data_t* rpl = acnv->get_replace();
-	bool replaced = false;
-	sint32 upgrade_wait = 0;
-	if (!hold_for_unaffordable_overhaul && rpl && rpl->get_replacing_vehicles() && rpl->get_replacing_vehicles()->get_count() > 0 && ((!rpl->get_use_home_depot() || acnv->get_home_depot() == get_pos())))
+	// Decide whether this visit replaces the Consist before any maintenance
+	// work is queued for the old vehicles. The replacement itself runs from
+	// convoi_t::step(), outside the vehicle drive call that led here, so the old
+	// vehicles are not deleted underneath vehicle_t::do_drive().
+	const replace_data_t *const rpl = acnv->get_replace();
+	bool replace_visit = false;
+	if (!loading && !hold_for_unaffordable_overhaul && rpl != NULL
+		&& rpl->get_replacing_vehicles() != NULL
+		&& rpl->get_replacing_vehicles()->get_count() > 0
+		&& (!rpl->get_use_home_depot() || acnv->get_home_depot() == get_pos()))
 	{
-		// If the home depot is required and this is not it, do not replace.
+		const uint8 replace_at = rpl->get_replace_at();
+		replace_visit = replace_at == replace_data_t::immediate
+			|| replace_at == replace_data_t::automatic
+			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_maintenance)
+			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_overhaul && !vehicles_to_overhaul.empty());
+	}
 
-		// An on_maintenance replacement is triggered by any maintenance visit,
-		// including a visit made only for overhauls. An on_overhaul replacement
-		// requires at least one vehicle actually due for an overhaul.
-		if (unaffordable_overhauls.empty() && (flags & schedule_entry_t::maintain_or_overhaul) &&
-			(rpl->get_replace_at() == replace_data_t::on_maintenance ||
-			 (rpl->get_replace_at() == replace_data_t::on_overhaul && !vehicles_to_overhaul.empty())))
+	if (replace_visit)
+	{
+		// The replacement takes precedence over maintenance and over a schedule
+		// consist order on this visit. The old vehicles are discarded by
+		// replace_now(), so no work may be queued for them.
+		vehicles_to_overhaul.clear();
+		vehicles_to_maintain.clear();
+		unaffordable_overhauls.clear();
+
+		if (rpl->get_replace_at() == replace_data_t::on_maintenance
+			|| rpl->get_replace_at() == replace_data_t::on_overhaul)
 		{
-			acnv->replace_now(&upgrade_wait);
-			// replace_now() clears the replacement data only when it actually
-			// replaced the convoy; a missing home depot leaves it in place.
-			replaced = !acnv->get_replace();
-			vehicles_to_overhaul.clear();
-			vehicles_to_maintain.clear();
-			unaffordable_overhauls.clear();
-
-			// We must repeat this as replacing will probably have invalidated the vectors
-			for (unsigned i = 0; i < acnv->get_vehicle_count(); i++)
-			{
-				classify_vehicle_for_maintenance(acnv->get_vehicle(i), vehicles_to_overhaul, vehicles_to_maintain, &unaffordable_overhauls);
-			}
+			// The visit has fulfilled the timing condition. Give this Consist its
+			// own copy marked automatic so that the shared recipe is not advanced
+			// for the other Consists that still wait for their own visits.
+			replace_data_t *const due = rpl->clone_for_convoy();
+			due->set_replace_at(replace_data_t::automatic);
+			acnv->set_replace(due);
 		}
 	}
 
@@ -1014,7 +1023,7 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 	}
 
 	bool decomposed = false;
-	if (has_depot_order && depot_order != NULL && !hold_for_unaffordable_overhaul && !replaced)
+	if (has_depot_order && depot_order != NULL && !hold_for_unaffordable_overhaul && !replace_visit)
 	{
 		vector_tpl<vehicle_t*> forward;
 		acnv->get_forward_consist(forward);
@@ -1084,7 +1093,7 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		register_for_maintenance(acnv);
 	}
 
-	if (has_depot_order)
+	if (has_depot_order && !replace_visit)
 	{
 		// Hold the Convoy until Depot Assembly can satisfy the order.
 		if (!awaiting_assembly.is_contained(acnv))
@@ -1092,16 +1101,6 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 			awaiting_assembly.append(acnv);
 		}
 		acnv->set_wait_lock(1);
-	}
-
-	if (replaced)
-	{
-		// Buying replacement stock is much quicker than overhauling it: the
-		// stock is bought rather than built, so only the shunting needed to
-		// swap the consist is charged. A vehicle that was upgraded in place
-		// counts as an overhaul instead and keeps the overhaul duration.
-		const sint64 shunting_wait = welt->get_seconds_to_ticks(welt->get_settings().get_shunting_time_seconds());
-		add_convoy_extra_wait(acnv, max(shunting_wait, (sint64)upgrade_wait));
 	}
 
 	// convoi_t::step() runs the post-arrival state switch in the same call that
@@ -1128,6 +1127,33 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 	if (flags & schedule_entry_t::store)
 	{
 		acnv->set_home_depot(get_pos());
+	}
+
+	if (replace_visit)
+	{
+		// Hold the Consist until convoi_t::step() replaces it. The step runs
+		// outside vehicle_t::do_drive(), so deleting the old vehicles there is
+		// safe. Make this depot the home depot: convoi_t::get_pos() returns the
+		// home depot while the Consist is in INITIAL.
+		acnv->set_home_depot(get_pos());
+		acnv->set_state(convoi_t::INITIAL);
+		acnv->set_wait_lock(0);
+	}
+	else if (!loading && !hold_for_unaffordable_overhaul
+		&& (flags & schedule_entry_t::maintain_or_overhaul)
+		&& vehicles_to_overhaul.empty() && vehicles_to_maintain.empty()
+		&& !decomposed && !has_depot_order)
+	{
+		// A maintenance-type visit with no work must not leave the Consist in
+		// its previous (moving) state with its vehicles off the map. A
+		// withdrawal holds it; any other visit leaves through check_departure().
+		acnv->set_state(convoi_t::ENTERING_DEPOT);
+		if ((flags & schedule_entry_t::store)
+			|| acnv->get_withdraw()
+			|| (acnv->is_withdrawal_pending() && should_hold_convoy(acnv)))
+		{
+			hold_convoy(acnv);
+		}
 	}
 
 	// The Deployed count has just fallen. If the line is now below its target,

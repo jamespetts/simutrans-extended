@@ -21,6 +21,8 @@
 #include "../../vehicle/rail_vehicle.h"
 #include "../../display/viewport.h"
 #include "../../dataobj/environment.h"
+#include "../../dataobj/replace_data.h"
+#include "../../utils/cbuffer_t.h"
 #include "../../network/network_socket_list.h"
 
 // for convoy tools
@@ -167,6 +169,58 @@ bool convoy_set_withdrawal_pending_for_testing(convoi_t *cnv, bool pending)
 	cnv->set_withdrawal_pending(pending);
 	cnv->set_no_load(pending);
 	return true;
+}
+
+// Scenario-only test hook. Builds a replacement recipe from a vehicle
+// descriptor and sends it through the same convoi tool string as the
+// replacement window. The case therefore covers
+// replace_data_t::sprintf_replace(), replace_data_t::sscanf_replace() and the
+// depot replacement path together. Returns true when the tool was queued.
+bool convoy_start_replacement_for_testing(convoi_t *cnv, const vehicle_desc_t *desc, sint32 replace_at, bool autostart)
+{
+	if (cnv == NULL || desc == NULL || replace_at < 0
+		|| replace_at > replace_data_t::automatic || !script_may_change_for_testing())
+	{
+		return false;
+	}
+
+	replace_data_t recipe;
+	recipe.set_replace_at((replace_data_t::replacement_time)replace_at);
+	recipe.set_autostart(autostart);
+	recipe.add_vehicle(desc);
+
+	cbuffer_t buf;
+	recipe.sprintf_replace(buf);
+	cnv->call_convoi_tool('R', buf);
+	return true;
+}
+
+// Scenario-only test hook. True while the Consist has a replacement recipe
+// pending.
+bool convoy_has_replacement_for_testing(convoi_t *cnv)
+{
+	return cnv != NULL && cnv->get_replace() != NULL;
+}
+
+// Scenario-only test hook. Sends the Consist to the next suitable depot as a
+// manual send, which converts a manual replacement timing to automatic. The
+// runtime case uses it so the depot visit does not depend on the Consist
+// becoming empty under passenger demand.
+bool convoy_send_to_depot_for_testing(convoi_t *cnv)
+{
+	if (cnv == NULL || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	return cnv->go_to_depot(true, false, false, true);
+}
+
+// Scenario-only test hook. True when the leading vehicle uses the given
+// descriptor.
+bool convoy_front_is_desc_for_testing(convoi_t *cnv, const vehicle_desc_t *desc)
+{
+	return cnv != NULL && desc != NULL && cnv->get_vehicle_count() > 0
+		&& cnv->get_vehicle(0)->get_desc() == desc;
 }
 
 // Scenario-only test hook. Sets the cached full range that the schedule
@@ -831,6 +885,44 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_set_withdrawal_pending_for_testing, "set_withdrawal_pending_for_testing", true);
+		/**
+		 * Scenario-only test hook. Builds a replacement recipe from a vehicle
+		 * descriptor and sends it through the same convoi tool string as the
+		 * replacement window.
+		 * The call is refused in a network game while a client is connected.
+		 * @param desc the replacement vehicle
+		 * @param replace_at replace_data_t::replacement_time value
+		 * @param autostart true to restart the Consist after replacement
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_start_replacement_for_testing, "start_replacement_for_testing", true);
+		/**
+		 * Scenario-only test hook. True while the Consist has a replacement
+		 * recipe pending.
+		 * @returns true while a replacement recipe is set
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_has_replacement_for_testing, "has_replacement_for_testing", true);
+		/**
+		 * Scenario-only test hook. True when the leading vehicle uses the given
+		 * descriptor.
+		 * @param desc the descriptor to compare
+		 * @returns true when the leading vehicle has that descriptor
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_front_is_desc_for_testing, "front_is_desc_for_testing", true);
+		/**
+		 * Scenario-only test hook. Sends the Consist to the next suitable depot
+		 * as a manual send.
+		 * @returns true when the send was accepted
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_send_to_depot_for_testing, "send_to_depot_for_testing", true);
 		/**
 		 * Scenario-only test hook. Sets the cached full range that
 		 * schedule_t::check_replenishment_range() reads for schedule commits.

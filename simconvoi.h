@@ -1271,7 +1271,7 @@ public:
 	// Instigates a replacement according to the attached replace data.
 	// If upgrade_wait is not null, it receives the longest overhaul duration
 	// of any vehicle that was upgraded in place rather than bought.
-	bool replace_now(sint32 *upgrade_wait = nullptr);
+	bool replace_now(depot_t *dep, sint32 *upgrade_wait = nullptr);
 
 private:
 	journey_times_map average_journey_times;

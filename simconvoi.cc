@@ -2018,11 +2018,11 @@ void convoi_t::threaded_step()
 #endif
 }
 
-bool convoi_t::replace_now(sint32 *upgrade_wait)
+bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 {
 	bool autostart = false;
 
-	if (replace && replace->get_replacing_vehicles()->get_count() > 0)
+	if (dep != NULL && replace && replace->get_replacing_vehicles()->get_count() > 0)
 	{
 		autostart = replace->get_autostart();
 
@@ -2050,9 +2050,7 @@ bool convoi_t::replace_now(sint32 *upgrade_wait)
 			old_goods_catg_index.append(goods_catg_index[i]);
 		}
 
-		const grund_t* gr = welt->lookup(home_depot);
-		depot_t* dep;
-		if (gr && (dep = gr->get_depot())) {
+		{
 			char buf[256];
 			name_offset = sprintf(buf, "(%i) ", self.get_id());
 			tstrncpy(buf + name_offset, translator::translate(front()->get_desc()->get_name()), 116);
@@ -2310,6 +2308,22 @@ void convoi_t::step()
 		vehicle[i]->recharge_battery(1);
 	}
 
+	// A replacement that became due on a depot visit is executed here, outside
+	// vehicle_t::do_drive(), so deleting the old vehicles cannot invalidate a
+	// vehicle on the drive call stack. A held Consist in INITIAL has a
+	// 25000 ms wait_lock, so this check must run before the wait_lock return.
+	if (state == INITIAL && replace != NULL
+		&& (replace->get_replace_at() == replace_data_t::automatic
+			|| replace->get_replace_at() == replace_data_t::immediate))
+	{
+		const grund_t *const depot_gr = welt->lookup(get_pos());
+		depot_t *const dep = depot_gr != NULL ? depot_gr->get_depot() : NULL;
+		if (dep != NULL && replace_now(dep))
+		{
+			return;
+		}
+	}
+
 	if(wait_lock !=0)
 	{
 		return;
@@ -2330,7 +2344,6 @@ void convoi_t::step()
 		check_pending_updates();
 	}
 
-	bool autostart = false;
 	uint8 position;
 	bool rev;
 	grund_t* gr;
@@ -2339,11 +2352,7 @@ void convoi_t::step()
 	switch(state)
 	{
 		case INITIAL:
-			// If there is a pending replacement, check whether it needs to be done.
-			if (replace && (replace->get_replace_at() == replace_data_t::automatic || replace->get_replace_at() == replace_data_t::immediate))
-			{
-				autostart = replace_now();
-			}
+			// A pending replacement is handled above, before the wait_lock return.
 			break;
 
 		case ROUTING_2:

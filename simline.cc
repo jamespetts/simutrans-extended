@@ -1452,7 +1452,10 @@ bool simline_t::dispatch_held_convoy()
 		// A target-driven hold is eligible again when the target rises. A manual
 		// withdrawal (convoi_t::get_withdraw()) is not: only the player starts
 		// such a Convoy.
-		if (c.is_bound() && c->get_state() == convoi_t::INITIAL && !c->get_withdraw())
+		// A Consist with a pending replacement is not a spare: starting it would
+		// run the old stock again before the replacement has been applied.
+		if (c.is_bound() && c->get_state() == convoi_t::INITIAL && !c->get_withdraw()
+			&& c->get_replace() == NULL)
 		{
 			held.append(c);
 		}

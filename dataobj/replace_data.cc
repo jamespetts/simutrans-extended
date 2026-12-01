@@ -22,7 +22,7 @@ replace_data_t::replace_data_t()
 	replacing_convoys = new vector_tpl<convoihandle_t>();
 }
 
-replace_data_t::replace_data_t(replace_data_t* copy_from)
+replace_data_t::replace_data_t(const replace_data_t* copy_from)
 {
 	autostart = copy_from->get_autostart();
 	retain_in_depot = copy_from->get_retain_in_depot();
@@ -38,6 +38,16 @@ replace_data_t::replace_data_t(replace_data_t* copy_from)
 	}
 
 	number_of_convoys = copy_from->get_number_of_convoys();
+}
+
+
+replace_data_t* replace_data_t::clone_for_convoy() const
+{
+	replace_data_t *const copy = new replace_data_t(this);
+	// The copy belongs to one Consist until it is assigned. set_replace() adds
+	// that Consist and increments the count.
+	copy->number_of_convoys = 0;
+	return copy;
 }
 
 replace_data_t::replace_data_t(loadsave_t *file)
@@ -82,16 +92,12 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 {
 	const char* p = ptr;
 	// First, get the general settings.
-	const char as[2] = { *p++, 0 };
-	autostart = atoi(as);
-	const char rid[2] = { *p++, 0 };
-	retain_in_depot = atoi(rid);
-	const char uhd[2] = { *p++, 0 };
-	use_home_depot = atoi(uhd);
-	const char auev[2] = { *p++, 0 };
-	allow_using_existing_vehicles = atoi(auev);
-	const char ra[2] = { *p++, 0 };
-	replace_at = atoi(ra);
+	autostart = cbuffer_t::decode_bool(p);
+	retain_in_depot = cbuffer_t::decode_bool(p);
+	use_home_depot = cbuffer_t::decode_bool(p);
+	allow_using_existing_vehicles = cbuffer_t::decode_bool(p);
+	// sprintf_replace() writes replace_at as a fixed three-character field.
+	replace_at = cbuffer_t::decode_uint8(p);
 
 
 	// Secondly, get the number of replacing vehicles (apparently deprecated)
@@ -103,7 +109,11 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 	rv[5] = 0;
 	number_of_convoys = atoi(rv);*/
 
-	number_of_convoys = cbuffer_t::decode_uint16(p);
+	// The count is not carried in the tool string: the recipe is assigned to one
+	// Consist and set_replace() increments the count for each further Consist.
+	// Advance past the fixed-width field and start the count at zero.
+	cbuffer_t::decode_uint16(p);
+	number_of_convoys = 0;
 
 	// Thirdly, get the replacing vehicles.
 	replacing_vehicles->clear();

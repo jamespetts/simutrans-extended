@@ -127,11 +127,19 @@ public:
 	 */
 	void clear_all();
 
-	replace_data_t* copy() { replace_data_t *r = new replace_data_t(this); return r; }
+	replace_data_t* copy() const { replace_data_t *r = new replace_data_t(this); return r; }
+
+	/**
+	 * Makes a recipe for one Consist only. The returned recipe has the same
+	 * vehicles and settings, but its own convoy count, so changing the timing of
+	 * one Consist's copy does not advance the timing of the other Consists that
+	 * share the original recipe.
+	 */
+	replace_data_t* clone_for_convoy() const;
 
 	replace_data_t();
 	replace_data_t(loadsave_t *file);
-	replace_data_t(replace_data_t *copy_from);
+	replace_data_t(const replace_data_t *copy_from);
 
 	~replace_data_t();
 };

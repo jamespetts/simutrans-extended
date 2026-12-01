@@ -129,6 +129,16 @@ local TARGET_CASE = ("maintenance_target_case" in getroottable()) && ::maintenan
 // window's withdraw control, checks that it is held in INITIAL all the same, and
 // then starts it from the depot to check that the start clears the withdrawal.
 local MANUAL_WITHDRAW_CASE = ("maintenance_manual_withdraw_case" in getroottable()) && ::maintenance_manual_withdraw_case
+// The replace case starts the road Convoy on its line, sets an immediate
+// replacement through the convoi replacement tool, and checks that the old
+// Consist is replaced at the depot and resumes service rather than being left
+// in INITIAL with the replacement recipe still pending.
+local REPLACE_CASE = ("maintenance_replace_case" in getroottable()) && ::maintenance_replace_case
+// The withdraw-clean case enables simplified maintenance and clears every
+// vehicle's maintenance distances before withdrawing the running road Convoy.
+// It covers the road fixture's manual withdrawal and the start that clears the
+// withdrawal.
+local WITHDRAW_CLEAN_CASE = ("maintenance_withdraw_clean_case" in getroottable()) && ::maintenance_withdraw_clean_case
 // The service-frequency case runs the same line and depot fixture for two
 // laps and checks that leaving the depot for maintenance does not discard the
 // line's measured round-trip samples.
@@ -233,6 +243,12 @@ local fixture = {
 	held_b = false,
 	held_ids = [],
 	manual_phase = 0,
+	replace_started = false,
+	replace_recipe_seen = false,
+	replace_sent = false,
+	replace_steps = 0,
+	replace_primary_desc = null,
+	replace_desc = null,
 	mirror_ready = false,
 	mirror_due_set = false,
 	mirror_due_km = 0,
@@ -376,6 +392,23 @@ function select_vehicle()
 		return [desc]
 	}
 	return null
+}
+
+
+// A powered road vehicle that can run alone and is not the fixture's primary
+// vehicle. If the pakset has no other suitable type, the case replaces the
+// vehicle with the same type and only checks that the replacement runs.
+function select_replacement_vehicle(primary)
+{
+	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_road))
+	{
+		if (desc == primary) { continue }
+		if (desc.get_power() == 0) { continue }
+		if (desc.needs_electrification()) { continue }
+		if (!desc.can_be_first() || !desc.can_be_last()) { continue }
+		return desc
+	}
+	return primary
 }
 
 
@@ -670,6 +703,16 @@ function setup()
 
 	if (MANUAL_WITHDRAW_CASE)
 	{
+		if (WITHDRAW_CLEAN_CASE)
+		{
+			// Simplified maintenance makes every maintenance test return false,
+			// so the depot visit has no work for the Convoy to wait for.
+			if (!check(set_simplified_maintenance_for_testing(true), "enable simplified maintenance for the withdrawal case")) { return false }
+			for (local i = 0; i < cnv.get_vehicles().len(); i++)
+			{
+				if (!check(cnv.set_maintenance_distances_for_testing(i, 0, 0), "clear the vehicle's maintenance distances")) { return false }
+			}
+		}
 		local line = create_line_with_schedule(pl, schedule)
 		if (line == null) { return false }
 		fixture.line_id = line.id
@@ -796,6 +839,15 @@ function setup()
 		fixture.line_id = line.id
 		if (!check_tool(cnv.set_line(pl, line), "assign the convoy to the maintenance line")) { return false }
 		fixture.known_ids = convoy_ids()
+	}
+
+	if (REPLACE_CASE)
+	{
+		fixture.replace_primary_desc = descs[0]
+		fixture.replace_desc = select_replacement_vehicle(descs[0])
+		if (!check_tool(depot.start_convoy(pl, cnv), "start the convoy")) { return false }
+		fixture.stage = "replace"
+		return true
 	}
 
 	if (!check_tool(depot.start_convoy(pl, cnv), "start the convoy")) { return false }
@@ -1747,8 +1799,115 @@ function observe_mirror()
 }
 
 
+// The replace case: the road Convoy starts on its line, an immediate
+// replacement is applied through the replacement tool, and the Consist must be
+// rebuilt at the depot and resume service. The old defect left it in INITIAL
+// with the replacement recipe still pending.
+function observe_replace()
+{
+	local cnv = convoy_x(fixture.convoy_id)
+	if (!cnv.is_valid())
+	{
+		fail("the convoy disappeared during the replacement case")
+		return
+	}
+	local slots = cnv.get_vehicle_snapshot()
+	if (slots.len() == 0)
+	{
+		fail("the convoy has no vehicles during the replacement case")
+		return
+	}
+
+	if (!fixture.replace_started)
+	{
+		if (cnv.get_state() == convoy_state_initial
+			|| cnv.get_state() == convoy_state_maintenance
+			|| cnv.get_state() == convoy_state_overhaul)
+		{
+			return
+		}
+		if (slots[0].cargo > 0)
+		{
+			return
+		}
+		if (!check_tool(cnv.start_replacement_for_testing(fixture.replace_desc, 0, true), "start the immediate replacement"))
+		{
+			return
+		}
+		fixture.replace_started = true
+		fixture.replace_recipe_seen = false
+		fixture.replace_steps = 0
+		print("RUNTIME CASE " + case_name + ": queued an immediate replacement")
+		return
+	}
+
+	if (!fixture.replace_recipe_seen)
+	{
+		if (cnv.has_replacement_for_testing())
+		{
+			fixture.replace_recipe_seen = true
+			print("RUNTIME CASE " + case_name + ": the replacement recipe is recorded on the Consist")
+			return
+		}
+		++fixture.replace_steps
+		if (fixture.replace_steps > DEPARTURE_STEP_LIMIT)
+		{
+			fail("the replacement recipe was not recorded on the Consist")
+		}
+		return
+	}
+
+	if (!fixture.replace_sent)
+	{
+		// The recipe's own depot_when_empty trigger waits for an empty Consist.
+		// The fixture has passenger demand, so send the Consist to the depot
+		// explicitly and keep the case focused on the replacement itself.
+		cnv.send_to_depot_for_testing()
+		fixture.replace_sent = true
+		print("RUNTIME CASE " + case_name + ": sent the Consist to the depot for replacement")
+		return
+	}
+
+	if (cnv.has_replacement_for_testing())
+	{
+		++fixture.replace_steps
+		if (fixture.replace_steps > TRAVEL_STEP_LIMIT)
+		{
+			fail("the replacement recipe was still pending after " + TRAVEL_STEP_LIMIT + " observation steps (state " + cnv.get_state() + ")")
+		}
+		return
+	}
+
+	if (cnv.get_state() == convoy_state_initial
+		|| cnv.get_state() == convoy_state_maintenance
+		|| cnv.get_state() == convoy_state_overhaul)
+	{
+		++fixture.replace_steps
+		if (fixture.replace_steps > TRAVEL_STEP_LIMIT)
+		{
+			fail("the replaced Consist did not leave the depot within " + TRAVEL_STEP_LIMIT + " observation steps")
+		}
+		return
+	}
+
+	local after = cnv.get_vehicle_snapshot()
+	if (!check(after.len() == fixture.vehicle_count, "the replaced Consist has " + after.len() + " vehicles, expected " + fixture.vehicle_count)) { return }
+	if (fixture.replace_desc != fixture.replace_primary_desc)
+	{
+		if (!check(cnv.front_is_desc_for_testing(fixture.replace_desc), "the Consist was not replaced with the requested vehicle type")) { return }
+	}
+	print("RUNTIME CASE " + case_name + ": the replacement completed and the Consist resumed service")
+	pass()
+}
+
+
 function observe()
 {
+	if (REPLACE_CASE)
+	{
+		observe_replace()
+		return
+	}
 	if (MIRROR_CASE)
 	{
 		observe_mirror()
