@@ -63,6 +63,7 @@ BEGIN {
 	export_types_ai["convoy_x::has_obsolete_vehicles"] = "bool()"
 	export_types_ai["convoy_x::toggle_withdraw"] = "void(player_x)"
 	export_types_ai["convoy_x::is_withdrawn"] = "bool()"
+	export_types_ai["convoy_x::is_no_load"] = "bool()"
 	export_types_ai["convoy_x::is_in_depot"] = "bool()"
 	export_types_ai["convoy_x::is_waiting"] = "bool()"
 	export_types_ai["convoy_x::is_loading"] = "bool()"

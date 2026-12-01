@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree)
 ---
 # ex-15: depot consist formation
 
@@ -60,7 +60,7 @@ distinguish the object from the sequence of vehicles it runs with. The canonical
 - **Depot Assembly** is forming a Consist from Available Vehicles and, where the order permits, the
   Lead Vehicle, then starting the resulting Convoy.
 - **Held Convoy** is a line-bound `convoi_t` in state `INITIAL` that has been assembled but is held
-  in a depot because the line's Target Fleet Size is met.
+  in a depot because the line's Target Fleet Size is met or because the player withdrew it.
 - **Deployed Convoy** is a line-bound Convoy that is running on the line: its state is not
   `INITIAL`, `convoi_t::is_inside_depot_state()` returns false, it is not withdrawn, and it has at
   least one vehicle. A Convoy in a depot is not Deployed.
@@ -316,6 +316,9 @@ to `INITIAL`, removes it from `depot_t::under_maintenance`, and advances its sch
 depot entry, so it becomes a normal Held Convoy. If the number is below the target, the Convoy
 starts. This is the maintenance cover mechanism: when a Deployed Convoy enters a depot, the count
 drops, and a Held Convoy or a New Convoy can take its place.
+
+A Convoy that the player withdrew manually is held in the depot whatever the target says, and
+resumes when the player starts it [CODE `depot_t::should_hold_convoy()`; `depot_t::start_convoi()`].
 
 A Held Convoy is a line-bound `convoi_t` in `INITIAL`, with a valid Consist, schedule and line. It
 is not in `under_maintenance`. It pays fixed costs through `convoi_t::new_month()` [CODE

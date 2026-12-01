@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 4ea2c77073
+verified: ex-15 @ 4ea2c77073; withdrawal_pending hold and release (2026-12-01 working tree)
 ---
 # Depot consist formation: persistence, network and performance
 
@@ -29,7 +29,7 @@ The intended saved fields are:
 | `simline_t` | `fleet_months_above`, `fleet_months_below` | `uint8` each | 0 | Consecutive-month counters, saved for determinism. |
 | `simline_t` | `LINE_GOODS_CAPACITY` | new `financial_history` entry | 0 | Freight capacity distance, added to the `MAX_LINE_COST` array. Older saves load zero; the goods load factor is zero until a month of data exists. The passenger denominator remains `LINE_CAPACITY`, which is booked only for passenger vehicles. |
 | `convoi_t` | `replacement_awaiting_formation` | `bool` | false | True after `replace_now()` has bought or sold stock but before the one-shot order departs. Saved in `convoi_t::rdwr()`. |
-| `convoi_t` | `withdrawal_pending` | `bool` | false | True while a Withdrawal is in progress. A Withdrawal uses the existing maintenance-type `convoi_t::go_to_depot()` call, so no separate depot coordinate is stored. |
+| `convoi_t` | `withdrawal_pending` | `bool` | false | True while a target-driven Withdrawal is in progress and while its hold remains in force. `depot_t::start_convoi()` clears it when a raised target makes the Convoy eligible again. A Withdrawal uses the existing maintenance-type `convoi_t::go_to_depot()` call, so no separate depot coordinate is stored. |
 
 Depots have two savegame load paths. A depot other than a railway depot is constructed with its
 concrete depot class constructor (for example `new monoraildepot_t(file)`), which calls

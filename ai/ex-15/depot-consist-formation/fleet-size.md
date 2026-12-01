@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab control section and Target Fleet Size status; other sections not rechecked)
+verified: ex-15 @ 42524aebf0 (2026-12-01 working tree, Target Fleet Size dispatch, withdrawal and manual-start semantics; other sections not rechecked)
 ---
 # Depot consist formation: fleet size and withdrawal
 
@@ -67,6 +67,11 @@ the count falls and a Held Convoy or a New Convoy can take its place; when the m
 is ready, it becomes a Held Convoy if the line is already at target. The line therefore keeps a
 stable number of Convoys in service and a pool of spares in depots.
 
+A Convoy that the player withdrew manually is skipped by `simline_t::dispatch_held_convoy()`, which
+requires `convoi_t::get_withdraw()` to be false, so raising the target does not release a manual
+withdrawal [CODE `simline.cc`]. The paragraph on manual starts under
+[Changing the target](#changing-the-target) describes how the player releases it.
+
 A Held Convoy is a line-bound `convoi_t` in `INITIAL`, with a valid Consist, schedule and line. It
 is not in `under_maintenance`. It pays fixed costs through `convoi_t::new_month()` [CODE
 `simconvoi.cc`]. The player can start it manually at any time; a manual start ignores the target.
@@ -88,14 +93,20 @@ issued.
 A Withdrawal calls the existing maintenance-type `convoi_t::go_to_depot()` path for the chosen
 Convoy, so the Convoy keeps its line and schedule and enters the depot as a maintenance visit. The
 depot chooses the next depot entry on the Convoy's schedule. Where the schedule has no depot entry,
-it uses the existing nearest-suitable-depot search and then `home_depot`. On arrival, the Convoy is
-held as a Held Convoy if the line has reached its target; the per-Convoy `withdrawal_pending` flag
-records that the hold is intentional, so the Convoy is not immediately dispatched again.
+it uses the existing nearest-suitable-depot search and then `home_depot`. On arrival, a Convoy that
+the target withdrew is held as a Held Convoy if the line has reached its target. The per-Convoy
+`withdrawal_pending` flag records that the hold is target-driven, so `depot_t::should_hold_convoy()`
+also holds the Convoy when the target is 0, and `depot_t::start_convoi()` clears the flag when a
+raised target makes the Convoy eligible again [CODE `simdepot.cc`].
 
-The manual withdraw controls use the same call. The Convoy detail window's **withdraw** button and
-the line's **Withdraw All** button set `convoi_t::withdrawal_pending` and send the Convoy to the
-next depot on its schedule for a maintenance-type visit. The Convoy is held there rather than sold
-[CODE `convoi_t::set_withdraw()`].
+The manual withdraw controls set a separate flag. The Convoy detail window's **withdraw** button and
+the line's **Withdraw All** button call `convoi_t::set_withdraw(true)`, which sets
+`convoi_t::withdraw`, `convoi_t::withdrawal_pending` and `convoi_t::no_load`, and sends an empty
+Convoy to the next depot on its schedule for a maintenance-type visit; a loaded Convoy goes when it
+becomes empty [CODE `simconvoi.cc`]. The Convoy is held there rather than sold.
+`depot_t::should_hold_convoy()` holds a Convoy whose `withdraw` flag is set before it compares the
+target with the Deployed count, so a manual withdrawal holds the Convoy even on a line that is
+below its target or has no target [CODE `simdepot.cc`].
 
 #### Choosing which Convoy to withdraw
 
@@ -132,6 +143,20 @@ above the target until one arrives. This is a temporary condition, not an error.
 Raising the target immediately makes Held Convoys eligible for dispatch, and makes a New Convoy
 eligible for assembly. If no Held Convoy or pool vehicles are available, the line stays below the
 target until they are.
+
+Raising the target releases a Convoy that an earlier lowering of the target withdrew:
+`depot_t::start_convoi()` clears `convoi_t::withdrawal_pending` when it starts such a Convoy, and
+`convoi_t::start()` clears `convoi_t::no_load` [CODE]. It does not release a manual withdrawal,
+because `withdraw` remains set and `simline_t::dispatch_held_convoy()` skips that Convoy.
+
+A manual start of one Convoy from a depot resumes that Convoy. `depot_t::start_convoi()` calls
+`convoi_t::set_withdraw(false)` when the start comes from the local player (`local_execution` is
+true), which clears both `convoi_t::withdraw` and `convoi_t::withdrawal_pending`; `convoi_t::start()`
+clears `no_load` [CODE `simdepot.cc`; `simconvoi.cc`]. The depot's **Start all** control does not
+clear a manual withdrawal: `depot_t::start_all_convoys()` starts only the Convoys that the target and
+the withdrawal flags allow, so a manually withdrawn Convoy stays held until the player starts that
+Convoy itself. A bulk start therefore stays subject to the Target Fleet Size, while the start of one
+Convoy is a directed instruction to run that Convoy.
 
 Lowering the target starts the Withdrawal rule above. The line does not remove or destroy a Convoy;
 it withdraws Convoys until the deployed count is at or below the new target. A Convoy already
@@ -256,7 +281,3 @@ models a company's fleet management rule, not an arbitrary tuning constant.
 - Should the target be per line or per line and direction? The proposal is per line.
 - Should mail have its own load factor and automatic policy? The current design measures passengers
   and freight only; mail has separate statistics.
-- How should the manual **Withdraw All** control interact with a line that has no Target Fleet Size?
-  It sends each Convoy to a depot, but with no target there is nothing to hold it there after the
-  maintenance visit. The current proposal is that the per-Convoy `withdrawal_pending` flag holds it
-  until the player starts it or raises the target.

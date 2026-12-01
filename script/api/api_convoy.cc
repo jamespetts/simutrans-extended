@@ -151,6 +151,24 @@ bool convoy_depot_job_complete_for_testing(convoi_t *cnv, sint32 index)
 	return v != NULL && (v->get_depot_job_state() == vehicle_t::depot_job_none || v->is_depot_job_complete());
 }
 
+// Scenario-only test hook. Sets the two flags that a target-driven Withdrawal
+// leaves on a Convoy: convoi_t::withdrawal_pending and convoi_t::no_load.
+// simline_t::withdraw_one_convoy() sets the same two flags. A runtime case uses
+// this hook to reach the dispatch check deterministically, because the fixture's
+// long depot visits can overlap and release the Convoy that the target withdrew
+// before the case observes it. Returns true when the Convoy exists and the call
+// is allowed.
+bool convoy_set_withdrawal_pending_for_testing(convoi_t *cnv, bool pending)
+{
+	if (cnv == NULL || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	cnv->set_withdrawal_pending(pending);
+	cnv->set_no_load(pending);
+	return true;
+}
+
 // Scenario-only test hook. Sets the cached full range that the schedule
 // feasibility check reads. Normal gameplay derives the value from the convoy's
 // vehicles in convoi_t::calc_min_range(). Returns true when the convoy exists
@@ -699,6 +717,10 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 	 */
 	register_method(vm, &convoi_t::get_withdraw, "is_withdrawn");
 	/**
+	 * @returns the flag 'no load'
+	 */
+	register_method(vm, &convoi_t::get_no_load, "is_no_load");
+	/**
 	 * @returns true if convoy is in depot
 	 */
 	register_method(vm, &convoi_t::in_depot, "is_in_depot");
@@ -798,6 +820,17 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 */
 		register_method(vm, &convoy_set_maintenance_due_for_testing, "set_maintenance_due_for_testing", true);
 		register_method(vm, &convoy_depot_job_complete_for_testing, "is_depot_job_complete_for_testing", true);
+		/**
+		 * Scenario-only test hook. Sets convoi_t::withdrawal_pending and
+		 * convoi_t::no_load, the two flags that simline_t::withdraw_one_convoy()
+		 * sets for a target-driven Withdrawal. The call is refused in a network
+		 * game while a client is connected.
+		 * @param pending true to record a target-driven hold, false to clear it
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_set_withdrawal_pending_for_testing, "set_withdrawal_pending_for_testing", true);
 		/**
 		 * Scenario-only test hook. Sets the cached full range that
 		 * schedule_t::check_replenishment_range() reads for schedule commits.

@@ -1449,7 +1449,10 @@ bool simline_t::dispatch_held_convoy()
 	vector_tpl<convoihandle_t> held;
 	for (auto const c : line_managed_convoys)
 	{
-		if (c.is_bound() && c->get_state() == convoi_t::INITIAL && !c->is_withdrawal_pending())
+		// A target-driven hold is eligible again when the target rises. A manual
+		// withdrawal (convoi_t::get_withdraw()) is not: only the player starts
+		// such a Convoy.
+		if (c.is_bound() && c->get_state() == convoi_t::INITIAL && !c->get_withdraw())
 		{
 			held.append(c);
 		}
@@ -1471,14 +1474,11 @@ bool simline_t::dispatch_held_convoy()
 	{
 		grund_t *gr = welt->lookup(c->get_pos());
 		depot_t *dep = gr ? gr->get_depot() : NULL;
-		if (dep)
+		// depot_t::start_convoi() clears a target-driven withdrawal when the
+		// target has made the Convoy eligible again.
+		if (dep && dep->start_convoi(c, false))
 		{
-			c->set_withdrawal_pending(false);
-			if (dep->start_convoi(c, false))
-			{
-				return true;
-			}
-			c->set_withdrawal_pending(true);
+			return true;
 		}
 	}
 	return false;

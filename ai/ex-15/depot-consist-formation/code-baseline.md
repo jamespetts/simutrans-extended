@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01 working tree)
 ---
 # Depot consist formation: code baseline
 
@@ -104,8 +104,9 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - Maintenance and overhaul completion happens in `convoi_t::step()`: when `wait_lock <= 0`, it
   advances past the depot entry if that is still current and sets `ROUTING_1` [CODE
   `simconvoi.cc`]. The Target Fleet Size check and Depot Assembly intercept this transition.
-  `depot_t::should_hold_convoy()` keeps a Convoy in the depot when the target is met or a
-  Withdrawal is pending, and `depot_t::awaiting_assembly` holds a Convoy whose order is not yet
+  `depot_t::should_hold_convoy()` keeps a Convoy in the depot when the Convoy's manual withdrawal
+  flag is set, or when the line's target is met or a target-driven Withdrawal is pending, and
+  `depot_t::awaiting_assembly` holds a Convoy whose order is not yet
   satisfied through `depot_t::convoy_maintenance_complete()`. In neither case does
   `convoi_t::step()` set `ROUTING_1`.
 
@@ -230,12 +231,18 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   withdrawn, not inside a depot state and have at least one vehicle. `ROUTING_1`,
   `ROUTE_JUST_FOUND`, `LEAVING_DEPOT` and `NO_ROUTE` count [CODE].
 - `simline_t::dispatch_held_convoy()` starts the lowest-id Held Convoy that can route, through
-  `depot_t::start_convoi()` [CODE]. `simline_t::withdraw_excess_convoys()` and
-  `withdraw_one_convoy()` choose by the lexicographic priority and call
+  `depot_t::start_convoi()` [CODE]. A Convoy with `convoi_t::get_withdraw()` set is not eligible,
+  because a manual withdrawal is released only by a manual start. `simline_t::withdraw_excess_convoys()`
+  and `withdraw_one_convoy()` choose by the lexicographic priority and call
   `convoi_t::go_to_depot(false, false, true)` [CODE].
-- `depot_t::should_hold_convoy()` and `depot_t::hold_convoy()` keep a Convoy in the depot when the
-  target is met or `convoi_t::withdrawal_pending` is set. `convoi_t::step()` checks them before
-  setting `ROUTING_1`; `depot_t::start_convoi()` checks them for automatic starts [CODE].
+- `depot_t::should_hold_convoy()` keeps a Convoy in the depot when `convoi_t::get_withdraw()` is
+  set, and otherwise compares the line's target with `simline_t::count_deployed_convoys()`; a
+  target-driven withdrawal is held when the target is 0 or met. `depot_t::hold_convoy()` converts the
+  Convoy to `INITIAL`. `convoi_t::step()` calls `depot_t::should_hold_convoy()` before setting
+  `ROUTING_1`; `depot_t::start_convoi()` calls it for automatic starts, clears
+  `convoi_t::withdrawal_pending` when a raised target makes the Convoy eligible, and calls
+  `convoi_t::set_withdraw(false)` for a local start so that a manual start resumes a manually
+  withdrawn Convoy [CODE].
 - `simline_t::adjust_fleet_policy()` runs from `simline_t::new_month()`. It uses the higher of the
   passenger and goods two-month load factors, the consecutive-month counters, and calls
   `dispatch_held_convoy()` or `withdraw_excess_convoys()` when the target changes [CODE].

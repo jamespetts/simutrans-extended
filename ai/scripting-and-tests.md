@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree)
 ---
 # Scripting & tests
 
@@ -55,6 +55,12 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `maintenance_needed` and `overhaul_needed`;
   `convoy_x.get_service_wait_ticks()` returns the remaining
   maintenance, overhaul or replenishment wait and -1 in other states.
+  `convoy_x.is_no_load()` reports `convoi_t::no_load`, the flag that a
+  withdrawal sets and that `convoi_t::start()` clears.
+  `convoy_x.set_withdrawal_pending_for_testing(pending)` is a scenario-only hook
+  that sets `convoi_t::withdrawal_pending` and `convoi_t::no_load`, the two flags
+  that `simline_t::withdraw_one_convoy()` writes for a target-driven Withdrawal.
+  It refuses in the same network circumstances as the distance hook.
   `convoy_x.set_maintenance_distances_for_testing(index, km_maintenance, km_overhaul)`
   is a scenario-only test hook. It sets the same distance counters that normal
   gameplay advances in `vehicle_t::step_km()`, so a test can make a vehicle due
@@ -113,15 +119,33 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   then releases the spare and asserts that Depot Assembly forms the ordered
   Consist. The case fails if the assembly selects the mothballed vehicle
   [EXECUTION-VERIFIED:2026-12-01, with and without the mothball filter]. The
-  `fleet-target` case raises a line's
+  `fleet-target` case uses the road fixture, because two Convoys on the rail
+  fixture's single track wait for each other and the Convoy that the target
+  withdraws cannot reach the depot. It raises a line's
   [Target Fleet Size](ex-15/depot-consist-formation.md#terms) from 0 to 1 and 2,
   asserts that the lowest-id [Held Convoy](ex-15/depot-consist-formation.md#terms)
-  is dispatched each time, then lowers the target to 1 and asserts that one
-  [Deployed Convoy](ex-15/depot-consist-formation.md#terms) is withdrawn to the depot and held.
-  The withdrawn Convoy becomes a Held Convoy when its depot visit ends. The case waits up to
+  is dispatched each time, lowers the target to 1 and asserts that one
+  [Deployed Convoy](ex-15/depot-consist-formation.md#terms) is withdrawn to the depot and held,
+  then raises the target to 2 again and asserts that every Convoy that the lower
+  target held leaves `INITIAL` and clears the no-load flag that the withdrawal set.
+  Before the second raise the case calls
+  `convoy_x.set_withdrawal_pending_for_testing(true)` on each held Convoy: the
+  fixture's depot visits are long and can overlap, so the target comparison can
+  release the Convoy that the target withdrew before the case observes it. The
+  hook writes the same two flags that `simline_t::withdraw_one_convoy()` writes,
+  and the raised-target dispatch must clear both.
+  A Convoy that the target withdrew becomes a Held Convoy when its depot visit
+  ends. The case waits up to
   `SERVICE_STEP_LIMIT` (20,000 calls of `is_scenario_completed()`) for that visit, because
   `depot_t::convoi_arrived()` sets each vehicle's depot job duration to the longer of its
   maintenance or overhaul duration and `vehicle_t::get_replenishment_duration()`
+  [EXECUTION-VERIFIED:2026-12-01, including the raised-target re-dispatch]. The
+  `manual-withdraw` case runs one Convoy under a target of 2, so the target
+  comparison in `depot_t::should_hold_convoy()` alone would release the Convoy
+  after its depot visit. It withdraws the running Convoy with
+  `convoy_x.toggle_withdraw()`, asserts that the Convoy is held in `INITIAL` and
+  stays in the depot's convoy list, then starts it from the depot and asserts that
+  the start clears `convoi_t::withdraw` and `convoi_t::no_load`
   [EXECUTION-VERIFIED:2026-12-01]. The
   `maintenance-withdraw` case withdraws a Convoy while it is in the maintenance
   queue and asserts that the Convoy is held in `INITIAL` and stays in the depot's

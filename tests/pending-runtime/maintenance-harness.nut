@@ -120,8 +120,15 @@ local DEPOT_ORDER_MOTHBALL_CASE = ("maintenance_depot_order_mothball_case" in ge
 local DEPOT_ORDER_ANY_CASE = DEPOT_ORDER_CASE || DEPOT_ORDER_EXCLUDE_CASE || DEPOT_ORDER_MOTHBALL_CASE
 // The target case builds two convoys of one line, both held in the depot, and
 // drives the Target Fleet Size: raise it to dispatch Held Convoys, lower it to
-// withdraw a Deployed Convoy to the depot.
+// withdraw a Deployed Convoy to the depot, and raise it again to dispatch the
+// Convoy that the lower target held.
 local TARGET_CASE = ("maintenance_target_case" in getroottable()) && ::maintenance_target_case
+// The manual-withdraw case uses one Convoy on a line whose target is above the
+// fleet size, so the target comparison alone would release the Convoy after its
+// depot visit. The case withdraws the running Convoy with the Convoy detail
+// window's withdraw control, checks that it is held in INITIAL all the same, and
+// then starts it from the depot to check that the start clears the withdrawal.
+local MANUAL_WITHDRAW_CASE = ("maintenance_manual_withdraw_case" in getroottable()) && ::maintenance_manual_withdraw_case
 // The service-frequency case runs the same line and depot fixture for two
 // laps and checks that leaving the depot for maintenance does not discard the
 // line's measured round-trip samples.
@@ -222,6 +229,10 @@ local fixture = {
 	mothball_wait_steps = 0,
 	mothball_ready = false,
 	target_phase = 0,
+	held_a = false,
+	held_b = false,
+	held_ids = [],
+	manual_phase = 0,
 	mirror_ready = false,
 	mirror_due_set = false,
 	mirror_due_km = 0,
@@ -655,6 +666,20 @@ function setup()
 		if (!check_tool(cnv.change_schedule(pl, ordered), "commit the depot consist order")) { return false; }
 		local back_order = cnv.get_schedule();
 		if (!check(back_order.orders.rawget(DEPOT_ENTRY_ID) != null, "the committed schedule has no depot consist order")) { return false; }
+	}
+
+	if (MANUAL_WITHDRAW_CASE)
+	{
+		local line = create_line_with_schedule(pl, schedule)
+		if (line == null) { return false }
+		fixture.line_id = line.id
+		if (!check_tool(cnv.set_line(pl, line), "assign the convoy to the manual-withdraw line")) { return false }
+		if (!check(line.get_deployed_convoy_count() == 0, "the manual-withdraw case starts with " + line.get_deployed_convoy_count() + " Deployed Convoys")) { return false }
+		// The target is above the number of Convoys on the line, so the target
+		// comparison in depot_t::should_hold_convoy() alone would release the
+		// Convoy after its depot visit. Only the manual-withdrawal check holds it.
+		if (!check_tool(line.set_target_convoy_count(pl, 2), "set the line target to 2")) { return false }
+		return true
 	}
 
 	if (CROSS_CONVOY_CASE || TARGET_CASE)
@@ -1334,28 +1359,178 @@ function observe_target_fleet()
 		return
 	}
 
-	if (line.get_deployed_convoy_count() > 1)
+	if (fixture.target_phase == 2)
+	{
+		if (line.get_deployed_convoy_count() > 1)
+		{
+			++fixture.travel_steps
+			if (fixture.travel_steps > DEPARTURE_STEP_LIMIT)
+			{
+				fail("lowering the target to 1 did not withdraw a Deployed Convoy (count " + line.get_deployed_convoy_count() + ")")
+			}
+			return
+		}
+
+		// Either Convoy can be the one that the lower target held, depending on
+		// which Convoy the target withdrew and which one reached the depot
+		// first. Record every Convoy that is held now, so that phase 3 can
+		// require all of them to be dispatched again.
+		fixture.held_a = a.get_state() == convoy_state_initial
+		fixture.held_b = b.get_state() == convoy_state_initial
+		if (!fixture.held_a && !fixture.held_b)
+		{
+			++fixture.travel_steps
+			if (fixture.travel_steps > SERVICE_STEP_LIMIT)
+			{
+				fail("no Convoy became INITIAL within " + SERVICE_STEP_LIMIT + " observation steps after the target was lowered to 1")
+			}
+			return
+		}
+
+		// A target-driven withdrawal holds the Convoy without setting the manual
+		// withdraw flag, so raising the target releases it.
+		if (fixture.held_a && !check(!a.is_withdrawn(), "the Convoy that the lower target held reports the manual withdraw flag")) { return }
+		if (fixture.held_b && !check(!b.is_withdrawn(), "the Convoy that the lower target held reports the manual withdraw flag")) { return }
+		fixture.held_ids = []
+		if (fixture.held_a) { fixture.held_ids.append(a.id) }
+		if (fixture.held_b) { fixture.held_ids.append(b.id) }
+		// The fixture's depot visits are long and can overlap, so the Convoy
+		// that the lower target withdrew can reach the end of its visit while
+		// the other Convoy is also in a depot and be released by the target
+		// comparison. Set the two flags that simline_t::withdraw_one_convoy()
+		// writes on the withheld Convoys directly, so that the raised-target
+		// dispatch check is exercised whatever the depot timing was.
+		if (fixture.held_a && !check(a.set_withdrawal_pending_for_testing(true), "mark the first held Convoy as target-withdrawn")) { return }
+		if (fixture.held_b && !check(b.set_withdrawal_pending_for_testing(true), "mark the second held Convoy as target-withdrawn")) { return }
+		print("RUNTIME CASE " + case_name + ": lowering the target to 1 held " + fixture.held_ids.len() + " Convoy(s)")
+		if (!check_tool(line.set_target_convoy_count(player_x(0), 2), "raise the target to 2 again")) { return }
+		fixture.target_phase = 3
+		fixture.travel_steps = 0
+		return
+	}
+
+	// Target phase 3: every Convoy that the lower target held must be
+	// dispatched again, without a target withdrawal blocking it.
+	local remaining = 0
+	if (fixture.held_a)
+	{
+		if (a.get_state() == convoy_state_initial)
+		{
+			remaining++
+		}
+		else if (!check(!a.is_no_load(), "the re-dispatched Convoy still reports the no-load flag that the withdrawal set")) { return }
+	}
+	if (fixture.held_b)
+	{
+		if (b.get_state() == convoy_state_initial)
+		{
+			remaining++
+		}
+		else if (!check(!b.is_no_load(), "the re-dispatched Convoy still reports the no-load flag that the withdrawal set")) { return }
+	}
+	if (remaining > 0)
 	{
 		++fixture.travel_steps
 		if (fixture.travel_steps > DEPARTURE_STEP_LIMIT)
 		{
-			fail("lowering the target to 1 did not withdraw a Deployed Convoy (count " + line.get_deployed_convoy_count() + ")")
+			fail("raising the target to 2 again left " + remaining + " of the " + fixture.held_ids.len() + " Convoy(s) that the lower target held in INITIAL")
 		}
 		return
 	}
+	print("RUNTIME CASE " + case_name + ": raising the target to 2 again dispatched every Convoy that the lower target held")
+	pass()
+}
 
-	if (a.get_state() == convoy_state_initial || b.get_state() == convoy_state_initial)
+
+// The manual-withdraw case: the line target is above the fleet size, so the
+// target comparison in depot_t::should_hold_convoy() is false at the depot
+// departure. The Convoy is withdrawn with the Convoy detail window's withdraw
+// control and must still be held in INITIAL after its depot visit. A manual
+// start from the depot must clear the withdrawal and resume the Convoy.
+function observe_manual_withdraw()
+{
+	local line = line_x(fixture.line_id)
+	local cnv = convoy_x(fixture.convoy_id)
+	if (!line.is_valid() || !cnv.is_valid())
 	{
-		print("RUNTIME CASE " + case_name + ": lowering the target to 1 withdrew and held one Convoy")
-		pass()
+		fail("the manual-withdraw case lost its line or convoy")
 		return
 	}
 
-	++fixture.travel_steps
-	if (fixture.travel_steps > SERVICE_STEP_LIMIT)
+	if (fixture.manual_phase == 0)
 	{
-		fail("the withdrawn Convoy did not become INITIAL within " + SERVICE_STEP_LIMIT + " observation steps")
+		if (cnv.get_state() == convoy_state_initial)
+		{
+			++fixture.travel_steps
+			if (fixture.travel_steps > DEPARTURE_STEP_LIMIT)
+			{
+				fail("raising the target to 2 did not dispatch the Held Convoy")
+			}
+			return
+		}
+		if (!check(line.get_target_convoy_count() == 2, "the line target is " + line.get_target_convoy_count() + ", expected 2")) { return }
+		if (!check(line.get_deployed_convoy_count() == 1, "the Deployed count is " + line.get_deployed_convoy_count() + " after dispatching the Convoy")) { return }
+		if (!check_tool(cnv.toggle_withdraw(player_x(0)), "withdraw the running Convoy")) { return }
+		if (!check(cnv.is_withdrawn(), "the Convoy does not report the withdraw flag after the toggle")) { return }
+		fixture.manual_phase = 1
+		fixture.travel_steps = 0
+		print("RUNTIME CASE " + case_name + ": Convoy " + cnv.id + " withdrawn below the target of 2")
+		return
 	}
+
+	if (fixture.manual_phase == 1)
+	{
+		if (cnv.get_state() != convoy_state_initial)
+		{
+			++fixture.travel_steps
+			if (fixture.travel_steps > SERVICE_STEP_LIMIT)
+			{
+				fail("the manually withdrawn Convoy did not become INITIAL within " + SERVICE_STEP_LIMIT + " observation steps (state " + cnv.get_state() + ")")
+			}
+			return
+		}
+		if (!check(cnv.is_withdrawn(), "the Convoy that became INITIAL no longer reports the withdraw flag")) { return }
+		fixture.manual_phase = 2
+		fixture.withdraw_cleared_steps = 0
+		print("RUNTIME CASE " + case_name + ": the manually withdrawn Convoy is held in INITIAL below the target")
+		return
+	}
+
+	if (fixture.manual_phase == 2)
+	{
+		// The Convoy must stay held: the depot's sync step must not release it.
+		if (!check(cnv.get_state() == convoy_state_initial, "the manually withdrawn Convoy left INITIAL without being started")) { return }
+		local listed = false
+		foreach (c in fixture.depot.get_convoy_list())
+		{
+			if (c != null && c.id == cnv.id)
+			{
+				listed = true
+				break
+			}
+		}
+		if (!check(listed, "the depot no longer lists the manually withdrawn Convoy")) { return }
+		++fixture.withdraw_cleared_steps
+		if (fixture.withdraw_cleared_steps < 4) { return }
+		if (!check_tool(fixture.depot.start_convoy(player_x(0), cnv), "start the manually withdrawn Convoy from the depot")) { return }
+		fixture.manual_phase = 3
+		fixture.travel_steps = 0
+		return
+	}
+
+	if (cnv.get_state() == convoy_state_initial)
+	{
+		++fixture.travel_steps
+		if (fixture.travel_steps > DEPARTURE_STEP_LIMIT)
+		{
+			fail("the manual start did not take the manually withdrawn Convoy out of INITIAL")
+		}
+		return
+	}
+	if (!check(!cnv.is_withdrawn(), "the manually started Convoy still reports the withdraw flag")) { return }
+	if (!check(!cnv.is_no_load(), "the manually started Convoy still reports the no-load flag")) { return }
+	print("RUNTIME CASE " + case_name + ": the manual start cleared the withdrawal and resumed the Convoy")
+	pass()
 }
 
 
@@ -1582,6 +1757,11 @@ function observe()
 	if (SERVICE_FREQUENCY_CASE)
 	{
 		observe_service_frequency()
+		return
+	}
+	if (MANUAL_WITHDRAW_CASE)
+	{
+		observe_manual_withdraw()
 		return
 	}
 	if (TARGET_CASE)

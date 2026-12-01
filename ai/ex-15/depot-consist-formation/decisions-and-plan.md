@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree); manual withdrawal hold and manual-start semantics (2026-12-01 working tree)
 ---
 # Depot consist formation: decisions, plan and open questions
 
@@ -94,7 +94,8 @@ The code baseline is in [code-baseline](code-baseline.md).
     [RECOLLECTION:2026-11-25 user statement].
 13. **Withdrawal representation.** There is no separate `convoi_t::withdraw_to_depot()`. A
     Withdrawal triggers the existing maintenance-type `convoi_t::go_to_depot()` call for the chosen
-    Convoy. Whether the Convoy is held on arrival is decided by the Target Fleet Size check.
+    Convoy. Whether a target-driven Withdrawal holds the Convoy after its depot visit is decided by
+    the Target Fleet Size check; a manual Withdrawal holds the Convoy whatever the target says.
     [RECOLLECTION:2026-11-25 user statement].
 14. **Per-vehicle maintenance queue.** Depot maintenance capacity is counted per vehicle, not per
     Convoy. Each vehicle has its own wait time and queue position. This applies both to a
@@ -152,8 +153,10 @@ work.
    `withdraw_excess_convoys()` and `withdraw_one_convoy()` are in the tree;
    `depot_t::should_hold_convoy()` and `depot_t::hold_convoy()` hold a Convoy at the target.
    `TOOL_CHANGE_LINE` case `'n'` sets the target and case `'p'` sets the policy. The
-   `fleet-target` runtime case covers raising the target, dispatching Held Convoys and lowering it
-   to withdraw one [CODE].
+   `fleet-target` runtime case covers raising the target, dispatching Held Convoys, lowering it to
+   withdraw one, and raising it again to dispatch the Convoy that the lower target held. The
+   `manual-withdraw` runtime case covers a manual withdrawal below the target and the manual start
+   that resumes the Convoy [CODE].
 6. **Automatic adjustment and the Fleet tab.** Implemented. The `fleet_*` fields,
    `simline_t::adjust_fleet_policy()`, the Fleet tab with target and policy controls, the summary,
    load factors, depot rows and the maximum-consists estimate are in the tree. The target and

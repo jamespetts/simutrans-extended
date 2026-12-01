@@ -1693,6 +1693,12 @@ bool depot_t::should_hold_convoy(convoihandle_t cnv) const
 	{
 		return false;
 	}
+	if (cnv->get_withdraw())
+	{
+		// A manual withdrawal holds the Convoy until the player starts it,
+		// whichever way the line's target compares with the Deployed count.
+		return true;
+	}
 	if (cnv->is_withdrawal_pending())
 	{
 		if (!cnv->get_line().is_bound())
@@ -1745,8 +1751,10 @@ bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
 
 	if (cnv.is_bound() && local_execution)
 	{
-		// A manual start ignores the target and clears a manual withdrawal.
-		cnv->set_withdrawal_pending(false);
+		// A manual start ignores the target and resumes a Convoy that the player
+		// withdrew. convoi_t::set_withdraw(false) clears the withdraw flag and
+		// withdrawal_pending; convoi_t::start() clears no_load.
+		cnv->set_withdraw(false);
 	}
 	else if (cnv.is_bound() && should_hold_convoy(cnv))
 	{
