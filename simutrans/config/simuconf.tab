@@ -727,14 +727,14 @@ player_finance_display_account = 1
 # You can adjust all the cost in the game, that are not inside some pak file
 #
 
-# Note: starting money is inflation-adjusted in-game using config/prices.tab,
-# so the amounts below are based to year-1900 prices (1900 = 100% in prices.tab).
 # Starting money of the player. Given in Credit cents (1/100 Cr)
 #starting_money = 20000000
 
 # New system of year dependent starting money. Up to ten triplets are
 # possible. The entries are of the form:
 # startingmoney[i]=year,money(in 1/10 credits),interpolate (1) or step(0)
+# This table is the only year scaling of starting money: the figures from it
+# are not indexed again through config/prices.tab.
 # starting_money[0]=1930,20000000,1
 # starting_money[1]=2030,35000000,1
  

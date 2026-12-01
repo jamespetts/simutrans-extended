@@ -38,9 +38,9 @@ finance_t::finance_t(player_t * _player, karte_t * _world) :
 	player(_player),
 	world(_world)
 {
-	// Starting money is inflation-adjusted so its purchasing power follows config/prices.tab
-	// (the nominal simuconf figures are in year-1900 prices); old saves keep their stored value.
-	account_balance = world->get_inflation_adjusted_price(world->get_timeline_year_month(), world->get_settings().get_starting_money(world->get_last_year()), general);
+	// Starting money already rises with the year through settings_t::get_starting_money
+	// (the starting_money[] table); it is not indexed again through config/prices.tab.
+	account_balance = world->get_settings().get_starting_money(world->get_last_year());
 	starting_money = account_balance;
 	account_overdrawn = 0;
 

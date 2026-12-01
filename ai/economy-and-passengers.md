@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29); ATV_FUEL_COST, fuel booking and accounting-type load compatibility (2026-11-30 working tree)
+verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ 422122533 (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29); ATV_FUEL_COST, fuel booking and accounting-type load compatibility (2026-11-30 working tree); starting-money year scaling and inflation revert (2026-12-01 working tree)
 ---
 # Economy, finance & passengers
 
@@ -159,15 +159,20 @@ takes the ways out of private ownership or downgrades them, and marks the player
 months. [CODE]
 
 **Takeover.** `player_t::can_take_over` requires `available_for_takeover` (voluntary, or not
-solvent) and affordability of `calc_takeover_cost`. The cost refunds the target's starting
-capital, subtracts its cash balance, subtracts its Secured Debt and adds its vehicle value.
+solvent) and affordability of `calc_takeover_cost`. The cost refunds the starting money for the
+target's founding year (derived from its age), subtracts its cash balance, subtracts its
+Secured Debt and adds its vehicle value.
 `player_t::take_over` books the price, transfers vehicles, ways, stops and lines, transfers the
 Term Instruments, and recalculates the acquirer's assets, Credit Limits, Credit Rating and
 history. [CODE]
 
 **Inflation and scale.** `karte_t::get_inflation_adjusted_price` converts a 1900-priced figure
 through the series in `config/prices.tab` for the current timeline month (identity when the
-timeline is off). Starting money is converted this way on construction of `finance_t`.
+timeline is off). Starting money is not converted this way: `settings_t::get_starting_money`
+returns `settings_t::starting_money`, a single amount that does not vary with the year, when
+that member is positive; otherwise it returns the entry for the requested year from the
+`starting_money[]` table. Neither amount is indexed through `config/prices.tab`. `finance_t`
+seeds `account_balance` from that figure on construction.
 `karte_t::calc_adjusted_monthly_figure` converts a per-month figure through `bits_per_month`,
 for costs that accrue per tick rather than once per month
 ([scale-factoring](scale-factoring.md)). [CODE]

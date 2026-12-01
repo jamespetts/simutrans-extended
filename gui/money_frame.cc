@@ -1131,7 +1131,7 @@ void money_frame_t::update_labels()
 		warn.buf().append(translator::translate("Credit limit exceeded"));
 		warn.set_visible(true);
 	}
-	else if (player->get_finance()->get_history_com_year(0, ATC_NETWEALTH) * 10 < welt->get_inflation_adjusted_price(welt->get_timeline_year_month(), welt->get_settings().get_starting_money(welt->get_current_month() / 12), general))
+	else if (player->get_finance()->get_history_com_year(0, ATC_NETWEALTH) * 10 < welt->get_settings().get_starting_money(welt->get_current_month() / 12))
 	{
 		warn.set_color(MONEY_MINUS);
 		warn.buf().append( translator::translate("Net wealth near zero") );
