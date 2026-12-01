@@ -24,6 +24,7 @@ local ROAD_END = coord3d(12, 2, 0)
 local MID_STOP = coord3d(10, 2, 0)
 local STOP_POS = coord3d(5, 2, 0)
 local TERMINAL_ROAD_END = coord3d(7, 2, 0)
+local TERMINAL_CHOOSE_SIGN = coord3d(6, 2, 0)
 local REVERSE_WEST_STOP = coord3d(3, 2, 0)
 local REVERSE_EAST_STOP = coord3d(7, 2, 0)
 local REVERSE_EAST_DEPOT = coord3d(12, 2, 0)
@@ -1748,6 +1749,84 @@ function observe_terminal()
 }
 
 
+// Builds a road choose sign at pos. The sign tool reduces the direction to the
+// first set direction of the road it is built on in the order north, east,
+// south, west, so a straight east-west road gets an eastward-facing choose
+// sign, which eastbound convoys use.
+function build_choose_sign(pl, pos)
+{
+	local signs = sign_desc_x.get_available_signs(wt_road)
+	foreach (sign in signs)
+	{
+		if (sign.is_choose_sign())
+		{
+			return check_tool(command_x.build_sign_at(pl, pos, sign), "build the road choose sign")
+		}
+	}
+	return fail("no road choose sign is available")
+}
+
+
+function setup_terminal_choose_sign(pl)
+{
+	if (!setup_terminal(pl))
+	{
+		return false
+	}
+	return build_choose_sign(pl, TERMINAL_CHOOSE_SIGN)
+}
+
+
+function observe_terminal_choose_sign()
+{
+	local on_tile = 0
+	local stood = 0
+	local loading = 0
+	local distinct = {}
+	local vehicles = ""
+	foreach (cnv in fixture.convoys)
+	{
+		local slot = front_slot(cnv)
+		if (slot == null)
+		{
+			continue
+		}
+		if (!same_pos(slot.pos, TERMINAL_ROAD_END))
+		{
+			continue
+		}
+		on_tile++
+		vehicles = vehicles + " [" + cnv.id + " stand " + slot.stand_mask
+			+ " state " + cnv.get_state() + " steps " + slot.steps + "]"
+		if (slot.stand_mask != 0)
+		{
+			stood++
+			distinct[slot.stand_mask] <- true
+			if (cnv.is_loading())
+			{
+				loading++
+			}
+		}
+	}
+	if (!check(on_tile <= 4, on_tile + " convoys are on the terminal tile, but a terminal has four stands"))
+	{
+		return
+	}
+	if ((fixture.observations % 200) == 0)
+	{
+		print("RUNTIME CASE " + case_name + ": on tile " + on_tile + ", stood " + stood
+			+ ", loading " + loading + ", distinct stands " + distinct.len() + vehicles)
+	}
+	if (distinct.len() == 4 && loading == 4)
+	{
+		// Four convoys hold four different stands at the same time, so the
+		// choose sign has not reduced the terminal to one usable stand.
+		print("RUNTIME CASE " + case_name + ": four convoys hold four distinct terminal stands and load through the choose sign")
+		pass()
+	}
+}
+
+
 function setup_stop_release(pl)
 {
 	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
@@ -2520,6 +2599,10 @@ function setup()
 	{
 		return setup_terminal(pl)
 	}
+	if (case_name == "terminal-choose-sign")
+	{
+		return setup_terminal_choose_sign(pl)
+	}
 	return fail("unknown road runtime case: " + case_name)
 }
 
@@ -2595,6 +2678,10 @@ function observe()
 	else if (case_name == "terminal-stands")
 	{
 		observe_terminal()
+	}
+	else if (case_name == "terminal-choose-sign")
+	{
+		observe_terminal_choose_sign()
 	}
 }
 

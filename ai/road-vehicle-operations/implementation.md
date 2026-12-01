@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases)
+verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case)
 ---
 # Road vehicle operations: implementation
 
@@ -272,26 +272,35 @@ A through stop offers exactly one stand to a vehicle: index 0 for a vehicle trav
 east and index 1 for one travelling south or west. The two directions therefore never share a
 stand. A terminal offers all four.
 
-`haltestelle_t::reserve_position` chooses the lowest free stand from `get_empty_lane`, stores it
-in `reservation[s]`, and records the bit on the leading vehicle with
-`road_vehicle_t::set_stand_mask` if it holds no stand yet. `unreserve_position` clears the bit
-and the vehicle's mask. The reservation is made when the leading vehicle enters the last tile
-of its route and that tile is a halt (`road_vehicle_t::enter_tile`), because normal road route
-finding does not call `reserve_position`; route finding only checks that a stand is free. The
-same function records the halt in `target_halt` when the reservation succeeds.
-`release_target_reservations` frees the halt positions when the next route is prepared, but
-the vehicle keeps its stand mask while it is still on the halt tile. This matters at a stop
-where the convoy reverses: the next route is prepared as soon as loading ends, and the convoy
-then waits at the stop for the reversal delay. `road_vehicle_t::leave_tile` clears the mask
-when the vehicle's next position is a different tile, so the mask survives a final hop within
-the halt tile but is cleared on departure. Road convoys keep the same leading vehicle through
-a reversal because `convoi_t::execute_reverse_order` does not swap vehicles when
-`get_terminal_shunt_mode` returns `wye` (the mode in which the convoy turns without
-re-ordering its vehicles), which it does for every non-rail waytype; the stand mask therefore
-stays on the leading vehicle. Without the release, ordinary road convoys left
-the reservation behind and a through stop lost its stand for the rest of the game.
-`get_empty_lane` ignores the reserving vehicle itself and drops a stand that another vehicle
-occupies in the same lateral position.
+`haltestelle_t::reserve_position` chooses a free stand from `get_empty_lane`, stores it in
+`reservation[s]`, and records the bit on the leading vehicle with
+`road_vehicle_t::set_stand_mask` if it holds no stand yet. On a terminal it tries stands 1, 2
+and 3 before stand 0. Stand 0 is the normal travel position, so a vehicle there occupies the
+lane that a vehicle heading for another stand drives along to reach the tile end; using stand
+0 last lets the terminal fill the pulled-over stands without the vehicle in the lane holding
+the other vehicles behind it. `unreserve_position` clears the bit and the vehicle's mask.
+
+The reservation is made when the leading vehicle enters the last tile of its route and that
+tile is a halt (`road_vehicle_t::enter_tile`), because normal road route finding does not call
+`reserve_position`; route finding only checks that a stand is free.
+`road_vehicle_t::choose_route` also reserves the stand when a convoy enters a road choose sign
+tile, so the stand is held before the vehicle arrives at the halt. `enter_tile` records the
+halt in `target_halt` when the reservation succeeds; `choose_route` sets `target_halt` before
+it reserves.
+
+`road_vehicle_t::leave_tile` clears the stand mask when the vehicle moves to another tile, so
+a stand reserved at a choose sign is recorded again by `reserve_position` when the convoy
+reaches the halt tile; the halt keeps the reservation throughout.
+`release_target_reservations` frees the halt positions when the next route is prepared, but the
+vehicle keeps its stand mask while it is still on the halt tile. This matters at a stop where
+the convoy reverses: the next route is prepared as soon as loading ends, and the convoy then
+waits at the stop for the reversal delay. The mask survives a final hop within the halt tile
+and is cleared on departure. Road convoys keep the same leading vehicle through a reversal
+because `convoi_t::execute_reverse_order` does not swap vehicles when
+`get_terminal_shunt_mode` returns `wye` (the mode in which the convoy turns without re-ordering
+its vehicles), which it does for every non-rail waytype; the stand mask therefore stays on the
+leading vehicle. `get_empty_lane` ignores the reserving vehicle itself and drops a stand that
+another vehicle occupies in the same lateral position.
 
 A vehicle that finds no free stand waits in the travel lane or at its previous tile;
 pulled-over waiting is not implemented. A terminal stand 0 is the normal travel position and
@@ -344,7 +353,7 @@ bytes per halt tile on x64.
 ## Tests
 
 `tests/pending-runtime/road-harness.nut` and `tests/pending-runtime/road-cases/` provide the
-`road` group, run with `PENDING_RUNTIME_GROUPS=road` (or by case name). It contains sixteen
+`road` group, run with `PENDING_RUNTIME_GROUPS=road` (or by case name). It contains seventeen
 cases:
 
 - `single-run`: one convoy crosses a straight road to its destination without a false block or
@@ -411,6 +420,11 @@ cases:
 - `terminal-turnover`: four convoys hold the terminal's four stands, one departs, and the
   waiting fifth convoy then takes a stand. At most four stands are held at once and five
   distinct convoys use the terminal.
+- `terminal-choose-sign`: the `terminal-stands` fixture with a road choose sign on the
+  approach, so each convoy reserves its stand at the sign rather than on arrival. Four
+  convoys must hold four different stands and all four must be loading in the same
+  observation. This asserts that the stand reserved at the choose sign is recorded again on
+  the halt tile and that the vehicle in stand 0 does not hold the other three behind it.
 - `through-pass`: a vehicle waiting for a full load at a through stop holds the stop while a
   second convoy passes through the same tile in position 0.
 - `through-pass-oncoming`: an eastbound holder waits for a full load at the through stop and
@@ -441,14 +455,15 @@ scripts\run-pending-runtime-reload-tests.ps1 -CaseName save-reload-stand
   -Exe simutrans\Simutrans-Extended-Debug.exe
 ```
 
-The sixteen road cases pass with the MSYS2 SDL3 build and `-nomidi -nosound -fast_forward`; the
-2026-11-27 run covered the full group, including `trigger-timeout`, which left `AWAITING_TRIGGER`
-after 4,500 ticks against the configured 4,096. The cases do not directly create a one-way dead end,
-so the one-way dead-end exception has no dedicated scripted case. The standard Squirrel suite
-passes (82 of 82). The network smoke test passes with 1049 per-step private-car route hashes
-identical between two runs. The `division`, `pair`, `choose` and `ownership` pending-runtime
-groups pass (37 cases). `save-reload-stand` passes on the server after the join and in the fresh
-offline load.
+The road group is run with the MSYS2 SDL3 build and `-nomidi -nosound -fast_forward`. Twelve of
+the seventeen cases pass, including `terminal-choose-sign`. Five cases (`crossroads`,
+`junction-curve`, `reverse-through`, `reverse-through-westbound` and `through-pass`) time out
+after 20,001 observations; their investigation is outstanding. The cases do not directly
+create a one-way dead end, so the one-way dead-end exception has no dedicated scripted case.
+The standard Squirrel suite passes (86 of 86). The network smoke test passes with 1049 per-step
+private-car route hashes identical between two runs. The `division`, `pair`, `choose` and
+`ownership` pending-runtime groups pass (37 cases). `save-reload-stand` passes on the server
+after the join and in the fresh offline load.
 
 The reaction distance also has a compile-time test: the two `static_assert`s on
 `road_space::reaction_gap_mm` in `vehicle/road_vehicle.cc`.

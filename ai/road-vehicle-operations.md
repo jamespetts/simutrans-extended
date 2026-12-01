@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes
+verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709)
 ---
 # Road vehicle operations
 
@@ -243,12 +243,20 @@ vehicle uses that stand for rendering and for the loading decision.
 `haltestelle_t::is_reservable` must use the same mask for road vehicles instead of testing
 only `reservation[0]`.
 
+On a terminal, `reserve_position` tries stands 1, 2 and 3 before stand 0; the stand indices
+are listed in [implementation](road-vehicle-operations/implementation.md#stop-stands-and-terminal-capacity).
+Stand 0 is the normal travel position, so a vehicle there occupies the lane that a vehicle
+heading for another stand drives along to reach the tile end. Using stand 0 only when the
+other three are taken lets a terminal fill all four stands without the vehicle in the lane
+holding the vehicles at the other stands behind it.
+
 When a vehicle reaches a halt with a reserved stand, it enters the pulled-over state and
-loads or unloads at that stand. Traffic in position 0 passes. When no stand is free, the
-vehicle waits in position 0 in the first implementation; it blocks the lane, but the stop
-is already at capacity. Pulling waiting vehicles over is a later extension because it
-requires a rule that prevents a waiting vehicle from loading before it has a stand; that
-rule would otherwise require changes in `convoi_t::hat_gehalten` or `convoi_t::laden`.
+loads or unloads at that stand, except at terminal stand 0, which is the normal travel
+position. Traffic in position 0 passes. When no stand is free, the vehicle waits in position 0
+in the first implementation; it blocks the lane, but the stop is already at capacity. Pulling
+waiting vehicles over is a later extension because it requires a rule that prevents a waiting
+vehicle from loading before it has a stand; that rule would otherwise require changes in
+`convoi_t::hat_gehalten` or `convoi_t::laden`.
 
 ### Terminal detection
 
@@ -344,7 +352,9 @@ Performance:
   private car per sync step. Use the existing object list; add a transient cache only if
   profiling shows the scan is material.
 - `get_empty_lane` builds the four-bit mask in one pass. It is called during target selection
-  and on arrival, not every step. Four stands can reduce queue length and congestion.
+  and on arrival, not every step. `reserve_position` tries the four stands in a fixed order and
+  restores the bit of a stand that the convoy already holds; both are constant work at a stop
+  arrival or a choose-sign route selection. Four stands can reduce queue length and congestion.
 - Junction queueing adds no per-step scan beyond the existing following scan: `allows_queueing`
   also accepts a junction tile, and `following_limit` runs the same object-list scan there.
   `vehicle_base_t::get_blocking_vehicle` calls `road_space::can_follow` for each vehicle on a

@@ -6786,28 +6786,49 @@ bool haltestelle_t::reserve_position(grund_t *gr,convoihandle_t cnv)
 		vehicle_t const& v = *cnv->front();
 		// road vehicles reserve one of the tile's stop stands.
 		if(v.get_waytype()==road_wt) {
-			if (  i->reservation[0] == cnv  ||  i->reservation[1] == cnv
-			   || i->reservation[2] == cnv  ||  i->reservation[3] == cnv  ) {
-				return true;
-			}
-			const uint8 empty_lane = get_empty_lane(gr, cnv);
+			road_vehicle_t *const rv = dynamic_cast<road_vehicle_t *>(cnv->front());
+			// A stand reserved in advance at a choose sign records its bit on
+			// the leading vehicle at the choose sign. road_vehicle_t::leave_tile
+			// clears the bit on the next tile hop, so a held stand is recorded
+			// again when the vehicle reaches the halt tile; otherwise the
+			// vehicle keeps the reservation without pulling over at the stand
+			// and the stop is reduced to one usable stand.
+			uint8 stand = 4; // 4 means that the convoy holds no stand on this tile.
 			for (uint8 s = 0; s < 4; s++) {
-				if ((empty_lane & (1 << s)) != 0) {
-					i->reservation[s] = cnv;
-					// Record the stand on the leading road vehicle so that it
-					// can be saved and so that it is drawn beside the travel
-					// lane while it loads. A convoy reserves every tile it
-					// occupies; the first reservation is the target tile,
-					// where the leading vehicle stops.
-					if (road_vehicle_t *rv = dynamic_cast<road_vehicle_t *>(cnv->front())) {
-						if (rv->get_stand_mask() == 0) {
-							rv->set_stand_mask(1 << s);
-						}
-					}
-					return true;
+				if (i->reservation[s] == cnv) {
+					stand = s;
+					break;
 				}
 			}
-			return false;
+			if (stand == 4) {
+				// Stand 0 is the normal travel position, so a vehicle at that
+				// stand occupies the lane that a vehicle heading for another
+				// stand must drive along to reach the tile end. Reserve the
+				// pulled-over stands first and use stand 0 only when they are
+				// all taken, so that the vehicle in the lane does not hold the
+				// vehicles at the other stands behind it.
+				const uint8 empty_lane = get_empty_lane(gr, cnv);
+				static const uint8 stand_order[4] = { 1, 2, 3, 0 };
+				for (uint8 k = 0; k < 4; k++) {
+					const uint8 s = stand_order[k];
+					if ((empty_lane & (1 << s)) != 0) {
+						stand = s;
+						i->reservation[s] = cnv;
+						break;
+					}
+				}
+				if (stand == 4) {
+					return false;
+				}
+			}
+			// Record the stand on the leading road vehicle so that it can be
+			// saved and so that it is drawn beside the travel lane while it
+			// loads. A convoy reserves every tile it occupies; the first
+			// reservation is the target tile, where the leading vehicle stops.
+			if (rv != NULL && rv->get_stand_mask() == 0) {
+				rv->set_stand_mask(1 << stand);
+			}
+			return true;
 		}
 		// for other vehicle types...
 		if (!i->reservation[0].is_bound()) {
