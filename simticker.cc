@@ -4,6 +4,7 @@
  */
 
 #include <string.h>
+#include <math.h>
 
 #include <algorithm>
 
@@ -37,6 +38,71 @@ static koord default_pos = koord::invalid; ///< world position of newest message
 static bool redraw_all = false;            ///< true, if also trigger background need redraw
 static int next_pos;                       ///< Next x offset of new message. Always greater or equal to display_width
 static int dx_since_last_draw = 0;         ///< Increased during update(); positive values move messages to the left
+
+
+static uint8 expand_5bit(uint8 value)
+{
+	return (value << 3) | (value >> 2);
+}
+
+
+static double srgb_channel_to_linear(uint8 value)
+{
+	const double channel = value / 255.0;
+	return channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4);
+}
+
+
+static double relative_luminance(PIXVAL color)
+{
+	return 0.2126 * srgb_channel_to_linear(expand_5bit((color >> 10) & 0x1F))
+		+ 0.7152 * srgb_channel_to_linear(expand_5bit((color >> 5) & 0x1F))
+		+ 0.0722 * srgb_channel_to_linear(expand_5bit(color & 0x1F));
+}
+
+
+static double contrast_ratio(PIXVAL first, PIXVAL second)
+{
+	const double first_luminance = relative_luminance(first);
+	const double second_luminance = relative_luminance(second);
+	return (std::max(first_luminance, second_luminance) + 0.05) / (std::min(first_luminance, second_luminance) + 0.05);
+}
+
+
+/**
+ * Message colours carry player and message-type meaning. Blend a colour that
+ * is too close to the ticker background towards white or black until normal
+ * text reaches the 4.5:1 contrast ratio, keeping the hue where possible.
+ */
+static PIXVAL get_ticker_text_color(FLAGGED_PIXVAL flagged_color)
+{
+	const PIXVAL background = SYSCOL_TICKER_BACKGROUND;
+	const PIXVAL color = flagged_color & 0xFFFF;
+	if (contrast_ratio(color, background) >= 4.5) {
+		return color;
+	}
+
+	const PIXVAL white = 0x7FFF;
+	const PIXVAL black = 0x0000;
+	const PIXVAL target = contrast_ratio(white, background) >= contrast_ratio(black, background) ? white : black;
+	const int target_r = (target >> 10) & 0x1F;
+	const int target_g = (target >> 5) & 0x1F;
+	const int target_b = target & 0x1F;
+	const int color_r = (color >> 10) & 0x1F;
+	const int color_g = (color >> 5) & 0x1F;
+	const int color_b = color & 0x1F;
+
+	for (int step = 1; step <= 16; step++) {
+		const int r = color_r + (target_r - color_r) * step / 16;
+		const int g = color_g + (target_g - color_g) * step / 16;
+		const int b = color_b + (target_b - color_b) * step / 16;
+		const PIXVAL adjusted = (r << 10) | (g << 5) | b;
+		if (contrast_ratio(adjusted, background) >= 4.5) {
+			return adjusted;
+		}
+	}
+	return target;
+}
 
 
 bool ticker::empty()
@@ -173,7 +239,7 @@ void ticker::draw()
 	PUSH_CLIP( clear_start, start_y, clear_width, TICKER_HEIGHT );
 	for(node & n : list) {
 		if (n.xpos < width  &&  n.xpos + n.w + 4 > clear_start) {
-			display_proportional_clip_rgb(n.xpos, start_y + TICKER_V_SPACE, n.msg, ALIGN_LEFT, n.color, true);
+			display_proportional_clip_rgb(n.xpos, start_y + TICKER_V_SPACE, n.msg, ALIGN_LEFT, get_ticker_text_color(n.color), true);
 		}
 	}
 	POP_CLIP();
@@ -205,7 +271,7 @@ void ticker::redraw()
 	display_fillbox_wh_rgb(0, start_y, width, TICKER_HEIGHT, SYSCOL_TICKER_BACKGROUND, true);
 	for(node & n : list) {
 		if (n.xpos < width) {
-			display_proportional_clip_rgb(n.xpos, start_y + TICKER_V_SPACE, n.msg, ALIGN_LEFT, n.color, true);
+			display_proportional_clip_rgb(n.xpos, start_y + TICKER_V_SPACE, n.msg, ALIGN_LEFT, get_ticker_text_color(n.color), true);
 		}
 	}
 }
