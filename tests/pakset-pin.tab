@@ -10,4 +10,4 @@
 #
 # Format: <pakset repo branch> = <full commit sha>
 master = 7215850ebc47f432f3b7e97201e9a508b5046cbf
-ex-15 = 9d2bd0fcce8d85a37425a88ef14b65b534cd24c4
+ex-15 = cbe50816d810eee1e1e4cea0e09a7dd9a0092f23
