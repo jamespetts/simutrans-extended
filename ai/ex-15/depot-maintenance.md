@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -256,16 +256,20 @@ maintenance or overhaul visit. Other depot visits clear it.
   must not be treated as a recurring monthly fixed cost or as capital
   expenditure.
 - On an overhaul visit, a replacement configured with
-  `replace_data_t::on_overhaul` runs before the overhaul loop when the overhaul
-  group is non-empty. `convoi_t::replace_now()` replaces the whole convoy,
-  because `replace_data_t` describes one complete replacement consist; the
-  overhaul group is the trigger, not the set of vehicles replaced. The visit
-  waits for the longer of `settings_t::shunting_time_seconds` and the longest
-  overhaul duration of any vehicle that `convoi_t::replace_now()` upgraded in
-  place, because an in-place upgrade is overhaul-equivalent work. `on_maintenance`
-  remains a trigger for any maintenance visit. The replacement window exposes
+  `replace_data_t::on_overhaul` replaces the whole Consist before the overhaul
+  loop when the overhaul group is non-empty. `depot_t::convoi_arrived()` records
+  that the visit replaces the Consist, discards the maintenance work for the old
+  vehicles and leaves the Consist in `INITIAL`; `convoi_t::step()` executes
+  `convoi_t::replace_now()` on the next step, outside
+  `vehicle_t::do_drive()`, using the depot that the Consist entered.
+  `replace_data_t` describes one complete replacement Consist; the overhaul group
+  is the trigger, not the set of vehicles replaced. `on_maintenance` remains a
+  trigger for any maintenance visit. The replacement window exposes
   `on_maintenance` and `on_overhaul` as timing choices; the "Mark for replacing"
-  button sends the selected timing in `replace_data_t::replacement_time`.
+  button sends the selected timing in `replace_data_t::replacement_time`. The
+  current path does not queue maintenance work for the new Consist on the same
+  visit and does not add a separate shunting delay; see the open questions in
+  [decisions and plan](depot-consist-formation/decisions-and-plan.md#open-questions).
 - When `auto_upgrade_index` resolves and `do_not_auto_upgrade` is false, the
   overhaul applies the upgrade and charges the upgrade price instead of the
   ordinary overhaul price. The upgrade charge is also revenue expenditure.

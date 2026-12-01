@@ -29,9 +29,12 @@ When the replacer fires, it supplies a one-shot Depot Consist Order for the Orig
 departure [PROPOSED]. The order is built from `replace_data_t::get_replacing_vehicles()`: one slot
 per replacement vehicle, in order, each a specific `vehicle_desc_t`.
 
-The replacement runs before the maintenance and overhaul classification, as now, so the new Consist
-is classified and maintained normally. The Original Convoy keeps its identity. The Lead Vehicle may
-change; the `convoi_t` object persists.
+The replacement runs before the maintenance and overhaul classification, so the new Consist is
+classified and maintained normally. The current code does not do this: it decides the replacement
+at arrival and executes it in `convoi_t::step()` without classifying the new Consist. The
+maintenance and shunting consequences of that difference are open questions in
+[decisions and plan](decisions-and-plan.md#open-questions). The Original Convoy keeps its identity.
+The Lead Vehicle may change; the `convoi_t` object persists.
 
 The one-shot order is evaluated by the same Depot Assembly engine. When `replace_now()` has already
 rebuilt the Consist in place and the order matches it, the Original Convoy departs without further

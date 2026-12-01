@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree)
 ---
 # ex-15: depot consist formation
 
@@ -337,12 +337,18 @@ rules and the automatic adjustment are in
 ### Replacement
 
 Replacement remains the player-facing `replace_data_t` recipe and its `gui/replace_frame.cc`
-interface. The planned integration supplies a one-shot Depot Consist Order for the Original
-Convoy's next departure, and the same Depot Assembly engine evaluates it. The planned replacement
-runs before the maintenance and overhaul classification, keeps the Original Convoy's identity, and
-preserves the existing sale, retention, existing-stock and in-place-upgrade rules [PROPOSED]. The
-detailed integration is in
-[replacement-integration](depot-consist-formation/replacement-integration.md).
+interface. In the current code, `depot_t::convoi_arrived()` decides that the visit replaces the
+Consist, discards the maintenance work for the old vehicles and leaves the Consist in `INITIAL`;
+`convoi_t::step()` executes `convoi_t::replace_now()` on the next step, outside
+`vehicle_t::do_drive()`. The new Consist is not maintained on the same visit and no separate
+shunting delay is added [CODE]. The planned integration supplies a one-shot Depot Consist Order for
+the Original Convoy's next departure, and the same Depot Assembly engine evaluates it. The planned
+replacement runs before the maintenance and overhaul classification, keeps the Original Convoy's
+identity, and preserves the existing sale, retention, existing-stock and in-place-upgrade rules
+[PROPOSED]. The detailed integration is in
+[replacement-integration](depot-consist-formation/replacement-integration.md). The disposal and
+replacement choices that the integrated fleet management system must settle are open questions in
+[decisions and plan](depot-consist-formation/decisions-and-plan.md#open-questions).
 
 ### Pooling, seasonal demand and fleet conversion
 

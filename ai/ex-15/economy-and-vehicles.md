@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -236,8 +236,8 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   [RECOLLECTION:2026-09-07; roadmap <15>].
 - (b) Replacement without depot visits / staggered — PARTIAL: replace_data_t::replacement_time
   enum (immediate, on_replenish, on_maintenance, on_overhaul, manual, automatic), rdwr ≥ 15; all
-  execution paths require the convoy to be in a depot (convoi_t::step INITIAL,
-  depot_t::convoi_arrived, manual send); on_replenish has a settled trigger: the replenishment
+  execution paths require the convoy to be in a depot (`depot_t::convoi_arrived()` marks the visit
+  and `convoi_t::step()` executes the replacement); on_replenish has a settled trigger: the replenishment
   stop starts the process, the convoy unloads, and the exchange takes place at the next depot on
   its schedule → [range-stops-replenishment](range-stops-replenishment.md); the replace
   window exposes manual, on_maintenance and on_overhaul as timing choices, and "Mark for
@@ -251,13 +251,14 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   opened from line management (schedule_list bt_replace); merged from the ex-15-line-replacement
   lineage; completion message when the line's replacing count reaches 0.
 - Replacer↔overhaul interaction ("replace instead of overhaul") — IMPLEMENTED:
-  `depot_t::convoi_arrived` executes `replace_now()` instead of overhauling or maintaining when
-  `replace_at` is `replace_data_t::on_overhaul` or `replace_data_t::on_maintenance` (remaining
-  vehicles are still overhauled normally). `on_maintenance` triggers on any maintenance visit,
-  including a visit made only for overhauls; `on_overhaul` requires at least one vehicle due for
-  overhaul. The replacement window sets either value through its replacement timing buttons; both
-  are disabled while `settings_t::get_simplified_maintenance()` is true. The broader integration
-  with Depot Consist Orders is future work in
+  `depot_t::convoi_arrived()` records that the visit replaces the Consist and discards the old
+  vehicles' maintenance work when `replace_at` is `replace_data_t::on_overhaul` or
+  `replace_data_t::on_maintenance`; `convoi_t::step()` then executes `replace_now()`.
+  `on_maintenance` triggers on any maintenance visit, including a visit made only for overhauls;
+  `on_overhaul` requires at least one vehicle due for overhaul. The replacement window sets either
+  value through its replacement timing buttons; both are disabled while
+  `settings_t::get_simplified_maintenance()` is true. The broader integration with Depot Consist
+  Orders is future work in
   [replacement integration](depot-consist-formation/replacement-integration.md).
 
 ## Second-hand vehicle market — IMPLEMENTED

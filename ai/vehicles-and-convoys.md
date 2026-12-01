@@ -164,3 +164,13 @@ Measured on the gargantuan fixture (method and full inventory: [performance](per
 ## Open questions
 
 - How complete is consist ordering on ex-15 (registry will answer, code-first)?
+- Should a Consist that is not in a depot be copyable? A separate player request asks for a "copy
+  consist" feature on a running Consist; `depot_t::copy_convoi()` currently copies only a Consist
+  in a depot. The fleet-management implications are in
+  [depot consist formation](ex-15/depot-consist-formation/decisions-and-plan.md#open-questions).
+- How should a Consist be sold or replaced? Withdrawal holds a Consist in a depot; disposal now
+  has a scrap/refund outcome and a second-hand listing outcome, and the replacement path disposes
+  of the old vehicles separately. The design is deferred to the depot-based fleet management
+  system described in
+  [depot consist formation](ex-15/depot-consist-formation/decisions-and-plan.md#open-questions).
+  [RECOLLECTION:2026-12-01 user statement]

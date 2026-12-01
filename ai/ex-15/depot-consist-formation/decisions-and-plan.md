@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree); manual withdrawal hold and manual-start semantics (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree); manual withdrawal hold and manual-start semantics (2026-12-01 working tree); replacement execution and disposal open questions (2026-12-01 working tree)
 ---
 # Depot consist formation: decisions, plan and open questions
 
@@ -211,3 +211,33 @@ When the design is implemented, these documents need changes:
 - What happens when a depot is deleted while a Held Convoy or pool vehicles are inside?
   `depot_t::is_deletable()` must account for the pool and pending orders; it already refuses while
   `vehicles`, `convois` or `under_maintenance` contain stock [CODE `simdepot.cc`].
+- **Selling and replacing Consists.** Withdrawal currently stops a Consist and holds it in a
+  depot; it does not sell or scrap it. Disposal now has three outcomes: scrap at
+  `vehicle_t::calc_scrap_value()`, a refund through `depot_t::get_disposal_value()` for a new
+  unused vehicle or a refundable second-hand vehicle, and a second-hand listing at
+  `vehicle_t::calc_sale_value()` on the
+  [second-hand vehicle market](../economy-and-vehicles.md#second-hand-vehicle-market--implemented).
+  `convoi_t::replace_now()` scraps the old vehicles through its own path rather than
+  `depot_t::sell_vehicle()`. The open question is how a player should choose between holding,
+  scrapping, listing and replacing a Consist, and where that choice belongs: a separate depot
+  disposal action, a withdrawal option, a replacement-window option, or a line-level policy for
+  surplus Convoys. This is deferred to the depot-based fleet management system described in
+  [depot consist formation](../depot-consist-formation.md) rather than implemented as a one-off.
+  [RECOLLECTION:2026-12-01 user statement]
+- **Copying a Consist that is not in a depot.** A separate player request asks for a "copy
+  consist" feature on a running Consist (a Consist that is not in a depot).
+  `depot_t::copy_convoi()` currently copies only a Consist that is in a depot. The open question is
+  how that request maps onto the depot-based fleet management system described in
+  [depot consist formation](../depot-consist-formation.md) (Depot Consist Orders, the Depot Vehicle
+  Pool and Target Fleet Size): the copy could be a new Convoy built from a Depot Consist Order, a
+  copy of the running Consist's composition queued at a depot, or a direct copy at the current
+  depot. It must also decide the copy's line, schedule, livery, name, Target Fleet Size effect and
+  whether it uses existing stock or buys new vehicles. [RECOLLECTION:2026-12-01 user statement,
+  separate player request]
+- **Replacement maintenance and shunting on the same visit.** The current replacement path
+  replaces the Consist and either restarts it or leaves it held; it does not queue maintenance or
+  overhaul work for the new vehicles on that visit, and it does not add a separate shunting delay.
+  The replacement-integration design says the new Consist should be classified and maintained
+  normally. The open question is whether the new Consist should be maintained on the replacement
+  visit and whether a shunting delay should be charged. This belongs to the same integrated fleet
+  management work. [RECOLLECTION:2026-12-01 user statement]

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet and Depots tab contents checked against gui/schedule_list.cc; Recipient and remaining-work claims corrected); per-slot breakdown (2026-11-30 working tree); second-hand sale controls (2026-11-30 working tree); coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet and Depots tab contents checked against gui/schedule_list.cc; Recipient and remaining-work claims corrected); per-slot breakdown (2026-11-30 working tree); second-hand sale controls (2026-11-30 working tree); coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); whole-Consist disposal open question (2026-12-01 working tree)
 ---
 # Depot consist formation: interface
 
@@ -68,7 +68,8 @@ the new entry sends `'A'` or `'I'` and buys a new vehicle even when stock exists
 Moving a vehicle to another Convoy or depot while its work is in progress is refused; the work
 state is not transferable. An Available Vehicle can be moved. A scrap sale during work deletes the
 vehicle and therefore also removes any pending order that named it; the order becomes unsatisfiable
-and is reported.
+and is reported. How a whole Consist should be sold, scrapped or replaced is an open question in
+[decisions and plan](decisions-and-plan.md#open-questions).
 
 ### Per-line depot limit
 
