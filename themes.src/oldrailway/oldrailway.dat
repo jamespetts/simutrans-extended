@@ -99,15 +99,27 @@ Image[8]=> listbox.2.2
 --
 Obj=menu
 name=Back
-Image[0]=> back.0.0
-Image[1]=> back.0.1
-Image[2]=> back.0.2
-Image[3]=> back.1.0
-Image[4]=> back.1.1
-Image[5]=> back.1.2
-Image[6]=> back.2.0
-Image[7]=> back.2.1
-Image[8]=> back.2.2
+# Darker window paper to reduce glare and separate the window from the lighter
+# tables and edit fields. The previous back.png mappings are kept commented out
+# for reverting.
+# Image[0]=> back.0.0
+# Image[1]=> back.0.1
+# Image[2]=> back.0.2
+# Image[3]=> back.1.0
+# Image[4]=> back.1.1
+# Image[5]=> back.1.2
+# Image[6]=> back.2.0
+# Image[7]=> back.2.1
+# Image[8]=> back.2.2
+Image[0]=> back-dark.0.0
+Image[1]=> back-dark.0.1
+Image[2]=> back-dark.0.2
+Image[3]=> back-dark.1.0
+Image[4]=> back-dark.1.1
+Image[5]=> back-dark.1.2
+Image[6]=> back-dark.2.0
+Image[7]=> back-dark.2.1
+Image[8]=> back-dark.2.2
 --
 Obj=menu
 name=Checkbutton

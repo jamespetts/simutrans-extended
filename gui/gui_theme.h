@@ -293,6 +293,10 @@ public:
 	static scr_size gui_min_scrollbar_size; // minimum width and height of a scrollbar slider
 	static scr_size gui_label_size;
 	static scr_size gui_edit_size;
+	// Horizontal distance from an edit field's outer edge to its text. This is
+	// the width of the field's border plus one clear pixel, so glyphs never sit
+	// on the border.
+	static scr_coord_val gui_edit_text_padding;
 	static scr_size gui_indicator_size;
 	static scr_size gui_gadget_size;
 	static scr_size gui_dragger_size;

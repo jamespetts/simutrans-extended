@@ -39,21 +39,29 @@ bottom_window_text_color = #D8C8A0
 
 ################################ colours #################################
 
+# Darker paper hierarchy. The window background uses back-dark.png, with
+# #E4DAB8 main paper and #E7DECA highlight instead of #F0E8C8 and #F3ECDA.
+# The darker window reduces glare and separates the window from the lighter
+# tables and edit fields. The lighter-version text colours are kept commented
+# out for reverting.
 gui_color_text                         = #201810
 gui_color_text_highlight               = #682028
-gui_color_text_title                   = #B08838
+# gui_color_text_title                 = #806020
+gui_color_text_title                   = #6F5418
 gui_color_text_shadow                  = #401C10
 gui_color_text_strong                  = #A82820
 gui_color_text_weak                    = #6B5A42
-gui_color_text_inactive                = #8C7A5E
-gui_color_text_placeholder             = #A08C68
+# gui_color_text_inactive              = #756347
+gui_color_text_inactive                = #6F5C42
+gui_color_text_placeholder             = #7A6848
 gui_color_text_minus                   = #A82820
-gui_color_text_plus                    = #208040
-gui_color_text_unused                  = #8C7A5E
+gui_color_text_plus                    = #186830
+# gui_color_text_unused                = #756347
+gui_color_text_unused                  = #6F5C42
 
 gui_color_edit_text                    = #201810
 gui_color_edit_text_selected           = #F8F0D8
-gui_color_edit_text_disabled           = #8C7A5E
+gui_color_edit_text_disabled           = #756347
 gui_color_edit_background_selected     = #204830
 gui_color_edit_beam                    = #201810
 
@@ -63,19 +71,20 @@ gui_color_chart_lines_odd              = #306040
 gui_color_chart_lines_even             = #987028
 
 gui_color_list_text_selected_focus     = #F8F0D8
-gui_color_list_text_selected_nofocus   = #F0E8C8
+gui_color_list_text_selected_nofocus   = #F8F0D8
 gui_color_list_background_even         = #F0E8C8
 gui_color_list_background_odd          = #E8E2D2
 gui_color_list_background_selected_focus   = #204830
-gui_color_list_background_selected_nofocus = #487858
+gui_color_list_background_selected_nofocus = #3E6A4C
 
 gui_color_button_text                  = #F8F0D8
-gui_color_button_text_disabled         = #A09880
+gui_color_button_text_disabled         = #B8B098
 gui_color_button_text_selected         = #F8F0D8
 gui_color_colored_button_text          = #F8F0D8
 gui_color_colored_button_text_selected = #F8F0D8
 gui_color_checkbox_text                = #201810
-gui_color_checkbox_text_disabled       = #A09880
+# gui_color_checkbox_text_disabled     = #756347
+gui_color_checkbox_text_disabled       = #6F5C42
 
 gui_color_ticker_background            = #183020
 gui_color_ticker_divider               = #987028
@@ -94,7 +103,7 @@ gui_color_mixload_prohibition          = #A82820
 gui_color_obsolete                     = #182838
 gui_color_out_of_production            = #684818
 gui_color_overcrowded                  = #A82820
-gui_color_staff_shortage               = #A85800
+gui_color_staff_shortage               = #8A4800
 gui_color_upgradeable                  = #306040
 gui_color_traction_type                = #684818
 gui_color_empty                        = #FAF7EE

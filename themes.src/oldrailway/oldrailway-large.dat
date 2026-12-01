@@ -99,15 +99,27 @@ Image[8]=> listbox-large.2.2
 --
 Obj=menu
 name=Back
-Image[0]=> back-large.0.0
-Image[1]=> back-large.0.1
-Image[2]=> back-large.0.2
-Image[3]=> back-large.1.0
-Image[4]=> back-large.1.1
-Image[5]=> back-large.1.2
-Image[6]=> back-large.2.0
-Image[7]=> back-large.2.1
-Image[8]=> back-large.2.2
+# Darker window paper to reduce glare and separate the window from the lighter
+# tables and edit fields. The previous back-large.png mappings are kept commented
+# out for reverting.
+# Image[0]=> back-large.0.0
+# Image[1]=> back-large.0.1
+# Image[2]=> back-large.0.2
+# Image[3]=> back-large.1.0
+# Image[4]=> back-large.1.1
+# Image[5]=> back-large.1.2
+# Image[6]=> back-large.2.0
+# Image[7]=> back-large.2.1
+# Image[8]=> back-large.2.2
+Image[0]=> back-large-dark.0.0
+Image[1]=> back-large-dark.0.1
+Image[2]=> back-large-dark.0.2
+Image[3]=> back-large-dark.1.0
+Image[4]=> back-large-dark.1.1
+Image[5]=> back-large-dark.1.2
+Image[6]=> back-large-dark.2.0
+Image[7]=> back-large-dark.2.1
+Image[8]=> back-large-dark.2.2
 --
 Obj=menu
 name=Checkbutton

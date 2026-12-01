@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "gui_textinput.h"
+#include "../gui_theme.h"
 #include "../simwin.h"
 #include "../../dataobj/translator.h"
 #include "../../utils/simstring.h"
@@ -55,7 +56,7 @@ size_t gui_textinput_t::calc_cursor_pos(const int x)
 		uint8 byte_length = 0;
 		uint8 pixel_width = 0;
 		scr_coord_val current_offset = 0;
-		const scr_coord_val adjusted_offset = x - 1 + scroll_offset;
+		const scr_coord_val adjusted_offset = x - gui_theme_t::gui_edit_text_padding + scroll_offset;
 		while(  get_next_char_with_metrics(tmp_text, byte_length, pixel_width)  &&  adjusted_offset>(current_offset+(pixel_width>>1))  ) {
 			current_offset += pixel_width;
 			new_cursor_pos += byte_length;
@@ -424,7 +425,7 @@ bool gui_textinput_t::infowin_event(const event_t *ev)
 		// use mouse *click* position; update both head and tail cursors
 		tail_cursor_pos = 0;
 		if(  text  ) {
-			tail_cursor_pos = head_cursor_pos = display_fit_proportional( text, ev->click_pos.x - 2 + scroll_offset );
+			tail_cursor_pos = head_cursor_pos = display_fit_proportional( text, ev->click_pos.x - gui_theme_t::gui_edit_text_padding + scroll_offset );
 		}
 		cursor_reference_time = dr_time(); // update reference time for cursor blinking
 		return true;
@@ -439,7 +440,7 @@ bool gui_textinput_t::infowin_event(const event_t *ev)
 		// use mouse *move* position; update head cursor only in order to enable text selection
 		head_cursor_pos = 0;
 		if(  text  ) {
-			head_cursor_pos = display_fit_proportional( text, ev->mouse_pos.x - 1 + scroll_offset );
+			head_cursor_pos = display_fit_proportional( text, ev->mouse_pos.x - gui_theme_t::gui_edit_text_padding + scroll_offset );
 		}
 		cursor_reference_time = dr_time(); // update reference time for cursor blinking
 		return true;
@@ -536,9 +537,12 @@ void gui_textinput_t::display_with_cursor(scr_coord offset, bool cursor_active, 
 
 	const int y_offset = pos.y+offset.y+D_GET_CENTER_ALIGN_OFFSET(LINESPACE,size.h);
 	if(  text  ) {
+		// Keep the text inside the edit field's border. A theme with a thick
+		// border needs a wider inset than the two pixels used by older themes.
+		const scr_coord_val text_padding = min( gui_theme_t::gui_edit_text_padding, scr_coord_val(size.w/2) );
 		// recalculate scroll offset
 		const int text_width = proportional_string_width(text);
-		const scr_coord_val view_width = size.w - 3;
+		const scr_coord_val view_width = size.w - 2*text_padding;
 		const int cursor_offset = cursor_active ? proportional_string_len_width(text, head_cursor_pos) : 0;
 		if(  text_width<=view_width  ) {
 			// case : text is shorter than displayable width of the text input
@@ -570,14 +574,14 @@ void gui_textinput_t::display_with_cursor(scr_coord offset, bool cursor_active, 
 		}
 
 		// set clipping to be within textinput button
-		const int text_clip_x = pos.x + offset.x + 1;
-		const int text_clip_w = size.w - 2;
+		const int text_clip_x = pos.x + offset.x + text_padding;
+		const int text_clip_w = size.w - 2*text_padding;
 		const int text_clip_y = pos.y + offset.y + 1;
 		const int text_clip_h = size.h - 2;
 
 		PUSH_CLIP_FIT(text_clip_x, text_clip_y, text_clip_w, text_clip_h);
 
-		const int x_base_offset = pos.x+offset.x+2-scroll_offset;
+		const int x_base_offset = pos.x+offset.x+text_padding-scroll_offset;
 
 		// display text (before composition)
 		display_text_proportional_len_clip_rgb(x_base_offset, y_offset, text, ALIGN_LEFT | DT_CLIP, textcol, true, head_cursor_pos);
@@ -622,7 +626,7 @@ void gui_textinput_t::display_with_cursor(scr_coord offset, bool cursor_active, 
 			}
 		}
 		else if ( is_search_box  &&  !text_width ){
-			display_text_proportional_len_clip_rgb(x_base_offset + 2, y_offset, translator::translate("Search ..."), ALIGN_LEFT | DT_CLIP, SYSCOL_TEXT_PLACEHOLDER, true, max);
+			display_text_proportional_len_clip_rgb(x_base_offset, y_offset, translator::translate("Search ..."), ALIGN_LEFT | DT_CLIP, SYSCOL_TEXT_PLACEHOLDER, true, max);
 		}
 
 		// reset clipping
@@ -681,7 +685,8 @@ void gui_hidden_textinput_t::display_with_cursor(scr_coord const offset, bool, b
 		// set clipping to be within textinput button
 		const clip_dimension old_clip = display_get_clip_wh();
 
-		int text_clip_x = pos.x+offset.x + 1, text_clip_w = size.w - 2;
+		const scr_coord_val text_padding = min( gui_theme_t::gui_edit_text_padding, scr_coord_val(size.w/2) );
+		int text_clip_x = pos.x+offset.x + text_padding, text_clip_w = size.w - 2*text_padding;
 		// something to draw?
 		if (text_clip_x >= old_clip.xx || text_clip_x+text_clip_w <= old_clip.x || text_clip_w<=0) {
 				return;
@@ -691,7 +696,7 @@ void gui_hidden_textinput_t::display_with_cursor(scr_coord const offset, bool, b
 
 		utf8 const *text_pos = (utf8 const*)text;
 		utf8 const *end = (utf8 const*)text + max;
-		sint16 xpos = pos.x+offset.x+2;
+		sint16 xpos = pos.x+offset.x+text_padding;
 		utf32  c = 0;
 		do {
 			// cursor?

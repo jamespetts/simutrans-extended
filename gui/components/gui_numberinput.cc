@@ -91,7 +91,11 @@ scr_size gui_numberinput_t::get_max_size() const
 
 scr_size gui_numberinput_t::get_min_size() const
 {
-	return scr_size(max_numbertext_width + D_ARROW_LEFT_WIDTH + D_ARROW_RIGHT_WIDTH + 2*D_H_SPACE,
+	// The text field must have room for the widest number plus the theme's
+	// edit-field inset. A short maximum (for example a one-digit city cluster
+	// count) must not shrink the field until the digits are clipped.
+	const scr_coord_val text_width = max( max_numbertext_width + 2 * gui_theme_t::gui_edit_text_padding, textinp.get_min_size().w );
+	return scr_size(text_width + D_ARROW_LEFT_WIDTH + D_ARROW_RIGHT_WIDTH + D_H_SPACE,
 					max(LINESPACE+4, max( max(D_ARROW_LEFT_HEIGHT, D_ARROW_RIGHT_HEIGHT), D_EDIT_HEIGHT)) );
 }
 

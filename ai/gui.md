@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree)
 ---
 # GUI
 
@@ -675,8 +675,27 @@ most recent `YEARS_DISPLAYED` years or the whole history since the game start, s
   and Liberation Serif are licensed under the SIL Open Font License; `Prop-Latin1.bdf` is
   covered by the project's Artistic License. The Old Railway small theme uses 12-pixel
   `gui_frame_left`, `gui_frame_top`, `gui_frame_right` and `gui_frame_bottom` values; its
-  bevel is thicker than the default, and the default 8-pixel margins left the text against
-  the bevel.
+  border is thicker than the default, and the default 8-pixel margins left the text against
+  the border.
+- An edit field draws its text inside the border of the theme's `editfield` image.
+  `gui_theme_t::gui_edit_text_padding` is the largest width or height among the four
+  corner tiles of that 3x3 image, plus one pixel, with a minimum of two pixels.
+  `gui_textinput_t` uses the value for drawing, clipping and mouse-to-caret mapping,
+  including `gui_hidden_textinput_t`, so a theme with a thick border keeps glyphs
+  clear of it.
+- `gui_numberinput_t::get_min_size` reserves the wider of
+  `max_numbertext_width + 2 * gui_theme_t::gui_edit_text_padding` and
+  `gui_textinput_t::get_min_size().w`, then adds
+  `D_ARROW_LEFT_WIDTH + D_ARROW_RIGHT_WIDTH + D_H_SPACE`. The text field keeps a
+  usable width when the maximum value has few digits, as in the
+  `Number of city clusters:` input in `welt_gui_t` and `enlarge_map_frame_t`.
+- The Old Railway themes use dark brass `#6F5418` for `gui_color_text_title` on the
+  window and table backgrounds. The brighter brass `#B08838` remains
+  `gui_highlight_color` for borders and accents.
+- The Old Railway window background uses `back-dark.png` and `back-large-dark.png` with
+  main paper `#E4DAB8` and highlight `#E7DECA`. Tables and lists keep their `#F0E8C8`
+  and `#E8E2D2` surfaces; edit fields keep `#FAF7EE`. The window paper is therefore
+  darker than the table rows, and the edit fields are the lightest surfaces.
 
 ## Tooling
 

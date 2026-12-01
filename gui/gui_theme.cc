@@ -155,6 +155,7 @@ scr_size gui_theme_t::gui_scrollbar_size;
 scr_size gui_theme_t::gui_min_scrollbar_size;
 scr_size gui_theme_t::gui_label_size;
 scr_size gui_theme_t::gui_edit_size;
+scr_coord_val gui_theme_t::gui_edit_text_padding;
 scr_size gui_theme_t::gui_gadget_size;
 scr_size gui_theme_t::gui_dragger_size;
 scr_size gui_theme_t::gui_indicator_size;
@@ -316,6 +317,7 @@ void gui_theme_t::init_gui_defaults()
 	gui_min_scrollbar_size       = scr_size(3,3);
 	gui_label_size               = scr_size(92,LINESPACE);
 	gui_edit_size                = scr_size(92,max(LINESPACE+2, max(D_ARROW_LEFT_HEIGHT, D_ARROW_RIGHT_HEIGHT) ));
+	gui_edit_text_padding        = 2;
 	gui_gadget_size              = scr_size(16,16);
 	gui_indicator_size           = scr_size(20,4);
 	gui_focus_offset             = scr_coord(1,1);
@@ -437,6 +439,19 @@ void gui_theme_t::init_gui_from_images()
 		editfield[j%3][j/3] = skinverwaltung_t::editfield->get_image_id( j );
 		listbox[j%3][j/3] = skinverwaltung_t::listbox->get_image_id( j );
 		windowback[j%3][j/3] = skinverwaltung_t::back->get_image_id( j );
+	}
+
+	// The editfield border is the corner tile of the 3x3 image. Keep one more
+	// pixel clear inside it so that text never touches the border. Themes with
+	// a flat editfield keep the two-pixel inset used by the built-in default.
+	gui_edit_text_padding = 2;
+	const int editfield_corners[4] = { 0, 2, 6, 8 };
+	for(  int i=0;  i<4;  i++  ) {
+		const image_t *image = skinverwaltung_t::editfield->get_image( editfield_corners[i] );
+		if(  image  &&  image->get_pic()  ) {
+			const scr_coord_val border = scr_coord_val( max( image->get_pic()->w, image->get_pic()->h ) + 1 );
+			gui_edit_text_padding = max( gui_edit_text_padding, border );
+		}
 	}
 
 	// Divider (vspace will be added later on)
