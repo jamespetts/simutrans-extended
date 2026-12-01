@@ -83,7 +83,10 @@ gui_color_checkbox_text                = #201810
 # gui_color_checkbox_text_disabled     = #756347
 gui_color_checkbox_text_disabled       = #6F5C42
 
-gui_color_ticker_background            = #183020
+# The ticker is a light paper strip so that the dark player colours used by its
+# messages remain legible. The status bar below it stays dark bottle green.
+# gui_color_ticker_background           = #183020
+gui_color_ticker_background            = #F0E8C8
 gui_color_ticker_divider               = #987028
 gui_color_statusbar_text               = #F8F0D8
 gui_color_statusbar_background         = #183020
