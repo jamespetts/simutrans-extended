@@ -127,6 +127,16 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     Convoy as its historic name.
 
 
+## GitHub issue comments
+
+When a comment written by an AI assistant on a GitHub issue reports a fix, ask the
+reporter (the person who reported the issue) to leave a comment describing the
+behaviour that the reporter still observes and the branch and commit (the exact
+source revision) that the reporter tested. State that a maintainer can then reopen
+the issue. GitHub allows a person without the Triage role, which is the role that
+permits reopening issues closed by other people, to reopen only issues that the
+person closed. A request to reopen an issue that a maintainer closed therefore asks
+the reporter to do something that GitHub does not permit.
 ## Commit messages
 
 `<PREFIX>: <short message>`, where PREFIX is one of:
