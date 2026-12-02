@@ -1,0 +1,77 @@
+name: Bug report
+description: Report behaviour in Simutrans-Extended or its pakset that differs from the intended behaviour.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Give the exact source revision and the actions that produce the behaviour. This lets a maintainer reproduce the problem before changing the code.
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Branch
+      description: Select master for the stable release line, or latest development branch for the branch on which new features are added.
+      options:
+        - master
+        - latest development branch
+        - Other
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Commit or version
+      description: Give the commit hash or the release or nightly build. The commit is the exact source revision that produced the behaviour.
+      placeholder: "471b3af5bd"
+    validations:
+      required: true
+  - type: input
+    id: pakset
+    attributes:
+      label: Graphics/data set (pakset)
+      description: Name the graphics and data set used, for example Pak128.Britain-Ex, and its version.
+      placeholder: "Pak128.Britain-Ex"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Describe the behaviour that you observed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+      description: Describe the intended behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List each action in order, including any game settings or savegame needed to produce the behaviour.
+      placeholder: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Log output or screenshots
+      description: Attach log files or images if they show the behaviour.
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add any other information that might help a maintainer.
+    validations:
+      required: false
