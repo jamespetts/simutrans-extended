@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 7655609c9; ex-15 path-explorer rows @ 6447a1d2e (2026-11-07); ex-15 comfort wait read @ c1e914343 plus working tree (2026-11-09); ex-15 reservation-index changes @ 23271d64e and working-tree route-unreserve removal (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25)
+verified: master @ 7655609c9; ex-15 path-explorer rows @ 6447a1d2e (2026-11-07); ex-15 comfort wait read @ c1e914343 plus working tree (2026-11-09); ex-15 reservation-index changes @ 23271d64e and working-tree route-unreserve removal (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25); ex-15 path-explorer limit snapshot plus working tree (2026-12-02)
 ---
 # Threading
 
@@ -181,7 +181,7 @@ What non-main threads write beyond per-thread buffers (rule 1); locks → Lock i
 - Private-car workers: `stadt_t::connected_cities/industries/attractions` (private_car_route_mutex; via `add_road_connexion` in `route_t::find_route` checker mode); `stadt_t::private_car_route_finding_in_progress` (✗; no reader found — Known problems); `weg_t::private_car_routes` writing element + backtrace statics (route_map_mtx); `karte_t::cities_to_process`/`cities_awaiting_private_car_route_check` (the workers under the mutex; the main thread's step-head queue bookkeeping — the refresh decision and the `cities_to_process` write — takes the same mutex). `connected_*` READERS (`stadt_t::check_road_connexion_to`, called from passenger generation) hold no lock — safety rests on the await placement before passenger generation plus the mid-search suspend mechanism, not on the mutex.
 - Passenger/mail workers (under step_passengers_and_mail_mutex in `karte_t::generate_passengers_or_mail`): city history counters, gebaeude statistics, halt unhappy/no-route counters (`add_pax_unhappy` also books finance + `recalc_status` when not networked), fabrik mail-departed stats, checklist-fed `add_to_debug_sums`; `next_step_passenger/mail` after the barrier. `haltestelle_t::resort_freight_info` (`add_to_waiting_list`) is set from workers outside any mutex but is `std::atomic<bool>` — a result-benign latch (always set true; only ever reset by the main-thread re-sort).
 - Convoy workers (via `threaded_step`→`drive_to`; route finding only): convoy route/state fields (incl. `wait_lock_next_step`, `allow_clear_reservation`), schedule/line-entry reverse flags; `simlinemgmt_t::update_line` (under `step_convois_mutex`, after `await_path_explorer`); `simline_t::set_state`; plus `convoys_next_step` (master worker). Workers do NOT touch: (a) the message system — route-finding failures are recorded in the convoy via `convoi_t::defer_message` and posted by the main thread in `convoi_t::step`; (b) halt position and way reservations (`haltestelle_t` tile reservation slots, `schiene_t::reserved`) — a convoy's held reservations are released on the main thread by `vehicle_t::release_target_reservations()` from `convoi_t::prepare_for_routing()` (the single funnel for all ROUTING_2 entries) and from `convoi_t::finish_rd()` (convoys loaded in ROUTING_2), and the vehicle `calc_route` functions contain no reservation code; `convoi_t::unreserve_route()` is main-thread-only: it mutates the world reservation buckets and the ways in them without synchronisation [CODE master @ 79e91affc; reservation index 2026-11-14]. Their map READS (objlists, ways, signs, depots, ownership) are protected by the map-reader mechanism (below), not by a mutex.
-- Path-explorer worker (✗ throughout): halt cargo lists, connexion swaps + resort flags, schedule counts, reroute flags (`prepare_goods_list`/`swap_connexions`/`set_schedule_count`/`set_reroute_goods_next_step`); line/convoy average-journey-time entry removal; path_explorer_t statics incl. limit_set_t `local_*` copies (read by `process_network_commands` → `nwc_routesearch_t`). Routing-search pool helpers (ex-15 only) write only the working-matrix rows of the origins they claim (times, next transfers); the full candidate list and expanded state graph are read-only during a batch; the lead alone updates the origin index and iteration totals, so results and saved state do not depend on the number of threads [CODE ex-15 @ 6447a1d2e].
+- Path-explorer worker (✗ throughout, except the limits below): halt cargo lists, connexion swaps + resort flags, schedule counts, reroute flags (`prepare_goods_list`/`swap_connexions`/`set_schedule_count`/`set_reroute_goods_next_step`); line/convoy average-journey-time entry removal; path_explorer_t statics other than the iteration and time limits. The active iteration limits (`limit_rebuild_connexions`, `limit_filter_eligible`, `limit_fill_matrix`, `limit_explore_paths`, `limit_reroute_goods`), their per-peer adaptive copies (`local_rebuild_connexions`, `local_filter_eligible`, `local_fill_matrix`, `local_explore_paths`, `local_reroute_goods`), `local_limits_changed`, `use_limits` and the absolute time limits (`time_midpoint`, `time_lower_limit`, `time_upper_limit`, `time_threshold`) are protected by `compartment_t::limits_mutex`: the main thread reaches them only through the `compartment_t` accessor functions, and `compartment_t::step()` copies them under that mutex at entry so its loops use the snapshot [CODE plus working tree 2026-12-02]. Routing-search pool helpers (ex-15 only) write only the working-matrix rows of the origins they claim (times, next transfers); the full candidate list and expanded state graph are read-only during a batch; the lead alone updates the origin index and iteration totals, so results and saved state do not depend on the number of threads [CODE ex-15 @ 6447a1d2e].
 - Map-loop workers (main thread blocked inside the loop; simulation not stepping): plan/ground/object state via callbacks — `plans_finish_rd` (load; object finish_rd into global lists under the gebaeude/label/leitung2 mutexes; player-finance way maintenance/length booking under load_mutex; heights under height_mutex), `perlin_hoehe_loop`, `recalc_transitions_loop`, `rotate90_plans`, `update_map_intern`.
 - Display workers (display barriers; may overlap convoy/path-explorer workers, never main-thread simulation code): simgraph16 shared image cache, `grund_t::dirty` (smart cursor), hide/pause state (hide_mutex), framebuffer.
 - Save/load threads: byte buffers + flags only — no game state.
@@ -337,7 +337,9 @@ the inventory) [CODE master @ 79e91affc].
   (top-of-loop reads in `check_road_connexions_threaded` vs the write in `destroy_threads()`).
   Further atomics for legitimate cross-window read/write sharing (all single-writer):
   `karte_t::path_explorer_working` (also written by convoy workers via `await_path_explorer` from
-  `drive_to`), `convoi_t::state`, `obj_t::flags` (own byte since the owner nibble split),
+  `drive_to`), `karte_t::ticks` (std::atomic<sint64>; the path explorer worker reads it through
+  `karte_t::get_ticks()` as the refresh start time while the main thread advances it in
+  `karte_t::sync_step`), `convoi_t::state`, `obj_t::flags` (own byte since the owner nibble split),
   `grund_t::flags`, `vehicle_base_t::disp_lane`, `haltestelle_t::resort_freight_info`,
   `leitung_t::net` (std::atomic<powernet_t*> — map-loop workers read/write it under inconsistent
   mutexes during threaded load; the atomic makes the accessor pair race-free regardless).
@@ -348,7 +350,10 @@ the inventory) [CODE master @ 79e91affc].
   held around rdwr of `next_step_passenger`/`next_step_mail`), `path_explorer_await_mutex`
   (file-static), `path_explorer_t::compartment_t::pool_mutex` (ex-15 only; routing-search pool batch,
   generation and outstanding-helper counter, with cond vars `pool_start_cond`/`pool_done_cond`
-  [CODE ex-15 @ f3be628dc]), `step_convois_mutex` (simconvoi.cc; schedule/reverse-flag updates from
+  [CODE ex-15 @ f3be628dc]), `path_explorer_t::compartment_t::limits_mutex` (ex-15; the active and
+  local iteration limits, the local-change flag, `use_limits` and the absolute time limits shared
+  by the path explorer worker and the main thread's network command processing and GUI
+  diagnostics [CODE plus working tree 2026-12-02]), `step_convois_mutex` (simconvoi.cc; schedule/reverse-flag updates from
   `threaded_step` contexts), `weg_t::private_car_route_map::route_map_mtx`, `netlist_mutex`
   (powernet.cc), `load_mutex` (player/simplay.cc, `book_maintenance` and `book_way_length` — both reached from `finish_rd` during the threaded `plans_finish_rd`), `freelist_mutex`
   (dataobj/freelist.cc — every freelist alloc/free, and the map-reader quarantine vectors; tpl/freelist_tpl.h's own mutex code sits
@@ -362,6 +367,12 @@ the inventory) [CODE master @ 79e91affc].
 
 ## Known problems
 
+- The path-explorer progress fields read by `gui/display_settings.cc` (`path_explorer_t::processing`,
+  `path_explorer_t::current_compartment_category`, `path_explorer_t::current_compartment_class`
+  and each compartment's `current_phase`) are written by the path-explorer worker without
+  synchronisation. The reads are display-only and every value stays in range, so the worst case is
+  a stale or mismatched progress label; the headless TSan smoke fixture does not open the window.
+  [CODE plus working tree 2026-12-02]
 - Barrier-wait multiplicity ("having two/three of these is intentional") must balance exactly
   across all participants; nothing documents the accounting; fragility evidenced by the deadlock
   family above.

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3abf55259 plus working-tree walking comfort changes (2026-11-12)
+verified: ex-15 @ 3abf55259 plus working-tree walking comfort changes (2026-11-12); limit snapshot plus working tree (2026-12-02)
 ---
 # Path explorer optimisation
 
@@ -98,6 +98,14 @@ compare them with each other, not with the canonical figures above.
   controller adjusts it to `path_explorer_time_midpoint` (64 ms code default; the shipped
   simuconf sets 128 ms). In network mode `nwc_routesearch_t` broadcasts the minimum limit
   across peers, so the slowest peer sets the pace.
+- `compartment_t::step()` snapshots the five active iteration limits
+  (`limit_rebuild_connexions`, `limit_filter_eligible`, `limit_fill_matrix`,
+  `limit_explore_paths`, `limit_reroute_goods`), their per-peer `local_` copies and the
+  absolute time limits (`time_midpoint`, `time_lower_limit`, `time_upper_limit`,
+  `time_threshold`) under `compartment_t::limits_mutex` at entry. A
+  `nwc_routesearch_t` limit change that arrives while a step is running therefore takes
+  effect at the next step on every peer, instead of at a thread-timing-dependent point
+  within the current step.
 - Through connexions across couplings are direct connexion-rebuild candidates, used as
   ordinary search edges. The expanded state uses the arriving transport; the through edge's
   transport is the boarding linkage.
