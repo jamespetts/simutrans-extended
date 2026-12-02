@@ -642,9 +642,10 @@ private:
 
 	/**
 	 * ms since creation.
-	 * @note The time is in ms (milliseconds)
+	 * @note The time is in ms (milliseconds). Atomic because the path
+	 * explorer worker reads it while the main thread advances it.
 	 */
-	sint64 ticks;		      // ms since creation
+	std::atomic<sint64> ticks;
 
 	/**
 	 * Ticks counter at last steps.
@@ -1921,7 +1922,7 @@ public:
 	/**
 	 * Time since map creation or the last load in ms.
 	 */
-	sint64 get_ticks() const { return ticks; }
+	sint64 get_ticks() const { return ticks.load(std::memory_order_relaxed); }
 
 
 	uint32 get_next_month_ticks() const { return (uint32) next_month_ticks; }

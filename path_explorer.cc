@@ -590,6 +590,124 @@ uint32 path_explorer_t::compartment_t::local_reroute_goods = default_reroute_goo
 
 bool path_explorer_t::compartment_t::local_limits_changed = false;
 
+#ifdef MULTI_THREAD
+pthread_mutex_t path_explorer_t::compartment_t::limits_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
+void path_explorer_t::compartment_t::lock_limits()
+{
+#ifdef MULTI_THREAD
+	pthread_mutex_lock(&limits_mutex);
+#endif
+}
+
+void path_explorer_t::compartment_t::unlock_limits()
+{
+#ifdef MULTI_THREAD
+	pthread_mutex_unlock(&limits_mutex);
+#endif
+}
+
+void path_explorer_t::compartment_t::enable_limits(const bool yesno)
+{
+	lock_limits();
+	use_limits = yesno;
+	unlock_limits();
+}
+
+path_explorer_t::limit_set_t path_explorer_t::compartment_t::get_local_limits()
+{
+	lock_limits();
+	const limit_set_t limit_set( local_rebuild_connexions, local_filter_eligible, local_fill_matrix, local_explore_paths, local_reroute_goods );
+	unlock_limits();
+	return limit_set;
+}
+
+path_explorer_t::limit_set_t path_explorer_t::compartment_t::get_active_limits()
+{
+	lock_limits();
+	const limit_set_t limit_set( limit_rebuild_connexions, limit_filter_eligible, limit_fill_matrix, limit_explore_paths, limit_reroute_goods );
+	unlock_limits();
+	return limit_set;
+}
+
+void path_explorer_t::compartment_t::set_limits(const limit_set_t &limit_set)
+{
+	lock_limits();
+	limit_rebuild_connexions = limit_set.rebuild_connexions;
+	limit_filter_eligible = limit_set.filter_eligible;
+	limit_fill_matrix = limit_set.fill_matrix;
+	limit_explore_paths = limit_set.explore_paths;
+	limit_reroute_goods = limit_set.reroute_goods;
+	unlock_limits();
+}
+
+void path_explorer_t::compartment_t::set_default_limits()
+{
+	lock_limits();
+	limit_rebuild_connexions = default_rebuild_connexions;
+	limit_filter_eligible = default_filter_eligible;
+	limit_fill_matrix = default_fill_matrix;
+	limit_explore_paths = default_explore_paths;
+	limit_reroute_goods = default_reroute_goods;
+	unlock_limits();
+}
+
+bool path_explorer_t::compartment_t::are_local_limits_changed()
+{
+	lock_limits();
+	const bool changed = local_limits_changed;
+	unlock_limits();
+	return changed;
+}
+
+void path_explorer_t::compartment_t::reset_local_limits_state()
+{
+	lock_limits();
+	local_limits_changed = false;
+	unlock_limits();
+}
+
+uint32 path_explorer_t::compartment_t::get_limit_rebuild_connexions()
+{
+	lock_limits();
+	const uint32 value = limit_rebuild_connexions;
+	unlock_limits();
+	return value;
+}
+
+uint32 path_explorer_t::compartment_t::get_limit_filter_eligible()
+{
+	lock_limits();
+	const uint32 value = limit_filter_eligible;
+	unlock_limits();
+	return value;
+}
+
+uint32 path_explorer_t::compartment_t::get_limit_fill_matrix()
+{
+	lock_limits();
+	const uint32 value = limit_fill_matrix;
+	unlock_limits();
+	return value;
+}
+
+uint64 path_explorer_t::compartment_t::get_limit_explore_paths()
+{
+	lock_limits();
+	const uint64 value = limit_explore_paths;
+	unlock_limits();
+	return value;
+}
+
+uint32 path_explorer_t::compartment_t::get_limit_reroute_goods()
+{
+	lock_limits();
+	const uint32 value = limit_reroute_goods;
+	unlock_limits();
+	return value;
+}
+
 uint16 path_explorer_t::compartment_t::representative_halt_count = 0;
 uint8 path_explorer_t::compartment_t::representative_category = 0;
 
@@ -1025,10 +1143,12 @@ void path_explorer_t::compartment_t::finalise()
 
 void path_explorer_t::compartment_t::set_absolute_limits()
 {
+	lock_limits();
 	time_midpoint = get_world()->get_settings().get_path_explorer_time_midpoint();
 	time_lower_limit = time_midpoint - time_deviation;
 	time_upper_limit = time_midpoint + time_deviation;
 	time_threshold = time_midpoint / 2;
+	unlock_limits();
 }
 
 // ---------------------------------------------------------------------------
@@ -2298,6 +2418,25 @@ void path_explorer_t::compartment_t::step()
 	printf("\n\nCategory :  %s; Class : %s \n", translator::translate(catg_name), translator::translate(class_name));
 #endif
 
+	// Snapshot the shared iteration limits and time limits: the main thread
+	// may replace the active limits through a network command, or the GUI may
+	// change the time midpoint, while this step runs. The hot loops below use
+	// the snapshot, so a change applies from the next step.
+	bool step_use_limits;
+	uint32 step_limit_rebuild_connexions;
+	uint32 step_limit_filter_eligible;
+	uint64 step_limit_explore_paths;
+	uint32 step_limit_reroute_goods;
+	uint32 step_time_midpoint;
+	lock_limits();
+	step_use_limits = use_limits;
+	step_limit_rebuild_connexions = limit_rebuild_connexions;
+	step_limit_filter_eligible = limit_filter_eligible;
+	step_limit_explore_paths = limit_explore_paths;
+	step_limit_reroute_goods = limit_reroute_goods;
+	step_time_midpoint = time_midpoint;
+	unlock_limits();
+
 	// For timing use
 	uint32 start, diff;
 
@@ -3077,7 +3216,7 @@ void path_explorer_t::compartment_t::step()
 				// iteration control
 				++iterations;
 				++total_iterations;
-				if ( use_limits && iterations >= limit_rebuild_connexions)
+				if ( step_use_limits && iterations >= step_limit_rebuild_connexions)
 				{
 					break;
 				}
@@ -3102,25 +3241,29 @@ void path_explorer_t::compartment_t::step()
 				// iteration limit adjustment
 				if ( catg == representative_category )
 				{
-					const uint32 projected_iterations = statistic_iteration * time_midpoint / statistic_duration;
+					const uint32 projected_iterations = statistic_iteration * step_time_midpoint / statistic_duration;
 					if ( projected_iterations > 0 )
 					{
 						if ( env_t::networkmode )
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / local_rebuild_connexions;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								local_rebuild_connexions = projected_iterations;
 								local_limits_changed = true;
 							}
+							unlock_limits();
 						}
 						else
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / limit_rebuild_connexions;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								limit_rebuild_connexions = projected_iterations;
 							}
+							unlock_limits();
 						}
 					}
 				}
@@ -3202,7 +3345,7 @@ void path_explorer_t::compartment_t::step()
 				// iteration control
 				++iterations;
 				++total_iterations;
-				if ( use_limits && iterations == limit_filter_eligible )
+				if ( step_use_limits && iterations == step_limit_filter_eligible )
 				{
 					break;
 				}
@@ -3227,25 +3370,29 @@ void path_explorer_t::compartment_t::step()
 				// iteration limit adjustment
 				if ( catg == representative_category )
 				{
-					const uint32 projected_iterations = statistic_iteration * time_midpoint / statistic_duration;
+					const uint32 projected_iterations = statistic_iteration * step_time_midpoint / statistic_duration;
 					if ( projected_iterations > 0 )
 					{
 						if ( env_t::networkmode )
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / local_filter_eligible;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								local_filter_eligible = projected_iterations;
 								local_limits_changed = true;
 							}
+							unlock_limits();
 						}
 						else
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / limit_filter_eligible;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								limit_filter_eligible = projected_iterations;
 							}
+							unlock_limits();
 						}
 					}
 				}
@@ -3307,10 +3454,10 @@ void path_explorer_t::compartment_t::step()
 			while ( origin_index < working_halt_count )
 			{
 				uint32 origins_to_process = working_halt_count - origin_index;
-				if ( use_limits )
+				if ( step_use_limits )
 				{
-					const uint64 remaining = iterations_processed < limit_explore_paths
-						? limit_explore_paths - iterations_processed : 0;
+					const uint64 remaining = iterations_processed < step_limit_explore_paths
+						? step_limit_explore_paths - iterations_processed : 0;
 					if ( remaining < origins_to_process )
 					{
 						origins_to_process = static_cast<uint32>(remaining);
@@ -3330,7 +3477,7 @@ void path_explorer_t::compartment_t::step()
 				origin_index += static_cast<uint16>(origins_to_process);
 				iterations_processed += origins_to_process;
 				total_iterations += origins_to_process;
-				if ( use_limits && iterations_processed >= limit_explore_paths )
+				if ( step_use_limits && iterations_processed >= step_limit_explore_paths )
 				{
 					break;
 				}
@@ -3350,25 +3497,29 @@ void path_explorer_t::compartment_t::step()
 				// iteration limit adjustment
 				if ( catg == representative_category )
 				{
-					const uint64 projected_iterations = static_cast<uint64>( statistic_iteration ) * static_cast<uint64>( time_midpoint ) / static_cast<uint64>( statistic_duration ? statistic_duration : 1 );
+					const uint64 projected_iterations = static_cast<uint64>( statistic_iteration ) * static_cast<uint64>( step_time_midpoint ) / static_cast<uint64>( statistic_duration ? statistic_duration : 1 );
 					if ( projected_iterations > 0 )
 					{
 						if ( env_t::networkmode )
 						{
+							lock_limits();
 							const uint32 percentage = static_cast<uint32>( projected_iterations * 100 / local_explore_paths );
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								local_explore_paths = projected_iterations;
 								local_limits_changed = true;
 							}
+							unlock_limits();
 						}
 						else
 						{
+							lock_limits();
 							const uint32 percentage = static_cast<uint32>( projected_iterations * 100 / limit_explore_paths );
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								limit_explore_paths = projected_iterations;
 							}
+							unlock_limits();
 						}
 					}
 				}
@@ -3457,7 +3608,7 @@ void path_explorer_t::compartment_t::step()
 				++phase_counter;
 
 				// iteration control
-				if ( use_limits && iterations == limit_reroute_goods )
+				if ( step_use_limits && iterations == step_limit_reroute_goods )
 				{
 					break;
 				}
@@ -3481,25 +3632,29 @@ void path_explorer_t::compartment_t::step()
 				// iteration limit adjustment
 				if ( catg == representative_category )
 				{
-					const uint32 projected_iterations = statistic_iteration * time_midpoint / statistic_duration;
+					const uint32 projected_iterations = statistic_iteration * step_time_midpoint / statistic_duration;
 					if ( projected_iterations > 0 )
 					{
 						if ( env_t::networkmode )
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / local_reroute_goods;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								local_reroute_goods = projected_iterations;
 								local_limits_changed = true;
 							}
+							unlock_limits();
 						}
 						else
 						{
+							lock_limits();
 							const uint32 percentage = projected_iterations * 100 / limit_reroute_goods;
 							if ( percentage < percent_lower_limit || percentage > percent_upper_limit )
 							{
 								limit_reroute_goods = projected_iterations;
 							}
+							unlock_limits();
 						}
 					}
 				}

@@ -5674,7 +5674,7 @@ void karte_t::step()
 		if(  next_month_ticks > next_month_ticks+karte_t::ticks_per_world_month  ) {
 			// avoid overflow here ...
 			dbg->warning("karte_t::step()", "Ticks were overflowing => reset");
-			ticks %= karte_t::ticks_per_world_month;
+			ticks = ticks.load() % karte_t::ticks_per_world_month;
 			next_month_ticks %= karte_t::ticks_per_world_month;
 		}
 
@@ -9334,7 +9334,9 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 	}
 	else
 	{
-		file->rdwr_longlong(ticks);
+		sint64 saved_ticks = ticks;
+		file->rdwr_longlong(saved_ticks);
+		ticks = saved_ticks;
 	}
 	file->rdwr_long(last_month);
 	file->rdwr_long(last_year);
@@ -9357,7 +9359,7 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 		sync_steps_barrier = sync_steps;
 		step_mode = PAUSE_FLAG;
 
-	DBG_MESSAGE("karte_t::load()","savegame loading at tick count %i",ticks);
+	DBG_MESSAGE("karte_t::load()","savegame loading at tick count %i",(sint64)ticks);
 		recalc_average_speed(true);	// resets timeline without message spam
 		// recalc_average_speed may have opened message windows
 		destroy_all_win(true);
@@ -10945,7 +10947,7 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 		transferring_cargoes[0].append(tc);
 	}
 
-	dbg->warning("karte_t::load()","loaded savegame from %i/%i, next month=%i, ticks=%i (per month=1<<%i)",last_month,last_year,next_month_ticks,ticks,karte_t::ticks_per_world_month_shift);
+	dbg->warning("karte_t::load()","loaded savegame from %i/%i, next month=%i, ticks=%i (per month=1<<%i)",last_month,last_year,next_month_ticks,(sint64)ticks,karte_t::ticks_per_world_month_shift);
 }
 
 

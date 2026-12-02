@@ -440,6 +440,16 @@ private:
 		// indicate whether local limits has changed
 		static bool local_limits_changed;
 
+		// Protects the active and local iteration limits, the local-change
+		// flag and the absolute time limits: the main thread reads and writes
+		// them through the accessors below while the path explorer worker
+		// reads and adapts them in step().
+#ifdef MULTI_THREAD
+		static pthread_mutex_t limits_mutex;
+#endif
+		static void lock_limits();
+		static void unlock_limits();
+
 		// default iteration limits
 		static const uint32 default_rebuild_connexions  = 0x0400;
 		static const uint32 default_filter_eligible = 0x00018000;
@@ -542,47 +552,24 @@ private:
 
 		static void finalise_connexion_list();
 
-		static void enable_limits(const bool yesno)
-		{
-			use_limits = yesno;
-		}
+		static void enable_limits(const bool yesno);
 
-		static limit_set_t get_local_limits()
-		{
-			return limit_set_t( local_rebuild_connexions, local_filter_eligible, local_fill_matrix, local_explore_paths, local_reroute_goods );
-		}
+		static limit_set_t get_local_limits();
 
-		static limit_set_t get_active_limits()
-		{
-			return limit_set_t( limit_rebuild_connexions, limit_filter_eligible, limit_fill_matrix, limit_explore_paths, limit_reroute_goods );
-		}
+		static limit_set_t get_active_limits();
 
 		// This is only used in network mode.
-		static void set_limits(const limit_set_t &limit_set)
-		{
-			limit_rebuild_connexions = limit_set.rebuild_connexions;
-			limit_filter_eligible = limit_set.filter_eligible;
-			limit_fill_matrix = limit_set.fill_matrix;
-			limit_explore_paths = limit_set.explore_paths;
-			limit_reroute_goods = limit_set.reroute_goods;
-		}
+		static void set_limits(const limit_set_t &limit_set);
 
-		static void set_default_limits()
-		{
-			limit_rebuild_connexions = default_rebuild_connexions;
-			limit_filter_eligible = default_filter_eligible;
-			limit_fill_matrix = default_fill_matrix;
-			limit_explore_paths = default_explore_paths;
-			limit_reroute_goods = default_reroute_goods;
-		}
+		static void set_default_limits();
 
-		static bool are_local_limits_changed() { return local_limits_changed; }
-		static void reset_local_limits_state() { local_limits_changed = false; }
-		static uint32 get_limit_rebuild_connexions() { return limit_rebuild_connexions; }
-		static uint32 get_limit_filter_eligible() { return limit_filter_eligible; }
-		static uint32 get_limit_fill_matrix() { return limit_fill_matrix; }
-		static uint64 get_limit_explore_paths() { return limit_explore_paths; }
-		static uint32 get_limit_reroute_goods() { return limit_reroute_goods; }
+		static bool are_local_limits_changed();
+		static void reset_local_limits_state();
+		static uint32 get_limit_rebuild_connexions();
+		static uint32 get_limit_filter_eligible();
+		static uint32 get_limit_fill_matrix();
+		static uint64 get_limit_explore_paths();
+		static uint32 get_limit_reroute_goods();
 
 	};
 
