@@ -1,5 +1,5 @@
 name: Bug report
-description: Report behaviour in Simutrans-Extended or its pakset that differs from the intended behaviour.
+description: Report behaviour in Simutrans-Extended or its graphics and data set (pakset) that differs from the intended behaviour.
 title: "[Bug]: "
 labels:
   - bug
@@ -54,7 +54,7 @@ body:
     id: reproduction
     attributes:
       label: Steps to reproduce
-      description: List each action in order, including any game settings or savegame needed to produce the behaviour.
+      description: List each action in order, including any game settings or saved game needed to produce the behaviour.
       placeholder: |
         1. 
         2. 
