@@ -137,6 +137,7 @@ the issue. GitHub allows a person without the Triage role, which is the role tha
 permits reopening issues closed by other people, to reopen only issues that the
 person closed. A request to reopen an issue that a maintainer closed therefore asks
 the reporter to do something that GitHub does not permit.
+
 ## Commit messages
 
 `<PREFIX>: <short message>`, where PREFIX is one of:
