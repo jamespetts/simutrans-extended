@@ -785,20 +785,20 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 							td->update();
 
 							if (veh_type->get_range() > 0) {
+								const uint32 range = veh_type->get_range();
+								const uint32 remaining = vehicle->get_remaining_range();
 								// Distance since replenishment.
 								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_replenishment);
 								new_component<gui_table_header_t>("since_last_replenishment", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 								td = new_component<gui_table_cell_buf_t>();
-								td->buf().printf("%u km", vehicle->get_km_since_last_replenish());
+								td->buf().printf("%u km", range > remaining ? range - remaining : 0u);
 								td->update();
 
-								// Remaining range from the replenishment counter.
+								// Remaining range from the replenishment counters.
 								add_vehicle_spec_symbol(condition_table, skinverwaltung_t::vehicle_range);
 								new_component<gui_table_header_t>("Remaining range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 								td = new_component<gui_table_cell_buf_t>();
-								const uint32 range = veh_type->get_range();
-								const uint32 used = vehicle->get_km_since_last_replenish();
-								td->buf().printf("%u km", range > used ? range - used : 0u);
+								td->buf().printf("%u km", remaining);
 								td->update();
 							}
 
@@ -960,12 +960,33 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 			end_table();
 
 			if (multi_mode) {
-				gui_aligned_container_t *mode_table = add_table(7,1);
-				mode_table->set_spacing(scr_size(1,1));
+				gui_aligned_container_t *mode_table = add_table(7,0);
+				mode_table->set_spacing(scr_size(6,1));
 				mode_table->set_table_frame(true, true);
 				mode_table->set_margin(scr_size(2,1), scr_size(2,1));
 				mode_table->set_shrink_to_min(true);
-				add_vehicle_spec_symbol(mode_table, NULL);
+
+				// Electric mode uses the small electricity bolt rather than the
+				// large vehicle_fuel_electric table symbol.
+				const auto mode_fuel_symbol = [](vehicle_desc_t::engine_t type) -> const skin_desc_t * {
+					return type == vehicle_desc_t::electric ? skinverwaltung_t::electricity : get_engine_fuel_symbol((uint8)type);
+				};
+
+				// Reserve one wide icon column for every row. The minimum keeps
+				// the theme's fuel symbols clear of the Mode text even where the
+				// symbol's own reported size is smaller than its drawn area.
+				scr_coord_val fuel_icon_column_width = 40;
+				for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
+					const skin_desc_t *symbol = mode_fuel_symbol(veh_type->get_engine_type(mode));
+					if (symbol != NULL) {
+						scr_coord_val x = 0, y = 0, w = 0, h = 0;
+						display_get_base_image_offset(symbol->get_image_id(0), &x, &y, &w, &h);
+						fuel_icon_column_width = max(fuel_icon_column_width, w + 8);
+					}
+				}
+
+				gui_table_header_t *icon_header = new_component<gui_table_header_t>("", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				icon_header->set_fixed_width(fuel_icon_column_width);
 				new_component<gui_table_header_t>("Mode", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 				new_component<gui_table_header_t>("Power / tractive effort", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 				new_component<gui_table_header_t>("Max. speed", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
@@ -975,8 +996,18 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 				for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
 					const vehicle_desc_t::engine_t mode_type = veh_type->get_engine_type(mode);
-					add_vehicle_spec_symbol(mode_table, get_engine_fuel_symbol((uint8)mode_type));
 
+					const skin_desc_t *fuel_symbol = mode_fuel_symbol(mode_type);
+					if (fuel_symbol != NULL) {
+						gui_image_t *fuel_icon = mode_table->new_component<gui_image_t>(fuel_symbol->get_image_id(0), 0, ALIGN_CENTER_V, true);
+						scr_coord_val x = 0, y = 0, w = 0, h = 0;
+						display_get_base_image_offset(fuel_symbol->get_image_id(0), &x, &y, &w, &h);
+						const scr_coord_val icon_padding = max((scr_coord_val)0, (fuel_icon_column_width - w) / 2);
+						fuel_icon->set_padding(scr_size(icon_padding, 0));
+					}
+					else {
+						mode_table->new_component<gui_margin_t>(fuel_icon_column_width, 1);
+					}
 					gui_table_cell_buf_t *mode_cell = new_component<gui_table_cell_buf_t>();
 					mode_cell->buf().printf("%u. %s", mode + 1, translator::translate(vehicle_builder_t::engine_type_names[(uint8)mode_type + 1]));
 					mode_cell->update();
@@ -991,7 +1022,10 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					gui_table_cell_buf_t *range_cell = new_component<gui_table_cell_buf_t>();
 					if (veh_type->get_range(mode) == 0) {
-						range_cell->buf().append(mode_type == vehicle_desc_t::electric ? translator::translate("unlimited on electrified way") : translator::translate("unlimited"));
+						range_cell->buf().append(translator::translate("unlimited"));
+						if (mode_type == vehicle_desc_t::electric) {
+							range_cell->set_tooltip(translator::translate("Electric mode draws from the electrified way, so its range is unlimited while the way is electrified."));
+						}
 					}
 					else {
 						range_cell->buf().printf("%u km", veh_type->get_range(mode));

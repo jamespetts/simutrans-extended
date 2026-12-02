@@ -270,7 +270,6 @@ void vehicle_desc_t::loaded()
 	{
 		mode_index_by_engine_type[i] = 0xFF;
 	}
-	tracked_consumable_mode = 0xFF;
 
 	/**
 	* Vehicles specify their (nominal) power. The formula
@@ -297,17 +296,6 @@ void vehicle_desc_t::loaded()
 		if ((uint8)m.engine_type < MAX_TRACTION_TYPE && mode_index_by_engine_type[(uint8)m.engine_type] == 0xFF)
 		{
 			mode_index_by_engine_type[(uint8)m.engine_type] = mode;
-		}
-		if (m.power > 0 && m.engine_type != electric)
-		{
-			if (tracked_consumable_mode == 0xFF)
-			{
-				tracked_consumable_mode = mode;
-			}
-			else
-			{
-				dbg->warning("vehicle_desc_t::loaded", "Descriptor has more than one consumable traction mode; the runtime tracks only the first");
-			}
 		}
 
 		float32e8_t power_force_ratio = get_power_force_ratio(mode);
@@ -699,6 +687,7 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(availability_decay_start_takeoffs);
 	chk->input(battery_round_trip_efficiency);
 	chk->input(fuel_cell_round_trip_efficiency);
+	chk->input(recharge_from_electrified_way);
 
 	for (uint8 i = 0; i < traction_mode_count; i++)
 	{

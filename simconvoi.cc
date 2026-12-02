@@ -2305,7 +2305,7 @@ void convoi_t::step()
 
 	for (uint8 i = 0; i < vehicle_count; i++)
 	{
-		vehicle[i]->recharge_battery(1);
+		vehicle[i]->replenish_from_electric_way(1);
 	}
 
 	// A replacement that became due on a depot visit is executed here, outside
@@ -3543,7 +3543,7 @@ void convoi_t::start(depot_t* dep)
 				bool any_needs_replenishment = false;
 				for (uint8 i = 0; i < vehicle_count; i++)
 				{
-					if (vehicle[i]->get_desc()->get_range() > 0 && vehicle[i]->get_km_since_last_replenish() > 0)
+					if (vehicle[i]->needs_replenishment())
 					{
 						any_needs_replenishment = true;
 						break;
@@ -3563,7 +3563,7 @@ void convoi_t::start(depot_t* dep)
 				{
 					for (uint8 i = 0; i < vehicle_count; i++)
 					{
-						if (vehicle[i]->get_desc()->get_range() > 0)
+						if (vehicle[i]->has_limited_range())
 						{
 							vehicle[i]->reset_replenishment();
 						}
@@ -4119,12 +4119,7 @@ bool convoi_t::select_traction_mode_for_way(const weg_t *way)
 				break;
 			}
 			const uint16 range = desc->get_range(mode);
-			if (range == 0)
-			{
-				has_range = true;
-			}
-			else if (desc->get_tracked_consumable_mode() == mode
-				&& vehicle[i]->get_km_since_last_replenish() < range)
+			if (range == 0 || vehicle[i]->get_km_since_last_replenish(mode) < range)
 			{
 				has_range = true;
 			}
@@ -9676,13 +9671,11 @@ uint16 convoi_t::get_min_remaining_range() const
 	uint16 min = 0;
 	for (int i = 0; i < vehicle_count; i++)
 	{
-		const uint32 range = vehicle[i]->get_desc()->get_range();
-		if (range == 0)
+		if (!vehicle[i]->has_limited_range())
 		{
 			continue;
 		}
-		const uint32 since = vehicle[i]->get_km_since_last_replenish();
-		const uint16 remaining = since < range ? (uint16)(range - since) : 0;
+		const uint16 remaining = vehicle[i]->get_remaining_range();
 		if (!found || remaining < min)
 		{
 			min = remaining;
@@ -9697,7 +9690,7 @@ uint32 convoi_t::get_limiting_replenishment_time() const
 	uint32 longest = 0;
 	for (int i = 0; i < vehicle_count; i++)
 	{
-		if (vehicle[i]->get_desc()->get_range() == 0)
+		if (!vehicle[i]->has_limited_range())
 		{
 			continue;
 		}
@@ -9714,7 +9707,7 @@ bool convoi_t::all_ranged_vehicles_replenished() const
 {
 	for (int i = 0; i < vehicle_count; i++)
 	{
-		if (vehicle[i]->get_desc()->get_range() > 0 && vehicle[i]->get_km_since_last_replenish() != 0)
+		if (vehicle[i]->needs_replenishment())
 		{
 			return false;
 		}
@@ -9758,7 +9751,7 @@ void convoi_t::complete_replenishment()
 {
 	for (int i = 0; i < vehicle_count; i++)
 	{
-		if (vehicle[i]->get_desc()->get_range() > 0)
+		if (vehicle[i]->has_limited_range())
 		{
 			vehicle[i]->reset_replenishment();
 		}

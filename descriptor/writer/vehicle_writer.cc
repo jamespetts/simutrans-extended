@@ -247,10 +247,23 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 			}
 		}
 	}
-	const bool write_mode_table = declared_mode_count > 1 || has_mode_constraints;
+	bool write_mode_table = declared_mode_count > 1 || has_mode_constraints;
+	const int recharge_setting = obj.get_int("recharge_from_electrified_way", -1);
+	const bool recharge_from_electrified_way = recharge_setting != 0;
+	const bool write_recharge_flag = recharge_setting >= 0;
+	if (write_recharge_flag)
+	{
+		// Extended version 16 appends the flag after the version 15 mode table,
+		// so a single-mode descriptor that declares the key needs the table too.
+		write_mode_table = true;
+	}
 	if (write_mode_table)
 	{
 		total_len += 1 + mode_count * 27;
+	}
+	if (write_recharge_flag)
+	{
+		total_len += 1;
 	}
 
 	uint32 mode_power[vehicle_desc_t::MAX_TRACTION_MODES];
@@ -416,7 +429,8 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0xE00 - 64-bit fixed cost and overhaul costs appended at the end
 	// Standard 11, 0xF00 - maximum months between overhauls appended at the end
 	// Standard 11, 0x1000 - traction-mode table appended at the end
-	version += write_mode_table ? 0x1000 : 0xF00;
+	// Standard 11, 0x1100 - recharge_from_electrified_way flag after the table
+	version += write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00);
 
 	node.write_uint16(fp, version, pos);
 
@@ -1588,6 +1602,14 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 			node.write_uint8(fp, mode_prohibitive[mode], pos);
 			pos += sizeof(uint8);
 		}
+	}
+
+	// Extended version 16 appends whether the vehicle's battery and fuel cell
+	// modes may recharge from an electrified way.
+	if (write_recharge_flag)
+	{
+		node.write_uint8(fp, recharge_from_electrified_way ? 1 : 0, pos);
+		pos += sizeof(uint8);
 	}
 
 	node.write(fp);

@@ -482,13 +482,14 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 15)
+			if(extended_version <= 16)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10. Extended version 14 keeps this
 				// layout and appends max_months_between_overhauls at the end.
 				// Extended version 15 keeps the version 14 layout and appends
-				// the traction-mode table after that field.
+				// the traction-mode table after that field. Extended version 16
+				// appends the recharge_from_electrified_way flag after the table.
 				desc->is_tilting = decode_uint8(p);
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -943,7 +944,6 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			mode.way_constraints.set_prohibitive(decode_uint8(p));
 		}
 
-		// TEST: temporary diagnostic for the multi-traction reader.
 		// The main body is the mode 0 compatibility copy. Keep the scalar
 		// fields consistent with the authoritative table.
 		const vehicle_desc_t::traction_mode_t &mode0 = desc->traction_modes[0];
@@ -956,6 +956,17 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 		desc->fuel_per_km = mode0.fuel_per_km;
 		desc->calibration_speed = mode0.calibration_speed;
 		desc->cut_off_speed = mode0.cut_off_speed;
+	}
+
+	if (extended && extended_version >= 16)
+	{
+		// Extended version 16 appends whether the vehicle's battery and fuel
+		// cell modes may recharge from an electrified way.
+		if (p + 1 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated recharge flag for extended version 16");
+		}
+		desc->recharge_from_electrified_way = decode_uint8(p) != 0;
 	}
 
 	desc->loaded();

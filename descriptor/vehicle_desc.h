@@ -99,6 +99,23 @@ public:
 		way_constraints_of_vehicle_t way_constraints;
 	};
 
+	/**
+	 * How a traction type restores the energy that its range represents.
+	 * Battery and fuel cell traction can draw from an electrified way while
+	 * the consist runs on electric power. Every other traction type refills
+	 * only at a replenishment point or a depot.
+	 */
+	enum replenish_method_t : uint8
+	{
+		replenish_at_stop = 0,
+		replenish_from_electrified_way
+	};
+
+	static replenish_method_t get_replenish_method(engine_t type)
+	{
+		return (type == battery || type == fuel_cell) ? replenish_from_electrified_way : replenish_at_stop;
+	}
+
 	enum veh_basic_constraint_t {
 		cannot_be_at_end = 0,
 		can_be_head  = 1,
@@ -267,7 +284,11 @@ private:
 	uint8 traction_mode_count = 0;
 	traction_mode_t traction_modes[MAX_TRACTION_MODES];
 	uint8 mode_index_by_engine_type[MAX_TRACTION_TYPE]; // 0xFF when the vehicle has no such mode
-	uint8 tracked_consumable_mode = 0xFF;		// first non-electric powered mode, 0xFF when none
+
+	// Whether modes whose replenishment method is replenish_from_electrified_way
+	// may recharge from an electrified way while the consist runs on electric
+	// power. True for paks that do not declare recharge_from_electrified_way.
+	bool recharge_from_electrified_way = true;
 
 	uint8 freight_image_type;					// number of freight images (displayed for different goods)
 	uint8 livery_image_type;					// Number of different liveries (@author: jamespetts, April 2011)
@@ -978,12 +999,21 @@ public:
 	uint8 get_traction_mode_count() const { return traction_mode_count ? traction_mode_count : 1; }
 	const traction_mode_t &get_traction_mode(uint8 mode) const { return traction_modes[mode < get_traction_mode_count() ? mode : 0]; }
 
-	uint8 get_tracked_consumable_mode() const { return tracked_consumable_mode; }
-
-	engine_t get_tracked_consumable_engine_type() const
+	// A traction mode consumes stored energy when it is powered and is not
+	// electric: electric mode draws from the electrified way.
+	bool is_consumable_traction_mode(uint8 mode) const
 	{
-		return tracked_consumable_mode == 0xFF ? unknown : get_mode_engine_type(tracked_consumable_mode);
+		return mode < get_traction_mode_count()
+			&& get_mode_power(mode) > 0
+			&& get_mode_engine_type(mode) != electric;
 	}
+
+	replenish_method_t get_mode_replenish_method(uint8 mode) const
+	{
+		return get_replenish_method(get_mode_engine_type(mode));
+	}
+
+	bool get_recharge_from_electrified_way() const { return recharge_from_electrified_way; }
 
 	uint8 get_mode_index(engine_t type) const
 	{
@@ -1078,9 +1108,27 @@ public:
 
 	uint16 get_minimum_runway_length() const { return minimum_runway_length; }
 
+	// The combined range of every consumable traction mode, in kilometres. The
+	// modes are alternatives, so a gap is coverable by the sum of their ranges.
+	// Zero means unlimited: the descriptor has no consumable mode, or one of its
+	// consumable modes has no range limit.
 	uint16 get_range() const
 	{
-		return tracked_consumable_mode == 0xFF ? 0 : get_mode_range(tracked_consumable_mode);
+		uint32 total = 0;
+		for (uint8 mode = 0; mode < get_traction_mode_count(); mode++)
+		{
+			if (!is_consumable_traction_mode(mode))
+			{
+				continue;
+			}
+			const uint16 mode_range = get_mode_range(mode);
+			if (mode_range == 0)
+			{
+				return 0;
+			}
+			total += mode_range;
+		}
+		return (uint16)min(total, 65535u);
 	}
 	uint16 get_range(uint8 mode) const { return get_mode_range(mode); }
 

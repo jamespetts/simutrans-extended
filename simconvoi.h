@@ -1544,22 +1544,23 @@ public:
 	void set_min_range_for_testing(uint16 range) { min_range = range; }
 
 	/**
-	 * Smallest remaining range among the convoy's vehicles with a non-zero
-	 * descriptor range, in kilometres, saturating at zero. Returns zero when no
-	 * vehicle has a non-zero range.
+	 * Smallest combined remaining range among the convoy's vehicles with a
+	 * limited consumable traction range, in kilometres, saturating at zero.
+	 * Returns zero when no vehicle has a limited range.
 	 */
 	uint16 get_min_remaining_range() const;
 
 	/**
-	 * Longest replenishment time among the convoy's vehicles with a non-zero
-	 * descriptor range, in seconds. Returns zero when no vehicle has a range.
+	 * Longest replenishment time among the convoy's vehicles with a limited
+	 * consumable traction range, in seconds. Returns zero when no vehicle has a
+	 * limited range.
 	 */
 	uint32 get_limiting_replenishment_time() const;
 
 	/**
-	 * True when every vehicle with a non-zero descriptor range has a zero
-	 * km_since_last_replenish counter. A convoy with no ranged vehicle is
-	 * vacuously replenished.
+	 * True when no vehicle with a limited consumable traction range has used any
+	 * of its range since the last replenishment. A convoy with no limited range
+	 * is vacuously replenished.
 	 */
 	bool all_ranged_vehicles_replenished() const;
 
@@ -1573,8 +1574,8 @@ public:
 	bool needs_replenishment_here() const;
 
 	/**
-	 * Resets km_since_last_replenish on every vehicle with a non-zero range.
-	 * Called when the replenishment dwell completes.
+	 * Resets the replenishment counters of every vehicle with a limited
+	 * consumable traction range. Called when the replenishment dwell completes.
 	 */
 	void complete_replenishment();
 

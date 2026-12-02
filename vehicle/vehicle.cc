@@ -1577,7 +1577,6 @@ vehicle_t::vehicle_t(koord3d pos, const vehicle_desc_t* desc, player_t* player) 
 	, km_since_new(0u)
 	, km_since_last_overhaul(0u)
 	, km_since_last_maintenance(0u)
-	, km_since_last_replenish(0u)
 	, last_maintenance_month(welt->get_current_month())
 	, last_overhaul_month(0u)
 	, active_service_time(0u)
@@ -3410,7 +3409,46 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 		file->rdwr_long(km_since_new);
 		file->rdwr_long(km_since_last_overhaul);
 		file->rdwr_long(km_since_last_maintenance);
-		file->rdwr_long(km_since_last_replenish);
+		if (file->is_version_ex_atleast(15, 27))
+		{
+			// One range counter and one recharge fraction per traction mode.
+			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+			{
+				file->rdwr_long(km_since_last_replenish[mode]);
+			}
+			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+			{
+				file->rdwr_long(replenish_ticks[mode]);
+			}
+		}
+		else
+		{
+			// Saves at revision 26 and earlier hold one counter, belonging to the
+			// first consumable traction mode.
+			uint8 first_consumable_mode = 0xFF;
+			if (desc != NULL)
+			{
+				for (uint8 mode = 0; mode < desc->get_traction_mode_count(); mode++)
+				{
+					if (desc->is_consumable_traction_mode(mode))
+					{
+						first_consumable_mode = mode;
+						break;
+					}
+				}
+			}
+			uint32 single_counter = file->is_saving() && first_consumable_mode != 0xFF
+				? km_since_last_replenish[first_consumable_mode] : 0;
+			file->rdwr_long(single_counter);
+			if (file->is_loading())
+			{
+				reset_replenishment();
+				if (first_consumable_mode != 0xFF)
+				{
+					km_since_last_replenish[first_consumable_mode] = single_counter;
+				}
+			}
+		}
 		file->rdwr_long(last_maintenance_month);
 		file->rdwr_longlong(last_maintenance_time);
 		file->rdwr_long(last_overhaul_month);
@@ -3460,7 +3498,7 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 		km_since_new = 0u;
 		km_since_last_overhaul = 0u;
 		km_since_last_maintenance = 0u;
-		km_since_last_replenish = 0u;
+		reset_replenishment();
 		active_service_time = 0u;
 		last_maintenance_time = welt->get_ticks();
 		last_maintenance_month = welt->get_current_month();
@@ -4420,7 +4458,7 @@ void vehicle_t::maintain()
 	clear_second_hand_purchase();
 
 	// Do not call replenish() recursively as this will trigger the wait
-	km_since_last_replenish = 0;
+	reset_replenishment();
 
 	last_maintenance_time = welt->get_ticks();
 	active_service_time = 0u;
@@ -4458,7 +4496,7 @@ bool vehicle_t::overhaul(convoi_t *context)
 	clear_second_hand_purchase();
 
 	// Do not call maintain() recursively as this will trigger the wait
-	km_since_last_replenish = 0;
+	reset_replenishment();
 	km_since_last_maintenance = 0;
 	last_maintenance_month = welt->get_current_month();
 	last_maintenance_time = welt->get_ticks();
@@ -4673,43 +4711,87 @@ bool vehicle_t::is_wear_affecting_vehicle() const
 	return km_since_last_overhaul > desc->get_availability_decay_start_km();
 }
 
+uint32 vehicle_t::get_km_since_last_replenish() const
+{
+	uint32 total = 0;
+	const uint8 count = desc->get_traction_mode_count();
+	for (uint8 mode = 0; mode < count; mode++)
+	{
+		if (desc->is_consumable_traction_mode(mode) && desc->get_mode_range(mode) > 0)
+		{
+			total += km_since_last_replenish[mode];
+		}
+	}
+	return total;
+}
+
+uint16 vehicle_t::get_remaining_range() const
+{
+	uint32 total = 0;
+	const uint8 count = desc->get_traction_mode_count();
+	for (uint8 mode = 0; mode < count; mode++)
+	{
+		if (!desc->is_consumable_traction_mode(mode))
+		{
+			continue;
+		}
+		const uint16 range = desc->get_mode_range(mode);
+		if (range == 0)
+		{
+			// This mode has no range limit, so the vehicle never runs out.
+			return 0;
+		}
+		if (km_since_last_replenish[mode] < range)
+		{
+			total += range - km_since_last_replenish[mode];
+		}
+	}
+	return (uint16)min(total, 65535u);
+}
+
+bool vehicle_t::needs_replenishment() const
+{
+	if (!has_limited_range())
+	{
+		return false;
+	}
+	const uint8 count = desc->get_traction_mode_count();
+	for (uint8 mode = 0; mode < count; mode++)
+	{
+		if (desc->is_consumable_traction_mode(mode)
+			&& desc->get_mode_range(mode) > 0
+			&& km_since_last_replenish[mode] > 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void vehicle_t::step_km(uint32 km)
 {
 	km_since_new += km;
 	km_since_last_overhaul += km;
 	km_since_last_maintenance += km;
 
-	// Only the first consumable mode has a replenishment counter. Diesel range
-	// therefore falls only while the consist runs on diesel, and battery range
-	// only while it runs on battery.
-	const uint8 tracked = desc->get_tracked_consumable_mode();
-	if (tracked == 0xFF)
-	{
-		return;
-	}
+	// Each consumable mode has its own counter, so diesel range falls only
+	// while the consist runs on diesel, and battery range only while it runs on
+	// battery.
 	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
-	if (desc->get_mode_index(mode) == tracked)
+	const uint8 mode_index = desc->get_mode_index(mode);
+	if (mode_index != 0xFF && desc->is_consumable_traction_mode(mode_index))
 	{
-		km_since_last_replenish += km;
+		km_since_last_replenish[mode_index] += km;
 	}
 }
 
-// Recharge a battery from the electrified way at the same rate as a depot
-// replenishment: the full range over replenishment_seconds.
-void vehicle_t::recharge_battery(uint32 ticks)
+// Recharge every traction mode whose replenishment method draws from the
+// electrified way, at the same rate as a depot replenishment: the full range
+// over replenishment_seconds.
+void vehicle_t::replenish_from_electric_way(uint32 ticks)
 {
-	if (cnv == NULL || !cnv->is_using_electric_power())
+	if (cnv == NULL || !cnv->is_using_electric_power() || !desc->get_recharge_from_electrified_way())
 	{
-		return;
-	}
-	if (desc->get_tracked_consumable_engine_type() != vehicle_desc_t::battery)
-	{
-		return;
-	}
-	const uint16 range = desc->get_range();
-	if (range == 0 || km_since_last_replenish == 0)
-	{
-		recharge_ticks = 0;
 		return;
 	}
 	const weg_t *const way = get_weg();
@@ -4718,22 +4800,37 @@ void vehicle_t::recharge_battery(uint32 ticks)
 		return;
 	}
 	const sint64 replenishment_ticks = welt->get_seconds_to_ticks(desc->get_replenishment_seconds());
-	if (replenishment_ticks <= 0)
+	const uint8 count = desc->get_traction_mode_count();
+	for (uint8 mode = 0; mode < count; mode++)
 	{
-		km_since_last_replenish = 0;
-		recharge_ticks = 0;
-		return;
-	}
-	const uint32 ticks_per_km = (uint32)max((sint64)1, replenishment_ticks / (sint64)range);
-	recharge_ticks += ticks;
-	while (recharge_ticks >= ticks_per_km && km_since_last_replenish > 0)
-	{
-		recharge_ticks -= ticks_per_km;
-		--km_since_last_replenish;
-	}
-	if (km_since_last_replenish == 0)
-	{
-		recharge_ticks = 0;
+		if (!desc->is_consumable_traction_mode(mode)
+			|| desc->get_mode_replenish_method(mode) != vehicle_desc_t::replenish_from_electrified_way)
+		{
+			continue;
+		}
+		const uint16 range = desc->get_mode_range(mode);
+		if (range == 0 || km_since_last_replenish[mode] == 0)
+		{
+			replenish_ticks[mode] = 0;
+			continue;
+		}
+		if (replenishment_ticks <= 0)
+		{
+			km_since_last_replenish[mode] = 0;
+			replenish_ticks[mode] = 0;
+			continue;
+		}
+		const uint32 ticks_per_km = (uint32)max((sint64)1, replenishment_ticks / (sint64)range);
+		replenish_ticks[mode] += ticks;
+		while (replenish_ticks[mode] >= ticks_per_km && km_since_last_replenish[mode] > 0)
+		{
+			replenish_ticks[mode] -= ticks_per_km;
+			--km_since_last_replenish[mode];
+		}
+		if (km_since_last_replenish[mode] == 0)
+		{
+			replenish_ticks[mode] = 0;
+		}
 	}
 }
 

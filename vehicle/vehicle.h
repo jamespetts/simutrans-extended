@@ -515,8 +515,12 @@ protected:
 	uint32 km_since_new;
 	uint32 km_since_last_overhaul;
 	uint32 km_since_last_maintenance;
-	uint32 km_since_last_replenish;
-	uint32 recharge_ticks = 0; // fractional progress of battery recharge on electrified track
+	// Distance driven on stored energy since the last replenishment, and the
+	// fractional progress of a recharge from the electrified way, one entry per
+	// traction mode. The first array uses the consumable modes; the second uses
+	// the modes whose Replenishment Method draws from the electrified way.
+	uint32 km_since_last_replenish[vehicle_desc_t::MAX_TRACTION_MODES] = {};
+	uint32 replenish_ticks[vehicle_desc_t::MAX_TRACTION_MODES] = {};
 	uint32 last_maintenance_month;
 	uint32 last_overhaul_month;
 	sint64 last_maintenance_time;
@@ -725,7 +729,7 @@ public:
 	void set_direction_steps(sint16 value) { direction_steps = value; }
 
 	void step_km(uint32 km);
-	void recharge_battery(uint32 ticks);
+	void replenish_from_electric_way(uint32 ticks);
 
 	void fix_class_accommodations();
 
@@ -1030,7 +1034,20 @@ public:
 	// every other vehicle returns zero.
 	virtual uint32 get_takeoffs_since_last_overhaul() const { return 0; }
 	uint32 get_km_since_last_maintenance() const { return km_since_last_maintenance; }
-	uint32 get_km_since_last_replenish() const { return km_since_last_replenish; }
+	// The total distance driven on stored energy since the last replenishment,
+	// summed over the consumable modes that have a range limit.
+	uint32 get_km_since_last_replenish() const;
+	uint32 get_km_since_last_replenish(uint8 mode) const { return mode < vehicle_desc_t::MAX_TRACTION_MODES ? km_since_last_replenish[mode] : 0; }
+	// The combined remaining range over the consumable modes, in kilometres.
+	// Meaningful only when has_limited_range() is true; zero otherwise means the
+	// vehicle has no limited range or has exhausted all of it.
+	uint16 get_remaining_range() const;
+	// True when at least one consumable mode has a range limit. A vehicle with an
+	// unlimited consumable mode never needs replenishing.
+	bool has_limited_range() const { return desc->get_range() > 0; }
+	// True when the vehicle has a limited range and a consumable mode with a
+	// range limit has been used since the last replenishment.
+	bool needs_replenishment() const;
 	// Scenario-only test hook: sets the distance counters that decide when
 	// routine maintenance and overhauls are due. Normal gameplay advances them
 	// through vehicle_t::step_km(). See the convoy_x method
@@ -1049,18 +1066,33 @@ public:
 	bool set_maintenance_due_for_testing(bool urgent);
 
 	// Scenario-only test hook: sets the distance since the last replenishment.
-	// Normal gameplay advances it in vehicle_t::step_km(). See the convoy_x
-	// method set_replenishment_distance_for_testing.
+	// Normal gameplay advances it in vehicle_t::step_km(). Every consumable mode
+	// with a range limit receives the value. See the convoy_x method
+	// set_replenishment_distance_for_testing.
 	void set_replenishment_distance_for_testing(uint32 km)
 	{
-		km_since_last_replenish = km;
+		const uint8 count = desc->get_traction_mode_count();
+		for (uint8 mode = 0; mode < count; mode++)
+		{
+			if (desc->is_consumable_traction_mode(mode) && desc->get_mode_range(mode) > 0)
+			{
+				km_since_last_replenish[mode] = km;
+			}
+		}
 	}
 
 	virtual uint8 get_availability() const;
 
 	// Restore the vehicle's range after a replenishment dwell. The Convoy owns
 	// the dwell time and state.
-	void reset_replenishment() { km_since_last_replenish = 0; recharge_ticks = 0; }
+	void reset_replenishment()
+	{
+		for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+		{
+			km_since_last_replenish[mode] = 0;
+			replenish_ticks[mode] = 0;
+		}
+	}
 	// Apply routine maintenance to the vehicle. The caller owns the wait time
 	// through the depot job fields.
 	void maintain();

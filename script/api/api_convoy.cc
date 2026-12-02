@@ -238,10 +238,10 @@ bool convoy_set_min_range_for_testing(convoi_t *cnv, uint16 range_km)
 }
 
 // Scenario-only test hook. Sets one vehicle's distance since the last
-// replenishment, which decides the remaining range that the automatic
-// selection reads. Normal gameplay advances the counter in
-// vehicle_t::step_km(). Returns true when the convoy and vehicle exist and the
-// call is allowed.
+// replenishment for every consumable traction mode with a range limit. These
+// counters decide the remaining range that the automatic selection reads.
+// Normal gameplay advances them in vehicle_t::step_km(). Returns true when the
+// convoy and vehicle exist and the call is allowed.
 bool convoy_set_replenishment_distance_for_testing(convoi_t *cnv, sint32 index, uint32 km)
 {
 	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count() || !script_may_change_for_testing())
