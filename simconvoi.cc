@@ -2573,11 +2573,28 @@ void convoi_t::step()
 		}
 
 		case ROUTE_JUST_FOUND:
-
+			{
 			gr = welt->lookup(get_pos());
+			bool started_from_depot = false;
 			if (depot_t* dep = gr ? gr->get_depot() : NULL)
 			{
-				dep->start_convoi(self, false);
+				started_from_depot = dep->start_convoi(self, false);
+			}
+
+			// A convoy that is still stored in a depot has its vehicles flagged
+			// not_on_map. Driving it here would add those vehicles to tiles while
+			// leaving the depot's list and the driving state intact, and deleting
+			// them later would leave dangling tile references. Keep such a convoy
+			// at the depot when the start was refused (or no depot was found).
+			if (!started_from_depot && vehicle_count > 0 && front()->get_flag(obj_t::not_on_map))
+			{
+				state = INITIAL;
+				wait_lock = 0;
+				if (depot_t* dep = gr ? gr->get_depot() : NULL)
+				{
+					home_depot = dep->get_pos();
+				}
+				break;
 			}
 
 			// This used to be part of drive_to(), but this was not suitable for use in a multi-threaded state.
@@ -2594,6 +2611,7 @@ void convoi_t::step()
 			vorfahren();
 
 			break;
+			}
 
 		case CAN_START:
 		case CAN_START_ONE_MONTH:
@@ -3486,6 +3504,15 @@ void convoi_t::enter_depot(depot_t *dep, uint16 flags)
 			v->leave_tile();
 			v->set_flag( obj_t::not_on_map );
 		}
+	}
+
+	// A convoy can be teleported here by emergency_go_to_depot(), so its
+	// vehicles need not stand on the depot tile. Once they are off the map,
+	// put them on the depot tile: convoi_t::get_pos() and convoi_t::sync_step()
+	// both identify the depot from the leading vehicle's position, and the
+	// per-vehicle maintenance queue in depot_t::convoi_arrived() expects it.
+	for(unsigned i=0; i<vehicle_count; i++) {
+		vehicle[i]->set_pos( dep->get_pos() );
 	}
 	last_signal_pos = koord3d::invalid;
 

@@ -122,6 +122,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   emptied convoy books 0. `leave_tile()` does NOT release `schiene_t` reservations: `destroy()`
   calls `unreserve_route()` to clear this convoy's reservation bucket and deregisters the convoy
   from its stop's layover pool (removal attempted unconditionally).
+- A convoy entering a depot is kept off the map: `convoi_t::enter_depot()` removes each vehicle from its tile, sets `obj_t::not_on_map` and then places every vehicle on the depot tile. The placement matters for `convoi_t::emergency_go_to_depot()`, which teleports the convoy to a depot: `convoi_t::get_pos()` and `convoi_t::sync_step()` identify the depot from the leading vehicle's position, so retaining a track position leaves the convoy in `MAINTENANCE` or `OVERHAUL` outside the depot. A convoy whose vehicles still carry `obj_t::not_on_map` must be released by `depot_t::start_convoi()` before `convoi_t::vorfahren()` puts it on tiles: `convoi_t::step()` case `ROUTE_JUST_FOUND` holds it in `INITIAL` when the start is refused, because `convoi_t::start()` is the code that clears that flag [CODE ex-15 working tree 2026-12-02].
 - Per-km cost: `vehicle_t::get_running_cost(welt)` is the wear- and inflation-adjusted per-km
   figure; driving books it via `convoi_t::add_running_cost` → `player_t::book_running_costs`
   (negative amounts = cost; also books way tolls and convoy-level CONVOI_* accounts).
