@@ -62,25 +62,31 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 - `convoi_t::traction_mode` and `traction_types` are transient caches; they are
   rebuilt by `convoi_t::recalc_metrics()` after loading. The mode is not
   serialised. `convoi_t::needs_electrification()` is true when the consist has no
-  non-electric powered mode and answers the route-search question; `convoi_t::is_electric`
-  and `convoi_t::is_using_electric_power()` describe the active mode.
-- One replenishment counter (`vehicle_t::km_since_last_replenish`) tracks the
-  first consumable mode. `vehicle_t::step_km` advances it only while the active
-  mode is that mode, so a bi-mode electric and diesel vehicle consumes diesel
-  range only off the wires. While the active mode is electric and the tracked
-  mode is battery, `vehicle_t::recharge_battery` counts the counter down at the
-  standard replenishment rate: full range over `replenishment_seconds`.
+  non-electric powered mode; `convoi_t::is_electric` and
+  `convoi_t::is_using_electric_power()` describe the active mode.
+- `route_t` calls `test_driver_t::check_next_tile_for_route` during a route search.
+  The default implementation forwards to `check_next_tile`; `rail_vehicle_t` and
+  `road_vehicle_t` override it to call
+  `convoi_t::check_way_constraints_for_route_search`, which admits a tile when one of
+  the consist's traction modes can traverse it rather than requiring the active mode to
+  traverse it. The runtime entry check still uses the active mode.
+- `vehicle_t::km_since_last_replenish` holds one counter per traction mode.
+  `vehicle_t::step_km` advances the active mode's counter only while that mode is
+  consumable, so a bi-mode electric and diesel vehicle consumes diesel range only off
+  the wires. `vehicle_t::replenish_from_electric_way` restores every mode whose
+  Replenishment Method is `vehicle_desc_t::replenish_from_electrified_way` (battery and
+  fuel cell) at the standard replenishment rate while the consist uses electric power;
+  `vehicle_desc_t::get_recharge_from_electrified_way()` is the per-vehicle switch for
+  that method. Every other mode refills at a replenishment point or depot.
 - `vehicle_t::calc_fuel_consumption`, `vehicle_t::book_fuel_consumption`,
   `convoi_t::get_power_summary`, `convoi_t::get_force_summary` and
   `vehicle_summary_t::add_vehicle` use the active mode; a vehicle that does not
   support it contributes no power, tractive effort or fuel.
-- A descriptor with two consumable modes (for example electric, battery and
-  diesel) needs one counter per mode. The current runtime uses the first and
-  reports the limitation; that work adds per-mode counters and a savegame
-  revision. The Class 73, 74, 800 and 801 are electric and diesel and use the
-  single counter.
+- Range-stop planning uses the combined range of the consumable modes and their
+  per-mode counters, so an electric, battery and diesel vehicle can cross a
+  non-electrified gap up to the battery range plus the diesel range.
 - `gui_vehicle_spec_t` shows the per-mode table; see [gui](gui.md). The pak keys
-  and extended version 15 tail are in [data-and-pak](data-and-pak.md). The
+  and extended version 15 and 16 tails are in [data-and-pak](data-and-pak.md). The
   design record is [bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Depot storage & convoy teardown [CODE ex-15 @ 343b6b9cb]

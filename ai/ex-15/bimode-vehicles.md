@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 plus working tree (multi-traction descriptor, extended version 15 pak format, runtime selection, battery recharge, depot table and Class 73/74/800/801 objects implemented 2026-11-30; moving-convoy runtime test pending); depot-state mode selection and null-schedule report guard (2026-12-01 working tree)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -27,6 +27,12 @@ Parent: [ex-15](../ex-15.md). Related: [vehicles-and-convoys](../vehicles-and-co
 - **Consumable Traction Mode** is a mode whose range decreases as the consist drives.
   Battery, diesel and the other fuelled modes are consumable. Electric mode draws from
   the electrified way and consumes no stored range.
+- **Replenishment Method** is how a Traction Mode regains the range that it consumes.
+  `vehicle_desc_t::replenish_at_stop` refills the mode at a replenishment point (defined
+  in [range-stops-replenishment](range-stops-replenishment.md)) or a depot visit;
+  `vehicle_desc_t::replenish_from_electrified_way` recharges the mode while the consist
+  draws electric power from an electrified way. Battery and fuel cell Traction Types use
+  the second method; every other Traction Type uses the first.
 - **General Way Constraint** applies in every Traction Mode; the existing
   `way_constraint_permissive[]` and `way_constraint_prohibitive[]` keys declare General
   Way Constraints. A **Mode Way Constraint** applies only while its Traction Mode is
@@ -54,12 +60,16 @@ with a mode-specific constraint.
   getters return the mode 0 value, so single-mode call sites stay unchanged.
   `get_traction_mode_count()` returns 1 for a single-mode descriptor and the declared
   count otherwise.
-- `get_range()` returns the range of the first Consumable Traction Mode in priority order.
-  A mode whose `range` is 0 makes `get_range()` return 0, meaning unlimited range.
+- `get_range()` returns the combined range of the Consumable Traction Modes: the sum
+  of their declared ranges, because the modes are alternatives. A Consumable Traction
+  Mode whose `range` is 0 makes `get_range()` return 0, meaning unlimited range.
   Electric modes do not contribute because their range depends on the route's
-  electrification. A descriptor that declares two consumable modes loads with a warning
-  and uses the first; the trimode work below extends the counter to one per consumable
-  mode.
+  electrification. `get_range(mode)` returns one mode's declared range.
+- `is_consumable_traction_mode(mode)` is true for a powered mode whose Traction Type is
+  not electric. `get_mode_replenish_method(mode)` returns the mode's Replenishment
+  Method. `get_recharge_from_electrified_way()` returns the descriptor's
+  `recharge_from_electrified_way` value, which enables or disables the
+  `replenish_from_electrified_way` method for the vehicle.
 - `get_traction_type()` returns the bitwise OR of `1 << engine_type(mode)` for every mode
   with `power(mode) > 0`; a descriptor with no powered mode returns 0.
   `get_way_constraints(mode)` returns the General Way Constraints combined with the Mode
@@ -114,6 +124,11 @@ calibration_speed=225, 160, 200
   use `_mode[0]`: the writer then emits a one-record mode table so the constraint applies
   only while that mode is active, which leaves the vehicle free to be hauled through the
   restricted way in another mode.
+- `recharge_from_electrified_way` is a per-vehicle key with the values 0 and 1, default
+  1. A value of 1 lets every mode whose Replenishment Method is
+  `replenish_from_electrified_way` recharge while the consist runs on electric power. A
+  value of 0 makes those modes refill only at a replenishment point or a depot, for a
+  vehicle whose charging equipment cannot draw from the electrified way.
 
 ## Pak Format
 
@@ -121,23 +136,28 @@ calibration_speed=225, 160, 200
   parses every mode-varying key into one value, which it copies to every mode, or one
   value per mode. It fills the mode 0 values in the main body from the first value of
   each line.
-- The writer emits extended version 15 for a descriptor with two or more Traction Modes,
-  or with a mode-specific constraint on its single mode; a descriptor with neither keeps
-  extended version 14, so existing paks keep their format. Version 15 appends, after
-  `max_months_between_overhauls`: one `uint8` mode count, then for each mode in priority
-  order `uint8 engine_type`, `uint32 power`,
+- The writer emits extended version 14 for a single-mode descriptor with no
+  mode-specific constraint and no `recharge_from_electrified_way` key. It emits
+  extended version 15 for a descriptor with two or more Traction Modes or a
+  mode-specific constraint on its single mode. It emits extended version 16 for a
+  descriptor that declares `recharge_from_electrified_way`; version 16 carries the
+  version 15 mode table (one record for a single-mode descriptor) and then one `uint8`
+  recharge flag. Version 15 appends, after `max_months_between_overhauls`: one `uint8`
+  mode count, then for each mode in priority order `uint8 engine_type`, `uint32 power`,
   `uint16 tractive_effort`, `uint16 gear`, `uint16 topspeed`, `uint16 range`,
   `uint32 fuel_per_km`, `uint32 calibration_speed`, `uint32 cut_off_speed`,
   `uint8 permissive` and `uint8 prohibitive`. The two masks hold the mode's own
   constraints; the General Way Constraints stay in the main body.
-- A version 15 reader reads the existing version 14 layout and then the tail, replacing
-  the mode 0 values with the full mode list. `vehicle_reader_t` bounds-checks the tail and
-  calls `dbg->fatal` when it is truncated; it rejects a version above 15.
-  `vehicle_desc_t::calc_checksum` includes the mode count, every per-mode value and both
-  constraint masks. A version 15 pak requires a game build that reads version 15, so the
-  pakset conversion follows the reader implementation. An older makeobj reads the first
-  numeric value of each comma list and treats the whole `engine_type` string as one name,
-  so `MAKEOBJ_VERSION` in `simversion.h` increments and the pakset build uses the matching
+- `vehicle_reader_t` reads the version 14 layout and then the traction-mode tail,
+  replacing the mode 0 values with the full mode list. It bounds-checks the tail and calls
+  `dbg->fatal` when it is truncated. For extended version 16 it then reads the recharge
+  flag; a version 15 or earlier pak loads with the flag set to 1.
+  `vehicle_desc_t::calc_checksum` includes the mode count, every per-mode value, both
+  constraint masks and the recharge flag. The reader rejects a version above 16. A
+  version 15 or 16 pak requires a game build that reads that version, so the pakset
+  conversion follows the reader implementation. An older makeobj reads the first numeric
+  value of each comma list and treats the whole `engine_type` string as one name, so
+  `MAKEOBJ_VERSION` in `simversion.h` increments and the pakset build uses the matching
   makeobj.
 
 ## Runtime Model
@@ -190,46 +210,63 @@ calibration_speed=225, 160, 200
   `desc->get_way_constraints(active_mode)`.
   `convoi_t::check_way_constraints_of_all_vehicles` uses the active-mode constraints of
   every supporting vehicle and the General Way Constraints of every other vehicle. The
-  route-search check admits a tile when at least one mode can traverse it; the runtime
-  entry check uses the selected mode.
+  runtime entry check through `rail_vehicle_t::check_next_tile` and
+  `road_vehicle_t::check_next_tile` uses the selected mode.
+- `route_t` calls `test_driver_t::check_next_tile_for_route` during a route search.
+  `test_driver_t::check_next_tile_for_route` defaults to `check_next_tile`; the
+  `rail_vehicle_t` and `road_vehicle_t` overrides call
+  `convoi_t::check_way_constraints_for_route_search`. That method tries every Traction
+  Type that at least one powered vehicle supports, skips electric mode when the way is
+  not electrified, applies the General Way Constraints combined with the Mode Way
+  Constraints to each vehicle that supports it and the General Way Constraints alone to
+  every other vehicle, and admits the way when one Traction Type passes. A consist with
+  no powered vehicle keeps `convoi_t::check_way_constraints_of_all_vehicles`.
 
 ### Range, replenishment and fuel
 
-- `vehicle_t::km_since_last_replenish` is the single replenishment counter. It advances
-  only while the active mode is the vehicle's first Consumable Traction Mode, so a
-  bi-mode electric and diesel vehicle consumes diesel range only on non-electrified
-  track. The counter and `vehicle_desc_t::get_range()` supply the existing range-stop
-  calculation without a savegame change.
-- While the active mode is electric and the tracked consumable mode is battery,
-  `convoi_t::step()` counts the replenishment counter down at the standard replenishment
-  rate: the full range is restored over `vehicle_desc_t::get_replenishment_seconds()`.
-  The decrement is `range * ticks / replenishment_ticks`, clamped at zero. A diesel tank
-  does not refill on the wires.
+- `vehicle_t::km_since_last_replenish[MAX_TRACTION_MODES]` holds one counter per Traction
+  Mode. `vehicle_t::step_km()` advances the active mode's counter when
+  `vehicle_desc_t::is_consumable_traction_mode(mode)` is true, so a bi-mode electric and
+  diesel vehicle consumes diesel range only on non-electrified track and a tri-mode
+  vehicle consumes battery range only while the battery mode is active.
+- `vehicle_desc_t::get_mode_replenish_method(mode)` returns the Replenishment Method of
+  the mode's Traction Type. Battery and fuel cell modes have
+  `vehicle_desc_t::replenish_from_electrified_way`; every other Traction Type has
+  `vehicle_desc_t::replenish_at_stop`. While the consist uses electric power on an
+  electrified way and `vehicle_desc_t::get_recharge_from_electrified_way()` is true,
+  `vehicle_t::replenish_from_electric_way(ticks)` restores every mode with the
+  electrified-way method at the standard replenishment rate: the full range over
+  `vehicle_desc_t::get_replenishment_seconds()`. `vehicle_t::replenish_ticks[mode]` holds
+  each mode's fractional recharge progress.
+- A `vehicle_desc_t::replenish_at_stop` mode refills only at a replenishment point or a
+  depot visit. `convoi_t::complete_replenishment()` and the resets in
+  `vehicle_t::maintain()` and `vehicle_t::overhaul()` clear every counter and recharge
+  fraction.
 - `convoi_t::needs_replenishment_here()`, `convoi_t::all_ranged_vehicles_replenished()`
-  and `convoi_t::complete_replenishment()` keep their existing counter semantics. The
-  limiting replenishment time remains the longest `get_replenishment_seconds()` among
-  vehicles with a non-zero `get_range()`.
+  and `convoi_t::complete_replenishment()` use `vehicle_t::needs_replenishment()`,
+  `vehicle_t::has_limited_range()` and `vehicle_t::get_remaining_range()`. The limiting
+  replenishment time remains the longest `get_replenishment_seconds()` among vehicles
+  with a limited range.
+- `convoi_t::calc_min_range()` uses the combined `vehicle_desc_t::get_range()` and
+  `convoi_t::get_min_remaining_range()` uses `vehicle_t::get_remaining_range()`, so a
+  non-electrified gap is coverable by the sum of a vehicle's consumable ranges.
 - `vehicle_t::calc_fuel_consumption(steps)` uses the active mode's `fuel_per_km`,
   `calibration_speed` and `cut_off_speed`. `vehicle_t::book_fuel_consumption()` uses the
   active mode's `get_fuel_cost_per_unit(mode)`. The single `fuel_used_this_trip`
   accumulator is booked and cleared on every mode change, so each energy source is
   charged at its own unit cost.
-- A future trimode with battery and diesel has two consumable modes and needs one counter
-  per mode. That work adds `range_remaining[]` to `vehicle_t` and a savegame revision;
-  the electro-diesel and electric-battery vehicles in this phase use the single counter.
 
 ## Savegame and Network Behaviour
 
-- This phase adds no savegame state. `convoi_t::traction_mode` is a transient cache
-  derived from the front vehicle's current way, the vehicle descriptors and
-  `km_since_last_replenish`; `convoi_t::recalc_metrics()` rebuilds it after loading.
-  Mode selection draws no random numbers and is identical on every peer. Mode changes
-  occur in the single-threaded convoy step, before the route-search worker window reads
-  the cached traction summary.
-- The future trimode work that adds per-consumable-mode counters serialises those
-  counters and increases `EX_SAVE_MINOR`, with the matching entry in
-  `gui/settings_stats.cc`. That change is restricted by AGENTS.md rule 5 and is
-  presented to the user before it is made.
+- `vehicle_t::rdwr_from_convoi` serialises `km_since_last_replenish[]` and
+  `replenish_ticks[]` from Extended save revision 27. A save at revision 26 or earlier
+  holds one counter, which loads into the first Consumable Traction Mode and leaves the
+  other modes at zero.
+- `convoi_t::traction_mode` is a transient cache derived from the front vehicle's current
+  way, the vehicle descriptors and the per-mode counters; `convoi_t::recalc_metrics()`
+  rebuilds it after loading. Mode selection draws no random numbers and is identical on
+  every peer. Mode changes occur in the single-threaded convoy step, before the
+  route-search worker window reads the cached traction summary.
 
 ## Depot and Vehicle Information
 
@@ -238,19 +275,22 @@ calibration_speed=225, 160, 200
   and `Gear` rows in the technical column and the single fuel row in the price column with
   one full-width table below the three columns. The columns are `Mode`,
   `Power / tractive effort`, `Max. speed`, `Range`, `Fuel rate` and `Fuel cost`. Each mode
-  is one row in priority order, prefixed with its priority number and using the existing
-  `vehicle_builder_t::engine_type_names` text and fuel symbol.
+  is one row in priority order. An icon column carries the mode's fuel symbol with a fixed
+  gap before the `Mode` cell, which holds the priority number and the existing
+  `vehicle_builder_t::engine_type_names` text. Electric mode uses the small
+  `skinverwaltung_t::electricity` bolt rather than the large `vehicle_fuel_electric` table
+  symbol.
 - The name line shows `(Electric / Battery / Diesel)` in priority order; a single-mode
-  vehicle keeps the current `(Electric)` form. An electric mode's range cell shows
-  `unlimited on electrified way`; a consumable mode's range cell shows the descriptor
-  range in kilometres.
+  vehicle keeps the current `(Electric)` form. A mode whose `range` is 0 shows `unlimited`
+  in the `Range` cell; an electric mode's cell has a tooltip stating that electric mode
+  draws from the electrified way, so its range is unlimited while the way is electrified.
+  A mode with a range limit shows the descriptor range in kilometres.
 - Mode Way Constraints appear in the existing constraint area as one wrapped row that
   groups the modes that declare them. The fixed-height `gui_vehicle_spec_scrollpane_t`
   viewport keeps its
   current height: the removed single-mode rows pay for the mode table in the common two-
-  and three-mode cases. The layout is checked at the default window size and with the
-  large Old Railway theme; a specification with Mode Way Constraints may scroll, which
-  the fixed viewport already supports.
+  and three-mode cases. A specification with Mode Way Constraints may scroll, which
+  the fixed viewport supports.
 - `gui/vehiclelist_frame.cc`, `gui/consist_order_gui.cc` and `dataobj/consist_order_t.cc`
   match a descriptor against any of its modes. An engine-type filter matches any declared
   mode; power, range and fuel filters match when any mode is inside the requested range.
@@ -301,9 +341,20 @@ The diesel modes are unconstrained.
 - A six-object test pak (73, 74, 800, 801, Class 33 and Class 491) and a full rebuilt
   `trains.pak` (all train objects, 82 MB) each replace `trains.pak` in the installed pakset,
   and `-generate_map` passes with either, so the extended version 15 descriptors and their
-  cross-references load in a world. The moving-convoy runtime test, battery recharge
-  fixture, determinism run and depot layout check have not been executed; an in-game depot
-  test is the next step.
+  cross-references load in a world.
+- The `Debug|x64` MSVC build of `Simutrans-Extended.vcxproj` compiles and links with the
+  per-mode counters, the Replenishment Method map and the revision 27 serialisation.
+- A four-object test pak compiled with the matching makeobj produced one extended
+  version 14 single-mode object, one extended version 15 three-mode object and two
+  extended version 16 objects that declare `recharge_from_electrified_way`; the game
+  loaded the version 16 pak as an addon and `-generate_map` passed. The pre-revision-27
+  `tests/demo.sve` loads and simulates with the new build, exercising the single-counter
+  read path.
+- A moving-convoy test loaded `range-test.sve`, applied the three-entry line schedule,
+  started the Class 99 consist and observed it run from the electric depot through the
+  electrified section and across the non-electrified section to the next stop.
+  The per-mode recharge fixture, the revision 27 savegame round trip, the determinism
+  run and the depot layout check have not been executed.
 
 ## Open Questions
 
