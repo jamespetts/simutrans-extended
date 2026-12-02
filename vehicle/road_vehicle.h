@@ -188,6 +188,14 @@ private:
 public:
 	bool check_next_tile(const grund_t *bd) const OVERRIDE;
 
+	bool check_next_tile_for_route(const grund_t *bd) const OVERRIDE;
+
+protected:
+	// Shared implementation of the two checks above. The route-search variant
+	// accepts a tile that any usable traction mode can traverse.
+	bool check_next_tile_internal(const grund_t *bd, bool for_route_search) const;
+
+public:
 	/// Whether this vehicle is standing at a stop stand beside the travel lane.
 	bool is_pulled_over() const;
 

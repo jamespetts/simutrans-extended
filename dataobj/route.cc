@@ -468,7 +468,7 @@ bool route_t::find_route(karte_t *welt, const koord3d start, test_driver_t *tdri
 	route.clear();
 
 	// first tile is not valid?!?
-	if(  !tdriver->check_next_tile(g)  ) {
+	if(  !tdriver->check_next_tile_for_route(g)  ) {
 		return false;
 	}
 
@@ -822,7 +822,7 @@ bool route_t::find_route(karte_t *welt, const koord3d start, test_driver_t *tdri
 			    && koord_distance(start, gr->get_pos() + koord::nesw[r])<max_depth // not too far away
 			    && gr->get_neighbour(to, wegtyp, ribi_t::nesw[r])  // is connected
 			    && !marker.is_marked(to) // not already tested
-			    && tdriver->check_next_tile(to) // can be driven on
+			    && tdriver->check_next_tile_for_route(to) // can be driven on
 			) {
 
 				weg_t* w = to->get_weg(tdriver->get_waytype());
@@ -1009,7 +1009,7 @@ route_t::route_result_t route_t::intern_calc_route(karte_t *welt, const koord3d 
 	max_convoy_weight = MAXUINT32;
 
 	// first tile is not valid?!?
-	if(  !tdriver->check_next_tile(gr)  ) {
+	if(  !tdriver->check_next_tile_for_route(gr)  ) {
 		return no_route;
 	}
 
@@ -1146,7 +1146,7 @@ route_t::route_result_t route_t::intern_calc_route(karte_t *welt, const koord3d 
 			}
 
 			// a way goes here, and it is not marked (i.e. in the closed list)
-			if((to  ||  gr->get_neighbour(to, wegtyp, next_ribi[r]))  &&  tdriver->check_next_tile(to)  &&  !marker.is_marked(to)) {
+			if((to  ||  gr->get_neighbour(to, wegtyp, next_ribi[r]))  &&  tdriver->check_next_tile_for_route(to)  &&  !marker.is_marked(to)) {
 				// Do not go on a tile where a one way sign forbids going.
 				// This saves time and fixed the bug in which a oneway sign on the final tile was ignored.
 				ribi_t::ribi last_dir = next_ribi[r];
@@ -1633,7 +1633,7 @@ void route_t::postprocess_water_route(karte_t *welt)
 					// This new tile is not in the same station
 					break;
 				}
-				if(  !(  tdriver->check_next_tile(gr)  )  ) {
+				if(  !(  tdriver->check_next_tile_for_route(gr)  )  ) {
 					// Test driver cannot enter this tile
 					break;
 				}

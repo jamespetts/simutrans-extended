@@ -1005,6 +1005,18 @@ route_t::route_result_t road_vehicle_t::calc_route(koord3d start, koord3d ziel, 
 
 bool road_vehicle_t::check_next_tile(const grund_t *bd) const
 {
+	return check_next_tile_internal(bd, false);
+}
+
+
+bool road_vehicle_t::check_next_tile_for_route(const grund_t *bd) const
+{
+	return check_next_tile_internal(bd, true);
+}
+
+
+bool road_vehicle_t::check_next_tile_internal(const grund_t *bd, bool for_route_search) const
+{
 	strasse_t *str=(strasse_t *)bd->get_weg(road_wt);
 	if(str==NULL || ((str->get_max_speed()==0 && speed_limit < INT_MAX)))
 	{
@@ -1038,7 +1050,10 @@ bool road_vehicle_t::check_next_tile(const grund_t *bd) const
 	}
 	if(!is_checker)
 	{
-		return check_access(str) && check_way_constraints(*str);
+		const bool constraints_ok = for_route_search && cnv != NULL
+			? cnv->check_way_constraints_for_route_search(*str)
+			: check_way_constraints(*str);
+		return check_access(str) && constraints_ok;
 	}
 	return check_access(str);
 }

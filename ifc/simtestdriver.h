@@ -25,6 +25,15 @@ public:
 	virtual bool check_next_tile(const grund_t* ) const = 0;
 
 	/**
+	 * True when the driver may traverse this tile during a route search.
+	 * A vehicle that has several traction modes may traverse a tile in a mode
+	 * other than the one that is active when the search starts, so a vehicle
+	 * driver overrides this method to test every usable mode. Other drivers
+	 * use the same check as at run time.
+	 */
+	virtual bool check_next_tile_for_route(const grund_t *gr) const { return check_next_tile(gr); }
+
+	/**
 	 * Determine the direction bits (ribi) for the applicable vehicle,
 	 * Depends of the ground type.
 	 */

@@ -245,6 +245,18 @@ route_t::route_result_t rail_vehicle_t::calc_route(koord3d start, koord3d ziel, 
 
 bool rail_vehicle_t::check_next_tile(const grund_t *bd) const
 {
+	return check_next_tile_internal(bd, false);
+}
+
+
+bool rail_vehicle_t::check_next_tile_for_route(const grund_t *bd) const
+{
+	return check_next_tile_internal(bd, true);
+}
+
+
+bool rail_vehicle_t::check_next_tile_internal(const grund_t *bd, bool for_route_search) const
+{
 	if(!bd) return false;
 	schiene_t const* const sch = obj_cast<schiene_t>(bd->get_weg(get_waytype()));
 	if(  !sch  ) {
@@ -255,8 +267,11 @@ bool rail_vehicle_t::check_next_tile(const grund_t *bd) const
 	// also allow driving on foreign tracks ...
 	const bool needs_electric = (cnv != NULL) ? cnv->needs_electrification() : desc->get_engine_type() == vehicle_desc_t::electric;
 	const bool using_electric = (cnv != NULL) ? cnv->is_using_electric_power() : desc->get_engine_type() == vehicle_desc_t::electric;
+	const bool constraints_ok = cnv != NULL
+		? (for_route_search ? cnv->check_way_constraints_for_route_search(*sch) : cnv->check_way_constraints_of_all_vehicles(*sch))
+		: check_way_constraints(*sch);
 
-	if((needs_electric && !sch->is_electrified()) || (sch->get_max_speed(using_electric) == 0 && speed_limit < INT_MAX) || (cnv ? !cnv->check_way_constraints_of_all_vehicles(*sch) : !check_way_constraints(*sch)))
+	if((needs_electric && !sch->is_electrified()) || (sch->get_max_speed(using_electric) == 0 && speed_limit < INT_MAX) || !constraints_ok)
 	{
 		return false;
 	}

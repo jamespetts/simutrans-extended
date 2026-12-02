@@ -21,6 +21,12 @@ class rail_vehicle_t : public vehicle_t
 protected:
 	bool check_next_tile(const grund_t *bd) const OVERRIDE;
 
+	bool check_next_tile_for_route(const grund_t *bd) const OVERRIDE;
+
+	// Shared implementation of the two checks above. The route-search variant
+	// accepts a tile that any usable traction mode can traverse.
+	bool check_next_tile_internal(const grund_t *bd, bool for_route_search) const;
+
 	void enter_tile(grund_t*) OVERRIDE;
 
 	sint32 activate_choose_signal(uint16 start_index, uint16 &next_signal_index, uint32 brake_steps, uint16 modified_sighting_distance_tiles, route_t* route, sint32 modified_route_index, convoi_t::recombination_target_state_t coupling_state, convoihandle_t coupling_target);

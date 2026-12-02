@@ -11306,6 +11306,73 @@ bool convoi_t::check_way_constraints_of_all_vehicles(const weg_t& way) const
 	return true;
 }
 
+
+bool convoi_t::check_way_constraints_for_route_search(const weg_t& way) const
+{
+	uint16 types = traction_types;
+	if (types == 0)
+	{
+		for (uint32 i = 0; i < vehicle_count; i++)
+		{
+			types |= get_vehicle(i)->get_desc()->get_traction_type();
+		}
+	}
+	if (types == 0)
+	{
+		// An unpowered consist has no traction mode to choose; keep the
+		// existing way-constraint behaviour.
+		return check_way_constraints_of_all_vehicles(way);
+	}
+	for (uint8 t = 0; t < vehicle_desc_t::MAX_TRACTION_TYPE; t++)
+	{
+		if ((types & (1 << t)) == 0)
+		{
+			continue;
+		}
+		const vehicle_desc_t::engine_t type = (vehicle_desc_t::engine_t)t;
+		if (type == vehicle_desc_t::electric && !way.is_electrified())
+		{
+			// Electric power is available only from an electrified way.
+			continue;
+		}
+		bool mode_supported = false;
+		for (uint32 i = 0; i < vehicle_count; i++)
+		{
+			const vehicle_desc_t *const desc = get_vehicle(i)->get_desc();
+			const uint8 mode = desc->get_mode_index(type);
+			if (mode != 0xFF && desc->get_mode_power(mode) > 0)
+			{
+				mode_supported = true;
+				break;
+			}
+		}
+		if (!mode_supported)
+		{
+			continue;
+		}
+		bool constraints_ok = true;
+		for (uint32 i = 0; i < vehicle_count; i++)
+		{
+			const vehicle_desc_t *const desc = get_vehicle(i)->get_desc();
+			const uint8 mode = desc->get_mode_index(type);
+			const way_constraints_of_vehicle_t constraints =
+				(mode != 0xFF && desc->get_mode_power(mode) > 0)
+					? desc->get_way_constraints(mode)
+					: desc->get_way_constraints();
+			if (!missing_way_constraints_t(constraints, way.get_way_constraints()).check_next_tile())
+			{
+				constraints_ok = false;
+				break;
+			}
+		}
+		if (constraints_ok)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void convoi_t::book_salaries()
 {
 	// This assumes that the player owning the convoy pays the salaries of all those working

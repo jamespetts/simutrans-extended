@@ -1266,6 +1266,15 @@ public:
 
 	bool check_way_constraints_of_all_vehicles(const weg_t& way) const;
 
+	/**
+	 * True when some traction mode that at least one powered vehicle supports
+	 * can traverse the way. Route search uses this because the active mode at
+	 * the start of the search need not be the mode used on every tile of the
+	 * route. Vehicles that do not support the candidate mode contribute their
+	 * General Way Constraints, because they are hauled through the tile.
+	 */
+	bool check_way_constraints_for_route_search(const weg_t& way) const;
+
 	void set_working_method(working_method_t value);
 
 	// Instigates a replacement according to the attached replace data.
