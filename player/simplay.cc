@@ -458,6 +458,13 @@ bool player_t::new_month()
 	// depends on the credit asset value.
 	finance->update_credit_rating();
 
+	// The market rating uses complete years and scans the company's assets,
+	// so it is assessed once a year rather than at every month change.
+	if (welt->get_last_month() == 0)
+	{
+		finance->update_market_rating(welt->get_peer_rating_input(this));
+	}
+
 	finance->calc_finance_history(); // Recalc after calc_assets
 
 	simlinemgmt.new_month();
@@ -1482,8 +1489,10 @@ sint64 player_t::calc_takeover_cost() const
 	}
 
 
-	// TODO: Consider a more sophisticated system here; but where can we get the data for this?
-	cost += finance->get_financial_assets();
+	// The price includes both the infrastructure at book value and the
+	// vehicles at sale value. Outside ordinary capital is settled from the
+	// seller's proceeds and is not assumed by the acquirer.
+	cost += finance->get_asset_value(TT_ALL) + finance->get_financial_assets();
 	return cost;
 }
 
@@ -1740,6 +1749,8 @@ void player_t::take_over(player_t* target_player)
 	{
 		finance->assume_loans(target_player->get_finance());
 	}
+	// Outside capital is bought out by the takeover price, not transferred.
+	target_player->get_finance()->clear_equity();
 
 	calc_assets();
 

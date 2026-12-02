@@ -40,19 +40,21 @@ static const char* const section_title[4] =
 };
 
 
-static const char* rate_row_name[3] =
+static const char* rate_row_name[4] =
 {
 	"Base rate",
 	"Overdraft rate",
-	"Corporation tax"
+	"Corporation tax",
+	"Required yield"
 };
 
 
-static const uint8 rate_row_color[3] =
+static const uint8 rate_row_color[4] =
 {
 	COL_INTEREST,
 	COL_RED,
-	COL_DARK_ORCHID
+	COL_DARK_ORCHID,
+	COL_BLUE
 };
 
 
@@ -232,6 +234,9 @@ void prices_frame_t::build_series()
 	if (karte_t::is_price_type_defined(price_type::corporation_tax)) {
 		counts[sk_rate]++;
 	}
+	if (karte_t::is_price_type_defined(price_type::required_yield)) {
+		counts[sk_rate]++;
+	}
 	for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
 		// Battery traction has no fuel.tab cost set of its own: its energy cost is derived
 		// per vehicle from the electric price and the vehicle's battery_round_trip_efficiency
@@ -302,6 +307,13 @@ void prices_frame_t::build_series()
 		s.id = rate_tax;
 		s.name = rate_row_name[rate_tax];
 		s.color_idx = rate_row_color[rate_tax];
+	}
+	if (karte_t::is_price_type_defined(price_type::required_yield)) {
+		series_t& s = series[k++];
+		s.kind = sk_rate;
+		s.id = rate_required_yield;
+		s.name = rate_row_name[rate_required_yield];
+		s.color_idx = rate_row_color[rate_required_yield];
 	}
 
 	{
@@ -592,6 +604,9 @@ void prices_frame_t::update_values()
 				case sk_rate:
 					if (s.id == rate_tax) {
 						value = welt->get_inflation_adjusted_price(monthyear, 100, price_type::corporation_tax);
+					}
+					else if (s.id == rate_required_yield) {
+						value = welt->get_inflation_adjusted_price(monthyear, 100, price_type::required_yield);
 					}
 					else {
 						value = welt->get_inflation_adjusted_price(monthyear, 100, price_type::base_rate);

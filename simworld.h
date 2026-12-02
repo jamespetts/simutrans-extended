@@ -121,6 +121,7 @@ enum price_type : uint8 {
 	country_land,
 	corporation_tax,
 	base_rate,
+	required_yield,
 	MAX_PRICE_TYPE
 };
 
@@ -246,6 +247,9 @@ class karte_t
 
 		case price_type::base_rate:
 			return "base rate";
+
+		case price_type::required_yield:
+			return "required yield";
 		}
 	}
 
@@ -492,6 +496,21 @@ private:
 	 * The world-wide market in second-hand vehicles.
 	 */
 	second_hand_market_t *second_hand_market;
+
+	/// Market appetite shared by all transport companies, 0 to 200 with 100 neutral.
+	uint8 market_appetite;
+
+	/// Insolvent or liquidated transport companies in each of the last five years.
+	uint8 market_failures[5];
+
+	/// Outside capital issued in each of the last five years.
+	sint64 market_equity_raised[5];
+
+	/// Index of the current year in the five-year failure and issue rings.
+	uint8 market_year_index;
+
+	/// The month in which the market appetite was last assessed.
+	sint32 market_appetite_assessment_month;
 
 	/**
 	 * Array containing the factories.
@@ -1241,6 +1260,13 @@ public:
 	message_t *get_message() const { return msg; }
 
 	second_hand_market_t *get_second_hand_market() const { return second_hand_market; }
+
+	uint8 get_market_appetite() const { return market_appetite; }
+	sint32 get_market_appetite_assessment_month() const { return market_appetite_assessment_month; }
+	void book_equity_raised(sint64 amount) { market_equity_raised[market_year_index] += amount; }
+	sint64 get_total_equity_raised() const;
+	void update_market_appetite();
+	uint8 get_peer_rating_input(player_t *exclude) const;
 
 	/**
 	 * Set to something useful, if there is a total distance != 0 to show in the bar below.

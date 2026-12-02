@@ -280,6 +280,12 @@ void export_global_constants(HSQUIRRELVM vm)
 	enum_slot(vm, "atc_secured_debt", ATC_SECURED_DEBT);
 	/// pooled tax allowance for the period
 	enum_slot(vm, "atc_tax_allowance", ATC_TAX_ALLOWANCE);
+	/// ordinary dividend paid on outside capital
+	enum_slot(vm, "atc_ordinary_dividend", ATC_ORDINARY_DIVIDEND);
+	/// cash received from issuing outside capital
+	enum_slot(vm, "atc_equity_issue", ATC_EQUITY_ISSUE);
+	/// cash paid to buy back outside capital
+	enum_slot(vm, "atc_equity_buyback", ATC_EQUITY_BUYBACK);
 	end_enum();
 
 	/**

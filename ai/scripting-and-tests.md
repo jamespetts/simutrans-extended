@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree)
 ---
 # Scripting & tests
 
@@ -329,7 +329,9 @@ described in the read/write split above. The injected packet is ordinary saved h
   operating profit, margin, powerline revenue, transported passengers/mail/goods, convoy count,
   way tolls, interest, tax, depreciation, loan repayment, tax allowance, secured debt, the soft
   and hard credit limits, the accrual profit, and generic monthly and yearly history access,
-  plus the line list and way-access permissions (`set_allow_access_to`, `allows_access_to`).
+  plus outside capital (`get_outside_equity`, `get_equity_count`), the market rating and appetite,
+  the payout target, reserve floor, equity facility and required yield, the line list and
+  way-access permissions (`set_allow_access_to`, `allows_access_to`).
 - Tiles: ground, slope, way, depot, halt, objects, neighbours, climate, height. For rail ways,
   `way_x` exposes `get_reserved_convoi`, `get_reservation_type`, `get_reserved_direction` and
   `can_reserve`, which accepts a convoy and an optional direction.
@@ -505,6 +507,9 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
 - [replenishment](scripting-and-tests/replenishment.md) — read when running, extending or debugging
   the automatic replenishment, dwell, conditional-skip and forced-stop runtime cases
   (`replenishment-cases/`) or the schedule commit guard test.
+- [equity-finance](scripting-and-tests/equity-finance.md) — read when running, extending or
+  debugging the outside-capital initial-state case or the remaining dividend and rating
+  acceptance cases.
 - [road-vehicle-operations implementation](road-vehicle-operations/implementation.md#tests) — read
   when running the `road-cases/` group of the pending-runtime fixture (`single-run`,
   `trigger-wait`, `trigger-timeout`, `moving-gap`, `overtake`, `junction`, `crossroads`,

@@ -880,7 +880,8 @@ overdraft_percent_above_base_rate = 2
 # newly founded company a fixed band for its first months.
 #
 # "term_lending_margin" is the fixed margin of term lending over the base rate,
-# in basis points. The base rate in prices.tab is the only year-varying rate.
+# in basis points. The year-varying rates in prices.tab are the base rate and
+# the required yield on outside capital.
 #
 # "term_offset[i]" is the addition, in basis points, for the terms 1, 2, 5, 10
 # and 25 years. The five-year term is the reference and has a zero offset.
@@ -909,6 +910,42 @@ overdraft_percent_above_base_rate = 2
 #maximum_secured_gearing = 70
 #minimum_loan_limit = 20000000
 #allow_term_loans = 1
+
+# Equity financing settings
+#
+# "share_list_prior[i] = year,multiple" gives the typical company's share
+# capital as a multiple of the founder's stake. Up to fourteen entries are
+# read; the value is interpolated linearly between years. The default series
+# runs from 1750 (14) to 2050 (3).
+# "equity_required_yield_premium" is added to the base rate only when
+# prices.tab defines no "required yield" series.
+# "equity_multiple" is the asset-based equity facility as a percentage of
+# credit asset value. "minimum_equity_limit" is a floor in Simucents at 1900
+# prices; zero leaves the founding-year prior as the only floor.
+# "equity_rating_weight[i]" are the weights in per cent of return on capital,
+# dividend record, asset condition and peer comparison.
+# "market_appetite_coefficient[i]" are the coefficients of return, dividends,
+# failures and saturation. "market_appetite_min_companies" is the fewest
+# operating transport companies needed before the appetite changes from 100.
+# "statutory_dividend_cap_percent" and "statutory_dividend_cap_end_year" set
+# an optional maximum annual dividend on issued capital; zero disables it.
+#share_list_prior[0] = 1750,14
+#share_list_prior[1] = 1900,25
+#share_list_prior[2] = 2000,4
+#equity_required_yield_premium = 200
+#equity_multiple = 200
+#minimum_equity_limit = 0
+#equity_rating_weight[0] = 40
+#equity_rating_weight[1] = 20
+#equity_rating_weight[2] = 20
+#equity_rating_weight[3] = 20
+#market_appetite_coefficient[0] = 20
+#market_appetite_coefficient[1] = 10
+#market_appetite_coefficient[2] = 50
+#market_appetite_coefficient[3] = 10
+#market_appetite_min_companies = 3
+#statutory_dividend_cap_percent = 0
+#statutory_dividend_cap_end_year = 0
 
 # Insolvency settings
 #

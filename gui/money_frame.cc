@@ -57,7 +57,7 @@ static vector_tpl<sint32> bFilterStates;
 
 #define BUTTONSPACE max(D_BUTTON_HEIGHT, LINESPACE)
 
-#define FINANCE_TABLE_ROWS 15
+#define FINANCE_TABLE_ROWS 16
 
 static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 {
@@ -81,7 +81,8 @@ static const char *cost_type_name[MAX_PLAYER_COST_BUTTON] =
 	"Mail-km",
 	"Freight-km",
 	"Staff",
-	"Fuel"
+	"Fuel",
+	"Dividend"
 };
 
 static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
@@ -106,7 +107,8 @@ static const char *cost_tooltip[MAX_PLAYER_COST_BUTTON] =
   "A measure of the amount of mail transported, expressed in tonne-kilometre",
   "A measure of the amount of freight transported, expressed in tonne-kilometre",
   "Staff costs per month",
-  "Fuel and electricity costs"
+  "Fuel and electricity costs",
+  "Ordinary dividends paid to outside shareholders"
 };
 
 
@@ -132,7 +134,8 @@ static const uint8 cost_type_color[MAX_PLAYER_COST_BUTTON] =
 	COL_TRANSPORTED,
 	COL_BROWN,
 	COL_DARK_SLATEBLUE,
-	COL_DARK_TURQUOISE
+	COL_DARK_TURQUOISE,
+	COL_DARK_ORCHID
 };
 
 
@@ -159,6 +162,7 @@ static const uint8 cost_type[3*MAX_PLAYER_COST_BUTTON] =
 	ATV_TRANSPORTED_GOOD,           TT_ALL, gui_chart_t::TON_KM,   // all transported goods
 	ATV_STAFF_COST,                 TT_ALL, gui_chart_t::MONEY,    // Staff costs
 	ATV_FUEL_COST,                  TT_ALL, gui_chart_t::MONEY,    // Fuel and electricity costs
+	ATC_ORDINARY_DIVIDEND,          TT_MAX, gui_chart_t::MONEY,    // Dividends paid to outside shareholders
 };
 
 static const sint8 cell_to_buttons[] =
@@ -174,6 +178,7 @@ static const sint8 cell_to_buttons[] =
 	6,  -1,  -1,  11,  -1,
 	7,  -1,  -1,  12,  -1,
 	8,  -1,  -1,  13,  -1,
+	21, -1,  -1,  -1,  -1,
 	9,  -1,  -1,  14,  -1,
 	10, -1,  -1,  15,  -1,
 	17,  -1,  -1,  16,  -1,
@@ -233,6 +238,7 @@ static const sint8 cell_to_moneylabel[] =
 	-1,  12,  13,  -1,  26,
 	-1,  14,  15,  -1,  27,
 	-1,  16,  17,  -1,  28,
+	-1,  -1,  -1,  -1,  -1,
 	-1,  18,  19,  -1,  29,
 	-1,  20,  21,  -1,  30,
 	-1,  22,  23,  -1,  31,
@@ -912,7 +918,7 @@ money_frame_t::money_frame_t(player_t *player) :
 		bt_open_prices.set_tooltip(translator::translate("Open the prices and rates dialog"));
 		add_component(&bt_open_prices);
 
-		bt_open_loans.init(button_t::roundbox_state, "Borrowing");
+		bt_open_loans.init(button_t::roundbox_state, "Financing");
 		if (skinverwaltung_t::open_window) {
 			bt_open_loans.set_image(skinverwaltung_t::open_window->get_image_id(0));
 			bt_open_loans.set_image_position_right(true);

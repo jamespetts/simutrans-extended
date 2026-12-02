@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree)
 ---
 # Project general notes
 
@@ -25,6 +25,9 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 only) No booking of cost or revenue may use base-level .dat prices, or any function of them, that
   bypasses inflation adjustment (`karte_t::get_inflation_adjusted_price`, config/prices.tab; the API does not
   exist on master). [RECOLLECTION:2026-09-07; mechanism CODE ex-15 @ 91d9b252e] Status/audit: [ex-15 economy registry](ex-15/economy-and-vehicles.md).
+- (ex-15 working tree) Outside capital, the dividend instruction, the market rating and the shared
+  market appetite are synced state saved at Extended save revision 28. All rating and appetite
+  arithmetic is integer. [equity finance](cost-of-capital/equity-finance.md) [CODE 2026-12-02]
 - (ex-15 only) `finance_t::maintenance[]` stores nominal totals per price series: every building, including
   all halt types and station extensions, and transformers use `buildings`; ways, bridges, tunnels, wayobjects,
   roadsigns, piers and powerlines use `infrastructure`. The month change applies each series once.

@@ -8,6 +8,46 @@
 #include "loan.h"
 
 
+dividend_policy_t::dividend_policy_t() :
+	payout_target_percent(100),
+	reserve_floor_months(6),
+	shortfall_rule(EQUITY_SHORTFALL_DRAW_RESERVE)
+{}
+
+
+dividend_policy_t::dividend_policy_t(uint8 payout_target_percent, uint8 reserve_floor_months, uint8 shortfall_rule) :
+	payout_target_percent(payout_target_percent),
+	reserve_floor_months(reserve_floor_months),
+	shortfall_rule(shortfall_rule)
+{}
+
+
+void dividend_policy_t::rdwr(loadsave_t *file)
+{
+	file->rdwr_byte(payout_target_percent);
+	file->rdwr_byte(reserve_floor_months);
+	file->rdwr_byte(shortfall_rule);
+	if (file->is_loading())
+	{
+		if (payout_target_percent > 150) { payout_target_percent = 150; }
+		if (reserve_floor_months > 24) { reserve_floor_months = 24; }
+		if (shortfall_rule > EQUITY_SHORTFALL_CUT_FIRST) { shortfall_rule = EQUITY_SHORTFALL_DRAW_RESERVE; }
+	}
+}
+
+
+dividend_policy_t dividend_policy_for_preset(uint8 preset)
+{
+	switch (preset)
+	{
+		case DIVIDEND_PRESET_GROWTH:   return dividend_policy_t(60, 12, EQUITY_SHORTFALL_CUT_FIRST);
+		case DIVIDEND_PRESET_BALANCED: return dividend_policy_t(100, 6, EQUITY_SHORTFALL_DRAW_RESERVE);
+		case DIVIDEND_PRESET_INCOME:   return dividend_policy_t(120, 3, EQUITY_SHORTFALL_DRAW_RESERVE);
+		default:                       return dividend_policy_t();
+	}
+}
+
+
 sint32 loan_term_months(loan_term_t term)
 {
 	switch (term)
@@ -220,4 +260,47 @@ void loan_t::rdwr(loadsave_t *file)
 	file->rdwr_long(rate_bp);
 	file->rdwr_byte(rating);
 	file->rdwr_short(payments_made);
+}
+
+
+equity_t::equity_t() :
+	id(0),
+	start_month(0),
+	capital(0),
+	yield_bp(0)
+{}
+
+
+equity_t::equity_t(uint32 id, sint32 start_month, sint64 capital, sint32 yield_bp) :
+	id(id),
+	start_month(start_month),
+	capital(capital),
+	yield_bp(yield_bp)
+{}
+
+
+sint64 equity_t::get_annual_dividend(uint8 payout_target_percent) const
+{
+	if (capital <= 0 || yield_bp <= 0)
+	{
+		return 0;
+	}
+	// capital * yield_bp / 10000 is one year's required return in Simucents;
+	// the payout target is a percentage of that return.
+	return (capital * (sint64)yield_bp * (sint64)payout_target_percent) / 1000000ll;
+}
+
+
+sint64 equity_t::get_monthly_dividend(uint8 payout_target_percent) const
+{
+	return get_annual_dividend(payout_target_percent) / 12ll;
+}
+
+
+void equity_t::rdwr(loadsave_t *file)
+{
+	file->rdwr_long(id);
+	file->rdwr_long(start_month);
+	file->rdwr_longlong(capital);
+	file->rdwr_long(yield_bp);
 }

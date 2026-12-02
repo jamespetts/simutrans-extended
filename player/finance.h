@@ -121,6 +121,9 @@ enum accounting_type_common {
 	ATC_DEPRECIATION,			/// Pooled depreciation charge (accrual view only)
 	ATC_SECURED_DEBT,			/// Total outstanding secured principal at the month end
 	ATC_TAX_ALLOWANCE,			/// Pooled tax allowance for the period
+	ATC_ORDINARY_DIVIDEND,		///< Ordinary dividend paid on outside capital (negative cash flow)
+	ATC_EQUITY_ISSUE,			///< Cash received from issuing outside capital
+	ATC_EQUITY_BUYBACK,			///< Cash paid to buy back outside capital (negative cash flow)
 	ATC_MAX
 };
 
@@ -306,6 +309,39 @@ class finance_t {
 
 	/// The month in which the stored credit rating was assessed.
 	sint32 credit_assessment_month;
+
+	/// Outside ordinary capital: perpetual issues, each with its own yield.
+	vector_tpl<equity_t> equity_capital;
+
+	/// Next identifier to assign to a new outside capital issue.
+	uint32 next_equity_id;
+
+	/// Profit retained after interest, tax and ordinary dividends.
+	sint64 retained_earnings;
+
+	/// The standing dividend instruction set by the player.
+	dividend_policy_t dividend_policy;
+
+	/// Market rating from 0 to 100, assessed after the annual accounts close.
+	uint8 market_rating;
+
+	/// The four inputs of the market rating, each from 0 to 100.
+	uint8 rating_return_input;
+	uint8 rating_dividend_input;
+	uint8 rating_asset_input;
+	uint8 rating_peer_input;
+
+	/// The month in which the market rating was last assessed.
+	sint32 rating_assessment_month;
+
+	/// The calendar year in which the company was founded.
+	sint32 founding_year;
+
+	/// Expected ordinary dividend by year, used by the dividend record input.
+	sint64 dividend_expected[MAX_PLAYER_HISTORY_YEARS];
+
+	/// Outside ordinary capital by year, used to weight the dividend record.
+	sint64 outside_capital_by_year[MAX_PLAYER_HISTORY_YEARS];
 
 	/**
 	 * Monthly vehicle maintenance cost per transport type.
@@ -512,6 +548,30 @@ public:
 	{
 		com_year[0][ATC_LOAN_REPAYMENT] += amount;
 		com_month[0][ATC_LOAN_REPAYMENT] += amount;
+		account_balance += amount;
+	}
+
+	/// Books an ordinary dividend. The amount is negative.
+	void book_ordinary_dividend(const sint64 amount)
+	{
+		com_year[0][ATC_ORDINARY_DIVIDEND] += amount;
+		com_month[0][ATC_ORDINARY_DIVIDEND] += amount;
+		account_balance += amount;
+	}
+
+	/// Books cash received from issuing outside capital. The amount is positive.
+	void book_equity_capital_received(const sint64 amount)
+	{
+		com_year[0][ATC_EQUITY_ISSUE] += amount;
+		com_month[0][ATC_EQUITY_ISSUE] += amount;
+		account_balance += amount;
+	}
+
+	/// Books cash paid to buy back outside capital. The amount is negative.
+	void book_equity_buyback(const sint64 amount)
+	{
+		com_year[0][ATC_EQUITY_BUYBACK] += amount;
+		com_month[0][ATC_EQUITY_BUYBACK] += amount;
 		account_balance += amount;
 	}
 
@@ -817,6 +877,87 @@ public:
 	 */
 	char const *refinance_loan(uint32 id, loan_term_t term);
 
+	/// Outside ordinary capital issues, in issue order.
+	const vector_tpl<equity_t> & get_equity_capital() const { return equity_capital; }
+
+	/// Number of outside ordinary capital issues.
+	uint32 get_equity_count() const { return equity_capital.get_count(); }
+
+	/// Total capital contributed by outside shareholders, in Simucents.
+	sint64 get_outside_equity() const;
+
+	/// The player's own capital at founding, in Simucents.
+	sint64 get_founders_stake() const { return starting_money; }
+
+	/// The founding year of the company.
+	sint32 get_founding_year() const { return founding_year; }
+
+	/// Profit retained after interest, tax and ordinary dividends.
+	sint64 get_retained_earnings() const { return retained_earnings; }
+
+	/// The standing dividend instruction.
+	dividend_policy_t get_dividend_policy() const { return dividend_policy; }
+	uint8 get_payout_target_percent() const { return dividend_policy.payout_target_percent; }
+	uint8 get_reserve_floor_months() const { return dividend_policy.reserve_floor_months; }
+	uint8 get_shortfall_rule() const { return dividend_policy.shortfall_rule; }
+
+	/// The market rating and its four inputs, each from 0 to 100.
+	uint8 get_market_rating() const { return market_rating; }
+	uint8 get_market_appetite() const { return world->get_market_appetite(); }
+	uint8 get_rating_return_input() const { return rating_return_input; }
+	uint8 get_rating_dividend_input() const { return rating_dividend_input; }
+	uint8 get_rating_asset_input() const { return rating_asset_input; }
+	uint8 get_rating_peer_input() const { return rating_peer_input; }
+	sint32 get_rating_assessment_month() const { return rating_assessment_month; }
+
+	/// Required yield of the era from prices.tab, in basis points.
+	sint32 get_base_required_yield_bp() const;
+
+	/// Required yield of new ordinary capital after rating and market appetite.
+	sint32 get_issue_required_yield_bp() const;
+
+	/// Capital-weighted required yield of the outstanding issues, in basis points.
+	sint32 get_weighted_required_yield_bp() const;
+
+	/// Standing ceiling and unused amount for new outside capital.
+	sint64 get_equity_facility() const;
+	sint64 get_available_equity() const;
+
+	/// Dividend targeted for the current month, and the cash reserve floor.
+	sint64 get_monthly_dividend_target() const;
+	sint64 get_dividend_reserve_floor() const;
+
+	/// Price at which an issue can be bought back, in Simucents.
+	sint64 get_buyback_price(const equity_t &issue) const;
+
+	/**
+	 * Issues outside ordinary capital and books the proceeds.
+	 * @return NULL on success, or a translated reason for refusal.
+	 */
+	char const *issue_equity(sint64 amount);
+
+	/**
+	 * Buys back one issue of outside capital.
+	 * @return NULL on success, or a translated reason for refusal.
+	 */
+	char const *buy_back_equity(uint32 id);
+
+	/**
+	 * Sets the standing dividend instruction.
+	 * @return NULL on success, or a translated reason for refusal.
+	 */
+	char const *set_dividend_policy(uint8 payout_target, uint8 reserve_floor, uint8 shortfall_rule);
+
+	/// Pays the ordinary dividend for the current month from distributable profit.
+	void book_dividend_monthly();
+
+	/// Assesses the four rating inputs and combines them into the market rating.
+	/// @param peer_input the company's return on capital relative to its peers
+	void update_market_rating(uint8 peer_input);
+
+	/// Removes outside capital when a company is taken over.
+	void clear_equity();
+
 	/**
 	 * Settles an instrument at the make-whole amount and removes it.
 	 * @param replacing true when the principal is drawn again immediately
@@ -1103,6 +1244,10 @@ private:
 	 * @author neroden
 	 */
 	sint64 credit_limit_by_profits() const;
+
+	/// Proportion of the company's fleet and ways that are within their
+	/// maintenance intervals, from 0 to 100.
+	uint8 get_asset_condition_input() const;
 
 	/**
 	 * Translates finance statistics from new format to old one.

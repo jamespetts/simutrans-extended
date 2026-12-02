@@ -11,6 +11,7 @@
 include("tests/test_building")
 include("tests/test_climate")
 include("tests/test_depot")
+include("tests/test_equity_finance")
 include("tests/test_dir")
 include("tests/test_factory")
 include("tests/test_good")
@@ -56,6 +57,7 @@ all_tests <- [
 	test_depot_build_invalid_on_rail_crossing,
 	test_depot_build_as_public_player,
 	test_depot_build_road,
+	test_equity_finance_initial_state,
 // 	test_depot_build_road_on_tram_crossing,
 	test_depot_build_water,
 // 	test_depot_build_monorail,

@@ -670,6 +670,37 @@ public:
 	/// Whether term instruments may be issued at all.
 	bool allow_term_loans;
 
+	/// Maximum number of share-list prior anchors. One extra entry allows the
+	/// year-ordered insertion in parse_simuconf to shift the last anchor.
+	static const uint8 MAX_SHARE_LIST_PRIOR = 14;
+
+	/// Year/value anchors of the typical company's share capital relative to
+	/// the founder's stake. The money field holds the multiple.
+	yearmoney share_list_prior[MAX_SHARE_LIST_PRIOR];
+	/// Number of valid share-list prior anchors.
+	uint8 share_list_prior_count;
+
+	/// Fallback addition to the base rate when prices.tab has no required-yield
+	/// series, in basis points.
+	sint16 equity_required_yield_premium_bp;
+	/// Multiple of credit asset value used in the equity facility, in per cent.
+	sint16 equity_multiple_percent;
+	/// Minimum equity facility in Simucents at 1900 prices.
+	sint64 minimum_equity_limit;
+	/// Weights of return, dividend record, asset condition and peer comparison
+	/// in the market rating, in per cent.
+	uint8 equity_rating_weight[4];
+	/// Coefficients of return, dividends, failures and saturation in the market
+	/// appetite.
+	sint16 market_appetite_coefficient[4];
+	/// Fewest transport companies required before the market appetite updates.
+	uint8 market_appetite_min_companies;
+	/// Statutory maximum annual dividend as a percentage of issued capital;
+	/// zero means no cap.
+	sint16 statutory_dividend_cap_percent;
+	/// Last calendar year to which the statutory dividend cap applies.
+	sint16 statutory_dividend_cap_end_year;
+
 	// Round-trip efficiency used to derive the electricity-based running cost of
 	// battery and fuel-cell traction (see config/fuel.tab). A global default;
 	// per-vehicle .dat values override it (vehicle_desc_t).
@@ -1264,6 +1295,17 @@ public:
 	bool term_loans_allowed() const { return allow_term_loans; }
 	sint16 get_maximum_secured_gearing_percent() const { return maximum_secured_gearing_percent; }
 	sint64 get_minimum_loan_limit() const { return minimum_loan_limit; }
+
+	/// Typical share capital multiple in the given founding year.
+	sint64 get_share_list_prior(sint16 year) const;
+	sint16 get_equity_required_yield_premium_bp() const { return equity_required_yield_premium_bp; }
+	sint16 get_equity_multiple_percent() const { return equity_multiple_percent; }
+	sint64 get_minimum_equity_limit() const { return minimum_equity_limit; }
+	uint8 get_equity_rating_weight(uint8 input) const { assert(input < 4); return equity_rating_weight[input]; }
+	sint16 get_market_appetite_coefficient(uint8 input) const { assert(input < 4); return market_appetite_coefficient[input]; }
+	uint8 get_market_appetite_min_companies() const { return market_appetite_min_companies; }
+	sint16 get_statutory_dividend_cap_percent() const { return statutory_dividend_cap_percent; }
+	sint16 get_statutory_dividend_cap_end_year() const { return statutory_dividend_cap_end_year; }
 
 	uint32 get_unit_reverse_time() const { return unit_reverse_time; }
 	uint32 get_hauled_reverse_time() const { return hauled_reverse_time; }

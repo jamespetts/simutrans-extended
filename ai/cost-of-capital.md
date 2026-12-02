@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24); fuel graph and accrual fuel/staff inclusion (2026-11-30 working tree)
+verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24); fuel graph and accrual fuel/staff inclusion (2026-11-30 working tree); equity finance, tabbed Financing window and cash-flow dividend series (2026-12-02 working tree)
 ---
 # Cost of capital
 
@@ -67,7 +67,9 @@ Administration and Liquidation are the two insolvency states of `player_t::solve
 ## Overview
 
 The model gives each company a Credit Rating, a Term-Debt Limit and Term Instruments, and
-values the company's infrastructure so that borrowing can be secured against it. Money is in
+values the company's infrastructure so that borrowing can be secured against it. Outside
+capital, its dividend and the market terms on which it can be raised are described in
+[equity finance](cost-of-capital/equity-finance.md). Money is in
 Simucents (1/100 Simucredit); rates are in basis points (100 basis points = one percentage
 point); all arithmetic is integer.
 
@@ -296,7 +298,10 @@ classifier, its callers and its booking paths are in
 
 ## Savegame, network and determinism
 
-Extended save revision 18 (`EX_SAVE_MINOR` in `simversion.h`) adds, in `finance_t::rdwr`:
+Extended save revision 28 (`EX_SAVE_MINOR` in `simversion.h`) adds the equity fields, the
+world market appetite and the `required yield` price series; their contents and older-save
+defaults are in [equity finance](cost-of-capital/equity-finance.md). Extended save revision 18
+adds, in `finance_t::rdwr`:
 
 - `asset_value[TT_MAX]` and `tax_pool[TT_MAX]`;
 - the Term Instrument list with all `loan_t` fields, and `next_loan_id`;
@@ -333,14 +338,15 @@ produces the same identifiers on every peer.
 
 ## Interface
 
-`gui/loan_frame.cc` is the borrowing window, opened from the Borrowing button in the finance
-window (`gui/money_frame.cc`) and identified by `magic_loan_frame`. It shows the Credit
-Rating, the Credit Asset Value, Secured Debt, Secured Gearing and the Term-Debt Limit; a graph
-of Secured Debt, interest and principal repaid; a table of Term Instruments; and a form to
-issue a Term Instrument, with buttons to repay the selected one early or refinance it. Terms
-that the current Credit Rating does not permit are disabled, and their tooltips give the
-reason. The `Repay early` button's tooltip states the early repayment charge for the selected
-Term Instrument.
+`gui/loan_frame.cc` is the **Financing** window, opened from the Financing button in the finance
+window (`gui/money_frame.cc`) and identified by `magic_loan_frame`. Its **Debt financing** tab
+shows the Credit Rating, the Credit Asset Value, Secured Debt, Secured Gearing and the
+Term-Debt Limit; a graph of Secured Debt, interest and principal repaid; a table of Term
+Instruments; and a form to issue a Term Instrument, with buttons to repay the selected one
+early or refinance it. Terms that the current Credit Rating does not permit are disabled, and
+their tooltips give the reason. The `Repay` button in each instrument row states the early
+repayment charge for that Term Instrument. The **Equity financing** tab and its controls are
+described in [equity finance](cost-of-capital/equity-finance.md#interface).
 
 The finance window has a `Debt` row above its tabs. Two buttons, `Cash accounting` and
 `Accrual accounting`, select the accounting basis and swap the contents of the same Years and
@@ -350,15 +356,17 @@ charge, operating profit after depreciation, interest, tax paid, and profit afte
 and tax for the selected year or month and the previous one. The accrual table also has a
 `Current` column with cash balance, vehicles at sale value, infrastructure at book value,
 Secured Debt, Overdraft and equity. Each profit-and-loss row has a button that toggles that series on the
-accrual graph. The cash table has a Fuel button and a fuel series in its chart; the accrual
-operating-costs row includes both fuel and staff costs. The transport-type selector applies
+accrual graph. The cash table has a Fuel button and a fuel series in its chart, and a Dividend
+button for the `ATC_ORDINARY_DIVIDEND` series; the accrual profit-and-loss rows stop at profit
+after tax because an ordinary dividend is a distribution of that profit rather than an expense.
+The accrual operating-costs row includes both fuel and staff costs. The transport-type selector applies
 only to the cash basis and is disabled on the accrual basis. The Net Wealth line is cash plus
 vehicle value and does not deduct debt.
 
 ## Open questions
 
 - The intended finance-window palette is a restricted set of related colours in which every
-  series also differs in alpha. The borrowing window uses three palette colours and
+  series also differs in alpha. The Debt financing tab uses three palette colours and
   `gui_chart_t` has no per-series alpha.
 - The 25-year bond restriction is applied in `finance_t::is_term_available`; the term buttons
   are disabled for a company whose Credit Rating does not reach `BBB`, but the dialog does not

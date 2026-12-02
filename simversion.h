@@ -35,11 +35,11 @@ extern "C" FILE * __cdecl __iob_func(void) { return _iob; }
 
 #define EX_VERSION_MAJOR	15
 #define EX_VERSION_MINOR	0
-#define EX_SAVE_MINOR		26
+#define EX_SAVE_MINOR		28
 
 // Do not forget to increment the save game versions in settings_stats.cc when changing this
 
-#define MAKEOBJ_VERSION "60.22"
+#define MAKEOBJ_VERSION "60.23"
 // accommodation name
 
 #ifndef QUOTEME

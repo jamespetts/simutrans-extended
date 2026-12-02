@@ -131,9 +131,11 @@ A. Carlotti has proposed an improved system for gradients here, the substance of
 
 ## Cost of capital
 
-Long-term borrowing for human players is implemented in ex-15: bank loans and bonds, a Credit
-Rating, a Term-Debt Limit, an Asset Ledger and a Tax Written-Down Pool. The model is described
-in [cost-of-capital](cost-of-capital.md); the borrowing window is opened from the finance
+Long-term financing for human players is implemented in ex-15: bank loans and bonds, a Credit
+Rating, a Term-Debt Limit, an Asset Ledger, a Tax Written-Down Pool and
+[equity finance](cost-of-capital/equity-finance.md) with a dividend instruction, a market
+rating and a shared market appetite. The model is described in
+[cost-of-capital](cost-of-capital.md); the Financing window is opened from the finance
 window.
 
 Outstanding:

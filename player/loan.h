@@ -26,6 +26,49 @@ enum loan_type_t
 
 
 /**
+ * How a company responds when the cash available for a dividend is below the
+ * payout target. Keeping a reserve means drawing on cash above the reserve
+ * floor; cutting first means paying only from current distributable profit.
+ */
+enum equity_shortfall_rule_t
+{
+	EQUITY_SHORTFALL_DRAW_RESERVE = 0,
+	EQUITY_SHORTFALL_CUT_FIRST = 1
+};
+
+
+/**
+ * A standing instruction for the ordinary dividend. The payout target is a
+ * percentage of the weighted required yield; the reserve floor is a number of
+ * months of fixed charges kept before paying a dividend.
+ */
+struct dividend_policy_t
+{
+	uint8 payout_target_percent;
+	uint8 reserve_floor_months;
+	uint8 shortfall_rule;
+
+	dividend_policy_t();
+	dividend_policy_t(uint8 payout_target_percent, uint8 reserve_floor_months, uint8 shortfall_rule);
+
+	void rdwr(loadsave_t *file);
+};
+
+
+/// The three policy choices offered in the financing window.
+enum dividend_preset_t
+{
+	DIVIDEND_PRESET_GROWTH = 0,
+	DIVIDEND_PRESET_BALANCED = 1,
+	DIVIDEND_PRESET_INCOME = 2,
+	DIVIDEND_PRESET_CUSTOM = 3
+};
+
+
+dividend_policy_t dividend_policy_for_preset(uint8 preset);
+
+
+/**
  * The available terms. The numeric value indexes the term-offset table in the
  * settings, so the order must not change.
  */
@@ -119,6 +162,38 @@ private:
 	 * @param principal_due receives the principal of that month
 	 */
 	void project_next_payment(sint64 &projected_outstanding, uint16 &projected_payments, sint64 &interest, sint64 &principal_due) const;
+};
+
+
+/**
+ * One issue of outside ordinary capital. The capital is contributed once and
+ * never repaid by a schedule; the dividend is paid from distributable profit.
+ */
+class equity_t
+{
+public:
+	/// Unique within the owning player.
+	uint32 id;
+
+	/// karte_t::get_current_month() at issue.
+	sint32 start_month;
+
+	/// Capital contributed in Simucents.
+	sint64 capital;
+
+	/// Annual required yield fixed at issue, in basis points.
+	sint32 yield_bp;
+
+	equity_t();
+	equity_t(uint32 id, sint32 start_month, sint64 capital, sint32 yield_bp);
+
+	/// Annual dividend at the given payout target, in Simucents.
+	sint64 get_annual_dividend(uint8 payout_target_percent) const;
+
+	/// Monthly dividend at the given payout target, in Simucents.
+	sint64 get_monthly_dividend(uint8 payout_target_percent) const;
+
+	void rdwr(loadsave_t *file);
 };
 
 #endif

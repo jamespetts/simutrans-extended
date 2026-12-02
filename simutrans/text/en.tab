@@ -7532,3 +7532,407 @@ Fuel and electricity costs
 Fuel and electricity costs
 Fuel or electricity cost per kilometre at the vehicle's calibration speed.
 Fuel or electricity cost per kilometre at the vehicle's calibration speed.
+#
+################################################################################
+# Equity finance and Financing window texts
+################################################################################
+1 year
+1 year
+10 years
+10 years
+2 years
+2 years
+25 years
+25 years
+5 years
+5 years
+A 25-year term is available only for bonds.
+A 25-year term is available only for bonds.
+A company in administration or liquidation cannot borrow.
+A company in administration or liquidation cannot borrow.
+A company in administration or liquidation cannot buy back capital.
+A company in administration or liquidation cannot buy back capital.
+A company in administration or liquidation cannot issue new capital.
+A company in administration or liquidation cannot issue new capital.
+A company in administration or liquidation cannot refinance.
+A company in administration or liquidation cannot refinance.
+A company in administration or liquidation cannot repay instruments early.
+A company in administration or liquidation cannot repay instruments early.
+A score from 0 to 100. New capital is available at 50 or above; 100 means that the company earns its cost of capital, pays its expected dividend and keeps its assets in order.
+A score from 0 to 100. New capital is available at 50 or above; 100 means that the company earns its cost of capital, pays its expected dividend and keeps its assets in order.
+A shared score from 0 to 200 with 100 neutral. It rises when transport companies earn good returns and pay dividends, and falls after failures and heavy equity issues.
+A shared score from 0 to 200 with 100 neutral. It rises when transport companies earn good returns and pay dividends, and falls after failures and heavy equity issues.
+A standing instruction applied each month. Presets set all three values together; the fields below set each value separately.
+A standing instruction applied each month. Presets set all three values together; the fields below set each value separately.
+Action
+Action
+Amount
+Amount
+Annual dividend
+Annual dividend
+Annual dividend %s
+Annual dividend %s
+Asset condition
+Asset condition
+Available credit
+Available credit
+Available to issue
+Available to issue
+Balance
+Balance
+Bank loan
+Bank loan
+Bank loan: principal repaid in monthly instalments.
+Bank loan: principal repaid in monthly instalments.
+Bank loans repay principal monthly; bonds repay it at maturity.
+Bank loans repay principal monthly; bonds repay it at maturity.
+Bank loans, bonds, interest and repayment.
+Bank loans, bonds, interest and repayment.
+Bond
+Bond
+Bond: interest only until maturity, when the principal is repaid; a 25-year term is available only for bonds.
+Bond: interest only until maturity, when the principal is repaid; a 25-year term is available only for bonds.
+Borrow
+Borrow
+Buttons that act on the instrument in this row.
+Buttons that act on the instrument in this row.
+Buy back
+Buy back
+Buy back issue %u costs %s. A company in administration or liquidation cannot buy back capital.
+Buy back issue %u costs %s. A company in administration or liquidation cannot buy back capital.
+Buy back issue %u costs %s. The company has %s in cash, so this button is unavailable until it can afford the price.
+Buy back issue %u costs %s. The company has %s in cash, so this button is unavailable until it can afford the price.
+Buy back issue %u for %s, ending its dividend.
+Buy back issue %u for %s, ending its dividend.
+Buy back this issue and end its dividend.
+Buy back this issue and end its dividend.
+Buy-back
+Buy-back
+Capital
+Capital
+Capital issued
+Capital issued
+Cash kept back under the reserve floor before paying a dividend.
+Cash kept back under the reserve floor before paying a dividend.
+Choose a bank loan or a bond. A bond pays interest only until its maturity.
+Choose a bank loan or a bond. A bond pays interest only until its maturity.
+Chooses what happens when profit is below the payout target. The full explanation is in this control's tooltip and in the Financing help page.
+Chooses what happens when profit is below the payout target. The full explanation is in this control's tooltip and in the Financing help page.
+Commit the selected term and amount
+Commit the selected term and amount
+Contribute the selected amount of outside capital and fix its required yield at the quoted rate.
+Contribute the selected amount of outside capital and fix its required yield at the quoted rate.
+Credit asset value
+Credit asset value
+Credit rating
+Credit rating
+Cut dividend first
+Cut dividend first
+Cut dividend first: pay only from current distributable profit. The dividend varies with profit and the reserve stays intact for later.
+Cut dividend first: pay only from current distributable profit. The dividend varies with profit and the reserve stays intact for later.
+Date
+Date
+Debt financing
+Debt financing
+Dividend
+Dividend
+Dividend policy
+Dividend policy
+Dividend record
+Dividend record
+Dividend this month
+Dividend this month
+Dividends paid
+Dividends paid
+Draw on reserve
+Draw on reserve
+Draw on reserve pays the shortfall from cash above the reserve floor. Cut dividend first pays only current distributable profit and preserves the reserve.
+Draw on reserve pays the shortfall from cash above the reserve floor. Cut dividend first pays only current distributable profit and preserves the reserve.
+Draw on reserve: if current profit is short of the payout target, pay the rest from cash above the reserve floor. This keeps dividends steadier and leaves less cash for lean months.
+Draw on reserve: if current profit is short of the payout target, pay the rest from cash above the reserve floor. This keeps dividends steadier and leaves less cash for lean months.
+Each issue is perpetual. Buying it back removes its dividend permanently.
+Each issue is perpetual. Buying it back removes its dividend permanently.
+Enter an amount greater than zero.
+Enter an amount greater than zero.
+Equity facility
+Equity facility
+Equity financing
+Equity financing
+Existing instruments
+Existing instruments
+Explains why new capital cannot be issued when the Issue capital button is disabled.
+Explains why new capital cannot be issued when the Issue capital button is disabled.
+Explains why the proposed borrowing is unavailable when the Borrow button is disabled.
+Explains why the proposed borrowing is unavailable when the Borrow button is disabled.
+Financing
+Financing
+Five years of operating profit relative to capital employed and the cost of capital. Earning the cost of capital scores 100.
+Five years of operating profit relative to capital employed and the cost of capital. Earning the cost of capital scores 100.
+Founder's stake
+Founder's stake
+Growth policy
+Growth policy
+Growth policy: pay 60 per cent of the required yield, keep 12 months of loan interest as a reserve and draw on that reserve before cutting the dividend.
+Growth policy: pay 60 per cent of the required yield, keep 12 months of loan interest as a reserve and draw on that reserve before cutting the dividend.
+How much of the company's asset value is already pledged to lenders.
+How much of the company's asset value is already pledged to lenders.
+Income policy
+Income policy
+Income policy: pay 120 per cent of the required yield, keep 3 months of loan interest as a reserve and cut the dividend before drawing on that reserve.
+Income policy: pay 120 per cent of the required yield, keep 3 months of loan interest as a reserve and cut the dividend before drawing on that reserve.
+Infrastructure at book value plus vehicles at sale value. This is the security offered for term borrowing.
+Infrastructure at book value plus vehicles at sale value. This is the security offered for term borrowing.
+Interest
+Interest
+Interest remaining
+Interest remaining
+Invalid amount or term.
+Invalid amount or term.
+Invalid instrument type.
+Invalid instrument type.
+Issue
+Issue
+Issue a bank loan or bond for the selected amount and term.
+Issue a bank loan or bond for the selected amount and term.
+Issue capital
+Issue capital
+Market appetite
+Market appetite
+Market rating
+Market rating
+Market rating inputs
+Market rating inputs
+Matures
+Matures
+Months of monthly loan interest kept as cash before a dividend. A higher floor protects the company but reduces dividends in lean months.
+Months of monthly loan interest kept as cash before a dividend. A higher floor protects the company but reduces dividends in lean months.
+New capital
+New capital
+New instrument
+New instrument
+Next payment, interest plus principal
+Next payment, interest plus principal
+No further borrowing is available within the term borrowing limit.
+No further borrowing is available within the term borrowing limit.
+No issue in this row.
+No issue in this row.
+No price is available for new capital.
+No price is available for new capital.
+No such instrument.
+No such instrument.
+None
+None
+Ordinary dividends paid to outside shareholders
+Ordinary dividends paid to outside shareholders
+Original principal
+Original principal
+Outside capital
+Outside capital
+Outside capital, dividends, market rating and market appetite.
+Outside capital, dividends, market rating and market appetite.
+Outstanding principal
+Outstanding principal
+Outstanding principal of all bank loans and bonds. The overdraft is separate.
+Outstanding principal of all bank loans and bonds. The overdraft is separate.
+Payment
+Payment
+Payout target (%)
+Payout target (%)
+Peer comparison
+Peer comparison
+Principal
+Principal
+Principal repaid
+Principal repaid
+Profit kept in the company after interest, tax and earlier dividends. A dividend may be paid from this balance up to the current profit.
+Profit kept in the company after interest, tax and earlier dividends. A dividend may be paid from this balance up to the current profit.
+Rate
+Rate
+Rate %.2f%%, payment %s per month, total interest %s, maturity %s %u
+Rate %.2f%%, payment %s per month, total interest %s, maturity %s %u
+Refinance
+Refinance
+Repay
+Repay
+Repay this instrument early, including the early repayment charge of %s.
+Repay this instrument early, including the early repayment charge of %s.
+Replace this instrument with a new one for its outstanding principal on the term selected in the borrowing form.
+Replace this instrument with a new one for its outstanding principal on the term selected in the borrowing form.
+Required yield
+Required yield
+Required yield %.2f%%
+Required yield %.2f%%
+Reserve floor
+Reserve floor
+Reserve floor amount
+Reserve floor amount
+Retained earnings
+Retained earnings
+Return on capital
+Return on capital
+Secured debt
+Secured debt
+Secured debt divided by credit asset value, expressed as a percentage.
+Secured debt divided by credit asset value, expressed as a percentage.
+Secured gearing
+Secured gearing
+Select an issue to buy back.
+Select an issue to buy back.
+Share capital
+Share capital
+Shortfall rule
+Shortfall rule
+Term
+Term
+Term borrowing is disabled.
+Term borrowing is disabled.
+Term borrowing is not enabled in this game.
+Term borrowing is not enabled in this game.
+Term borrowing limit
+Term borrowing limit
+That would exceed the equity facility.
+That would exceed the equity facility.
+That would exceed the term borrowing limit.
+That would exceed the term borrowing limit.
+The amount exceeds the remaining term borrowing limit.
+The amount exceeds the remaining term borrowing limit.
+The amount of new outside capital that can be issued now.
+The amount of new outside capital that can be issued now.
+The amount of outside capital to issue, in SimuCredits. The default follows inflation and is rounded to the nearest hundred thousand.
+The amount of outside capital to issue, in SimuCredits. The default follows inflation and is rounded to the nearest hundred thousand.
+The annual dividend as a percentage of the weighted required yield on outside capital. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall.
+The annual dividend as a percentage of the weighted required yield on outside capital. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall.
+The annual dividend currently targeted on all outstanding outside capital at the payout target. Actual payments depend on profit and the shortfall rule.
+The annual dividend currently targeted on all outstanding outside capital at the payout target. Actual payments depend on profit and the shortfall rule.
+The annual dividend that this proposed issue would carry at the current payout target.
+The annual dividend that this proposed issue would carry at the current payout target.
+The annual required yield fixed at issue.
+The annual required yield fixed at issue.
+The annual return demanded on a new issue, after the market rating and market appetite. Below a rating of 50 no new capital is available.
+The annual return demanded on a new issue, after the market rating and market appetite. Below a rating of 50 no new capital is available.
+The average required yield of existing outside capital.
+The average required yield of existing outside capital.
+The band used to price new borrowing and to decide which terms are available.
+The band used to price new borrowing and to decide which terms are available.
+The capital contributed by outside shareholders. It has no repayment schedule and receives the dividend set by the policy.
+The capital contributed by outside shareholders. It has no repayment schedule and receives the dividend set by the policy.
+The capital-weighted average of the required yields fixed at each issue. The payout target is a percentage of this figure.
+The capital-weighted average of the required yields fixed at each issue. The payout target is a percentage of this figure.
+The cash contributed by this issue.
+The cash contributed by this issue.
+The ceiling for outside capital. It starts from the founder's stake and the typical share capital of the founding year, and later also scales with credit asset value, market rating and market appetite.
+The ceiling for outside capital. It starts from the founder's stake and the typical share capital of the founding year, and later also scales with credit asset value, market rating and market appetite.
+The company cannot afford to buy back this capital.
+The company cannot afford to buy back this capital.
+The company's own starting capital.
+The company's own starting capital.
+The company's return on capital relative to the average of the other operating transport companies. This input is neutral when there are no peers.
+The company's return on capital relative to the average of the other operating transport companies. This input is neutral when there are no peers.
+The credit band assessed from debt-service cover and leverage. Better bands permit longer terms and lower spreads.
+The credit band assessed from debt-service cover and leverage. Better bands permit longer terms and lower spreads.
+The equity facility less share capital already raised, floored at zero.
+The equity facility less share capital already raised, floored at zero.
+The fixed annual interest rate set at drawdown.
+The fixed annual interest rate set at drawdown.
+The greater of the configured minimum facility and the gearing limit on the credit asset value.
+The greater of the configured minimum facility and the gearing limit on the credit asset value.
+The greatest total outside capital that the company may have under current conditions.
+The greatest total outside capital that the company may have under current conditions.
+The greatest total principal that the company may have in bank loans and bonds.
+The greatest total principal that the company may have in bank loans and bonds.
+The identifier of the issue, unique within the company.
+The identifier of the issue, unique within the company.
+The market is not funding new transport companies.
+The market is not funding new transport companies.
+The market rating is below 50; new equity is unavailable.
+The market rating is below 50; new equity is unavailable.
+The market rating is the weighted average of these four scores. Each weight is a percentage of the total.
+The market rating is the weighted average of these four scores. Each weight is a percentage of the total.
+The market rating is too low to issue new capital.
+The market rating is too low to issue new capital.
+The market's willingness to fund transport companies. It stays neutral while too few companies operate.
+The market's willingness to fund transport companies. It stays neutral while too few companies operate.
+The money granted when the company was founded. No dividend is paid on this capital.
+The money granted when the company was founded. No dividend is paid on this capital.
+The month and year in which the capital was issued.
+The month and year in which the capital was issued.
+The month and year in which the instrument was issued.
+The month and year in which the instrument was issued.
+The month and year in which the principal is fully repaid.
+The month and year in which the principal is fully repaid.
+The most recent monthly payment to outside shareholders.
+The most recent monthly payment to outside shareholders.
+The ordinary dividend paid in the current month from distributable profit and, where the rule allows, cash above the reserve floor.
+The ordinary dividend paid in the current month from distributable profit and, where the rule allows, cash above the reserve floor.
+The present value of this issue's policy dividend at the current required yield, with the contributed capital as a minimum.
+The present value of this issue's policy dividend at the current required yield, with the contributed capital as a minimum.
+The principal still available to borrow under the term borrowing limit.
+The principal still available to borrow under the term borrowing limit.
+The principal to borrow, in SimuCredits. The default follows inflation and is rounded to the nearest hundred thousand.
+The principal to borrow, in SimuCredits. The default follows inflation and is rounded to the nearest hundred thousand.
+The proportion of the expected dividend paid over the previous five years. Years in which the company could not pay the target are excluded.
+The proportion of the expected dividend paid over the previous five years. Years in which the company could not pay the target are excluded.
+The proportion of the fleet and ways within their maintenance intervals. Deferred overhauls and degraded ways lower this score.
+The proportion of the fleet and ways within their maintenance intervals. Deferred overhauls and degraded ways lower this score.
+The proposed borrowing is not available on the selected term.
+The proposed borrowing is not available on the selected term.
+The rate and monthly payment for the proposed borrowing. The status line below states any condition that prevents the issue.
+The rate and monthly payment for the proposed borrowing. The status line below states any condition that prevents the issue.
+The repayment term. Longer terms lower the monthly principal but raise the total interest and may need a better credit rating.
+The repayment term. Longer terms lower the monthly principal but raise the total interest and may need a better credit rating.
+The required yield on capital issued now, in per cent per year.
+The required yield on capital issued now, in per cent per year.
+The required yield on this proposed issue.
+The required yield on this proposed issue.
+The reserve floor converted into cash: the floor in months multiplied by one month of loan interest.
+The reserve floor converted into cash: the floor in months multiplied by one month of loan interest.
+The selected dividend policy is outside the permitted range.
+The selected dividend policy is outside the permitted range.
+The selected term is not available at your credit rating.
+The selected term is not available at your credit rating.
+The sum of all outstanding issues of ordinary capital.
+The sum of all outstanding issues of ordinary capital.
+The sum of the annual policy dividends on every issue of outside capital.
+The sum of the annual policy dividends on every issue of outside capital.
+The sum of the outstanding principals of the Term Instruments.
+The sum of the outstanding principals of the Term Instruments.
+The table lists each outstanding bank loan and bond, with its action buttons at the right.
+The table lists each outstanding bank loan and bond, with its action buttons at the right.
+The term borrowing limit less the principal already outstanding on bank loans and bonds.
+The term borrowing limit less the principal already outstanding on bank loans and bonds.
+The value of the assets that secure bank loans and bonds.
+The value of the assets that secure bank loans and bonds.
+The weight of this input in the market rating, in per cent.
+The weight of this input in the market rating, in per cent.
+The weighted score of return on capital, dividend record, asset condition and peer comparison.
+The weighted score of return on capital, dividend record, asset condition and peer comparison.
+This term is not available at your credit rating.
+This term is not available at your credit rating.
+Toggle the blue line: outside capital issued in each month.
+Toggle the blue line: outside capital issued in each month.
+Toggle the line showing the interest paid on term borrowing in each month.
+Toggle the line showing the interest paid on term borrowing in each month.
+Toggle the line showing the outstanding secured principal at each month end.
+Toggle the line showing the outstanding secured principal at each month end.
+Toggle the line showing the principal repaid on term instruments in each month.
+Toggle the line showing the principal repaid on term instruments in each month.
+Toggle the red line: ordinary dividends paid in each month.
+Toggle the red line: ordinary dividends paid in each month.
+Undistributed profit available for future dividends.
+Undistributed profit available for future dividends.
+Weighted required yield
+Weighted required yield
+Yield
+Yield
+Your credit rating does not permit new term borrowing.
+Your credit rating does not permit new term borrowing.
+Your credit rating does not permit this term.
+Your credit rating does not permit this term.
+Growth policy: pay 60 per cent of the required yield, keep 12 months of loan interest as a reserve and cut the dividend before drawing on that reserve, leaving cash for investment.
+Growth policy: prioritise saving cash for network growth over dividend payments. May affect the dividend record and the market rating, making future capital more expensive. 
+Income policy: pay 120 per cent of the required yield, keep 3 months of loan interest as a reserve and draw on that reserve before cutting the dividend, maintaining payments when profit falls.
+Income policy: prioritise paying dividends over saving cash. May reduce the cost of equity financing in the future.
+Balanced policy
+Balanced policy
+Balanced policy: pay 100 per cent of the required yield, keep 6 months of loan interest as a reserve and draw on that reserve before cutting the dividend.
+Balanced policy: balance dividend payments against saving cash for network growth. The normal policy. 

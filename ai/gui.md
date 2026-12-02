@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); Fleet tab contents and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown and multi-mode vehicle specification table (2026-11-30 working tree); second-hand market listing and purchase controls (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree); light Old Railway ticker background for player-coloured messages (2026-12-01 working tree); second-hand market listing and purchase controls, coupled-set listing, price step and reset, seller colour, available count, second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); coupled-set listing, price step and reset, seller colour and available count (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree)
+verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); Fleet tab contents and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown and multi-mode vehicle specification table (2026-11-30 working tree); second-hand market listing and purchase controls (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree); light Old Railway ticker background for player-coloured messages (2026-12-01 working tree); second-hand market listing and purchase controls, coupled-set listing, price step and reset, seller colour, available count, second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); coupled-set listing, price step and reset, seller colour and available count (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-vehicle replenishment rows use the combined per-mode range (2026-12-02 working tree); tabbed Financing window, equity financing controls, per-row actions, chart toggles, compact headers, tooltips and inflation-adjusted defaults (2026-12-02 working tree); multi-mode range cell shows `unlimited` with an electric-mode tooltip (2026-12-02 working tree); multi-mode fuel symbol moved into the Mode cell (2026-12-02 working tree); multi-mode Mode header aligned and electric bolt used (2026-12-02 working tree); multi-mode fuel icon column spacing (2026-12-02 working tree); multi-mode table height includes every mode row (2026-12-02 working tree)
 ---
 # GUI
 
@@ -710,6 +710,56 @@ The Graphs tab shows the same series as chart curves; its toggle buttons call
 drawing itself is described under [Charts](#charts). The Recent and All time buttons select the
 most recent `YEARS_DISPLAYED` years or the whole history since the game start, sampled to about
 `YEARS_DISPLAYED` points.
+
+## Financing window
+
+`loan_frame_t` (gui/loan_frame.*) is the **Financing** window, reached from the Financing
+button in the finance window. A `gui_tab_panel_t` holds two pages. `debt_page` contains the
+credit assessment, the debt graph, the Term Instrument table and the borrowing form.
+`equity_page` contains the outside-capital display; its model and the meaning of its values
+are in [equity finance](cost-of-capital/equity-finance.md). `loan_frame_t::rdwr` persists the
+active tab through `gui_tab_panel_t::rdwr`.
+
+Both pages put the action buttons in the table rows that they affect. The debt table has
+`bt_repay[]` and `bt_refinance[]` after its eight data columns, under one `Action` header;
+the equity table has a narrow spacer column followed by `bt_buyback[]` under an `Action`
+header. `loan_frame_t::action_triggered` finds the pressed button by index and sends the
+matching `TOOL_CHANGE_PLAYER` command, so no separate instrument selection control is
+needed. The equity table's Issue column has a fixed width of 48 pixels, leaving room for
+the action column. Headers use `compact_financing_header_t`, which reduces the vertical
+padding of `gui_table_header_t` to one line.
+
+The equity page uses the same layout conventions as the debt page: a four-column summary
+grid, a compact table for the four rating inputs, grouped controls for the dividend policy,
+a `gui_chart_t`, a scrolled table of capital issues, and a form for issuing capital. The
+summary includes the annual policy dividend on all outstanding capital. Preset buttons use
+`button_t::box_state_automatic | button_t::flexible` with distinct background colours, and
+their pressed state is recomputed from
+`finance_t::get_dividend_policy()` in `loan_frame_t::update_policy_buttons`, matching the
+term buttons on the debt page. `update_policy_buttons` disables the preset buttons when
+the company has no outside capital and enables them once an issue exists. The payout-target
+label carries a `(%)` suffix, and its tooltip states the trade-off between current dividends,
+retained cash and the future dividend record. `displayed_policy` holds the locally chosen
+values while `policy_change_pending` is set; `loan_frame_t::draw` adopts the applied policy
+from `finance_t` once the queued command has executed, so the controls keep the value that
+the player selected.
+
+Both charts have toggles: `chart_toggles[]` for secured debt, interest and repaid principal,
+and `equity_chart_toggles[]` for dividends paid and capital issued. The curve identifiers
+are stored in `chart_curve_ids[]` and `equity_curve_ids[]`. `loan_frame_t::update_chart_toggles`
+calls `gui_chart_t::show_curve` or `gui_chart_t::hide_curve` from the matching visibility
+flags. The summary values, rating inputs, policy controls, chart toggles, table headers,
+row buttons and issue forms carry tooltips through `gui_component_t::set_tooltip` or the
+overloads on the individual component classes.
+
+`loan_frame_t::get_inflation_adjusted_default` indexes a base amount of 100,000 SimuCredits
+through the `general` price series and rounds it to the nearest hundred thousand. The borrowing
+amount and the new-capital amount start from this value, and `loan_frame_t::draw` moves the
+value with the month change while the displayed value still equals the previous default.
+Dates in both tables use `translator::get_month_name` followed by the year.
+
+The issue, buy-back and policy controls commit through `TOOL_CHANGE_PLAYER`; they never
+alter the finance object from the interface thread.
 
 ## Charts
 

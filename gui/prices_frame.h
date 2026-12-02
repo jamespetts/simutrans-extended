@@ -38,7 +38,7 @@ public:
 
 private:
 	enum series_kind_t { sk_index, sk_rate, sk_fuel, sk_staff, MAX_KINDS };
-	enum rate_id_t { rate_base = 0, rate_overdraft, rate_tax };
+	enum rate_id_t { rate_base = 0, rate_overdraft, rate_tax, rate_required_yield };
 
 	struct series_t {
 		series_kind_t kind;

@@ -3458,6 +3458,14 @@ karte_t::karte_t() :
 
 	msg = new message_t();
 	second_hand_market = new second_hand_market_t();
+	market_appetite = 100;
+	market_year_index = 0;
+	market_appetite_assessment_month = -1;
+	for (uint8 i = 0; i < 5; i++)
+	{
+		market_failures[i] = 0;
+		market_equity_raised[i] = 0;
+	}
 	cached_size.x = 0;
 	cached_size.y = 0;
 
@@ -5040,6 +5048,116 @@ inline sint32 get_population(stadt_t const* const c)
 }
 
 
+sint64 karte_t::get_total_equity_raised() const
+{
+	sint64 total = 0;
+	for (uint8 i = 0; i < 5; i++)
+	{
+		total += market_equity_raised[i];
+	}
+	return total;
+}
+
+
+uint8 karte_t::get_peer_rating_input(player_t *exclude) const
+{
+	sint64 total = 0;
+	uint8 count = 0;
+	for (uint i = 0; i < MAX_PLAYER_COUNT; i++)
+	{
+		player_t *player = players[i];
+		if (player == NULL || player == exclude || player->is_public_service())
+		{
+			continue;
+		}
+		const finance_t *finance = player->get_finance();
+		if (finance->get_history_veh_year(TT_ALL, 1, ATV_REVENUE) <= 0)
+		{
+			continue;
+		}
+		total += finance->get_rating_return_input();
+		count++;
+	}
+	if (count == 0)
+	{
+		return 100;
+	}
+	const sint64 average = (total * 100) / count;
+	const sint64 own = exclude->get_finance()->get_rating_return_input();
+	if (average <= 0 || own <= 0)
+	{
+		return 100;
+	}
+	sint64 relative = (own * 100) / average;
+	if (relative > 100) { relative = 100; }
+	return (uint8)relative;
+}
+
+
+void karte_t::update_market_appetite()
+{
+	if (last_month != 0)
+	{
+		return;
+	}
+
+	uint8 active_companies = 0;
+	uint8 failures = 0;
+	sint64 return_sum = 0;
+	sint64 dividend_sum = 0;
+	sint64 capital_sum = 0;
+	for (uint i = 0; i < MAX_PLAYER_COUNT; i++)
+	{
+		player_t *player = players[i];
+		if (player == NULL || player->is_public_service())
+		{
+			continue;
+		}
+		finance_t *finance = player->get_finance();
+		const bool operating = finance->get_history_veh_year(TT_ALL, 1, ATV_REVENUE) > 0;
+		if (!operating)
+		{
+			continue;
+		}
+		active_companies++;
+		if (player->check_solvency() != player_t::solvent)
+		{
+			failures++;
+		}
+		return_sum += finance->get_rating_return_input();
+		dividend_sum += finance->get_rating_dividend_input();
+		capital_sum += finance->get_founders_stake() + finance->get_outside_equity();
+	}
+
+	market_failures[market_year_index] = failures;
+	if (active_companies < settings.get_market_appetite_min_companies() || capital_sum <= 0)
+	{
+		// Too few companies for a stable market signal.
+		return;
+	}
+
+	sint64 failure_count = 0;
+	for (uint8 i = 0; i < 5; i++)
+	{
+		failure_count += market_failures[i];
+	}
+	const sint64 return_average = return_sum / active_companies;
+	const sint64 dividend_average = dividend_sum / active_companies;
+	const sint64 failure_rate = (failure_count * 100) / active_companies;
+	const sint64 saturation = (get_total_equity_raised() * 100) / capital_sum;
+
+	sint64 appetite = 100
+		+ (settings.get_market_appetite_coefficient(0) * (return_average - 100)
+			+ settings.get_market_appetite_coefficient(1) * (dividend_average - 50)
+			- settings.get_market_appetite_coefficient(2) * failure_rate
+			- settings.get_market_appetite_coefficient(3) * saturation) / 100;
+	if (appetite < 0) { appetite = 0; }
+	if (appetite > 200) { appetite = 200; }
+	market_appetite = (uint8)appetite;
+	market_appetite_assessment_month = current_month;
+}
+
+
 void karte_t::new_month()
 {
 	update_history();
@@ -5058,6 +5176,11 @@ void karte_t::new_month()
 	last_month ++;
 	if( last_month > 11 ) {
 		last_month = 0;
+
+		// The five-year equity rings advance with the calendar year.
+		market_year_index = (market_year_index + 1) % 5;
+		market_failures[market_year_index] = 0;
+		market_equity_raised[market_year_index] = 0;
 
 		if( current_month > DEFAULT_RETIRE_DATE * 12 ) {
 			// switch off timeline after 2999, since everything retires
@@ -5095,6 +5218,11 @@ void karte_t::new_month()
 			}
 		}
 	}
+	if (last_month == 0)
+	{
+		update_market_appetite();
+	}
+
 	// update the window
 	ki_kontroll_t* playerwin = (ki_kontroll_t*)win_get_magic(magic_ki_kontroll_t);
 	if(  playerwin  ) {
@@ -9640,6 +9768,22 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 	second_hand_market->rdwr(file);
 	DBG_MESSAGE("karte_t::rdwr_gamestate()", "rdwr second-hand market");
 
+	if (file->is_version_ex_atleast(15, 28))
+	{
+		file->rdwr_byte(market_appetite);
+		file->rdwr_byte(market_year_index);
+		file->rdwr_long(market_appetite_assessment_month);
+		for (uint8 i = 0; i < 5; i++)
+		{
+			file->rdwr_byte(market_failures[i]);
+			file->rdwr_longlong(market_equity_raised[i]);
+		}
+	}
+	else if (file->is_loading())
+	{
+		// Constructor defaults apply: neutral appetite and empty five-year rings.
+	}
+
 	if (file->is_loading()) {
 		// load linemanagement status (and lines)
 		// @author hsiegeln
@@ -13413,7 +13557,13 @@ void karte_t::prices_rdwr(loadsave_t* file)
 		return;
 	}
 
-	for (uint8 i = 0; i < MAX_PRICE_TYPE; i++)
+	// A save written before the required-yield series was added holds one
+	// fewer block. Reading that block from the following data would corrupt
+	// the stream, so both directions use the count of the saved version.
+	const uint8 max_price_type = file->is_version_ex_atleast(15, 28)
+		? (uint8)MAX_PRICE_TYPE
+		: (uint8)price_type::base_rate + 1;
+	for (uint8 i = 0; i < max_price_type; i++)
 	{
 		if (file->is_saving())
 		{

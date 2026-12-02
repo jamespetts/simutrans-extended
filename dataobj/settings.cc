@@ -457,6 +457,38 @@ settings_t::settings_t() :
 	minimum_loan_limit = 20000000;
 	allow_term_loans = true;
 
+	// Equity settings. The prior anchors and the rating and appetite weights
+	// are the provisional values in the equity finance specification.
+	const sint16 prior_years[13] = { 1750, 1825, 1830, 1845, 1850, 1870, 1914, 1923, 1939, 1960, 1980, 2000, 2050 };
+	const sint64 prior_values[13] = { 14, 49, 56, 70, 56, 42, 35, 28, 21, 14, 7, 4, 3 };
+	for (uint8 i = 0; i < 13; i++)
+	{
+		share_list_prior[i].year = prior_years[i];
+		share_list_prior[i].money = prior_values[i];
+		share_list_prior[i].interpol = true;
+	}
+	share_list_prior[13].year = 0;
+	share_list_prior[13].money = 0;
+	share_list_prior[13].interpol = false;
+	share_list_prior_count = 13;
+
+	equity_required_yield_premium_bp = 200;
+	equity_multiple_percent = 200;
+	minimum_equity_limit = 0;
+	const uint8 rating_weights[4] = { 40, 20, 20, 20 };
+	for (uint8 i = 0; i < 4; i++)
+	{
+		equity_rating_weight[i] = rating_weights[i];
+	}
+	const sint16 appetite_coefficients[4] = { 20, 10, 50, 10 };
+	for (uint8 i = 0; i < 4; i++)
+	{
+		market_appetite_coefficient[i] = appetite_coefficients[i];
+	}
+	market_appetite_min_companies = 3;
+	statutory_dividend_cap_percent = 0;
+	statutory_dividend_cap_end_year = 0;
+
 	// Round-trip efficiencies used to derive the electricity-based running cost of
 	// battery and fuel-cell traction (see config/fuel.tab).
 	battery_round_trip_efficiency = 85;
@@ -2112,6 +2144,38 @@ void settings_t::rdwr(loadsave_t *file)
 			file->rdwr_bool(allow_term_loans);
 		}
 
+		if (file->is_version_ex_atleast(15, 28))
+		{
+			file->rdwr_longlong(minimum_equity_limit);
+			file->rdwr_short(equity_required_yield_premium_bp);
+			file->rdwr_short(equity_multiple_percent);
+			for (uint8 i = 0; i < 4; i++)
+			{
+				file->rdwr_byte(equity_rating_weight[i]);
+				file->rdwr_short(market_appetite_coefficient[i]);
+			}
+			file->rdwr_byte(market_appetite_min_companies);
+			file->rdwr_short(statutory_dividend_cap_percent);
+			file->rdwr_short(statutory_dividend_cap_end_year);
+
+			file->rdwr_byte(share_list_prior_count);
+			if (file->is_loading() && share_list_prior_count > MAX_SHARE_LIST_PRIOR)
+			{
+				share_list_prior_count = MAX_SHARE_LIST_PRIOR;
+			}
+			for (uint8 i = 0; i < MAX_SHARE_LIST_PRIOR; i++)
+			{
+				file->rdwr_short(share_list_prior[i].year);
+				file->rdwr_longlong(share_list_prior[i].money);
+				file->rdwr_bool(share_list_prior[i].interpol);
+			}
+		}
+		else if (file->is_loading())
+		{
+			// The constructor and the pakset settings file have already set
+			// defaults; an older savegame has no persisted values to override.
+		}
+
 		if (file->is_version_ex_atleast(15, 20))
 		{
 			file->rdwr_byte(citycar_fill_mode);
@@ -2679,6 +2743,38 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 		}
 	}
 
+	// The share-list prior is a year/value series. Every anchor interpolates
+	// linearly to the next one; no interpolation flag is needed in simuconf.
+	share_list_prior_count = 0;
+	for (int i = 0; i < MAX_SHARE_LIST_PRIOR; i++)
+	{
+		char name[64];
+		sprintf(name, "share_list_prior[%i]", i);
+		sint64 *values = contents.get_sint64s(name);
+		if (values[0] >= 2 && values[0] <= 3)
+		{
+			sint16 year = (sint16)values[1];
+			sint64 multiple = values[2] > 0 ? values[2] : 0;
+			uint8 position = 0;
+			while (position < share_list_prior_count && share_list_prior[position].year < year)
+			{
+				position++;
+			}
+			for (int k = share_list_prior_count; k > position && k < MAX_SHARE_LIST_PRIOR; k--)
+			{
+				share_list_prior[k] = share_list_prior[k - 1];
+			}
+			share_list_prior[position].year = year;
+			share_list_prior[position].money = multiple;
+			share_list_prior[position].interpol = true;
+			if (share_list_prior_count < MAX_SHARE_LIST_PRIOR)
+			{
+				share_list_prior_count++;
+			}
+		}
+		delete[] values;
+	}
+
 	// player stuff
 	remove_dummy_player_months = contents.get_int_clamped( "remove_dummy_player_months", remove_dummy_player_months, 0, MAX_PLAYER_HISTORY_YEARS*12 );
 	// .. read twice: old and correct spelling
@@ -3058,6 +3154,22 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	maximum_secured_gearing_percent = (sint16)contents.get_int("maximum_secured_gearing", maximum_secured_gearing_percent);
 	minimum_loan_limit = contents.get_int64("minimum_loan_limit", minimum_loan_limit);
 	allow_term_loans = contents.get_int("allow_term_loans", allow_term_loans) != 0;
+
+	equity_required_yield_premium_bp = (sint16)contents.get_int("equity_required_yield_premium", equity_required_yield_premium_bp);
+	equity_multiple_percent = (sint16)contents.get_int("equity_multiple", equity_multiple_percent);
+	if (equity_multiple_percent < 0) { equity_multiple_percent = 0; }
+	minimum_equity_limit = contents.get_int64("minimum_equity_limit", minimum_equity_limit);
+	for (uint8 i = 0; i < 4; i++)
+	{
+		char name[64];
+		sprintf(name, "equity_rating_weight[%i]", i);
+		equity_rating_weight[i] = (uint8)contents.get_int(name, equity_rating_weight[i]);
+		sprintf(name, "market_appetite_coefficient[%i]", i);
+		market_appetite_coefficient[i] = (sint16)contents.get_int(name, market_appetite_coefficient[i]);
+	}
+	market_appetite_min_companies = (uint8)contents.get_int("market_appetite_min_companies", market_appetite_min_companies);
+	statutory_dividend_cap_percent = (sint16)contents.get_int("statutory_dividend_cap_percent", statutory_dividend_cap_percent);
+	statutory_dividend_cap_end_year = (sint16)contents.get_int("statutory_dividend_cap_end_year", statutory_dividend_cap_end_year);
 
 	// Reversing settings
 	// @author: jamespetts
@@ -3664,6 +3776,33 @@ sint64 settings_t::get_starting_money(sint16 const year) const
 		}
 
 	}
+}
+
+
+sint64 settings_t::get_share_list_prior(sint16 year) const
+{
+	if (share_list_prior_count == 0)
+	{
+		return 1;
+	}
+	if (year <= share_list_prior[0].year)
+	{
+		return share_list_prior[0].money;
+	}
+	for (uint8 i = 1; i < share_list_prior_count; i++)
+	{
+		if (year <= share_list_prior[i].year)
+		{
+			const sint16 span = share_list_prior[i].year - share_list_prior[i - 1].year;
+			if (span <= 0)
+			{
+				return share_list_prior[i].money;
+			}
+			return share_list_prior[i - 1].money
+				+ ((share_list_prior[i].money - share_list_prior[i - 1].money) * (year - share_list_prior[i - 1].year)) / span;
+		}
+	}
+	return share_list_prior[share_list_prior_count - 1].money;
 }
 
 

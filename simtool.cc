@@ -11983,6 +11983,77 @@ bool tool_change_player_t::init( player_t *player_in)
 			}
 			break;
 		}
+
+		case 'q': // Issue outside capital: q,<player>,<amount>
+		{
+			sint64 amount = 0;
+			if (player && player == player_in && sscanf(p, "%c,%i,%lld", &tool, &id, &amount) == 3)
+			{
+				const char *err = NULL;
+				if (player->is_locked())
+				{
+					err = translator::translate("You are not logged in as this company.");
+				}
+				else
+				{
+					err = player->get_finance()->issue_equity(amount);
+				}
+				if (err != NULL)
+				{
+					message.printf("%s", err);
+					welt->get_message()->add_message(message, koord::invalid, message_t::problems, color_idx_to_rgb(player->get_player_color1() + env_t::gui_player_color_dark));
+				}
+			}
+			break;
+		}
+
+		case 'x': // Buy back outside capital: x,<player>,<instrument>
+		{
+			int instrument = 0;
+			if (player && player == player_in && sscanf(p, "%c,%i,%i", &tool, &id, &instrument) == 3)
+			{
+				const char *err = NULL;
+				if (player->is_locked())
+				{
+					err = translator::translate("You are not logged in as this company.");
+				}
+				else
+				{
+					err = player->get_finance()->buy_back_equity((uint32)instrument);
+				}
+				if (err != NULL)
+				{
+					message.printf("%s", err);
+					welt->get_message()->add_message(message, koord::invalid, message_t::problems, color_idx_to_rgb(player->get_player_color1() + env_t::gui_player_color_dark));
+				}
+			}
+			break;
+		}
+
+		case 'd': // Set dividend policy: d,<player>,<payout>,<reserve>,<rule>
+		{
+			int payout = 0;
+			int reserve = 0;
+			int rule = 0;
+			if (player && player == player_in && sscanf(p, "%c,%i,%i,%i,%i", &tool, &id, &payout, &reserve, &rule) == 5)
+			{
+				const char *err = NULL;
+				if (player->is_locked())
+				{
+					err = translator::translate("You are not logged in as this company.");
+				}
+				else
+				{
+					err = player->get_finance()->set_dividend_policy((uint8)payout, (uint8)reserve, (uint8)rule);
+				}
+				if (err != NULL)
+				{
+					message.printf("%s", err);
+					welt->get_message()->add_message(message, koord::invalid, message_t::problems, color_idx_to_rgb(player->get_player_color1() + env_t::gui_player_color_dark));
+				}
+			}
+			break;
+		}
 	}
 
 	// update the window

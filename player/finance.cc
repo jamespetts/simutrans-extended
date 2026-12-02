@@ -10,10 +10,14 @@
 #include "../utils/float32e8_t.h"
 #include "../simworld.h"
 #include "../descriptor/building_desc.h"
+#include "../boden/wege/weg.h"
 #include "../dataobj/loadsave.h"
 #include "../dataobj/scenario.h"
 #include "../dataobj/translator.h"
 #include "simplay.h"
+#include "../simconvoi.h"
+#include "../simdepot.h"
+#include "../vehicle/vehicle.h"
 
 #include "finance.h"
 #include "../dataobj/settings.h"
@@ -95,6 +99,22 @@ finance_t::finance_t(player_t * _player, karte_t * _world) :
 	credit_rating = CREDIT_RATING_BB;
 	// Negative means "not assessed yet"; month zero is a valid month.
 	credit_assessment_month = -1;
+
+	next_equity_id = 1;
+	retained_earnings = 0;
+	dividend_policy = dividend_policy_t();
+	market_rating = 100;
+	rating_return_input = 100;
+	rating_dividend_input = 100;
+	rating_asset_input = 100;
+	rating_peer_input = 100;
+	rating_assessment_month = -1;
+	founding_year = world->get_last_year();
+	for (int i = 0; i < MAX_PLAYER_HISTORY_YEARS; i++)
+	{
+		dividend_expected[i] = 0;
+		outside_capital_by_year[i] = 0;
+	}
 
 	// for(int i=0; i<TT_MAX_VEH; ++i){
 	//	vehicle_maintenance[i] = 0;
@@ -286,6 +306,9 @@ void finance_t::new_month()
 	// update the pooled asset values and the tax allowance
 	depreciate_assets_monthly();
 	book_tax_allowance_monthly();
+
+	// The ordinary dividend is paid after interest, tax and fixed charges.
+	book_dividend_monthly();
 }
 
 void finance_t::depreciate_assets_monthly()
@@ -994,6 +1017,445 @@ void finance_t::assume_loans(finance_t const *other)
 	}
 }
 
+sint64 finance_t::get_outside_equity() const
+{
+	sint64 total = 0;
+	for (uint32 i = 0; i < equity_capital.get_count(); i++)
+	{
+		total += equity_capital[i].capital;
+	}
+	return total;
+}
+
+
+sint32 finance_t::get_base_required_yield_bp() const
+{
+	if (karte_t::is_price_type_defined(price_type::required_yield))
+	{
+		const sint32 percent = (sint32)world->get_inflation_adjusted_price(
+			world->get_timeline_year_month(), 100, price_type::required_yield);
+		if (percent > 0)
+		{
+			return percent * 100;
+		}
+	}
+	// Paksets without a required-yield series pay the base rate plus the
+	// configured premium. The general price index is an inflation multiplier,
+	// not a yield, so it must not be used as the fallback here.
+	const sint32 base_rate_percent = (sint32)world->get_inflation_adjusted_price(
+		world->get_timeline_year_month(), 100, price_type::base_rate);
+	const sint32 yield_bp = base_rate_percent * 100 + world->get_settings().get_equity_required_yield_premium_bp();
+	return yield_bp > 0 ? yield_bp : 0;
+}
+
+
+sint32 finance_t::get_issue_required_yield_bp() const
+{
+	if (market_rating < 50)
+	{
+		return 0;
+	}
+	sint32 appetite = world->get_market_appetite();
+	if (appetite < 1)
+	{
+		appetite = 1;
+	}
+	const sint32 yield_bp = (get_base_required_yield_bp() * (300 - 2 * (sint32)market_rating)) / appetite;
+	return yield_bp > 0 ? yield_bp : 0;
+}
+
+
+sint32 finance_t::get_weighted_required_yield_bp() const
+{
+	const sint64 capital = get_outside_equity();
+	if (capital <= 0)
+	{
+		return get_base_required_yield_bp();
+	}
+	sint64 weighted = 0;
+	for (uint32 i = 0; i < equity_capital.get_count(); i++)
+	{
+		weighted += equity_capital[i].capital * (sint64)equity_capital[i].yield_bp;
+	}
+	return (sint32)(weighted / capital);
+}
+
+
+sint64 finance_t::get_equity_facility() const
+{
+	const settings_t &settings = world->get_settings();
+	const sint64 minimum = world->get_inflation_adjusted_price(
+		world->get_timeline_year_month(), settings.get_minimum_equity_limit(), general);
+	const sint64 appetite = world->get_market_appetite();
+	const sint64 initial = (get_founders_stake() * settings.get_share_list_prior(founding_year) * appetite) / 100ll;
+	const sint64 asset_facility = (get_credit_asset_value() * (sint64)settings.get_equity_multiple_percent()) / 100ll;
+	const sint64 base = std::max(minimum, std::max(initial, asset_facility));
+	return (base * (sint64)market_rating * appetite) / 10000ll;
+}
+
+
+sint64 finance_t::get_available_equity() const
+{
+	const sint64 available = get_equity_facility() - get_outside_equity();
+	return available > 0 ? available : 0;
+}
+
+
+sint64 finance_t::get_monthly_dividend_target() const
+{
+	sint64 target = 0;
+	for (uint32 i = 0; i < equity_capital.get_count(); i++)
+	{
+		target += equity_capital[i].get_monthly_dividend(dividend_policy.payout_target_percent);
+	}
+	return target;
+}
+
+
+sint64 finance_t::get_dividend_reserve_floor() const
+{
+	sint64 fixed_charges = 0;
+	for (uint32 i = 0; i < loans.get_count(); i++)
+	{
+		fixed_charges += loans[i].get_interest_for_month();
+	}
+	return (fixed_charges * (sint64)dividend_policy.reserve_floor_months);
+}
+
+
+sint64 finance_t::get_buyback_price(const equity_t &issue) const
+{
+	// The price is the present value of the perpetual dividend: the annual
+	// policy dividend divided by the current required yield. A lower yield on
+	// new capital makes an older, higher-yielding issue worth more than par.
+	const sint32 current_yield = get_issue_required_yield_bp();
+	const sint64 annual_dividend = issue.get_annual_dividend(dividend_policy.payout_target_percent);
+	if (current_yield <= 0)
+	{
+		return issue.capital;
+	}
+	const sint64 present_value = (annual_dividend * 10000ll) / (sint64)current_yield;
+	return std::max(issue.capital, present_value);
+}
+
+
+char const *finance_t::issue_equity(sint64 amount)
+{
+	if (player->check_solvency() != player_t::solvent)
+	{
+		return "A company in administration or liquidation cannot issue new capital.";
+	}
+	if (amount <= 0)
+	{
+		return "Enter an amount greater than zero.";
+	}
+	if (market_rating < 50)
+	{
+		return "The market rating is too low to issue new capital.";
+	}
+	if (world->get_market_appetite() == 0)
+	{
+		return "The market is not funding new transport companies.";
+	}
+	if (amount > get_available_equity())
+	{
+		return "That would exceed the equity facility.";
+	}
+	const sint32 yield_bp = get_issue_required_yield_bp();
+	if (yield_bp <= 0)
+	{
+		return "No price is available for new capital.";
+	}
+
+	equity_capital.append(equity_t(next_equity_id++, world->get_current_month(), amount, yield_bp));
+	book_equity_capital_received(amount);
+	world->book_equity_raised(amount);
+	return NULL;
+}
+
+
+char const *finance_t::buy_back_equity(uint32 id)
+{
+	if (player->check_solvency() != player_t::solvent)
+	{
+		return "A company in administration or liquidation cannot buy back capital.";
+	}
+	uint32 index = 0;
+	while (index < equity_capital.get_count() && equity_capital[index].id != id)
+	{
+		index++;
+	}
+	if (index >= equity_capital.get_count())
+	{
+		return "Select an issue to buy back.";
+	}
+	const sint64 price = get_buyback_price(equity_capital[index]);
+	if (account_balance < price)
+	{
+		return "The company cannot afford to buy back this capital.";
+	}
+	book_equity_buyback(-price);
+	equity_capital.remove_at(index);
+	return NULL;
+}
+
+
+char const *finance_t::set_dividend_policy(uint8 payout_target, uint8 reserve_floor, uint8 shortfall_rule)
+{
+	if (payout_target > 150 || reserve_floor > 24 || shortfall_rule > EQUITY_SHORTFALL_CUT_FIRST)
+	{
+		return "The selected dividend policy is outside the permitted range.";
+	}
+	dividend_policy = dividend_policy_t(payout_target, reserve_floor, shortfall_rule);
+	return NULL;
+}
+
+
+void finance_t::book_dividend_monthly()
+{
+	calc_finance_history();
+
+	// Profit after interest and tax includes the current month's capital
+	// expenditure because ATV_PROFIT is booked net of it.
+	const sint64 profit = veh_month[TT_ALL][0][ATV_PROFIT] + com_month[0][ATC_TAX];
+	retained_earnings += profit;
+
+	const sint64 capital = get_outside_equity();
+	outside_capital_by_year[0] = capital;
+	if (capital <= 0)
+	{
+		dividend_expected[0] = 0;
+		return;
+	}
+
+	const sint64 target = get_monthly_dividend_target();
+	const settings_t &settings = world->get_settings();
+	sint64 cap = 0;
+	if (settings.get_statutory_dividend_cap_percent() > 0
+		&& world->get_last_year() <= settings.get_statutory_dividend_cap_end_year())
+	{
+		cap = (capital * (sint64)settings.get_statutory_dividend_cap_percent()) / 1200ll;
+	}
+
+	sint64 expected = std::min(target, retained_earnings > 0 ? retained_earnings : 0);
+	if (cap > 0)
+	{
+		expected = std::min(expected, cap);
+	}
+	dividend_expected[0] += expected;
+
+	if (player->check_solvency() != player_t::solvent || expected <= 0)
+	{
+		// A missed dividend while insolvent is unavoidable and does not lower
+		// the dividend record. The reserve is preserved.
+		return;
+	}
+
+	sint64 available = std::min(retained_earnings, account_balance);
+	if (dividend_policy.shortfall_rule == EQUITY_SHORTFALL_DRAW_RESERVE)
+	{
+		available = std::min(available, account_balance - get_dividend_reserve_floor());
+	}
+	if (available < 0)
+	{
+		available = 0;
+	}
+	sint64 dividend = std::min(target, available);
+	if (cap > 0)
+	{
+		dividend = std::min(dividend, cap);
+	}
+	if (dividend > 0)
+	{
+		book_ordinary_dividend(-dividend);
+		retained_earnings -= dividend;
+	}
+}
+
+
+uint8 finance_t::get_asset_condition_input() const
+{
+	if (world->get_settings().get_simplified_maintenance())
+	{
+		return 100;
+	}
+
+	sint64 fleet_value = 0;
+	sint64 fleet_ok = 0;
+	for (convoihandle_t const cnv : world->convoys())
+	{
+		if (cnv->get_owner() != player)
+		{
+			continue;
+		}
+		for (uint16 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			vehicle_t *const veh = cnv->get_vehicle(i);
+			if (veh == NULL || veh->get_owner() != player || veh->get_is_mothballed())
+			{
+				continue;
+			}
+			const sint64 value = veh->calc_sale_value();
+			fleet_value += value;
+			if (!veh->is_overhaul_due() && !veh->is_maintenance_needed())
+			{
+				fleet_ok += value;
+			}
+		}
+	}
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner_nr() != player->get_player_nr())
+		{
+			continue;
+		}
+		for (vehicle_t *const veh : depot->get_vehicle_list())
+		{
+			if (veh == NULL || veh->get_is_mothballed())
+			{
+				continue;
+			}
+			const sint64 value = veh->calc_sale_value();
+			fleet_value += value;
+			if (!veh->is_overhaul_due() && !veh->is_maintenance_needed())
+			{
+				fleet_ok += value;
+			}
+		}
+	}
+	if (second_hand_market_t *market = world->get_second_hand_market())
+	{
+		for (second_hand_listing_t *const listing : market->get_listings())
+		{
+			if (listing->seller_nr != player->get_player_nr() || listing->vehicle == NULL)
+			{
+				continue;
+			}
+			vehicle_t *const veh = listing->vehicle;
+			const sint64 value = veh->calc_sale_value();
+			fleet_value += value;
+			if (!veh->is_overhaul_due() && !veh->is_maintenance_needed())
+			{
+				fleet_ok += value;
+			}
+		}
+	}
+
+	sint64 ways = 0;
+	sint64 ways_ok = 0;
+	for (weg_t *const w : weg_t::get_alle_wege())
+	{
+		if (w->get_owner_nr() != player->get_player_nr() || w->get_desc()->is_mothballed())
+		{
+			continue;
+		}
+		ways++;
+		if (!w->is_degraded())
+		{
+			ways_ok++;
+		}
+	}
+
+	sint64 total = fleet_value + ways;
+	sint64 sound = fleet_ok + ways_ok;
+	if (total <= 0)
+	{
+		return 100;
+	}
+	sint64 score = (sound * 100) / total;
+	if (score < 0) { score = 0; }
+	if (score > 100) { score = 100; }
+	return (uint8)score;
+}
+
+
+void finance_t::update_market_rating(uint8 peer_input)
+{
+	const settings_t &settings = world->get_settings();
+	if (world->get_last_year() - founding_year < 1)
+	{
+		// A company without a completed year has no record to assess.
+		market_rating = 100;
+		rating_return_input = 100;
+		rating_dividend_input = 100;
+		rating_asset_input = 100;
+		rating_peer_input = 100;
+		rating_assessment_month = world->get_current_month();
+		return;
+	}
+
+	calc_finance_history();
+
+	sint64 profit = 0;
+	for (int year = 1; year <= 5; year++)
+	{
+		profit += veh_year[TT_ALL][year][ATV_OPERATING_PROFIT];
+	}
+	const sint64 capital = get_credit_asset_value() + (account_balance > 0 ? account_balance : 0);
+	const sint32 wacc = get_weighted_required_yield_bp();
+	sint64 return_score = 100;
+	if (capital > 0 && wacc > 0 && profit > 0)
+	{
+		return_score = (profit * 1000000ll) / (5ll * capital * (sint64)wacc);
+	}
+	else if (capital > 0 && wacc > 0)
+	{
+		return_score = 0;
+	}
+	if (return_score < 0) { return_score = 0; }
+	if (return_score > 100) { return_score = 100; }
+	rating_return_input = (uint8)return_score;
+
+	sint64 weighted_record = 0;
+	sint64 record_weight = 0;
+	for (int year = 1; year <= 5; year++)
+	{
+		const sint64 expected = dividend_expected[year];
+		const sint64 actual = -com_year[year][ATC_ORDINARY_DIVIDEND];
+		const sint64 weight = outside_capital_by_year[year];
+		if (expected <= 0 || weight <= 0)
+		{
+			continue;
+		}
+		sint64 ratio = (actual * 100) / expected;
+		if (ratio < 0) { ratio = 0; }
+		if (ratio > 100) { ratio = 100; }
+		weighted_record += ratio * weight;
+		record_weight += weight;
+	}
+	rating_dividend_input = record_weight > 0 ? (uint8)(weighted_record / record_weight) : 100;
+	rating_asset_input = get_asset_condition_input();
+	rating_peer_input = peer_input > 100 ? 100 : peer_input;
+
+	const uint8 weights[4] = {
+		settings.get_equity_rating_weight(0),
+		settings.get_equity_rating_weight(1),
+		settings.get_equity_rating_weight(2),
+		settings.get_equity_rating_weight(3)
+	};
+	const sint32 total_weight = weights[0] + weights[1] + weights[2] + weights[3];
+	if (total_weight > 0)
+	{
+		sint64 rating = (sint64)rating_return_input * weights[0]
+			+ (sint64)rating_dividend_input * weights[1]
+			+ (sint64)rating_asset_input * weights[2]
+			+ (sint64)rating_peer_input * weights[3];
+		rating /= total_weight;
+		if (rating < 0) { rating = 0; }
+		if (rating > 100) { rating = 100; }
+		market_rating = (uint8)rating;
+	}
+	rating_assessment_month = world->get_current_month();
+}
+
+
+void finance_t::clear_equity()
+{
+	equity_capital.clear();
+	dividend_expected[0] = 0;
+}
+
+
 /* most recent savegame version: now with detailed finance statistics by type of transport */
 void finance_t::rdwr(loadsave_t *file)
 {
@@ -1146,6 +1608,49 @@ void finance_t::rdwr(loadsave_t *file)
 		{
 			credit_rating = CREDIT_RATING_C;
 		}
+
+		if (file->is_version_ex_atleast(15, 28))
+		{
+			uint32 equity_count = equity_capital.get_count();
+			file->rdwr_long(equity_count);
+			if (file->is_loading())
+			{
+				equity_capital.clear();
+				for (uint32 i = 0; i < equity_count; i++)
+				{
+					equity_t issue;
+					issue.rdwr(file);
+					equity_capital.append(issue);
+				}
+			}
+			else
+			{
+				for (uint32 i = 0; i < equity_count; i++)
+				{
+					equity_capital[i].rdwr(file);
+				}
+			}
+
+			file->rdwr_long(next_equity_id);
+			file->rdwr_longlong(retained_earnings);
+			dividend_policy.rdwr(file);
+			file->rdwr_byte(market_rating);
+			file->rdwr_byte(rating_return_input);
+			file->rdwr_byte(rating_dividend_input);
+			file->rdwr_byte(rating_asset_input);
+			file->rdwr_byte(rating_peer_input);
+			file->rdwr_long(rating_assessment_month);
+			file->rdwr_long(founding_year);
+			for (int i = 0; i < MAX_PLAYER_HISTORY_YEARS; i++)
+			{
+				file->rdwr_longlong(dividend_expected[i]);
+				file->rdwr_longlong(outside_capital_by_year[i]);
+			}
+			if (file->is_loading() && market_rating > 100)
+			{
+				market_rating = 100;
+			}
+		}
 	}
 	else if (file->is_loading())
 	{
@@ -1210,6 +1715,13 @@ void finance_t::roll_history_year()
 			com_year[0][i] = 0;
 		}
 	}
+	for (int i = MAX_PLAYER_HISTORY_YEARS - 1; i > 0; i--)
+	{
+		dividend_expected[i] = dividend_expected[i - 1];
+		outside_capital_by_year[i] = outside_capital_by_year[i - 1];
+	}
+	dividend_expected[0] = 0;
+	outside_capital_by_year[0] = 0;
 	// vehicles
 	for(int tt=0; tt<TT_MAX; ++tt){
 		for (int i=MAX_PLAYER_HISTORY_YEARS-1; i>0; i--) {

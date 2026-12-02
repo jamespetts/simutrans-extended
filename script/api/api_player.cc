@@ -523,6 +523,38 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 	 */
 	register_method(vm, &finance_t::get_credit_asset_value, "get_asset_value");
 	/**
+	 * Returns the total capital contributed by outside shareholders [in 1/100 cr].
+	 */
+	register_method(vm, &finance_t::get_outside_equity, "get_outside_equity");
+	/**
+	 * Returns the number of outside capital issues outstanding.
+	 */
+	register_method(vm, &finance_t::get_equity_count, "get_equity_count");
+	/**
+	 * Returns the market rating from 0 to 100.
+	 */
+	register_method(vm, &finance_t::get_market_rating, "get_market_rating");
+	/**
+	 * Returns the shared market appetite from 0 to 200, with 100 neutral.
+	 */
+	register_method(vm, &finance_t::get_market_appetite, "get_market_appetite");
+	/**
+	 * Returns the payout target as a percentage of the weighted required yield.
+	 */
+	register_method(vm, &finance_t::get_payout_target_percent, "get_payout_target");
+	/**
+	 * Returns the reserve floor in months of fixed charges.
+	 */
+	register_method(vm, &finance_t::get_reserve_floor_months, "get_reserve_floor");
+	/**
+	 * Returns the current required yield of new outside capital in basis points.
+	 */
+	register_method(vm, &finance_t::get_issue_required_yield_bp, "get_required_yield_bp");
+	/**
+	 * Returns the standing equity facility [in 1/100 cr].
+	 */
+	register_method(vm, &finance_t::get_equity_facility, "get_equity_facility");
+	/**
 	 * Returns whether the player (still) exists in the game.
 	 *
 	 * @deprecated Only available for api versions less than 120.1, see @ref get_api_version.
