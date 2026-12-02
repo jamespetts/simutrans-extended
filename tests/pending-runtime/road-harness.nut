@@ -25,6 +25,7 @@ local MID_STOP = coord3d(10, 2, 0)
 local STOP_POS = coord3d(5, 2, 0)
 local TERMINAL_ROAD_END = coord3d(7, 2, 0)
 local TERMINAL_CHOOSE_SIGN = coord3d(6, 2, 0)
+local THROUGH_CHOOSE_SIGN = coord3d(4, 2, 0)
 local REVERSE_WEST_STOP = coord3d(3, 2, 0)
 local REVERSE_EAST_STOP = coord3d(7, 2, 0)
 local REVERSE_EAST_DEPOT = coord3d(12, 2, 0)
@@ -129,6 +130,11 @@ local fixture = {
 	fast_arrival = -1,
 	// stop-release and terminal-turnover
 	holder_cleared = false,
+	// through-choose-sign
+	through_stopped = {},
+	through_loading = {},
+	through_left_stop = {},
+	through_arrived = {},
 	// reverse-through
 	reversal_seen = false,
 	reverse_westbound = false,
@@ -1827,6 +1833,130 @@ function observe_terminal_choose_sign()
 }
 
 
+// A choose sign before a through stop: each convoy must reserve the stop's
+// stand at the sign, record the same stand again on arrival, pull over and
+// load. The second convoy must wait at the sign while the first holds the
+// only stand in their direction, then take the released stand.
+function setup_through_choose_sign(pl)
+{
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	if (!check(road != null, "no flat road is available"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, DEPOT_POS, TERMINAL_ROAD_END, road, true), "build the through-stop road"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, STOP_POS), "build the through stop"))
+	{
+		return false
+	}
+	if (!check(build_terminal(pl, TERMINAL_ROAD_END), "build the terminal beyond the stop"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_depot(pl, DEPOT_POS, depot_desc_for(wt_road)), "build the road depot"))
+	{
+		return false
+	}
+	fixture.depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
+	if (!check(fixture.depot != null, "the road depot was not found after building"))
+	{
+		return false
+	}
+	if (!check(build_choose_sign(pl, THROUGH_CHOOSE_SIGN), "build the choose sign before the stop"))
+	{
+		return false
+	}
+	local desc = road_vehicle_desc()
+	if (!check(desc != null, "no road vehicle is available"))
+	{
+		return false
+	}
+	for (local i = 0; i < 2; i++)
+	{
+		local cnv = make_convoy(pl, desc,
+			[make_entry_wait(STOP_POS, 171 + i, 100, 8), make_entry(TERMINAL_ROAD_END, 181 + i, 0)],
+			"through-sign convoy " + (i + 1))
+		if (cnv == null)
+		{
+			return false
+		}
+		fixture.convoys.append(cnv)
+	}
+	foreach (cnv in fixture.convoys)
+	{
+		if (!check_tool(fixture.depot.start_convoy(pl, cnv), "start a through-sign convoy"))
+		{
+			return false
+		}
+		fixture.started.append(true)
+	}
+	return true
+}
+
+
+function observe_through_choose_sign()
+{
+	local all_left = true
+	local all_arrived = true
+	foreach (cnv in fixture.convoys)
+	{
+		local slot = front_slot(cnv)
+		if (slot == null)
+		{
+			all_left = false
+			all_arrived = false
+			continue
+		}
+		if (same_pos(slot.pos, STOP_POS) && cnv.is_loading())
+		{
+			fixture.through_stopped[cnv.id] <- true
+			if (slot.stand_mask == 0 || !slot.pulled_over)
+			{
+				fail("convoy " + cnv.id + " is loading at the through stop without a recorded stand"
+					+ " (stand " + slot.stand_mask + ", pulled over " + slot.pulled_over + ")")
+				return
+			}
+			if (!(cnv.id in fixture.through_loading))
+			{
+				fixture.through_loading[cnv.id] <- true
+				print("RUNTIME CASE " + case_name + ": convoy " + cnv.id + " holds stand "
+					+ slot.stand_mask + " and is pulled over at the through stop")
+			}
+		}
+		if ((cnv.id in fixture.through_stopped) && !same_pos(slot.pos, STOP_POS) && !on_depot_tile(slot.pos))
+		{
+			fixture.through_left_stop[cnv.id] <- true
+		}
+		if (!(cnv.id in fixture.through_left_stop))
+		{
+			all_left = false
+		}
+		if (same_pos(slot.pos, TERMINAL_ROAD_END))
+		{
+			fixture.through_arrived[cnv.id] <- true
+		}
+		if (!(cnv.id in fixture.through_arrived))
+		{
+			all_arrived = false
+		}
+	}
+	if ((fixture.observations % 200) == 0)
+	{
+		print("RUNTIME CASE " + case_name + ": loading " + fixture.through_loading.len()
+			+ ", left the stop " + fixture.through_left_stop.len()
+			+ ", arrived " + fixture.through_arrived.len() + " of " + fixture.convoys.len())
+	}
+	if (all_left && all_arrived)
+	{
+		print("RUNTIME CASE " + case_name + ": both convoys held the released through-stop stand and reached the terminal")
+		pass()
+	}
+}
+
+
 function setup_stop_release(pl)
 {
 	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
@@ -2603,6 +2733,10 @@ function setup()
 	{
 		return setup_terminal_choose_sign(pl)
 	}
+	if (case_name == "through-choose-sign")
+	{
+		return setup_through_choose_sign(pl)
+	}
 	return fail("unknown road runtime case: " + case_name)
 }
 
@@ -2682,6 +2816,10 @@ function observe()
 	else if (case_name == "terminal-choose-sign")
 	{
 		observe_terminal_choose_sign()
+	}
+	else if (case_name == "through-choose-sign")
+	{
+		observe_through_choose_sign()
 	}
 }
 

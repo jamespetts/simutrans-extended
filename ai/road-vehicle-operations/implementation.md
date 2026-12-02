@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case)
+verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case); ex-15 @ 3d17bc00a7 plus working-tree through-choose-sign case (2026-12-02)
 ---
 # Road vehicle operations: implementation
 
@@ -353,7 +353,7 @@ bytes per halt tile on x64.
 ## Tests
 
 `tests/pending-runtime/road-harness.nut` and `tests/pending-runtime/road-cases/` provide the
-`road` group, run with `PENDING_RUNTIME_GROUPS=road` (or by case name). It contains seventeen
+`road` group, run with `PENDING_RUNTIME_GROUPS=road` (or by case name). It contains eighteen
 cases:
 
 - `single-run`: one convoy crosses a straight road to its destination without a false block or
@@ -425,6 +425,11 @@ cases:
   convoys must hold four different stands and all four must be loading in the same
   observation. This asserts that the stand reserved at the choose sign is recorded again on
   the halt tile and that the vehicle in stand 0 does not hold the other three behind it.
+- `through-choose-sign`: a road choose sign before a through stop and two convoys whose first
+  schedule entry is that stop. Each convoy must hold a non-zero stand mask and report itself
+  pulled over while loading at the stop, leave the stop, and reach the terminal beyond it. The
+  case asserts that the stand reserved at the choose sign is recorded again on the through-stop
+  tile; without that recording the convoy loads in the travel lane with stand mask 0.
 - `through-pass`: a vehicle waiting for a full load at a through stop holds the stop while a
   second convoy passes through the same tile in position 0.
 - `through-pass-oncoming`: an eastbound holder waits for a full load at the through stop and
@@ -455,10 +460,10 @@ scripts\run-pending-runtime-reload-tests.ps1 -CaseName save-reload-stand
   -Exe simutrans\Simutrans-Extended-Debug.exe
 ```
 
-The road group is run with the MSYS2 SDL3 build and `-nomidi -nosound -fast_forward`. Twelve of
-the seventeen cases pass, including `terminal-choose-sign`. Five cases (`crossroads`,
-`junction-curve`, `reverse-through`, `reverse-through-westbound` and `through-pass`) time out
-after 20,001 observations; their investigation is outstanding. The cases do not directly
+The road group is run with the MSYS2 SDL3 build and `-nomidi -nosound -fast_forward`. Thirteen of
+the eighteen cases pass, including `terminal-choose-sign` and `through-choose-sign`. Five cases
+(`crossroads`, `junction-curve`, `reverse-through`, `reverse-through-westbound` and `through-pass`)
+time out after 20,001 observations; their investigation is outstanding. The cases do not directly
 create a one-way dead end, so the one-way dead-end exception has no dedicated scripted case.
 The standard Squirrel suite passes (86 of 86). The network smoke test passes with 1049 per-step
 private-car route hashes identical between two runs. The `division`, `pair`, `choose` and
