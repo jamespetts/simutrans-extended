@@ -11,8 +11,7 @@ verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selec
 `gui/vehiclelist_frame.cc`, `gui/vehicle_detail.cc`, `dataobj/consist_order_t.cc`.
 Parent: [ex-15](../ex-15.md). Related: [vehicles-and-convoys](../vehicles-and-convoys.md),
 [data-and-pak](../data-and-pak.md), [range-stops-replenishment](range-stops-replenishment.md),
-[fuel-consumption-model](fuel-consumption-model.md), [gui](../gui.md),
-[savegame-versioning](../savegame-versioning.md),
+[gui](../gui.md), [savegame-versioning](../savegame-versioning.md),
 [sync-and-determinism](../sync-and-determinism.md).
 
 ## Terms
