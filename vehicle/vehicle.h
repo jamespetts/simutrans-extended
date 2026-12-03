@@ -538,6 +538,12 @@ protected:
 	sint64 depot_job_duration = 0;
 
 	uint32 fuel_used_this_trip = 0;
+	// The fractional part of the fuel charge, in thousandths of the unit in
+	// which vehicle_desc_t::traction_mode_t::fuel_per_km for that mode is
+	// measured, retained between movement updates. A mode's entry is
+	// independent of every other mode's unit and survives
+	// book_fuel_consumption() and replenishment.
+	uint16 fuel_remainder_milli[vehicle_desc_t::MAX_TRACTION_MODES] = {};
 
 	sint64 ticks_at_last_departure;
 
@@ -692,8 +698,9 @@ public:
 	// and charge to the player.
 	void book_fuel_consumption();
 
-	// Calculate the fuel consumption for the given number of steps
-	uint32 calc_fuel_consumption(sint32 steps) const;
+	// Calculate the fuel consumption for the given number of steps and
+	// advance the active mode's fractional remainder.
+	uint32 calc_fuel_consumption(sint32 steps);
 
 	// True if the running cost is greater or availability lower on account of distance since last overhaul.
 	// Intended for UI use.

@@ -167,9 +167,10 @@ private:
 	/**
 	 * Last result of convoy_t::calc_max_physical_speed() and the weight
 	 * summary it was computed for. calc_fuel_consumption() asks for the same
-	 * value once per powered vehicle and per tile hop, with the convoy's own
-	 * weight and friction every time, so the cubic solve is done once for all
-	 * of them. Invalidated with the cached summaries it depends on (see
+	 * value once per powered vehicle and per tile hop, with the convoy's
+	 * current weight summary (which includes cargo and the per-vehicle
+	 * friction terms), so the cubic solve is done once for all of them.
+	 * Invalidated with the cached summaries it depends on (see
 	 * cd_max_physical_speed).
 	 */
 	mutable sint32 cached_max_physical_speed;

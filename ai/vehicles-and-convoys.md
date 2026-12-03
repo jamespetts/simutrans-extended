@@ -78,7 +78,19 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   fuel cell) at the standard replenishment rate while the consist uses electric power;
   `vehicle_desc_t::get_recharge_from_electrified_way()` is the per-vehicle switch for
   that method. Every other mode refills at a replenishment point or depot.
-- `vehicle_t::calc_fuel_consumption`, `vehicle_t::book_fuel_consumption`,
+- `vehicle_t::calc_fuel_consumption` charges the active mode for the distance
+  travelled since the previous update. It uses the current speed, the mode's
+  `fuel_per_km`, `calibration_speed` and `cut_off_speed`, the convoy's current
+  `weight_summary_t` (vehicle and cargo weight plus the per-vehicle friction terms
+  from `vehicle_t::get_frictionfactor()`) and the effective target speed returned
+  by `convoy_t::calc_effective_target_speed`: the requested speed capped by the
+  lower of the way's maximum speed and the convoy's vehicle speed limit. The charge
+  is calculated in thousandths of the unit in which the mode's `fuel_per_km` is
+  measured and rounded once to the nearest thousandth; whole units accumulate in
+  `fuel_used_this_trip`, while `vehicle_t::fuel_remainder_milli[]` keeps one
+  fractional remainder per mode across movement updates, calls to
+  `vehicle_t::book_fuel_consumption` and mode switches.
+  `vehicle_t::book_fuel_consumption` converts the accumulated whole units to money.
   `convoi_t::get_power_summary`, `convoi_t::get_force_summary` and
   `vehicle_summary_t::add_vehicle` use the active mode; a vehicle that does not
   support it contributes no power, tractive effort or fuel.

@@ -196,7 +196,12 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   `karte_t::fuel_init` / get_fuel_cost (linear interpolation) / fuel_rdwr.
 - `vehicle_t::calc_fuel_consumption` / consume_fuel / book_fuel_consumption; .dat fuel_per_km,
   calibration_speed, cut_off_speed (two-stage formula
-  [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg183022.html]).
+  [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg183022.html]). The charge uses the
+  active mode's values, the convoy's current `weight_summary_t` (vehicle and cargo weight plus the
+  per-vehicle friction terms) and the effective target speed (the requested speed capped by the
+  current way and vehicle speed limits) shared with the movement code; the fractional part is
+  retained per mode across movement updates, calls to
+  `vehicle_t::book_fuel_consumption` and mode switches.
   `book_fuel_consumption` books the cost to `convoi_t::CONVOI_OPERATIONS` and to the owner's
   `ATV_FUEL_COST` through `player_t::book_fuel_costs`. `ATV_FUEL_COST` is part of
   `ATV_EXPENDITURE`, so accrual operating costs include it; the cash accounting

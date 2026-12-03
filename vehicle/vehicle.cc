@@ -5,6 +5,10 @@
 
 #include <algorithm>
 
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <intrin.h>
+#endif
+
 #include "vehicle.h"
 
 #include "../simworld.h"
@@ -3477,6 +3481,23 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 		file->rdwr_short(overhauls);
 		file->rdwr_long(fuel_used_this_trip);
 
+		if (file->is_version_ex_atleast(15, 30))
+		{
+			// The fractional part of each traction mode's fuel charge, in
+			// thousandths of the unit of that mode's fuel_per_km.
+			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+			{
+				file->rdwr_short(fuel_remainder_milli[mode]);
+			}
+		}
+		else if (file->is_loading())
+		{
+			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+			{
+				fuel_remainder_milli[mode] = 0;
+			}
+		}
+
 		bool moth = is_mothballed;
 		file->rdwr_bool(moth);
 		is_mothballed = moth;
@@ -4834,10 +4855,43 @@ void vehicle_t::replenish_from_electric_way(uint32 ticks)
 	}
 }
 
-uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
+// Check the 64x64-bit product without a division: the high word of the
+// 128-bit product must be zero. The fallback uses a division check for
+// targets without a 128-bit integer type.
+#if defined(_MSC_VER) && defined(_M_X64)
+static inline uint64 checked_fuel_multiplication(uint64 a, uint64 b)
 {
-	// This is called whenever a vehicle travels 1km
+	uint64 high = 0;
+	const uint64 low = _umul128(a, b, &high);
+	if (high != 0)
+	{
+		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
+	}
+	return low;
+}
+#elif defined(__SIZEOF_INT128__)
+static inline uint64 checked_fuel_multiplication(uint64 a, uint64 b)
+{
+	const unsigned __int128 result = (unsigned __int128)a * b;
+	if (result > UINT64_MAX_VALUE)
+	{
+		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
+	}
+	return (uint64)result;
+}
+#else
+static uint64 checked_fuel_multiplication(uint64 a, uint64 b)
+{
+	if (a != 0 && b > UINT64_MAX_VALUE / a)
+	{
+		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
+	}
+	return a * b;
+}
+#endif
 
+uint32 vehicle_t::calc_fuel_consumption(sint32 steps)
+{
 	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
 	const uint8 mode_index = desc->get_mode_index(mode);
 	if (mode_index == 0xFF)
@@ -4846,10 +4900,10 @@ uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
 		return 0;
 	}
 
-	// First, get the base fuel consumption at the calibration speed
+	// First, get the base fuel consumption at the calibration speed.
 	const uint32 base_fuel_consumption = desc->get_fuel_per_km(mode_index);
 
-	if (base_fuel_consumption == 0 || cnv->get_akt_speed() == 0)
+	if (base_fuel_consumption == 0 || cnv->get_akt_speed() == 0 || steps <= 0)
 	{
 		// No need to calculate this in detail if this has no fuel cost.
 		return 0;
@@ -4864,46 +4918,53 @@ uint32 vehicle_t::calc_fuel_consumption(sint32 steps) const
 		return 0;
 	}
 
-	uint32 speed_adjusted_fuel_consumption;
-
-	// The first part of the calculation: adjust for speed assuming maximum power output
-
-	if (current_speed_kmh == calibration_speed)
-	{
-		speed_adjusted_fuel_consumption = base_fuel_consumption;
-	}
-	else
-	{
-		// In conditions of maximum power output (accelerating or maintining maximum physical speed),
-		// higher speed will always equal higher efficiency.
-		speed_adjusted_fuel_consumption = (base_fuel_consumption * calibration_speed) / current_speed_kmh;
-	}
-
 	// The maximum physical speed is needed both for the full-power test and
-	// for the power proportion below. It used to be calculated twice with the
-	// same arguments; calculate it once and reuse it.
-	const sint32 max_physical_speed_kmh = cnv->calc_max_physical_speed(weight_summary_t(cnv->get_sum_weight(), cnv->get_current_friction()));
+	// for the power proportion below. The convoy caches the cubic solve for
+	// the current weight summary.
+	const sint32 max_physical_speed_kmh = cnv->calc_max_physical_speed(cnv->get_weight_summary());
 	const sint32 akt_speed = cnv->get_akt_speed();
-	const bool at_full_power = akt_speed >= kmh_to_speed(max_physical_speed_kmh)
-		|| akt_speed < cnv->get_akt_speed_soll();
-	if (at_full_power)
+	const bool at_full_power = speed_to_v(akt_speed) < cnv->calc_effective_target_speed(cnv->get_akt_speed_soll())
+		|| akt_speed >= kmh_to_speed(max_physical_speed_kmh);
+
+	const uint64 steps_per_km = welt->get_settings().get_steps_per_km();
+	const uint64 base_numerator = checked_fuel_multiplication(
+		checked_fuel_multiplication(1000u, base_fuel_consumption), calibration_speed);
+
+	// The engine is at its maximum output while it accelerates, holds its
+	// physical speed limit, or both. Higher speed always equals higher
+	// efficiency in those conditions because the power output is at maximum.
+	uint64 numerator = checked_fuel_multiplication(base_numerator, (uint64)steps);
+	uint64 denominator = checked_fuel_multiplication((uint64)current_speed_kmh, steps_per_km);
+
+	if (!at_full_power)
 	{
-		const uint32 fuel_consumption = (speed_adjusted_fuel_consumption * steps) / welt->get_settings().get_steps_per_km();
-		return fuel_consumption;
+		// The engine is not at its maximum output: it holds a speed below its
+		// physical limit, so only the proportion of its maximum power needed
+		// for that speed is used.
+		const uint64 adjusted_speed = max(current_speed_kmh, desc->get_cut_off_speed(mode_index));
+		numerator = checked_fuel_multiplication(numerator, adjusted_speed);
+		denominator = checked_fuel_multiplication(denominator, (uint64)max_physical_speed_kmh);
 	}
 
-	// The second part of the calculation: adjust for power output if not accenerating
-
-	const uint32 max_physical_speed_with_current_load = (uint32)max_physical_speed_kmh;
-	const uint32 adjusted_speed = max(current_speed_kmh, desc->get_cut_off_speed(mode_index));
-
-	const uint32 promille_proportion = (adjusted_speed * 1000u) / max_physical_speed_with_current_load;
-	const uint32 power_adjusted_fuel_consumption = (speed_adjusted_fuel_consumption * promille_proportion) / 1000u;
-
-	const uint32 fuel_consumption = (power_adjusted_fuel_consumption * steps) / welt->get_settings().get_steps_per_km();
-	return fuel_consumption;
-
-	// TODO: Add logic for bimode vehicles when this feature should come to be implemented.
+	const uint64 quotient = numerator / denominator;
+	const uint64 division_remainder = numerator % denominator;
+	// Round to the nearest thousandth of a unit so that repeated updates do
+	// not bias the charge downward.
+	const uint64 rounding_threshold = denominator / 2 + denominator % 2;
+	const uint64 exact_milli = quotient + (division_remainder >= rounding_threshold ? 1 : 0);
+	const uint16 previous_remainder = fuel_remainder_milli[mode_index];
+	if (exact_milli > UINT64_MAX_VALUE - previous_remainder)
+	{
+		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation remainder overflow");
+	}
+	const uint64 total_milli = exact_milli + previous_remainder;
+	fuel_remainder_milli[mode_index] = (uint16)(total_milli % 1000u);
+	const uint64 whole_units = total_milli / 1000u;
+	if (whole_units > UINT32_MAX_VALUE)
+	{
+		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation charge overflow");
+	}
+	return (uint32)whole_units;
 }
 
 void vehicle_t::consume_fuel(sint32 steps)

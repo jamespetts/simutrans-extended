@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); road following @ ex-15 @ 2744482 plus working-tree stationary leader refresh (2026-11-30); rest @ ex-15-industry-growth-test @ 7c379b4; city growth mapgen oracle note @ ex-15 @ 61e6505a46 (2026-11-29)
+verified: master @ 9f562f85e6 (profiling pipeline and profiling-method link; 2026-11-23); comfort routing @ ex-15 @ c1e914343 (2026-11-09); path-explorer sections @ 6447a1d2e (2026-11-07); reservation-index profiling and route-unreserve removal (2026-11-14); month-change profile @ ex-15 @ f74322b648 (2026-11-24); fuel-path cache and weighted-selection index @ ex-15 @ 1ddc256 (2026-11-24); road following @ ex-15 @ 2744482 plus working-tree stationary leader refresh (2026-11-30); rest @ ex-15-industry-growth-test @ 7c379b4; city growth mapgen oracle note @ ex-15 @ 61e6505a46 (2026-11-29); fuel input change and 2026-12-03 capture @ ex-15 @ 92fc5ec plus working tree
 ---
 # Performance & profiling
 
@@ -298,18 +298,29 @@ removed at load) — repeat before acting on the deltas.
    operators ~7% self combined (`operator*` 4.9%, `operator+` 1.2%, `operator/` 0.6%).
    Immediately after loading the fixture there is a mass reroute wave (the first step emits
    ~10⁵ route-search log lines at -debug ≥ 2 in DEBUG builds) [EXECUTION-VERIFIED:2026-09-09].
-   **ex-15 fuel-path maximum-speed cache.** `vehicle_t::calc_fuel_consumption` is 2.26%
-   inclusive on the canonical 120 s capture. It runs for every powered vehicle each time the
-   vehicle moves to the next tile and asks `convoi_t::calc_max_physical_speed` for the
-   convoy-level value; that method caches the result for the current `weight_summary_t` and
-   clears it when the summaries it depends on are invalidated (`cd_max_physical_speed` in
-   `convoy.h`). The cubic solution runs `signed_power`, `float32e8_t::exp2` and
+   **ex-15 fuel-path maximum-speed cache.** `vehicle_t::calc_fuel_consumption` was 2.26%
+   inclusive on the earlier canonical 120 s capture. A 2026-12-03 capture on the same fixture
+   (Profile (server), 4 threads, 120 s window, 337,376 ETW samples) measured 2.490% inclusive /
+   0.239% self with the current inputs. The new inputs appear as
+   `convoy_t::calc_effective_target_speed` 0.277%, `checked_fuel_multiplication` 0.035%,
+   `convoi_t::get_weight_summary` 0.135% and `convoi_t::update_weight_summary` 0.076%
+   (inclusive figures overlap). The checked multiplication fell from 0.265% to 0.035% when the
+   division-based overflow check was replaced by a 128-bit multiply check; the full
+   weight-summary lookup is small on this fixture. The function runs for every powered
+   vehicle each time the vehicle moves to the next tile. It asks
+   `convoi_t::calc_max_physical_speed` for the convoy-level value with the convoy's current
+   `weight_summary_t` (cargo and per-vehicle friction terms included); that method caches the result
+   for the current `weight_summary_t` and clears it when the summaries it depends on are
+   invalidated (`cd_max_physical_speed` in `convoy.h`). The fuel path also uses
+   `convoy_t::calc_effective_target_speed`, the same requested-speed cap as
+   `convoy_t::calc_move`. The cubic solution runs `signed_power`, `float32e8_t::exp2` and
    `float32e8_t::log2`, so the cache is significant; an equivalence check over 280,396 hits found
    no difference. `vehicle_desc_t::get_air_resistance()` substitutes `get_air_default(wtyp)` for
    a stored zero, and `convoi_t::update_adverse_summary()` uses the front vehicle's drag
    coefficient when no vehicle is flagged leading, so `adverse.cf` is never zero for a convoy
    with vehicles. `vehicle_t::calc_fuel_consumption` calculates the maximum physical speed once
-   per call [EXECUTION-VERIFIED:2026-11-24 ex-15 @ 1ddc256].
+   per call [EXECUTION-VERIFIED:2026-11-24 ex-15 @ 1ddc256 (2.26% with the earlier inputs);
+   2026-12-03 ex-15 @ 92fc5ec plus working tree (2.490% with the current inputs)].
 3. **City traffic — `private_car_t::sync_step` 18.6% incl / 9.0% self (`hop_check` 7.4% incl);
    `pedestrian_t::sync_step` 1.2% self.**
 
@@ -451,6 +462,7 @@ used. Full assessment: [path-explorer-optimisation](path-explorer-optimisation.m
 - Why is `sync_list_t::sync_step` itself (not the objects it steps) 23.7% *self*? Candidates:
   list iteration cost at this object count, cache misses on the node walk, or inlining
   attribution artefacts. Investigate before attempting optimisation.
+
 - Path-explorer measurement questions: the current full refresh, routing-search per-class time, pool
   scaling, RAM and accuracy are measured (≈68 s gargantuan rebuild; 10.5-11.7 s per large
   passenger class; 3,880 MB peak working set / 3,911 MB private; exact times against a

@@ -10351,10 +10351,11 @@ sint32 convoi_t::calc_max_physical_speed(const weight_summary_t &weight)
 	}
 #endif
 	// calc_fuel_consumption() asks for this value once per powered vehicle on
-	// every tile hop, always with the convoy's own weight and friction. The
-	// cubic solve behind convoy_t::calc_max_physical_speed() is expensive, so
-	// reuse the previous result while the weight summary and the cached
-	// summaries the solve depends on are unchanged.
+	// every tile hop, with the convoy's current weight summary (cargo and
+	// per-vehicle friction terms included). The cubic solve behind
+	// convoy_t::calc_max_physical_speed() is expensive, so reuse the previous
+	// result while the weight summary and the cached summaries the solve
+	// depends on are unchanged.
 	if ((is_valid & cd_max_physical_speed)
 		&& weight.weight == cached_max_physical_weight.weight
 		&& weight.weight_cos == cached_max_physical_weight.weight_cos

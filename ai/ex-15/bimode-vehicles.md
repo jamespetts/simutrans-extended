@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -251,10 +251,16 @@ calibration_speed=225, 160, 200
   `convoi_t::get_min_remaining_range()` uses `vehicle_t::get_remaining_range()`, so a
   non-electrified gap is coverable by the sum of a vehicle's consumable ranges.
 - `vehicle_t::calc_fuel_consumption(steps)` uses the active mode's `fuel_per_km`,
-  `calibration_speed` and `cut_off_speed`. `vehicle_t::book_fuel_consumption()` uses the
-  active mode's `get_fuel_cost_per_unit(mode)`. The single `fuel_used_this_trip`
-  accumulator is booked and cleared on every mode change, so each energy source is
-  charged at its own unit cost.
+  `calibration_speed` and `cut_off_speed`, the convoy's current `weight_summary_t`
+  and the effective target speed returned by `convoy_t::calc_effective_target_speed`
+  (the same cap used by `convoy_t::calc_move`). It keeps a
+  separate fractional remainder for each mode in
+  `vehicle_t::fuel_remainder_milli[]`, measured in thousandths of the unit in
+  which that mode's `fuel_per_km` is measured, so a mode switch never converts one
+  mode's remainder into another's unit. `vehicle_t::book_fuel_consumption()` uses
+  the active mode's `get_fuel_cost_per_unit(mode)`. The single
+  `fuel_used_this_trip` accumulator is booked and cleared on every mode change,
+  so each energy source is charged at its own unit cost.
 
 ## Savegame and Network Behaviour
 
@@ -262,6 +268,8 @@ calibration_speed=225, 160, 200
   `replenish_ticks[]` from Extended save revision 27. A save at revision 26 or earlier
   holds one counter, which loads into the first Consumable Traction Mode and leaves the
   other modes at zero.
+- `vehicle_t::rdwr_from_convoi` serialises `fuel_remainder_milli[]` from Extended
+  save revision 30. A save at revision 29 or earlier loads every remainder as zero.
 - `convoi_t::traction_mode` is a transient cache derived from the front vehicle's current
   way, the vehicle descriptors and the per-mode counters; `convoi_t::recalc_metrics()`
   rebuilds it after loading. Mode selection draws no random numbers and is identical on
