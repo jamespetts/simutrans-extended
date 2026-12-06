@@ -296,6 +296,17 @@ void settings_extended_general_stats_t::init( settings_t *sets )
 	SEPERATOR;
 
 	INIT_NUM("fuel_unit_cost_divider", sets->get_fuel_unit_cost_divider(), 1, 1000000, gui_numberinput_t::AUTOLINEAR, false);
+	INIT_NUM("fuel_reserve_percent", sets->get_fuel_reserve_percent(), 0, 1000, gui_numberinput_t::AUTOLINEAR, false);
+	INIT_NUM("fuel_reserve_minutes", sets->get_fuel_reserve_minutes(), 0, 10080, gui_numberinput_t::AUTOLINEAR, false);
+	INIT_NUM("fuel_reserve_speed_kmh", sets->get_fuel_reserve_speed_kmh(), 0, 1000, gui_numberinput_t::AUTOLINEAR, false);
+
+	SEPERATOR;
+	INIT_NUM("trailing_drag_percent_road", sets->get_trailing_drag_percent(road_wt), 0, 100, gui_numberinput_t::PLAIN, false);
+	INIT_NUM("trailing_drag_percent_track", sets->get_trailing_drag_percent(track_wt), 0, 100, gui_numberinput_t::PLAIN, false);
+	INIT_NUM("trailing_drag_percent_monorail", sets->get_trailing_drag_percent(monorail_wt), 0, 100, gui_numberinput_t::PLAIN, false);
+	INIT_NUM("trailing_drag_percent_maglev", sets->get_trailing_drag_percent(maglev_wt), 0, 100, gui_numberinput_t::PLAIN, false);
+	INIT_NUM("trailing_drag_percent_tram", sets->get_trailing_drag_percent(tram_wt), 0, 100, gui_numberinput_t::PLAIN, false);
+	INIT_NUM("trailing_drag_percent_narrowgauge", sets->get_trailing_drag_percent(narrowgauge_wt), 0, 100, gui_numberinput_t::PLAIN, false);
 
 	INIT_NUM("min_layover_overhead_seconds", sets->get_min_layover_overhead_seconds(), 1, 100000000, gui_numberinput_t::AUTOLINEAR, false);
 	INIT_NUM("shunting_time_seconds", sets->get_shunting_time_seconds(), 1, 100000, gui_numberinput_t::PLAIN, false);
@@ -420,6 +431,15 @@ void settings_extended_general_stats_t::read(settings_t *sets)
 	READ_NUM_VALUE(sets->extended_maintenance_interval_months);
 
 	READ_NUM_VALUE(sets->fuel_unit_cost_divider);
+	READ_NUM_VALUE(sets->fuel_reserve_percent);
+	READ_NUM_VALUE(sets->fuel_reserve_minutes);
+	READ_NUM_VALUE(sets->fuel_reserve_speed_kmh);
+	READ_NUM_VALUE(sets->trailing_drag_percent[road_wt]);
+	READ_NUM_VALUE(sets->trailing_drag_percent[track_wt]);
+	READ_NUM_VALUE(sets->trailing_drag_percent[monorail_wt]);
+	READ_NUM_VALUE(sets->trailing_drag_percent[maglev_wt]);
+	READ_NUM_VALUE(sets->trailing_drag_percent[tram_wt]);
+	READ_NUM_VALUE(sets->trailing_drag_percent[narrowgauge_wt]);
 
 	READ_NUM_VALUE(sets->min_layover_overhead_seconds);
 	READ_NUM_VALUE(sets->shunting_time_seconds);
