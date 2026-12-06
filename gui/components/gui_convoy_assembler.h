@@ -60,6 +60,11 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	vector_tpl<cbuffer_t *> constraint_texts;
 	void clear_constraint_texts();
 
+	// Text of the Fuel rate tooltip, which names the reference speed and
+	// reference mass of the shown vehicle. A component holds only a pointer to
+	// its tooltip, so the buffer must outlive the components built by update().
+	cbuffer_t fuel_rate_tooltip;
+
 	bool is_secondary_view = false;
 	button_t bt_main_view, bt_secondary_view;
 	void build_secondary_view(uint16 current_livery);
@@ -144,6 +149,21 @@ public:
 };
 
 /**
+ * Host for the replacement-mode assembler. The assembler uses these four
+ * methods to read the source Consist, the player's depot traction types and
+ * the owner number, and to ask the host to refresh its cost preview.
+ */
+class gui_convoy_assembler_host_t
+{
+public:
+	virtual ~gui_convoy_assembler_host_t() {}
+	virtual convoihandle_t get_convoy() const = 0;
+	virtual uint16 get_traction_types() const = 0;
+	virtual uint8 get_player_nr() const = 0;
+	virtual void update_data() = 0;
+};
+
+/**
  * This class allows the player to assemble a convoy from vehicles.
  * The code was extracted from depot_frame_t and adapted by isidoro
  *   in order to be used elsewhere if needed (Jan-09).
@@ -182,7 +202,7 @@ private:
 
 	// If this is used for a depot, which depot_frame manages, else NULL
 	class depot_frame_t *depot_frame;
-	class replace_frame_t *replace_frame;
+	gui_convoy_assembler_host_t *replace_frame;
 
 	// [CONVOI]
 	vector_tpl<gui_image_list_t::image_data_t*> convoi_pics;
@@ -353,7 +373,7 @@ public:
 	static int selected_filter;
 
 	gui_convoy_assembler_t(depot_frame_t *frame);
-	gui_convoy_assembler_t(replace_frame_t *frame);
+	gui_convoy_assembler_t(gui_convoy_assembler_host_t *frame);
 
 	void clear_vectors();
 	virtual ~gui_convoy_assembler_t();

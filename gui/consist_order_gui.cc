@@ -785,6 +785,16 @@ struct rule_line_def_t {
 static inline uint32 umin32(uint32 a, uint32 b) { return a < b ? a : b; }
 static inline uint32 umax32(uint32 a, uint32 b) { return a > b ? a : b; }
 
+// Checkbox tooltip of a rule line. The fuel bound applies to every traction
+// mode of a vehicle (vehicle_t::desc_matches_rule compares it with each mode),
+// so the fuel line says so and its suggested range covers every mode.
+static const char *rule_line_tooltip(uint8 line)
+{
+	return line == line_fuel
+		? "The fuel-rate bound applies to every traction mode of a vehicle. The suggested range covers the lowest and highest fuel rate of every mode of every available vehicle."
+		: "Constrain this line (unchecked means any value)";
+}
+
 // Finite defaults are arbitrary starting points for newly checked lines,
 // per user request; the user narrows them as needed.
 static const rule_line_def_t rule_line_defs[consist_rule_editor_t::LINE_COUNT] = {
@@ -859,7 +869,7 @@ consist_rule_editor_t::consist_rule_editor_t() :
 		add_table(3,1);
 		{
 			bt_use[l].init(button_t::square_automatic, rule_line_defs[l].name);
-			bt_use[l].set_tooltip(translator::translate("Constrain this line (unchecked means any value)"));
+			bt_use[l].set_tooltip(rule_line_tooltip(l));
 			bt_use[l].add_listener(this);
 			add_component(&bt_use[l]);
 			num_min[l].add_listener(this);
@@ -1386,7 +1396,19 @@ bool consist_rule_editor_t::pool_attr_bounds(uint8 line, uint32 &mn, uint32 &mx)
 				v = fixed_cost > (sint64)UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)fixed_cost;
 				break;
 			}
-			case line_fuel:     v = desc->get_fuel_per_km(); break;
+			case line_fuel:
+			{
+				// vehicle_t::desc_matches_rule compares the fuel bound with
+				// every mode of the vehicle, so the pooled span covers every
+				// mode rather than the vehicle's first mode.
+				for (uint8 mode = 0; mode < desc->get_traction_mode_count(); mode++)
+				{
+					const uint32 mode_fuel = desc->get_reference_fuel_per_km(mode);
+					if (mode_fuel < mn) mn = mode_fuel;
+					if (mode_fuel > mx) mx = mode_fuel;
+				}
+				continue;
+			}
 			case line_staff:    v = desc->get_total_staff_hundredths(); break;
 			case line_drivers:  v = desc->get_total_drivers(); break;
 			default: return false;
@@ -1500,7 +1522,7 @@ void consist_rule_editor_t::validate()
 			num_min[l].set_color(ok ? SYSCOL_EDIT_TEXT : color_idx_to_rgb(COL_RED));
 			num_max[l].set_color(ok ? SYSCOL_EDIT_TEXT : color_idx_to_rgb(COL_RED));
 			bt_use[l].set_tooltip(ok
-				? translator::translate("Constrain this line (unchecked means any value)")
+				? rule_line_tooltip(l)
 				: translator::translate("No available vehicle can meet these limits"));
 		}
 		if (!ok) {

@@ -314,26 +314,27 @@ public:
 static const char *const accrual_pl_name[money_frame_t::ACCRUAL_PL_ROWS] =
 {
 	"Revenue", "Operating costs", "Operating profit", "Depreciation",
-	"Operating profit after depreciation", "Interest", "Tax paid",
-	"Profit after depreciation and tax"
+	"Operating profit after depreciation", "Interest", "Tax and fuel duty",
+	"of which fuel duty", "Profit after depreciation and tax"
 };
 
 static const uint8 accrual_pl_color[money_frame_t::ACCRUAL_PL_ROWS] =
 {
 	COL_REVENUE, COL_OPERATION, COL_PROFIT, COL_MAINTENANCE,
-	COL_CASH_FLOW, COL_INTEREST, COL_LIGHT_PURPLE, COL_WEALTH
+	COL_CASH_FLOW, COL_INTEREST, COL_LIGHT_PURPLE, COL_DARK_SLATEBLUE, COL_WEALTH
 };
 
 static const char *const accrual_pl_tooltip[money_frame_t::ACCRUAL_PL_ROWS] =
 {
 	"Operating revenue from passenger, mail and goods transport",
-	"Distance-based vehicle maintenance, fixed vehicle maintenance, fuel, staff, infrastructure maintenance and tolls",
+	"Distance-based vehicle maintenance, fixed vehicle maintenance, fuel, fuel duty, staff, infrastructure maintenance and tolls",
 	"Revenue less operating costs",
 	"Pooled depreciation charge; no cash effect",
 	"Operating profit less the depreciation charge",
 	"Interest paid on secured debt and the overdraft, less interest received",
-	"Corporation tax paid in the period",
-	"Operating profit after depreciation, interest and tax"
+	"Corporation tax plus fuel duty. Fuel duty is already deducted in operating costs; this heading groups the two tax charges.",
+	"Fuel duty already deducted in operating costs and therefore not deducted again in the profit after tax line",
+	"Operating profit after depreciation, interest and corporation tax"
 };
 
 static const char *const balance_sheet_name[money_frame_t::ACCRUAL_BS_ROWS] =
@@ -400,6 +401,8 @@ sint64 money_frame_t::get_accrual_value(uint8 row, int period, bool monthly) con
 	                               : finance->get_history_com_year (period, ATC_INTEREST);
 	const sint64 tax = monthly ? finance->get_history_com_month(period, ATC_TAX)
 	                          : finance->get_history_com_year (period, ATC_TAX);
+	const sint64 fuel_duty = monthly ? finance->get_history_veh_month(TT_ALL, period, ATV_FUEL_DUTY)
+	                                : finance->get_history_veh_year (TT_ALL, period, ATV_FUEL_DUTY);
 
 	switch (row)
 	{
@@ -409,8 +412,9 @@ sint64 money_frame_t::get_accrual_value(uint8 row, int period, bool monthly) con
 		case 3: return depreciation;
 		case 4: return operating_profit + depreciation;
 		case 5: return interest;
-		case 6: return tax;
-		case 7: return operating_profit + depreciation + interest + tax;
+		case 6: return tax + fuel_duty;
+		case 7: return fuel_duty;
+		case 8: return operating_profit + depreciation + interest + tax;
 		default: return 0;
 	}
 }

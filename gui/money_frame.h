@@ -36,7 +36,7 @@ class money_frame_t : public gui_frame_t, private action_listener_t
 	friend class accrual_frame_label_t;
 	friend class balance_frame_label_t;
 public:
-	static const uint8 ACCRUAL_PL_ROWS = 8;
+	static const uint8 ACCRUAL_PL_ROWS = 9;
 	static const uint8 ACCRUAL_BS_ROWS = 6;
 	static const uint8 ACCRUAL_SERIES = ACCRUAL_PL_ROWS;
 private:

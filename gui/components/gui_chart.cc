@@ -121,8 +121,22 @@ uint32 gui_chart_t::add_curve(PIXVAL color, const sint64 *values, int size, int 
 	new_curve.precision = precision;
 	new_curve.convert = proc;
 	new_curve.marker_type = marker_type;
+	new_curve.band_partner = UINT32_MAX_VALUE;
+	new_curve.band_color = 0;
 	curves.append(new_curve);
 	return curves.get_count()-1;
+}
+
+
+void gui_chart_t::set_band(uint32 upper, uint32 lower)
+{
+	if (upper < (uint32)curves.get_count() && lower < (uint32)curves.get_count() && upper != lower) {
+		const PIXVAL color = curves.at(upper).color;
+		curves.at(upper).band_partner = lower;
+		curves.at(lower).band_partner = upper;
+		curves.at(upper).band_color = color;
+		curves.at(lower).band_color = color;
+	}
 }
 
 
@@ -142,10 +156,143 @@ void gui_chart_t::show_curve(unsigned int id)
 }
 
 
+uint32 gui_chart_t::find_band_curve(bool left_to_right_graph, scr_coord_val chart_offset_x, scr_size chart_size, sint64 baseline, double scale) const
+{
+	if (tooltipcoord == scr_coord::invalid || x_elements < 2 || scale <= 0.0) {
+		return UINT32_MAX_VALUE;
+	}
+	const scr_coord_val ttcx = tooltipcoord.x - chart_offset_x;
+	if (ttcx <= 0 || ttcx >= chart_size.w) {
+		return UINT32_MAX_VALUE;
+	}
+	const int temp_x = abort_display_x ? (left_to_right_graph ? abort_display_x : x_elements - abort_display_x) : x_elements;
+	const int n = left_to_right_graph
+		? x_elements - 1 - (ttcx * temp_x + 4) / (chart_size.w | 1)
+		: (ttcx * temp_x + 4) / (chart_size.w | 1);
+	if (n < 0 || n >= x_elements) {
+		return UINT32_MAX_VALUE;
+	}
+
+	uint32 best_curve = UINT32_MAX_VALUE;
+	sint64 best_distance = SINT64_MAX_VALUE;
+	for (uint32 i = 0; i < (uint32)curves.get_count(); i++) {
+		const curve_t &curve = curves.at(i);
+		if (!curve.show || curve.band_partner == UINT32_MAX_VALUE || n >= curve.elements) {
+			continue;
+		}
+		const curve_t &partner = curves.at(curve.band_partner);
+		if (n >= partner.elements) {
+			continue;
+		}
+		sint64 value = curve.values[n * curve.size + curve.offset];
+		const sint64 partner_value = partner.values[n * partner.size + partner.offset];
+		if (value == CHART_NO_VALUE || partner_value == CHART_NO_VALUE) {
+			continue;
+		}
+		if (curve.convert) {
+			value = curve.convert(value);
+		}
+		const sint64 y = baseline - (sint64)(value / scale);
+		const sint64 distance = y > tooltipcoord.y ? y - tooltipcoord.y : tooltipcoord.y - y;
+		if (distance < best_distance) {
+			best_distance = distance;
+			best_curve = i;
+		}
+	}
+	if (best_curve == UINT32_MAX_VALUE) {
+		return UINT32_MAX_VALUE;
+	}
+
+	const curve_t &curve = curves.at(best_curve);
+	const curve_t &partner = curves.at(curve.band_partner);
+	if (n >= partner.elements) {
+		return UINT32_MAX_VALUE;
+	}
+	sint64 value = curve.values[n * curve.size + curve.offset];
+	sint64 partner_value = partner.values[n * partner.size + partner.offset];
+	if (value == CHART_NO_VALUE || partner_value == CHART_NO_VALUE) {
+		return UINT32_MAX_VALUE;
+	}
+	if (curve.convert) {
+		value = curve.convert(value);
+	}
+	if (partner.convert) {
+		partner_value = partner.convert(partner_value);
+	}
+	const sint64 y = baseline - (sint64)(value / scale);
+	const sint64 partner_y = baseline - (sint64)(partner_value / scale);
+	const bool inside = tooltipcoord.y >= min(y, partner_y) && tooltipcoord.y <= max(y, partner_y);
+	if (!inside && best_distance > 10) {
+		return UINT32_MAX_VALUE;
+	}
+	return best_curve;
+}
+
+
+void gui_chart_t::draw_band(const curve_t &a, const curve_t &b, scr_coord origin, scr_size chart_size, int tmpx, int factor, sint64 baseline, double scale) const
+{
+	if (abort_display_x != 0 || x_elements < 2 || scale <= 0.0) {
+		return;
+	}
+	const int step = chart_size.w / (x_elements - 1);
+	if (step <= 0) {
+		return;
+	}
+	const uint32 elements = min((uint32)x_elements, min((uint32)a.elements, (uint32)b.elements));
+	if (elements < 2) {
+		return;
+	}
+	const PIXVAL fill = display_blend_colors(background == TRANSPARENT_FLAGS ? SYSCOL_CHART_BACKGROUND : background, a.band_color, 30);
+	const scr_coord_val top_limit = 1;
+	const scr_coord_val bottom_limit = chart_size.h - 2;
+
+	for (uint32 i = 0; i + 1 < elements; i++) {
+		sint64 a0 = a.values[i * a.size + a.offset];
+		sint64 a1 = a.values[(i + 1) * a.size + a.offset];
+		sint64 b0 = b.values[i * b.size + b.offset];
+		sint64 b1 = b.values[(i + 1) * b.size + b.offset];
+		if (a0 == CHART_NO_VALUE || a1 == CHART_NO_VALUE || b0 == CHART_NO_VALUE || b1 == CHART_NO_VALUE) {
+			continue;
+		}
+		if (a.convert) {
+			a0 = a.convert(a0);
+			a1 = a.convert(a1);
+		}
+		if (b.convert) {
+			b0 = b.convert(b0);
+			b1 = b.convert(b1);
+		}
+		const scr_coord_val x0 = tmpx + factor * step * (int)i;
+		const scr_coord_val x1 = tmpx + factor * step * (int)(i + 1);
+		const double ya0 = (double)baseline - (double)a0 / scale;
+		const double ya1 = (double)baseline - (double)a1 / scale;
+		const double yb0 = (double)baseline - (double)b0 / scale;
+		const double yb1 = (double)baseline - (double)b1 / scale;
+		const scr_coord_val left = min(x0, x1);
+		const scr_coord_val right = max(x0, x1);
+		for (scr_coord_val x = left; x <= right; x++) {
+			const double t = x1 == x0 ? 0.0 : (double)(x - x0) / (double)(x1 - x0);
+			const double ya = ya0 + t * (ya1 - ya0);
+			const double yb = yb0 + t * (yb1 - yb0);
+			const scr_coord_val top = max(top_limit, (scr_coord_val)min(ya, yb));
+			const scr_coord_val bottom = min(bottom_limit, (scr_coord_val)max(ya, yb));
+			if (bottom >= top) {
+				display_vline_wh_clip_rgb(x, origin.y + top, bottom - top + 1, fill, false);
+			}
+		}
+	}
+}
+
+
 void gui_chart_t::draw(scr_coord offset)
 {
 	scr_coord chart_offset(100,0);
 	int maximum_axis_len = 22;
+
+	// The chart's top-left before the internal axis margin is added. The mouse
+	// position is sampled here so the band and the value tooltip follow the
+	// pointer without requiring a mouse button to be held.
+	const scr_coord chart_origin = offset + pos;
 
 	// Only charts with a changeable orientation will follow the env_t::left_to_right_graphs setting.
 	const bool left_to_right_graph = (ltr==1) ? env_t::left_to_right_graphs : (ltr==2) ? false : true;
@@ -154,6 +301,14 @@ void gui_chart_t::draw(scr_coord offset)
 	if(  size.w<D_DEFAULT_WIDTH  ) {
 		chart_offset.x = size.w/6;
 		maximum_axis_len = max(7,chart_offset.x/6);
+	}
+
+	const scr_coord mouse = get_mouse_pos() - chart_origin;
+	if (mouse.x >= 0 && mouse.y >= 0 && mouse.x < size.w && mouse.y < size.h) {
+		tooltipcoord = mouse;
+	}
+	else {
+		tooltipcoord = scr_coord::invalid;
 	}
 
 	offset += chart_offset;
@@ -185,6 +340,13 @@ void gui_chart_t::draw(scr_coord offset)
 	else {
 		tmpx = offset.x;
 		factor = 1;
+	}
+
+	// Fill the band between the two curves of the band pair nearest the pointer.
+	const uint32 band_curve = find_band_curve(left_to_right_graph, chart_offset.x, chart_size, baseline, scale);
+	if (band_curve != UINT32_MAX_VALUE) {
+		const curve_t &curve = curves.at(band_curve);
+		draw_band(curve, curves.at(curve.band_partner), offset, chart_size, tmpx, factor, baseline, scale);
 	}
 
 	// draw zero line
@@ -242,12 +404,19 @@ void gui_chart_t::draw(scr_coord offset)
 	for(curve_t const& c : curves) {
 		if (c.show) {
 			double display_tmp;
+			bool has_last = false;
 			int start = abort_display_x ? (left_to_right_graph ? c.elements - abort_display_x : 0) : 0;
 			int end   = abort_display_x ? (left_to_right_graph ? c.elements : abort_display_x) : c.elements;
 			// for each curve iterate through all elements and display curve
 			for (int i = start; i < end; i++) {
 
 				tmp = c.values[i*c.size+c.offset];
+				// A missing value leaves a gap: draw no marker and no line across it.
+				if (tmp == CHART_NO_VALUE) {
+					has_last = false;
+					last_year = 0;
+					continue;
+				}
 				// convert value where necessary
 				if(  c.convert  ) {
 					tmp = c.convert(tmp);
@@ -307,14 +476,14 @@ void gui_chart_t::draw(scr_coord offset)
 				}
 
 				// draw line between two financial markers; this is only possible from the second value on
-				if (i > start && i < end) {
+				if (has_last) {
 					display_direct_line_rgb(tmpx + factor * (chart_size.w / (x_elements - 1))*(i-start-1),
 						(scr_coord_val)( offset.y+baseline-(int)(last_year/scale) ),
 						tmpx+factor*(chart_size.w / (x_elements - 1))*(i - start),
 						(scr_coord_val)( offset.y+baseline-(int)(tmp/scale) ),
 						c.color);
 				}
-				else if ( (i==0 && !abort_display_x)  ||  (abort_display_x && i==start) ) {
+				else {
 					// for the first element print the current value (optionally)
 					// only print value if not too narrow to min/max/zero
 					if(  c.show_value  ) {
@@ -343,6 +512,7 @@ void gui_chart_t::draw(scr_coord offset)
 					}
 				}
 				last_year=tmp;
+				has_last = true;
 			}
 		}
 		last_year=tmp=0;
@@ -392,6 +562,9 @@ void gui_chart_t::calc_gui_chart_values(sint64 *baseline, double *scale, char *c
 		if(  c.show  ) {
 			for(  int i=0;  i<c.elements;  i++  ) {
 				tmp = c.values[i*c.size+c.offset];
+				if (tmp == CHART_NO_VALUE) {
+					continue;
+				}
 				// convert value where necessary
 				if(  c.convert  ) {
 					tmp = c.convert(tmp);
@@ -460,13 +633,8 @@ void gui_chart_t::calc_gui_chart_values(sint64 *baseline, double *scale, char *c
  */
 bool gui_chart_t::infowin_event(const event_t *ev)
 {
-	if(ev->button_state==1) {
-		// tooptip to show?
-		tooltipcoord = scr_coord(ev->mouse_pos.x,ev->mouse_pos.y);
-	}
-	else {
-		tooltipcoord = scr_coord::invalid;
-		tooltip[0] = 0;
+	if (ev->ev_class == EVENT_MOVE || ev->ev_class == EVENT_DRAG || ev->button_state == 1) {
+		tooltipcoord = ev->mouse_pos;
 	}
 	return true;
 }

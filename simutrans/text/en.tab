@@ -3717,7 +3717,7 @@ Next stop
 cl_btn_sort_power
 Power
 cl_title
-Vehicle List
+Consist List
 cl_txt_filter
 Filter:
 cl_txt_sort
@@ -3895,7 +3895,7 @@ Pedestrian
 GAME PAUSED
 Game Is Paused
 Gear:
-Power output ratio: 
+Gear:
 Gebaeude
 Building
 Gewicht
@@ -5991,7 +5991,7 @@ Select a theme
 Theme selector
 Theme selector
 vh_title
-Available vehicle list
+Vehicle catalogue
 dp_title
 Depot list
 sb_title
@@ -7029,7 +7029,7 @@ Upgradeable
 Car no.
 Vehicle no.
 Rated speed
-Max. tractive effort to:
+Rated speed
 Tractive force:
 Max. tractive effort:
 cargo_list_by_catg
@@ -7530,8 +7530,60 @@ Fuel
 Fuel
 Fuel and electricity costs
 Fuel and electricity costs
-Fuel or electricity cost per kilometre at the vehicle's calibration speed.
-Fuel or electricity cost per kilometre at the vehicle's calibration speed.
+Fuel or electricity cost per kilometre, including fuel duty, at the mode's design speed.
+Fuel or electricity cost per kilometre, including fuel duty, at the mode's design speed.
+Fuel rate
+Fuel rate
+Auxiliary fuel cost per hour
+Auxiliary fuel cost per hour
+Auxiliary fuel cost
+Auxiliary fuel cost
+Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty.
+Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty.
+The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using its first traction mode.
+The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using its first traction mode.
+Traction mode:
+Traction mode:
+The traction mode whose theoretical acceleration curves, times and distances are shown. The actual curve uses the consist's current mode.
+The traction mode whose theoretical acceleration curves, times and distances are shown. The actual curve uses the consist's current mode.
+Regenerative braking
+Regenerative braking
+Average fuel consumption
+Average fuel consumption
+Fuel or electricity consumption per kilometre at the design speed of %i km/h and at a reference mass of %.1f t.
+Fuel or electricity consumption per kilometre at the design speed of %i km/h and at a reference mass of %.1f t.
+Fuel or electricity consumption per kilometre at the design speed and reference mass of the first traction mode.
+Fuel or electricity consumption per kilometre at the design speed and reference mass of the first traction mode.
+Fuel cost
+Fuel cost
+of which fuel duty
+of which fuel duty
+The traction type the consist is currently using. A multi-mode vehicle shows the mode in use; the depot window and the Fleet Management window list every mode.
+The traction type the consist is currently using. A multi-mode vehicle shows the mode in use; the depot window and the Fleet Management window list every mode.
+The fuel-rate bound applies to every traction mode of a vehicle. The suggested range covers the lowest and highest fuel rate of every mode of every available vehicle.
+The fuel-rate bound applies to every traction mode of a vehicle. The suggested range covers the lowest and highest fuel rate of every mode of every available vehicle.
+Constrain this line (unchecked means any value)
+Constrain this line (unchecked means any value)
+Prices and rates
+Prices and rates
+Price indices
+Price indices
+Fuel prices
+Fuel prices
+Staff wages
+Staff wages
+Show fuel duty for
+Show fuel duty for
+Item
+Item
+Current value
+Current value
+Fuel duty
+Fuel duty
+The timeline is disabled, so only current values are shown.
+The timeline is disabled, so only current values are shown.
+Interest and tax rates need the timeline, so they are not shown.
+Interest and tax rates need the timeline, so they are not shown.
 #
 ################################################################################
 # Equity finance and Financing window texts

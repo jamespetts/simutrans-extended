@@ -361,9 +361,9 @@ void vehicle_detail_t::update_components()
 				td->buf().printf("%u kN", veh_type->get_tractive_effort());
 				td->update();
 				sint32 friction = convoy.get_current_friction();
-				sint32 max_weight = convoy.calc_max_starting_weight(friction);
+				sint32 max_weight = convoy.calc_max_starting_weight(0);
 				sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
-				sint32 min_weight = convoy.calc_max_weight(friction);
+				sint32 min_weight = convoy.calc_max_weight(0);
 				sint32 max_speed = convoy.get_vehicle_summary().max_speed;
 				if (min_weight < convoy.get_vehicle_summary().weight) {
 					min_weight = convoy.get_vehicle_summary().weight;
@@ -473,8 +473,33 @@ void vehicle_detail_t::update_components()
 		cont_maintenance.end_table();
 
 		// UI TODO: add ex-15 parameters here
-		// fuel per km
 		// staff factor
+
+		// The reference fuel consumption per kilometre is measured at the
+		// design speed of the first traction mode and at the fuel model's
+		// reference mass.
+		cont_maintenance.new_component<gui_table_header_t>("Average fuel consumption", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(D_WIDE_BUTTON_WIDTH);
+		td = cont_maintenance.new_component<gui_table_cell_buf_t>();
+		if (veh_type->get_reference_fuel_per_km() > 0) {
+			td->buf().printf("%u %s/km", veh_type->get_reference_fuel_per_km(), vehicle_desc_t::get_fuel_unit_name(veh_type->get_engine_type()));
+		}
+		else {
+			td->buf().append("-");
+			td->set_color(SYSCOL_TEXT_WEAK);
+		}
+		td->set_tooltip(translator::translate("Fuel or electricity consumption per kilometre at the design speed and reference mass of the first traction mode."));
+		td->update();
+
+		cont_maintenance.new_component<gui_table_header_t>("Regenerative braking", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(D_WIDE_BUTTON_WIDTH);
+		td = cont_maintenance.new_component<gui_table_cell_buf_t>();
+		if (veh_type->get_regen_braking_percent() > 0) {
+			td->buf().printf("%u %%", veh_type->get_regen_braking_percent());
+		}
+		else {
+			td->buf().append("-");
+			td->set_color(SYSCOL_TEXT_WEAK);
+		}
+		td->update();
 
 		// Vehicle intro and retire information:
 		cont_maintenance.new_component<gui_table_header_t>("Intro. date:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_fixed_width(D_WIDE_BUTTON_WIDTH);

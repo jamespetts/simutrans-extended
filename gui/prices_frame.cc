@@ -6,9 +6,12 @@
 #include "prices_frame.h"
 
 #include "gui_theme.h"
+#include "components/gui_waytype_tab_panel.h"
 #include "../simcolor.h"
+#include "../simskin.h"
 #include "../simworld.h"
 #include "../display/simgraph.h"
+#include "../descriptor/skin_desc.h"
 #include "../descriptor/vehicle_desc.h"
 #include "../dataobj/settings.h"
 #include "../dataobj/translator.h"
@@ -40,6 +43,15 @@ static const char* const section_title[4] =
 };
 
 
+// The waytypes that fuel_duty[engine,waytype] keys may use. The order matches
+// karte_t::fuel_duty_init().
+static const waytype_t fuel_duty_waytypes[] =
+{
+	road_wt, track_wt, water_wt, tram_wt, narrowgauge_wt,
+	monorail_wt, maglev_wt, air_wt
+};
+
+
 static const char* rate_row_name[4] =
 {
 	"Base rate",
@@ -62,15 +74,17 @@ prices_frame_t::prices_frame_t() :
 	gui_frame_t(translator::translate("Prices and rates")),
 	last_month(welt->get_last_month()),
 	chrome_size(0, 0),
-	fitted(false)
+	fitted(false),
+	simple_view(false),
+	simple_scrolly(&simple_cont, false, true)
 {
 	set_table_layout(1, 0);
 
 	if (welt->get_timeline_year_month() == 0)
 	{
-		// Timeline disabled: all prices stay at their base values and years do not
-		// advance, so there is no history to display.
-		new_component<gui_label_t>("Prices and rates are only available when the timeline is enabled.");
+		// Timeline disabled: prices, fuel costs and wages never change, so there is
+		// no history to chart. Show the current values instead.
+		build_simple_view();
 		set_resizemode(diagonal_resize);
 		reset_min_windowsize();
 		set_windowsize(get_min_windowsize());
@@ -90,6 +104,7 @@ prices_frame_t::prices_frame_t() :
 	sections[sk_staff].precision = 2;
 
 	build_series();
+	build_fuel_waytype_controls();
 
 	if (series.get_count() == 0)
 	{
@@ -109,8 +124,8 @@ prices_frame_t::prices_frame_t() :
 		if (!s.present) {
 			continue;
 		}
-		build_table(s);
-		build_chart(s);
+		build_table(s, k);
+		build_chart(s, k);
 		sub_tabs_table.add_tab(&s.page, translator::translate(s.title));
 		sub_tabs_charts.add_tab(&s.scrolly_chart, translator::translate(s.title));
 	}
@@ -138,6 +153,7 @@ prices_frame_t::prices_frame_t() :
 	add_component(&tabs);
 
 	update_values();
+	update_fuel_series_visibility();
 
 	set_resizemode(diagonal_resize);
 	reset_min_windowsize();
@@ -186,17 +202,115 @@ static const char* index_series_display_key(uint8 pt)
 }
 
 
-bool prices_frame_t::fuel_series_in_use(uint8 engine_type) const
+bool prices_frame_t::fuel_engine_defined(uint8 engine_type) const
 {
-	const sint32 current_year = welt->get_timeline_year_month() / 12;
-	const sint32 current_monthyear = welt->get_timeline_year_month();
-	for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
-		const sint32 monthyear = (j == 0) ? current_monthyear : (current_year - (sint32)j) * 12 + 11;
-		if (welt->get_fuel_cost(monthyear, engine_type) != 0) {
+	if (karte_t::is_fuel_cost_defined(engine_type)) {
+		return true;
+	}
+	for (uint8 w = 0; w < lengthof(fuel_duty_waytypes); w++) {
+		if (karte_t::is_fuel_duty_defined(engine_type, (uint8)fuel_duty_waytypes[w])) {
 			return true;
 		}
 	}
 	return false;
+}
+
+
+sint64 prices_frame_t::effective_fuel_cost(sint32 monthyear, uint8 engine_type) const
+{
+	if ((engine_type == vehicle_desc_t::battery || engine_type == vehicle_desc_t::fuel_cell)
+		&& !karte_t::is_fuel_cost_defined(engine_type))
+	{
+		return welt->get_fuel_cost(monthyear, vehicle_desc_t::electric);
+	}
+	return welt->get_fuel_cost(monthyear, engine_type);
+}
+
+
+sint64 prices_frame_t::effective_fuel_duty(sint32 monthyear, uint8 engine_type, uint8 waytype) const
+{
+	if (!fuel_duty_enabled) {
+		return 0;
+	}
+	if ((engine_type == vehicle_desc_t::battery || engine_type == vehicle_desc_t::fuel_cell)
+		&& !karte_t::is_fuel_duty_defined(engine_type, waytype))
+	{
+		return welt->get_fuel_duty(monthyear, vehicle_desc_t::electric, waytype);
+	}
+	return welt->get_fuel_duty(monthyear, engine_type, waytype);
+}
+
+
+bool prices_frame_t::fuel_series_in_use(uint8 engine_type, uint8 waytype) const
+{
+	const sint32 current_year = welt->get_timeline_year_month() / 12;
+	const sint32 current_monthyear = welt->get_timeline_year_month();
+	const sint32 start_year = welt->get_settings().get_starting_year();
+	const sint32 start_monthyear = (sint32)start_year * 12 + (sint32)welt->get_settings().get_starting_month();
+	const sint32 step = year_step();
+	for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
+		const sint32 row_year = max(start_year, current_year - (sint32)j * step);
+		const sint32 monthyear = (j == 0) ? current_monthyear : (row_year == start_year ? start_monthyear : row_year * 12 + 11);
+		if (effective_fuel_cost(monthyear, engine_type) != 0
+			|| effective_fuel_duty(monthyear, engine_type, waytype) != 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+
+void prices_frame_t::build_fuel_waytype_controls()
+{
+	fuel_waytypes.clear();
+	fuel_waytype_buttons_table.clear();
+	fuel_waytype_buttons_chart.clear();
+
+	for (uint8 w = 0; w < lengthof(fuel_duty_waytypes); w++) {
+		bool defined = false;
+		for (uint8 engine = 0; engine < vehicle_desc_t::MAX_TRACTION_TYPE; engine++) {
+			if (karte_t::is_fuel_duty_defined(engine, (uint8)fuel_duty_waytypes[w])) {
+				defined = true;
+				break;
+			}
+		}
+		if (defined) {
+			fuel_waytypes.append((uint8)fuel_duty_waytypes[w]);
+		}
+	}
+
+	fuel_waytype = fuel_waytypes.get_count() > 0 ? fuel_waytypes[0] : (uint8)road_wt;
+	fuel_duty_enabled = fuel_waytypes.get_count() > 0;
+}
+
+
+void prices_frame_t::build_fuel_waytype_buttons(gui_aligned_container_t* row, vector_tpl<button_t*>& buttons)
+{
+	buttons.clear();
+	for (uint32 i = 0; i < fuel_waytypes.get_count(); i++) {
+		const waytype_t waytype = (waytype_t)fuel_waytypes[i];
+		const char* const name = gui_waytype_tab_panel_t::get_translated_waytype_name(waytype);
+		const char* const label = name != NULL ? name : "?";
+		const skin_desc_t* const skin = skinverwaltung_t::get_waytype_skin(waytype);
+		button_t* const button = row->new_component<button_t>();
+		if (skin != NULL) {
+			button->init(button_t::imagebox_state, "");
+			button->set_image(skin->get_image_id(0));
+			button->set_size(button->get_min_size());
+		}
+		else {
+			button->init(button_t::roundbox_state, "");
+		}
+		// The waytype names are already translated; pass them through unchanged.
+		button->set_no_translate(true);
+		if (skin == NULL) {
+			button->set_text(label);
+		}
+		button->set_tooltip(label);
+		button->add_listener(this);
+		button->pressed = fuel_duty_enabled && (fuel_waytypes[i] == fuel_waytype);
+		buttons.append(button);
+	}
 }
 
 
@@ -238,12 +352,11 @@ void prices_frame_t::build_series()
 		counts[sk_rate]++;
 	}
 	for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
-		// Battery traction has no fuel.tab cost set of its own: its energy cost is derived
-		// per vehicle from the electric price and the vehicle's battery_round_trip_efficiency
-		// (vehicle_desc_t::get_fuel_cost_per_unit), so it has no price row of its own.
-		// Traction types with no cost anywhere in the displayed span carry no information
-		// and are omitted from both the tables and the graphs (same test as the add pass).
-		if (et != vehicle_desc_t::battery && karte_t::is_fuel_cost_defined(et) && fuel_series_in_use(et)) {
+		// An engine type has a series when it has its own fuel price or any fuel-duty
+		// series. Battery and fuel-cell traction without a series of its own is covered
+		// by the electric series, because get_fuel_cost_per_unit() and
+		// get_fuel_duty_per_unit() use the electric price and duty in that case.
+		if (fuel_engine_defined(et)) {
 			counts[sk_fuel]++;
 		}
 	}
@@ -266,12 +379,16 @@ void prices_frame_t::build_series()
 	index_chart_table.set_count(YEARS_DISPLAYED * (uint32)counts[sk_index]);
 	rate_chart_table.set_count(YEARS_DISPLAYED * (uint32)counts[sk_rate]);
 	fuel_chart_table.set_count(YEARS_DISPLAYED * (uint32)counts[sk_fuel]);
+	fuel_ghost_chart_table.set_count(YEARS_DISPLAYED * (uint32)counts[sk_fuel]);
 	staff_chart_table.set_count(YEARS_DISPLAYED * (uint32)counts[sk_staff]);
 	for (uint8 k = 0; k < MAX_KINDS; k++) {
 		vector_tpl<sint64>& table = k == sk_index ? index_chart_table : k == sk_rate ? rate_chart_table : k == sk_fuel ? fuel_chart_table : staff_chart_table;
 		for (uint32 i = 0; i < table.get_count(); i++) {
 			table[i] = 0;
 		}
+	}
+	for (uint32 i = 0; i < fuel_ghost_chart_table.get_count(); i++) {
+		fuel_ghost_chart_table[i] = CHART_NO_VALUE;
 	}
 
 	uint32 k = 0;
@@ -318,8 +435,8 @@ void prices_frame_t::build_series()
 
 	{
 		uint8 col = 0;
-	for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
-			if (et == vehicle_desc_t::battery || !karte_t::is_fuel_cost_defined(et) || !fuel_series_in_use(et)) {
+		for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
+			if (!fuel_engine_defined(et)) {
 				continue;
 			}
 			series_t& s = series[k++];
@@ -358,11 +475,14 @@ void prices_frame_t::build_series()
 		vector_tpl<sint64>& table = s.kind == sk_index ? index_chart_table : s.kind == sk_rate ? rate_chart_table : s.kind == sk_fuel ? fuel_chart_table : staff_chart_table;
 		s.chart_stride = sec.series_count;
 		s.chart_values = sec.series_count > 0 ? &table[col] : NULL;
+		s.ghost_chart_values = (s.kind == sk_fuel && sec.series_count > 0) ? &fuel_ghost_chart_table[col] : NULL;
 		s.chart = NULL;
 		s.curve_id = 0;
+		s.ghost_curve_id = 0;
 		s.chart_toggle = NULL;
 		s.table_toggle = NULL;
 		s.header = NULL;
+		s.available = true;
 		for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
 			s.cells[j] = NULL;
 		}
@@ -370,7 +490,185 @@ void prices_frame_t::build_series()
 }
 
 
-void prices_frame_t::build_table(section_t& s)
+void prices_frame_t::build_simple_view()
+{
+	// Timeline disabled: the value table replaces both tabs. The sections are the
+	// ones build_series() and update_values() use, each valued with monthyear set
+	// to 0.
+	simple_view = true;
+	build_fuel_waytype_controls();
+
+	new_component<gui_label_t>("The timeline is disabled, so only current values are shown.");
+	new_component<gui_label_t>("Interest and tax rates need the timeline, so they are not shown.");
+
+	if (fuel_waytypes.get_count() > 0)
+	{
+		gui_aligned_container_t* const duty_row = add_table(2, 1);
+		duty_row->set_spacing(scr_size(D_H_SPACE, 0));
+		gui_label_t* const duty_label = duty_row->new_component<gui_label_t>("Show fuel duty for", SYSCOL_TEXT, gui_label_t::left);
+		duty_label->set_tooltip(translator::translate("Show fuel prices with and without fuel duty. Select a waytype to add its duty; select it again to remove it."));
+		gui_aligned_container_t* const duty_buttons = duty_row->add_table(fuel_waytypes.get_count(), 1);
+		duty_buttons->set_spacing(scr_size(D_H_SPACE, 0));
+		build_fuel_waytype_buttons(duty_buttons, fuel_waytype_buttons_table);
+		duty_row->end_table();
+		end_table();
+	}
+
+	simple_cont.set_table_layout(3, 0);
+	simple_cont.set_spacing(scr_size(0, 0));
+	simple_cont.set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT, D_MARGIN_BOTTOM));
+	// create_win() floors a new window to the default size, so the table would
+	// otherwise spread its spare height across the rows.
+	simple_cont.set_shrink_to_min(true);
+
+	simple_cont.new_component<gui_table_header_t>("Item", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left, true, true);
+	simple_cont.new_component<gui_table_header_t>("Current value", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::right, true, true);
+	simple_cont.new_component<gui_table_header_t>("Fuel duty", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::right, true, true);
+
+	// Price indices: the price types that are inflation multipliers, as in
+	// build_series(). No inflation is applied without a timeline, so every index
+	// reads 100%.
+	{
+		bool present = false;
+		for (uint8 pt = 0; pt < price_type::corporation_tax; pt++) {
+			present |= karte_t::is_price_type_defined(pt);
+		}
+		if (present) {
+			add_simple_section("Price indices");
+			for (uint8 pt = 0; pt < price_type::corporation_tax; pt++) {
+				if (karte_t::is_price_type_defined(pt)) {
+					add_simple_row(sk_index, pt, index_series_display_key(pt));
+				}
+			}
+		}
+	}
+
+	// Fuel prices: one row per engine type that has a fuel price or any fuel duty,
+	// the same set as build_series().
+	{
+		bool present = false;
+		for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
+			present |= fuel_engine_defined(et);
+		}
+		if (present) {
+			add_simple_section("Fuel prices");
+			for (uint8 et = 0; et < vehicle_desc_t::MAX_TRACTION_TYPE; et++) {
+				if (fuel_engine_defined(et)) {
+					add_simple_row(sk_fuel, et, vehicle_desc_t::get_engine_type_string(et));
+				}
+			}
+		}
+	}
+
+	// Staff wages: monthly wage per defined staff type.
+	{
+		bool present = false;
+		for (uint16 st = 0; st < 255; st++) {
+			present |= karte_t::is_staff_type_defined((uint8)st);
+		}
+		if (present) {
+			add_simple_section("Staff wages");
+			for (uint16 st = 0; st < 255; st++) {
+				if (karte_t::is_staff_type_defined((uint8)st)) {
+					add_simple_row(sk_staff, (uint8)st, NULL);
+				}
+			}
+		}
+	}
+
+	simple_scrolly.set_show_scroll_x(true);
+	add_component(&simple_scrolly);
+	update_simple_values();
+}
+
+
+void prices_frame_t::add_simple_section(const char* title)
+{
+	// The table has no column spanning, so a section header fills all three cells
+	// with header bands and carries its title in the first.
+	simple_cont.new_component<gui_table_header_t>(title, SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left, true, true);
+	simple_cont.new_component<gui_table_header_t>("", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left, true, true);
+	simple_cont.new_component<gui_table_header_t>("", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left, true, true);
+}
+
+
+void prices_frame_t::add_simple_row(series_kind_t kind, uint8 id, const char* name)
+{
+	if (kind == sk_staff) {
+		// Staff types are pakset-defined numbers. The canonical translation scheme
+		// composes the full key ("Staff type 0") and translates that, as
+		// build_series() does. The cell buffer copies the result, so the composed
+		// key can be a local buffer.
+		char name_buf[64];
+		snprintf(name_buf, sizeof(name_buf), "Staff type %i", (sint32)id);
+		gui_table_cell_buf_t* const cell = simple_cont.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, true);
+		cell->buf().append(translator::translate(name_buf));
+		cell->update();
+	}
+	else {
+		// gui_table_cell_t translates its text.
+		simple_cont.new_component<gui_table_cell_t>(name, SYSCOL_TD_BACKGROUND, gui_label_t::left, true);
+	}
+
+	simple_row_t row;
+	row.kind = kind;
+	row.id = id;
+	row.value = simple_cont.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right, true);
+	row.value->set_min_width(proportional_string_width("88,888.88" MONEY_SYMBOL));
+	if (kind == sk_fuel) {
+		row.duty = simple_cont.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right, true);
+		row.duty->set_min_width(proportional_string_width("8,888.88" MONEY_SYMBOL));
+	}
+	else {
+		// Keep the third column present so the rows stay aligned.
+		row.duty = NULL;
+		simple_cont.new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right, true);
+	}
+	simple_rows.append(row);
+}
+
+
+void prices_frame_t::update_simple_values()
+{
+	for (uint32 i = 0; i < simple_rows.get_count(); i++)
+	{
+		simple_row_t& row = simple_rows[i];
+		switch (row.kind) {
+			case sk_index:
+				// Same accessor as update_values(), with monthyear set to 0. The
+				// timeline-off fallback returns the base_price argument unchanged,
+				// so the percentage is the reference value itself.
+				row.value->buf().append((double)welt->get_inflation_adjusted_price(0, 100, (price_type)row.id), 0);
+				row.value->buf().append("%");
+				break;
+			case sk_fuel:
+			{
+				const sint64 net = effective_fuel_cost(0, row.id);
+				const sint64 duty = effective_fuel_duty(0, row.id, fuel_waytype);
+				row.value->buf().append_money((net + duty) / 100.0);
+				if (duty != 0) {
+					row.duty->buf().append_money(duty / 100.0);
+				}
+				else {
+					row.duty->buf().append("-");
+				}
+				break;
+			}
+			case sk_staff:
+				row.value->buf().append_money(welt->get_staff_salary(0, row.id) / 100.0);
+				break;
+			default:
+				break;
+		}
+		row.value->update();
+		if (row.duty != NULL) {
+			row.duty->update();
+		}
+	}
+}
+
+
+void prices_frame_t::build_table(section_t& s, uint8 kind)
 {
 	// Page: fixed controls above the scrolled data grid. Keeping the controls
 	// outside the scroll pane lets the toggle rows wrap to the visible width and
@@ -384,6 +682,16 @@ void prices_frame_t::build_table(section_t& s)
 	s.head.add_component(&s.note_table);
 	// Breathing room between the note and the controls (finance-window idiom).
 	s.head.new_component<gui_margin_t>(0, LINESPACE / 2);
+
+	if (kind == sk_fuel) {
+		if (fuel_waytypes.get_count() > 0) {
+			gui_aligned_container_t* const duty_buttons = s.head.add_table(fuel_waytypes.get_count(), 1);
+			duty_buttons->set_spacing(scr_size(D_H_SPACE, 0));
+			build_fuel_waytype_buttons(duty_buttons, fuel_waytype_buttons_table);
+			s.head.end_table();
+			s.head.new_component<gui_margin_t>(0, LINESPACE / 2);
+		}
+	}
 
 	gui_aligned_container_t* const select_row = s.head.add_table(2, 1);
 	select_row->set_spacing(scr_size(D_H_SPACE, 0));
@@ -494,7 +802,7 @@ void prices_frame_t::build_toggles(section_t& s, bool chart)
 }
 
 
-void prices_frame_t::build_chart(section_t& s)
+void prices_frame_t::build_chart(section_t& s, uint8 kind)
 {
 	s.cont_chart.set_table_layout(1, 0);
 	s.cont_chart.set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_MARGIN_RIGHT + D_SCROLLBAR_WIDTH, D_MARGIN_BOTTOM + D_SCROLLBAR_HEIGHT));
@@ -502,6 +810,20 @@ void prices_frame_t::build_chart(section_t& s)
 
 	// No heading here: the active sub-tab already names the section.
 	s.cont_chart.add_component(&s.note_chart);
+
+	if (kind == sk_fuel) {
+		if (fuel_waytypes.get_count() > 0) {
+			gui_aligned_container_t* const duty_row = s.cont_chart.add_table(2, 1);
+			duty_row->set_spacing(scr_size(D_H_SPACE, 0));
+			gui_label_t* const duty_label = duty_row->new_component<gui_label_t>("Show fuel duty for", SYSCOL_TEXT, gui_label_t::left);
+			duty_label->set_tooltip(translator::translate("Show fuel prices with and without fuel duty. Select a waytype to add its duty; select it again to remove it."));
+			gui_aligned_container_t* const duty_buttons = duty_row->add_table(fuel_waytypes.get_count(), 1);
+			duty_buttons->set_spacing(scr_size(D_H_SPACE, 0));
+			build_fuel_waytype_buttons(duty_buttons, fuel_waytype_buttons_chart);
+			duty_row->end_table();
+			s.cont_chart.end_table();
+		}
+	}
 
 	build_toggles(s, true);
 
@@ -518,6 +840,11 @@ void prices_frame_t::build_chart(section_t& s)
 		series_t& ser = series[s.first_series + c];
 		ser.chart = &s.chart;
 		ser.curve_id = s.chart.add_curve(color_idx_to_rgb(ser.color_idx), ser.chart_values, ser.chart_stride, 0, YEARS_DISPLAYED, s.curve_type, true, false, s.precision);
+		if (ser.kind == sk_fuel && ser.ghost_chart_values != NULL) {
+			const PIXVAL ghost_color = display_blend_colors(color_idx_to_rgb(ser.color_idx), color_idx_to_rgb(COL_WHITE), 60);
+			ser.ghost_curve_id = s.chart.add_curve(ghost_color, ser.ghost_chart_values, ser.chart_stride, 0, YEARS_DISPLAYED, s.curve_type, true, false, s.precision, NULL, gui_chart_t::none);
+			s.chart.set_band(ser.curve_id, ser.ghost_curve_id);
+		}
 	}
 
 	s.cont_chart.add_component(&s.chart);
@@ -561,8 +888,20 @@ void prices_frame_t::update_values()
 				s.note_chart.buf().append(translator::translate("Annual rates."));
 				break;
 			case sk_fuel:
-				s.note_table.buf().append(translator::translate("Fuel cost per unit."));
-				s.note_chart.buf().append(translator::translate("Fuel cost per unit."));
+				if (fuel_waytypes.get_count() > 0) {
+					if (fuel_duty_enabled) {
+						s.note_table.buf().append(translator::translate("Fuel cost per unit, including duty."));
+						s.note_chart.buf().append(translator::translate("Fuel cost per unit, including duty."));
+					}
+					else {
+						s.note_table.buf().append(translator::translate("Fuel cost per unit, excluding duty."));
+						s.note_chart.buf().append(translator::translate("Fuel cost per unit, excluding duty."));
+					}
+				}
+				else {
+					s.note_table.buf().append(translator::translate("Fuel cost per unit, excluding duty. No fuel duty history is available for this game."));
+					s.note_chart.buf().append(translator::translate("Fuel cost per unit, excluding duty. No fuel duty history is available for this game."));
+				}
 				break;
 			case sk_staff:
 				s.note_table.buf().append(translator::translate("Monthly wage per staff member."));
@@ -618,9 +957,16 @@ void prices_frame_t::update_values()
 					s.cells[j]->buf().append("%");
 					break;
 				case sk_fuel:
-					value = welt->get_fuel_cost(monthyear, s.id);
+				{
+					const sint64 net = effective_fuel_cost(monthyear, s.id);
+					const sint64 duty = effective_fuel_duty(monthyear, s.id, fuel_waytype);
+					value = net + duty;
 					s.cells[j]->buf().append_money(value / 100.0);
+					if (s.ghost_chart_values != NULL) {
+						s.ghost_chart_values[(uint32)j * s.chart_stride] = duty != 0 ? net : CHART_NO_VALUE;
+					}
 					break;
+				}
 				case sk_staff:
 					value = welt->get_staff_salary(monthyear, s.id);
 					s.cells[j]->buf().append_money(value / 100.0);
@@ -635,6 +981,113 @@ void prices_frame_t::update_values()
 			}
 		}
 	}
+}
+
+
+void prices_frame_t::update_fuel_series_visibility()
+{
+	section_t& sec = sections[sk_fuel];
+	if (!sec.present) {
+		return;
+	}
+
+	bool layout_changed = false;
+	for (uint8 c = 0; c < sec.series_count; c++) {
+		series_t& s = series[sec.first_series + c];
+		const bool available = fuel_series_in_use(s.id, fuel_waytype);
+		const bool was_available = s.available;
+		s.available = available;
+
+		if (available) {
+			if (s.table_toggle != NULL) {
+				s.table_toggle->set_visible(true);
+				if (!was_available) {
+					s.table_toggle->pressed = true;
+				}
+				set_table_column_visible(s, s.table_toggle->pressed);
+			}
+			if (s.chart_toggle != NULL) {
+				s.chart_toggle->set_visible(true);
+				if (!was_available) {
+					s.chart_toggle->pressed = true;
+				}
+				if (s.chart != NULL) {
+					if (s.chart_toggle->pressed) {
+						s.chart->show_curve(s.curve_id);
+						if (s.ghost_chart_values != NULL) {
+							s.chart->show_curve(s.ghost_curve_id);
+						}
+					}
+					else {
+						s.chart->hide_curve(s.curve_id);
+						if (s.ghost_chart_values != NULL) {
+							s.chart->hide_curve(s.ghost_curve_id);
+						}
+					}
+				}
+			}
+		}
+		else {
+			if (s.table_toggle != NULL) {
+				s.table_toggle->set_visible(false);
+				set_table_column_visible(s, false);
+			}
+			if (s.chart_toggle != NULL) {
+				s.chart_toggle->set_visible(false);
+				s.chart_toggle->pressed = false;
+				if (s.chart != NULL) {
+					s.chart->hide_curve(s.curve_id);
+					if (s.ghost_chart_values != NULL) {
+						s.chart->hide_curve(s.ghost_curve_id);
+					}
+				}
+			}
+		}
+
+		if (was_available != available) {
+			layout_changed = true;
+		}
+	}
+
+	if (layout_changed) {
+		update_table_columns(sec);
+		update_toggle_columns(sec, max((scr_coord_val)1, get_client_windowsize().w - D_MARGIN_LEFT - D_MARGIN_RIGHT));
+	}
+}
+
+
+void prices_frame_t::toggle_fuel_waytype(uint8 waytype)
+{
+	if (fuel_duty_enabled && fuel_waytype == waytype) {
+		// Pressing the selected button again removes the duty from both views.
+		fuel_duty_enabled = false;
+	}
+	else {
+		fuel_waytype = waytype;
+		fuel_duty_enabled = true;
+	}
+	for (uint32 i = 0; i < fuel_waytypes.get_count(); i++) {
+		const bool selected = fuel_duty_enabled && (fuel_waytypes[i] == fuel_waytype);
+		if (i < fuel_waytype_buttons_table.get_count()) {
+			fuel_waytype_buttons_table[i]->pressed = selected;
+		}
+		if (i < fuel_waytype_buttons_chart.get_count()) {
+			fuel_waytype_buttons_chart[i]->pressed = selected;
+		}
+	}
+	if (simple_view) {
+		// The simplified view has no history to rebuild, only the current values.
+		update_simple_values();
+		// The duty text can change width, so lay the table out again. The first
+		// pass resizes the content and the second updates the scrollbars from the
+		// new content size, as update_table_columns() does.
+		simple_scrolly.set_size(simple_scrolly.get_size());
+		simple_scrolly.set_size(simple_scrolly.get_size());
+		return;
+	}
+	update_values();
+	update_fuel_series_visibility();
+	fit_to_content();
 }
 
 
@@ -680,16 +1133,21 @@ void prices_frame_t::update_toggle_columns(section_t& s, scr_coord_val width)
 		return;
 	}
 	scr_coord_val max_button_width = 0;
+	uint8 visible_series = 0;
 	for (uint8 c = 0; c < s.series_count; c++) {
-		max_button_width = max(max_button_width, series[s.first_series + c].table_toggle->get_min_size().w);
+		button_t* const toggle = series[s.first_series + c].table_toggle;
+		if (toggle != NULL && toggle->is_visible()) {
+			visible_series++;
+			max_button_width = max(max_button_width, toggle->get_min_size().w);
+		}
 	}
-	if (max_button_width <= 0) {
+	if (max_button_width <= 0 || visible_series == 0) {
 		return;
 	}
 	const scr_coord_val spacing = D_H_SPACE;
 	uint16 per_row = (uint16)max((scr_coord_val)1, (width + spacing) / (max_button_width + spacing));
-	if (per_row > s.series_count) {
-		per_row = s.series_count;
+	if (per_row > visible_series) {
+		per_row = visible_series;
 	}
 	s.toggle_row->set_table_layout(per_row, 0);
 }
@@ -697,7 +1155,7 @@ void prices_frame_t::update_toggle_columns(section_t& s, scr_coord_val width)
 
 void prices_frame_t::draw(scr_coord pos, scr_size size)
 {
-	if (!fitted) {
+	if (!fitted && !simple_view) {
 		// First draw: the window now has its real size and layout.
 		fit_to_content();
 	}
@@ -705,6 +1163,7 @@ void prices_frame_t::draw(scr_coord pos, scr_size size)
 	if (series.get_count() > 0 && welt->get_last_month() != last_month) {
 		last_month = welt->get_last_month();
 		update_values();
+		update_fuel_series_visibility();
 	}
 
 	gui_frame_t::draw(pos, size);
@@ -833,9 +1292,29 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 		bt_recent.pressed = !all_time;
 		bt_all_time.pressed = all_time;
 		update_values();
+		update_fuel_series_visibility();
 		return true;
 	}
-	if (comp == &tabs || comp == &sub_tabs_table || comp == &sub_tabs_charts) {
+	for (uint32 i = 0; i < fuel_waytypes.get_count(); i++) {
+		const bool table_button = i < fuel_waytype_buttons_table.get_count() && comp == fuel_waytype_buttons_table[i];
+		const bool chart_button = i < fuel_waytype_buttons_chart.get_count() && comp == fuel_waytype_buttons_chart[i];
+		if (table_button || chart_button) {
+			toggle_fuel_waytype(fuel_waytypes[i]);
+			return true;
+		}
+	}
+	if (comp == &sub_tabs_table || comp == &sub_tabs_charts) {
+		// Keep the same series group selected on both pages, so switching
+		// between Tables and Graphs does not change the displayed group.
+		const int active = comp == &sub_tabs_table
+			? sub_tabs_table.get_active_tab_index()
+			: sub_tabs_charts.get_active_tab_index();
+		sub_tabs_table.set_active_tab_index(active);
+		sub_tabs_charts.set_active_tab_index(active);
+		fit_to_content();
+		return true;
+	}
+	if (comp == &tabs) {
 		fit_to_content();
 		return true;
 	}
@@ -844,7 +1323,10 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 		if (comp == sec.select_all || comp == sec.select_none) {
 			const bool visible = comp == sec.select_all;
 			for (uint8 c = 0; c < sec.series_count; c++) {
-				set_table_column_visible(series[sec.first_series + c], visible);
+				series_t& s = series[sec.first_series + c];
+				if (s.available) {
+					set_table_column_visible(s, visible);
+				}
 			}
 			update_table_columns(sec);
 			return true;
@@ -855,9 +1337,15 @@ bool prices_frame_t::action_triggered(gui_action_creator_t* comp, value_t)
 		if (s.chart_toggle != NULL && comp == s.chart_toggle) {
 			if (s.chart_toggle->pressed) {
 				s.chart->show_curve(s.curve_id);
+				if (s.ghost_chart_values != NULL) {
+					s.chart->show_curve(s.ghost_curve_id);
+				}
 			}
 			else {
 				s.chart->hide_curve(s.curve_id);
+				if (s.ghost_chart_values != NULL) {
+					s.chart->hide_curve(s.ghost_curve_id);
+				}
 			}
 			return true;
 		}

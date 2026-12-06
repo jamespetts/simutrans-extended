@@ -327,6 +327,17 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						else {
 							new_component_span<gui_label_t>("unpowered", 2);
 						}
+
+						new_component<gui_table_header_t>("Regenerative braking", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						td = new_component<gui_table_cell_buf_t>();
+						if (veh_type->get_regen_braking_percent() > 0) {
+							td->buf().printf("%u %%", veh_type->get_regen_braking_percent());
+						}
+						else {
+							td->buf().append("-");
+							td->set_color(SYSCOL_TEXT_WEAK);
+						}
+						td->update();
 					}
 
 					// Keep a small minimum width, but let the three columns share
@@ -459,18 +470,59 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					td->update();
 
 					if (!multi_mode) {
+						const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit();
+						const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_reference_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
+						const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit() * veh_type->get_reference_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
+
+						// The reference fuel consumption per kilometre is
+						// measured at the mode's design speed and at the fuel
+						// model's reference mass, so the tooltip names both
+						// conditions.
+						fuel_rate_tooltip.clear();
+						fuel_rate_tooltip.printf(translator::translate("Fuel or electricity consumption per kilometre at the design speed of %i km/h and at a reference mass of %.1f t."), (sint32)veh_type->get_mode_topspeed(0), veh_type->get_fuel_ref_weight_kg() / 1000.0);
+						add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
+						gui_table_header_t *fuel_rate_header = new_component<gui_table_header_t>("Fuel rate", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						fuel_rate_header->set_tooltip(fuel_rate_tooltip);
+						td = new_component<gui_table_cell_buf_t>();
+						if (veh_type->get_reference_fuel_per_km() > 0) {
+							td->buf().printf("%u %s/km", veh_type->get_reference_fuel_per_km(), vehicle_desc_t::get_fuel_unit_name(veh_type->get_engine_type()));
+						}
+						else {
+							td->buf().append("-");
+							td->set_color(SYSCOL_TEXT_WEAK);
+						}
+						td->update();
+						new_component<gui_empty_t>();
+
 						add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
 						new_component<gui_table_header_t>("fuel_cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 						td = new_component<gui_table_cell_buf_t>();
-						td->set_color(veh_type->get_fuel_per_km() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
-						const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit();
-						const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
-						td->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
+						td->set_color(veh_type->get_reference_fuel_per_km() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+						td->buf().append_money((double)(fuel_cost_per_km + fuel_duty_per_km) / 100.0, "/km");
 						td->update();
 						td = new_component<gui_table_cell_buf_t>();
-						td->set_color(veh_type->get_calibration_speed() > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
-						td->buf().printf("%s %3d %s", "@", veh_type->get_calibration_speed(), "km/h");
+						td->set_color(veh_type->get_mode_topspeed(0) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+						td->buf().printf("%s %3d %s", "@", veh_type->get_mode_topspeed(0), "km/h");
 						td->update();
+						if (fuel_duty_per_km != 0) {
+							add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
+							new_component<gui_table_header_t>("of which fuel duty:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->set_color(SYSCOL_TEXT);
+							td->buf().append_money((double)fuel_duty_per_km / 100.0, "/km");
+							td->update();
+							new_component<gui_empty_t>();
+						}
+						if (veh_type->get_aux_fuel_per_hour() > 0) {
+							const sint64 aux_fuel_cost_per_hour = ((veh_type->get_fuel_cost_per_unit() + veh_type->get_fuel_duty_per_unit()) * (sint64)veh_type->get_aux_fuel_per_hour()) / world()->get_settings().get_fuel_unit_cost_divider();
+							add_vehicle_spec_symbol(price_table, get_vehicle_fuel_symbol(veh_type));
+							gui_table_header_t *aux_cost_header = new_component<gui_table_header_t>("Auxiliary fuel cost per hour", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							aux_cost_header->set_tooltip(translator::translate("Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty."));
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().append_money((double)aux_fuel_cost_per_hour / 100.0, "/h");
+							td->update();
+							new_component<gui_empty_t>();
+						}
 					}
 
 					// Staff wages are rounded up per staff type, matching convoi_t::get_salaries().
@@ -960,7 +1012,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 			end_table();
 
 			if (multi_mode) {
-				gui_aligned_container_t *mode_table = add_table(7,0);
+				gui_aligned_container_t *mode_table = add_table(10,0);
 				mode_table->set_spacing(scr_size(6,1));
 				mode_table->set_table_frame(true, true);
 				mode_table->set_margin(scr_size(2,1), scr_size(2,1));
@@ -993,6 +1045,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 				new_component<gui_table_header_t>("Fuel rate", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 				new_component<gui_table_header_t>("Fuel cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Fuel duty", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Auxiliary fuel cost", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+				new_component<gui_table_header_t>("Regenerative braking", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 
 				for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
 					const vehicle_desc_t::engine_t mode_type = veh_type->get_engine_type(mode);
@@ -1032,36 +1087,50 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					}
 					range_cell->update();
 
-					const char *fuel_unit = "units/km";
-					switch (mode_type) {
-						case vehicle_desc_t::electric:
-						case vehicle_desc_t::battery:
-						case vehicle_desc_t::fuel_cell:
-						case vehicle_desc_t::hydrogene:
-							fuel_unit = "Wh/km";
-							break;
-						case vehicle_desc_t::diesel:
-						case vehicle_desc_t::petrol:
-						case vehicle_desc_t::bio:
-							fuel_unit = "mL/km";
-							break;
-						case vehicle_desc_t::steam:
-							fuel_unit = "kg/km";
-							break;
-						default:
-							break;
-					}
 					gui_table_cell_buf_t *fuel_rate_cell = new_component<gui_table_cell_buf_t>();
-					fuel_rate_cell->buf().printf("%u %s", veh_type->get_fuel_per_km(mode), fuel_unit);
-					fuel_rate_cell->set_color(veh_type->get_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+					fuel_rate_cell->buf().printf("%u %s/km", veh_type->get_reference_fuel_per_km(mode), vehicle_desc_t::get_fuel_unit_name(mode_type));
+					fuel_rate_cell->set_color(veh_type->get_reference_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
 					fuel_rate_cell->update();
 
 					const sint64 fuel_cost_per_unit = veh_type->get_fuel_cost_per_unit(mode);
-					const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+					const sint64 fuel_cost_per_km = (fuel_cost_per_unit * veh_type->get_reference_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+					const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit(mode) * veh_type->get_reference_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
 					gui_table_cell_buf_t *fuel_cost_cell = new_component<gui_table_cell_buf_t>();
-					fuel_cost_cell->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
-					fuel_cost_cell->set_color(veh_type->get_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+					fuel_cost_cell->buf().append_money((double)(fuel_cost_per_km + fuel_duty_per_km) / 100.0, "/km");
+					fuel_cost_cell->set_color(veh_type->get_reference_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
 					fuel_cost_cell->update();
+
+					gui_table_cell_buf_t *fuel_duty_cell = new_component<gui_table_cell_buf_t>();
+					if (fuel_duty_per_km != 0) {
+						fuel_duty_cell->buf().append_money((double)fuel_duty_per_km / 100.0, "/km");
+					}
+					else {
+						fuel_duty_cell->buf().append("-");
+						fuel_duty_cell->set_color(SYSCOL_TEXT_WEAK);
+					}
+					fuel_duty_cell->update();
+
+					gui_table_cell_buf_t *aux_fuel_cell = new_component<gui_table_cell_buf_t>();
+					const sint64 aux_cost_per_hour = ((veh_type->get_fuel_cost_per_unit(mode) + veh_type->get_fuel_duty_per_unit(mode)) * (sint64)veh_type->get_aux_fuel_per_hour(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+					if (aux_cost_per_hour > 0) {
+						aux_fuel_cell->buf().append_money((double)aux_cost_per_hour / 100.0, "/h");
+					}
+					else {
+						aux_fuel_cell->buf().append("-");
+						aux_fuel_cell->set_color(SYSCOL_TEXT_WEAK);
+					}
+					aux_fuel_cell->set_tooltip(translator::translate("Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty."));
+					aux_fuel_cell->update();
+
+					gui_table_cell_buf_t *regen_cell = new_component<gui_table_cell_buf_t>();
+					if (veh_type->get_regen_braking_percent(mode) > 0) {
+						regen_cell->buf().printf("%u %%", veh_type->get_regen_braking_percent(mode));
+					}
+					else {
+						regen_cell->buf().append("-");
+						regen_cell->set_color(SYSCOL_TEXT_WEAK);
+					}
+					regen_cell->update();
 				}
 				end_table();
 			}
@@ -1071,9 +1140,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 			// enough to push the operational column past the window edge.
 			if (veh_type->get_power() > 0) {
 				const sint32 friction = convoy.get_current_friction();
-				sint32 max_weight = convoy.calc_max_starting_weight(friction);
+				sint32 max_weight = convoy.calc_max_starting_weight(0);
 				sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
-				sint32 min_weight = convoy.calc_max_weight(friction);
+				sint32 min_weight = convoy.calc_max_weight(0);
 				sint32 max_speed = convoy.get_vehicle_summary().max_speed;
 				if (min_weight < convoy.get_vehicle_summary().weight) {
 					min_weight = convoy.get_vehicle_summary().weight;
@@ -1306,7 +1375,7 @@ gui_convoy_assembler_t::gui_convoy_assembler_t(depot_frame_t *frame) :
 	replace_frame = NULL;
 }
 
-gui_convoy_assembler_t::gui_convoy_assembler_t(replace_frame_t *frame) :
+gui_convoy_assembler_t::gui_convoy_assembler_t(gui_convoy_assembler_host_t *frame) :
 	convoi(&convoi_pics),
 	scrollx_convoi(&cont_convoi, true, false),
 	scrolly_convoi_capacity(&cont_convoi_capacity, false, true),
@@ -2667,7 +2736,7 @@ void gui_convoy_assembler_t::update_convoi()
 		potential_convoy_t convoy(vehicles);
 		const vehicle_summary_t &vsum = convoy.get_vehicle_summary();
 		const sint32 friction = convoy.get_current_friction();
-		const double rolling_resistance = convoy.get_resistance_summary().to_double();
+
 		sint32 allowed_speed = vsum.max_speed;
 		sint32 min_weight = vsum.weight;
 		sint32 max_weight = vsum.weight + convoy.get_freight_summary().max_freight_weight;
@@ -2746,11 +2815,11 @@ void gui_convoy_assembler_t::update_convoi()
 				lb_convoi_speed.buf().printf(" %d -", min_speed);
 				//tooltip_convoi_speed.printf(" %d km/h @ %g t: ", min_speed, max_weight * 0.001f);
 				//
-				max_weight = convoy.calc_max_starting_weight(friction);
+				max_weight = convoy.calc_max_starting_weight(0);
 				min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
 				//
 				max_speed = allowed_speed;
-				min_weight = convoy.calc_max_weight(friction);
+				min_weight = convoy.calc_max_weight(0);
 			}
 		}
 		else if (min_speed < allowed_speed && min_weight < max_weight)
@@ -2761,7 +2830,7 @@ void gui_convoy_assembler_t::update_convoi()
 				if (max_speed == allowed_speed)
 				{
 					// Show max. weight that can be pulled with max. allowed speed
-					min_weight = convoy.calc_max_weight(friction);
+					min_weight = convoy.calc_max_weight(0);
 				}
 			}
 		}
@@ -2810,15 +2879,21 @@ void gui_convoy_assembler_t::update_convoi()
 		if(  convoy.get_freight_summary().max_freight_weight>0  ) {
 			if(convoy.get_freight_summary().min_freight_weight != convoy.get_freight_summary().max_freight_weight) {
 				lb_convoi_weight.buf().printf(translator::translate("(%.*f-%.*ft laden)"), decimal_digit, total_min_weight / 1000.0, decimal_digit, total_max_weight / 1000.0 );
-				lb_convoi_rolling_resistance.buf().printf("%.3fkN, %.3fkN, %.3fkN", (rolling_resistance * (double)vsum.weight / 1000.0) / number_of_vehicles, (rolling_resistance * (double)total_min_weight / 1000.0) / number_of_vehicles, (rolling_resistance * (double)total_max_weight / 1000.0) / number_of_vehicles);
+				lb_convoi_rolling_resistance.buf().printf("%.3fkN, %.3fkN, %.3fkN",
+					convoy.calc_rolling_and_slope_force(weight_summary_t(vsum.weight, 0)).to_double() / 1000.0,
+					convoy.calc_rolling_and_slope_force(weight_summary_t(total_min_weight, 0)).to_double() / 1000.0,
+					convoy.calc_rolling_and_slope_force(weight_summary_t(total_max_weight, 0)).to_double() / 1000.0);
 			}
 			else {
 				lb_convoi_weight.buf().printf(translator::translate("(%.*ft laden)"), decimal_digit, total_max_weight / 1000.0 );
-				lb_convoi_rolling_resistance.buf().printf("%.3fkN, %.3fkN", (rolling_resistance * (double)vsum.weight / 1000.0) / number_of_vehicles, (rolling_resistance * (double)total_max_weight / 1000.0) / number_of_vehicles);
+				lb_convoi_rolling_resistance.buf().printf("%.3fkN, %.3fkN",
+					convoy.calc_rolling_and_slope_force(weight_summary_t(vsum.weight, 0)).to_double() / 1000.0,
+					convoy.calc_rolling_and_slope_force(weight_summary_t(total_max_weight, 0)).to_double() / 1000.0);
 			}
 		}
 		else {
-				lb_convoi_rolling_resistance.buf().printf("%.3fkN", (rolling_resistance * (double)vsum.weight / 1000.0) / number_of_vehicles);
+				lb_convoi_rolling_resistance.buf().printf("%.3fkN",
+					convoy.calc_rolling_and_slope_force(weight_summary_t(vsum.weight, 0)).to_double() / 1000.0);
 		}
 		lb_convoi_weight.update();
 		lb_convoi_rolling_resistance.update();

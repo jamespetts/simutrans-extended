@@ -41,8 +41,9 @@ class gui_acceleration_label_t : public gui_container_t
 {
 private:
 	convoihandle_t cnv;
+	const vehicle_desc_t::engine_t *engine_type;
 public:
-	gui_acceleration_label_t(convoihandle_t cnv);
+	gui_acceleration_label_t(convoihandle_t cnv, const vehicle_desc_t::engine_t *engine_type);
 
 	scr_size get_min_size() const OVERRIDE { return get_size(); };
 	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
@@ -54,8 +55,9 @@ class gui_acceleration_time_label_t : public gui_container_t
 {
 private:
 	convoihandle_t cnv;
+	const vehicle_desc_t::engine_t *engine_type;
 public:
-	gui_acceleration_time_label_t(convoihandle_t cnv);
+	gui_acceleration_time_label_t(convoihandle_t cnv, const vehicle_desc_t::engine_t *engine_type);
 
 	scr_size get_min_size() const OVERRIDE { return get_size(); };
 	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
@@ -67,8 +69,9 @@ class gui_acceleration_dist_label_t : public gui_container_t
 {
 private:
 	convoihandle_t cnv;
+	const vehicle_desc_t::engine_t *engine_type;
 public:
-	gui_acceleration_dist_label_t(convoihandle_t cnv);
+	gui_acceleration_dist_label_t(convoihandle_t cnv, const vehicle_desc_t::engine_t *engine_type);
 
 	scr_size get_min_size() const OVERRIDE { return get_size(); };
 	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
@@ -149,6 +152,11 @@ class gui_convoy_spec_table_t : public gui_aligned_container_t
 
 	void update();
 
+	// The traction mode the consist is currently using for this vehicle: the
+	// mode whose engine type is the consist's active traction mode, or the
+	// vehicle's first mode (index 0) when it has no mode of that engine type.
+	uint8 get_display_mode(const vehicle_desc_t *desc) const;
+
 	// Add the first-column row header, with a theme symbol where one applies.
 	// A non-NULL symbol overrides the row's default mapping.
 	gui_table_header_t *add_spec_table_header(uint8 row, PIXVAL bgcolor, const skin_desc_t *symbol = NULL);
@@ -164,6 +172,9 @@ class gui_convoy_spec_table_t : public gui_aligned_container_t
 
 public:
 
+	// Rebuild the table immediately, for a control that changes its height.
+	void refresh() { update(); }
+
 	enum {
 		SPEC_CAR_NUMBER = 0,
 		SPEC_ROLE,
@@ -172,9 +183,10 @@ public:
 		SPEC_RANGE,
 		SPEC_REPLENSHMENT_SEC,
 		SPEC_POWER,
-		SPEC_GEAR,
 		SPEC_TRACTIVE_FORCE,
 		SPEC_FUEL_PER_KM,
+		SPEC_AUX_FUEL,
+		SPEC_REGEN_BRAKING,
 		SPEC_RATED_SPEED,
 		SPEC_SPEED,
 		SPEC_TARE_WEIGHT,
@@ -190,6 +202,7 @@ public:
 		SPEC_RUNNING_COST,
 		SPEC_FIXED_COST,
 		SPEC_FUEL_COST,
+		SPEC_FUEL_DUTY,
 		SPEC_MAINTENANCE_INTERVAL,
 		SPEC_OVERHAUL_INTERVAL,
 		SPEC_OVERHAUL_COST, // initial cost
@@ -232,7 +245,7 @@ public:
 	void set_cnv(convoihandle_t c) { cnv = c; }
 	void draw(scr_coord offset) OVERRIDE;
 	uint8 spec_table_mode = SPEC_TABLE_PHYSICS;
-	bool show_sideview = true;
+	bool show_sideview = false;
 	using gui_aligned_container_t::get_min_size;
 	using gui_aligned_container_t::get_max_size;
 };
@@ -288,6 +301,12 @@ private:
 	uint8 spec_table_mode = gui_convoy_spec_table_t::SPEC_TABLE_PHYSICS;
 	gui_combobox_t cb_loaded_detail, cb_spec_table_mode;
 
+	// The traction mode whose theoretical acceleration curves, times and
+	// distances are shown. It defaults to the consist's current mode.
+	vehicle_desc_t::engine_t physics_engine_type = vehicle_desc_t::unknown;
+	vector_tpl<vehicle_desc_t::engine_t> physics_modes;
+	gui_combobox_t cb_physics_mode;
+
 	gui_combobox_t overview_selector;
 	gui_label_buf_t
 		lb_vehicle_count,                   // for main frame
@@ -308,6 +327,8 @@ private:
 	void update_labels();
 
 	void init(convoihandle_t cnv);
+
+	void build_physics_mode_list();
 
 	void set_tab_opened();
 

@@ -3,19 +3,19 @@
 <h1><strong>Prices and Rates</strong></h1>
 
 <p>
-<strong>Prices and Rates</strong> shows how prices, interest rates, fuel costs and wages develop over the course of the game. The values are those defined by the pakset (in prices.tab) as they are applied in the simulation.
+<strong>Prices and Rates</strong> shows how prices, interest rates, fuel costs, fuel duty and wages develop over the course of the game. The values are those defined by the pakset's price and fuel files as they are applied in the simulation.
 </p>
 <p>
 Click the <em>Prices and rates</em> button in the <a href="finances.txt">Finances</a> window to open this window.
 </p>
 <p>
-The window is only available when the timeline is enabled, since prices only change with the passage of time.
+When the <a href="new_world.txt">timeline</a> is disabled, prices, fuel costs and wages stay fixed, so the window shows a single table of current values in place of the history. No inflation is applied without the timeline, so values stay at their base level. Interest and tax rates are not shown in this view, because the rate series cannot be read without the timeline. Enabling the timeline shows those rates and the history of every value.
 </p>
 <p>
-The <em>Tables</em> tab lists values for the last 26 game years, newest first: one row per year, one column per series. The <em>Graphs</em> tab shows the same data as charts; click the coloured buttons below each chart heading to show or hide individual curves.
+With the timeline enabled, the <em>Tables</em> tab lists values for the last 26 game years, newest first: one row per year, one column per series. The <em>Graphs</em> tab shows the same data as charts; click the coloured buttons below each chart heading to show or hide individual curves. The selected series group stays active when you switch between the two tabs.
 </p>
 <p>
-Choose <em>Recent</em> to see the last few years, or <em>All time</em> to see the whole history since the game began: the years are then sampled every so many years (more widely the longer the game runs) so the number of rows stays roughly the same as the recent view. All-time values are indexed so the game's first year reads 100%.
+In the timeline-enabled view, <em>Recent</em> shows the last few years and <em>All time</em> shows the whole history since the game began: the years are then sampled every so many years (more widely the longer the game runs) so the number of rows stays roughly the same as the recent view. In the All time view, the price indices are indexed so the game's first year reads 100%.
 </p>
 <p>
 <em>Price indices</em> show the inflation factor applied to each type of price, as a percentage of its value in the first year of the game (100% = unchanged). The types are: General, Passenger fares, Mail rates, Goods rates, Vehicle purchase, Vehicle maintenance, Buildings, Infrastructure, City land and Country land.
@@ -27,7 +27,13 @@ Choose <em>Recent</em> to see the last few years, or <em>All time</em> to see th
 <em>Corporation tax:</em> the rate of tax on profits.
 </p>
 <p>
-<em>Fuel prices</em> are the cost per fuel unit for each traction type for which the pakset defines a cost. Traction types with no cost anywhere in the displayed years are hidden. Electricity used by battery vehicles is charged at the electric price, scaled by each vehicle's round-trip battery efficiency.
+<em>Fuel duty</em> is a tax added to each unit of fuel. The pakset defines fuel duty for each engine type and waytype. On the Graphs page, the <em>Show fuel duty for</em> waytype buttons choose the waytype whose fuel duty is added to the fuel price; the label's tooltip explains the control. Press the selected button again to remove the duty and show prices without it. The Tables page shows the same buttons without the label. In the timeline-disabled view the buttons stand above the table, and the <em>Fuel duty</em> column shows the duty included in each fuel price.
+</p>
+<p>
+The solid curve shows the fuel price plus fuel duty. The pale curve shows the fuel price alone and appears in years where fuel duty is above zero. When no waytype button is pressed, the solid curve is the fuel price alone and there is no pale curve. Hover a fuel curve to fill the band between the two curves; the filled band is the fuel duty for that engine type. The table shows the fuel price plus the selected fuel duty, or the fuel price excluding duty when no waytype is selected. Traction types with no price or duty anywhere in the displayed years are hidden.
+</p>
+<p>
+Battery and fuel-cell traction use the electric price and the electric duty when the pakset gives the engine type no price or duty series of its own. A game with no fuel duty history shows a message in place of the buttons. This covers a pakset with no fuel duty and a save written before fuel duty was recorded.
 </p>
 <p>
 <em>Staff wages</em> are the monthly wages for each staff type defined by the pakset. Staff types are numbered ("Staff type 0" etc.); the names shown come from the translation files.

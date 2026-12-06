@@ -12,6 +12,11 @@
 #include "../../tpl/slist_tpl.h"
 
 
+// A curve value that the chart treats as absent: the point is not drawn and a
+// line is not drawn across it. Real chart values are far below this value.
+#define CHART_NO_VALUE (SINT64_MAX_VALUE)
+
+
 /**
  * Draws a group of curves.
  */
@@ -62,6 +67,10 @@ public:
 	 */
 	uint32 add_curve(PIXVAL color, const sint64 *values, int size, int offset, int elements, int type, bool show, bool show_value, int precision, convert_proc proc=NULL, chart_marker_t marker=square);
 
+	// Pair two curves as the lower and upper boundaries of a filled band. The
+	// band is drawn only for the pair nearest the mouse pointer.
+	void set_band(uint32 upper, uint32 lower);
+
 	void remove_curves() { curves.clear(); }
 
 	/**
@@ -105,7 +114,15 @@ public:
 
 	void set_min_size(scr_size);
 private:
+	struct curve_t;
+
 	void calc_gui_chart_values(sint64 *baseline, double *scale, char *, char *, int precision ) const;
+
+	// The curve whose band is nearest the mouse pointer, or UINT32_MAX_VALUE.
+	uint32 find_band_curve(bool left_to_right_graph, scr_coord_val chart_offset_x, scr_size chart_size, sint64 baseline, double scale) const;
+
+	// Fill the area between the two curves, column by column.
+	void draw_band(const curve_t &a, const curve_t &b, scr_coord origin, scr_size chart_size, int tmpx, int factor, sint64 baseline, double scale) const;
 
 	/*
 	 * curve struct
@@ -123,6 +140,8 @@ private:
 		chart_marker_t marker_type;
 		int precision;        // how many numbers ...
 		convert_proc convert; // procedure for converting supplied values before use
+		uint32 band_partner;  // other boundary of a filled band, or UINT32_MAX_VALUE
+		PIXVAL band_color;    // colour of the band fill (the Main Curve's colour)
 	};
 
 	slist_tpl <curve_t> curves;

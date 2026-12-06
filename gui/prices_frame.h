@@ -27,8 +27,20 @@
  * holds the years as rows (26 rows, scrolled vertically) and the series of the selected
  * group as columns, drawn with the gui_table_* cells (theme backgrounds, grid borders,
  * alternating row bands); each table and graph has a toggle button per series, controlling
- * the column or curve visibility. Fuel types with no cost anywhere in the displayed span
- * are omitted.
+ * the column or curve visibility. Fuel types with no cost or duty anywhere in the displayed
+ * span are omitted. A fuel series draws a solid curve for the net fuel price plus fuel duty
+ * and a pale ghost curve for the net fuel price alone; the ghost curve is absent in years
+ * whose duty is zero. On the graph page, the **Show fuel duty for** waytype buttons choose
+ * the fuel duty series; pressing the selected button again removes the duty. Hovering a fuel
+ * curve fills the band between its two curves. The table page has no duty controls; it
+ * shows the prices for the current selection.
+ *
+ * When the timeline is disabled (`welt->get_timeline_year_month() == 0`), prices never
+ * change, so the window shows a simplified current-values table instead: current price
+ * indices, current fuel prices with the selected waytype's fuel duty and current staff
+ * wages, with no charts and no history tabs. Interest and tax rates are omitted because
+ * `karte_t::get_inflation_adjusted_price` returns its `base_price` argument without
+ * reading the pakset rate series when `monthyear` is 0.
  */
 class prices_frame_t : public gui_frame_t, private action_listener_t
 {
@@ -49,12 +61,15 @@ private:
 		uint8 color_idx;
 		gui_chart_t* chart;
 		uint32 curve_id;
+		uint32 ghost_curve_id;    // fuel section: pale curve for the net fuel price alone
 		uint8 chart_stride;       // number of series in the section (row width of its chart table)
 		sint64* chart_values;     // &chart_table[column of this series]; YEARS_DISPLAYED entries, stride chart_stride
+		sint64* ghost_chart_values; // fuel section: &fuel_ghost_chart_table[column], or NULL
 		button_t* chart_toggle;   // graph curve visibility button
 		button_t* table_toggle;   // table column visibility button
 		gui_table_header_t* header; // table column header
 		gui_table_cell_buf_t* cells[YEARS_DISPLAYED];
+		bool available;           // false when the selected waytype has no price or duty for this series
 	};
 
 	// One item group: price indices, interest and tax rates, fuel prices, staff wages.
@@ -101,6 +116,16 @@ private:
 		}
 	};
 
+	// One row of the simplified current-values view shown when the timeline is
+	// disabled. The row records what update_simple_values() must recompute; the
+	// table cells themselves are owned by simple_cont.
+	struct simple_row_t {
+		series_kind_t kind;
+		uint8 id;                     // price_type / traction type / staff type
+		gui_table_cell_buf_t* value;  // current value cell
+		gui_table_cell_buf_t* duty;   // fuel rows: the duty included in value; otherwise NULL
+	};
+
 	static const uint8 series_colors[10];
 
 	vector_tpl<series_t> series;
@@ -111,7 +136,16 @@ private:
 	vector_tpl<sint64> index_chart_table;
 	vector_tpl<sint64> rate_chart_table;
 	vector_tpl<sint64> fuel_chart_table;
+	vector_tpl<sint64> fuel_ghost_chart_table;
 	vector_tpl<sint64> staff_chart_table;
+
+	// Fuel-duty waytypes that the pakset defines for at least one engine type, and
+	// the waytype currently shown. An empty list means the pakset defines no duty.
+	vector_tpl<uint8> fuel_waytypes;
+	uint8 fuel_waytype = road_wt;
+	bool fuel_duty_enabled = true;
+	vector_tpl<button_t*> fuel_waytype_buttons_table;
+	vector_tpl<button_t*> fuel_waytype_buttons_chart;
 
 	gui_tab_panel_t tabs;
 	gui_tab_panel_t sub_tabs_table;
@@ -131,17 +165,42 @@ private:
 	scr_size chrome_size;
 	bool fitted;
 
+	// Simplified current-values view, shown when the timeline is disabled: one
+	// table of current values and no charts or history tabs. simple_view diverts
+	// the fuel-duty waytype buttons to update_simple_values().
+	bool simple_view;
+	gui_aligned_container_t simple_cont;
+	gui_scrollpane_t simple_scrolly;
+	vector_tpl<simple_row_t> simple_rows;
+
 	void build_series();
-	void build_table(section_t& s);
+	void build_fuel_waytype_controls();
+	void build_fuel_waytype_buttons(gui_aligned_container_t* row, vector_tpl<button_t*>& buttons);
+	void build_table(section_t& s, uint8 kind);
 	void build_toggles(section_t& s, bool chart);
-	void build_chart(section_t& s);
+	void build_chart(section_t& s, uint8 kind);
+	void build_simple_view();
+	void update_simple_values();
+	void add_simple_section(const char* title);
+	void add_simple_row(series_kind_t kind, uint8 id, const char* name);
 	void update_values();
+	void update_fuel_series_visibility();
+	void toggle_fuel_waytype(uint8 waytype);
 	void set_table_column_visible(series_t& s, bool visible);
 	void update_table_columns(section_t& s);
 	void update_toggle_columns(section_t& s, scr_coord_val width);
 
-	// True when the fuel type has a non-zero cost anywhere in the displayed span.
-	bool fuel_series_in_use(uint8 engine_type) const;
+	// True when the engine type has its own fuel price or any fuel-duty series.
+	bool fuel_engine_defined(uint8 engine_type) const;
+
+	// True when the engine type has a non-zero price or duty for this waytype
+	// anywhere in the displayed span.
+	bool fuel_series_in_use(uint8 engine_type, uint8 waytype) const;
+
+	// The price and duty that a fuel series uses. Battery and fuel-cell traction
+	// without a series of its own uses the electric series.
+	sint64 effective_fuel_cost(sint32 monthyear, uint8 engine_type) const;
+	sint64 effective_fuel_duty(sint32 monthyear, uint8 engine_type, uint8 waytype) const;
 
 	// Number of years between two displayed rows: 1 for the recent view, or a
 	// larger step that decimates the whole-game span down to ~YEARS_DISPLAYED

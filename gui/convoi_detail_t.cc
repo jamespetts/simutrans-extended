@@ -119,9 +119,10 @@ static char const* const spec_table_first_col_text[gui_convoy_spec_table_t::MAX_
 	"Range",
 	"replenishment_seconds",
 	"Power:",
-	"Gear:",
 	"Tractive force:",
 	"Fuel per km",
+	"Auxiliary fuel cost per hour",
+	"Regenerative braking",
 	"Rated speed",
 	"Max. speed:",
 	"curb_weight",
@@ -133,7 +134,8 @@ static char const* const spec_table_first_col_text[gui_convoy_spec_table_t::MAX_
 	"can_upgrade",
 	"Maintenance cost per km", // Distance-based vehicle maintenance
 	"Fixed maintenance per month", // Monthly vehicle maintenance
-	"Fuel cost per km", // Fuel and electricity cost
+	"Fuel cost per km", // Fuel and electricity cost, including fuel duty
+	"of which fuel duty", // Fuel duty included in the fuel cost
 	"maintenance_interval",
 	"max_overhauls_interval",
 	"initial_overhaul_cost",
@@ -179,10 +181,13 @@ static const skin_desc_t *get_spec_row_symbol(uint8 row)
 		case gui_convoy_spec_table_t::SPEC_REPLENSHMENT_SEC:    return skinverwaltung_t::vehicle_replenishment;
 		case gui_convoy_spec_table_t::SPEC_POWER:               return skinverwaltung_t::vehicle_fuel_electric;
 		case gui_convoy_spec_table_t::SPEC_FUEL_PER_KM:         return skinverwaltung_t::vehicle_fuel;
+		case gui_convoy_spec_table_t::SPEC_AUX_FUEL:            return skinverwaltung_t::vehicle_fuel;
+		case gui_convoy_spec_table_t::SPEC_REGEN_BRAKING:       return skinverwaltung_t::vehicle_fuel;
 		case gui_convoy_spec_table_t::SPEC_RUNNING_COST:
 		case gui_convoy_spec_table_t::SPEC_FIXED_COST:
 		case gui_convoy_spec_table_t::SPEC_MAINTENANCE_INTERVAL: return skinverwaltung_t::vehicle_maintenance;
-		case gui_convoy_spec_table_t::SPEC_FUEL_COST:           return skinverwaltung_t::vehicle_fuel;
+		case gui_convoy_spec_table_t::SPEC_FUEL_COST:
+		case gui_convoy_spec_table_t::SPEC_FUEL_DUTY:           return skinverwaltung_t::vehicle_fuel;
 		case gui_convoy_spec_table_t::SPEC_OVERHAUL_INTERVAL:
 		case gui_convoy_spec_table_t::SPEC_OVERHAUL_COST:       return skinverwaltung_t::vehicle_overhaul;
 		case gui_convoy_spec_table_t::SPEC_NEED_STAFF:          return skinverwaltung_t::vehicle_staff;
@@ -248,20 +253,28 @@ void gui_convoy_spec_table_t::add_payload_table_header(uint8 row)
 
 
 // helper class
-gui_acceleration_label_t::gui_acceleration_label_t(convoihandle_t c)
+gui_acceleration_label_t::gui_acceleration_label_t(convoihandle_t c, const vehicle_desc_t::engine_t *engine)
 {
 	cnv = c;
+	engine_type = engine;
 }
 
 void gui_acceleration_label_t::draw(scr_coord offset)
 {
 	scr_coord_val total_x=D_H_SPACE;
 	cbuffer_t buf;
+	const vehicle_desc_t::engine_t engine = engine_type != NULL ? *engine_type : cnv->get_traction_mode();
 	lazy_convoy_t &convoy = *cnv.get_rep();
 	const sint32 friction = convoy.get_current_friction();
+	vector_tpl<const vehicle_desc_t*> vehicles;
+	for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+	{
+		vehicles.append(cnv->get_vehicle(i)->get_desc());
+	}
+	potential_convoy_t target(vehicles, engine);
 	const double starting_acceleration = convoy.calc_acceleration(weight_summary_t(cnv->get_weight_summary().weight, friction), 0).to_double() / 1000.0;
-	const double starting_acceleration_max = convoy.calc_acceleration(weight_summary_t(cnv->get_vehicle_summary().weight, friction), 0).to_double() / 1000.0;
-	const double starting_acceleration_min = convoy.calc_acceleration(weight_summary_t(cnv->get_vehicle_summary().weight + cnv->get_freight_summary().max_freight_weight, friction), 0).to_double() / 1000.0;
+	const double starting_acceleration_max = target.calc_acceleration(weight_summary_t(cnv->get_vehicle_summary().weight, friction), 0).to_double() / 1000.0;
+	const double starting_acceleration_min = target.calc_acceleration(weight_summary_t(cnv->get_vehicle_summary().weight + cnv->get_freight_summary().max_freight_weight, friction), 0).to_double() / 1000.0;
 
 	buf.clear();
 	if (starting_acceleration_min == starting_acceleration_max || starting_acceleration_max == 0.0) {
@@ -297,21 +310,23 @@ void gui_acceleration_label_t::draw(scr_coord offset)
 }
 
 
-gui_acceleration_time_label_t::gui_acceleration_time_label_t(convoihandle_t c)
+gui_acceleration_time_label_t::gui_acceleration_time_label_t(convoihandle_t c, const vehicle_desc_t::engine_t *engine)
 {
 	cnv = c;
+	engine_type = engine;
 }
 
 void gui_acceleration_time_label_t::draw(scr_coord offset)
 {
 	scr_coord_val total_x = D_H_SPACE;
 	cbuffer_t buf;
+	const vehicle_desc_t::engine_t engine = engine_type != NULL ? *engine_type : cnv->get_traction_mode();
 	vector_tpl<const vehicle_desc_t*> vehicles;
 	for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 	{
 		vehicles.append(cnv->get_vehicle(i)->get_desc());
 	}
-	potential_convoy_t convoy(vehicles);
+	potential_convoy_t convoy(vehicles, engine);
 	const sint32 friction = convoy.get_current_friction();
 	const sint32 max_weight = convoy.get_vehicle_summary().weight + convoy.get_freight_summary().max_freight_weight;
 	const sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
@@ -353,21 +368,23 @@ void gui_acceleration_time_label_t::draw(scr_coord offset)
 }
 
 
-gui_acceleration_dist_label_t::gui_acceleration_dist_label_t(convoihandle_t c)
+gui_acceleration_dist_label_t::gui_acceleration_dist_label_t(convoihandle_t c, const vehicle_desc_t::engine_t *engine)
 {
 	cnv = c;
+	engine_type = engine;
 }
 
 void gui_acceleration_dist_label_t::draw(scr_coord offset)
 {
 	scr_coord_val total_x = D_H_SPACE;
 	cbuffer_t buf;
+	const vehicle_desc_t::engine_t engine = engine_type != NULL ? *engine_type : cnv->get_traction_mode();
 	vector_tpl<const vehicle_desc_t*> vehicles;
 	for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 	{
 		vehicles.append(cnv->get_vehicle(i)->get_desc());
 	}
-	potential_convoy_t convoy(vehicles);
+	potential_convoy_t convoy(vehicles, engine);
 	const sint32 friction = convoy.get_current_friction();
 	const sint32 max_weight = convoy.get_vehicle_summary().weight + convoy.get_freight_summary().max_freight_weight;
 	const sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
@@ -409,7 +426,7 @@ gui_convoy_spec_table_t::gui_convoy_spec_table_t(convoihandle_t c)
 	cnv = c;
 	set_table_layout(1,0);
 	set_margin(scr_size(D_H_SPACE,0), scr_size(D_H_SPACE,0));
-	set_spacing(scr_size(D_H_SPACE, D_V_SPACE/2));
+	set_spacing(scr_size(D_H_SPACE, 0));
 
 	// First, calculate the width of the first column. Include the payload
 	// table labels: they are wider than the specification labels. Reserve
@@ -424,10 +441,21 @@ gui_convoy_spec_table_t::gui_convoy_spec_table_t(convoihandle_t c)
 	spec_table_first_col_width = first_col_width;
 
 	if( cnv.is_bound() ) {
-		update_seed = cnv->get_vehicle_count() + world()->get_current_month() + cnv->get_current_schedule_order() + spec_table_mode + show_sideview;
+		// The specification shows the consist's active traction mode, so the
+		// mode is part of the rebuild seed. It occupies the high bits so that
+		// it cannot cancel a change in the other terms.
+		update_seed = cnv->get_vehicle_count() + world()->get_current_month() + cnv->get_current_schedule_order() + spec_table_mode + show_sideview
+			+ ((uint32)cnv->get_traction_mode() << 24);
 		update();
 	}
 }
+
+uint8 gui_convoy_spec_table_t::get_display_mode(const vehicle_desc_t *desc) const
+{
+	const uint8 mode = desc->get_mode_index(cnv->get_traction_mode());
+	return mode == 0xFF ? 0 : mode;
+}
+
 
 void gui_convoy_spec_table_t::update()
 {
@@ -538,20 +566,28 @@ void gui_convoy_spec_table_t::update()
 void gui_convoy_spec_table_t::insert_spec_rows()
 {
 	for (uint8 i=SPECS_DETAIL_START; i < SPECS_DETAIL_END; i++) {
-#ifndef DEBUG
 		if (i==SPEC_LENGTH) {
 			continue;
 		}
-#endif
 
 		if( i==SPEC_AXLE_LOAD && cnv->front()->get_waytype()==water_wt ) {
 			continue;
 		}
 
-		add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
+		gui_table_header_t *spec_header = add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
+		if (i == SPEC_ENGINE_TYPE) {
+			spec_header->set_tooltip(translator::translate("The traction type the consist is currently using. A multi-mode vehicle shows the mode in use; the depot window and the Fleet Management window list every mode."));
+		}
+		if (i == SPEC_AUX_FUEL) {
+			spec_header->set_tooltip(translator::translate("Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty."));
+		}
+		if (i == SPEC_RATED_SPEED) {
+			spec_header->set_tooltip(translator::translate("The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using its first traction mode."));
+		}
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
+			const uint8 mode = get_display_mode(veh_type);
 			//const bool reversed = cnv->get_vehicle(j)->is_reversed();
 
 			// Whether the cell component is in buf text format or not?
@@ -561,7 +597,7 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 			else if (i == SPEC_FUEL_PER_KM) {
 				add_table(2,1)->set_spacing(scr_size(2,1));
 				{
-					const skin_desc_t *fuel = get_vehicle_fuel_symbol(veh_type);
+					const skin_desc_t *fuel = veh_type->get_power(mode) ? get_engine_fuel_symbol((uint8)veh_type->get_engine_type(mode)) : NULL;
 					if (fuel != NULL) {
 						new_component<gui_image_t>(fuel->get_image_id(0), 0, ALIGN_CENTER_V, true);
 					}
@@ -569,8 +605,8 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 						new_component<gui_empty_t>();
 					}
 					gui_label_buf_t *lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
-					if (veh_type->get_power() && veh_type->get_fuel_per_km()) {
-						lb->buf().printf("%u %s", veh_type->get_fuel_per_km(), translator::translate("km/L"));
+					if (veh_type->get_power(mode) && veh_type->get_reference_fuel_per_km(mode)) {
+						lb->buf().printf("%u %s/km", veh_type->get_reference_fuel_per_km(mode), translator::translate(vehicle_desc_t::get_fuel_unit_name(veh_type->get_engine_type(mode))));
 					}
 					else {
 						lb->buf().append("-");
@@ -585,25 +621,28 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 
 				switch (i) {
 				case SPEC_ENGINE_TYPE:
-					if (veh_type->get_engine_type() == vehicle_desc_t::unknown) {
+					if (veh_type->get_engine_type(mode) == vehicle_desc_t::unknown) {
 						lb->buf().append("-");
 						lb->set_color(SYSCOL_TEXT_INACTIVE);
 					}
 					else {
-						const uint8 et = (uint8)veh_type->get_engine_type()+1;
+						const uint8 et = (uint8)veh_type->get_engine_type(mode)+1;
 						lb->buf().printf("%s", translator::translate( vehicle_builder_t::engine_type_names[et] ));
+						if (veh_type->get_traction_mode_count() > 1) {
+							lb->buf().printf(" (%u/%u)", mode + 1, veh_type->get_traction_mode_count());
+						}
 					}
 					break;
 				case SPEC_RANGE:
-					if( veh_type->get_range()==0 ) {
+					if( veh_type->get_range(mode)==0 ) {
 						lb->buf().append(translator::translate("unlimited"));
 					}
 					else {
-						lb->buf().printf("%u km", veh_type->get_range());
+						lb->buf().printf("%u km", veh_type->get_range(mode));
 					}
 					break;
 				case SPEC_REPLENSHMENT_SEC:
-					if( veh_type->get_range()!=0 ) {
+					if( veh_type->get_range(mode)!=0 ) {
 						char time_as_clock[32];
 						world()->sprintf_time_secs(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
 						lb->buf().append(time_as_clock);
@@ -614,35 +653,56 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 					}
 					break;
 				case SPEC_POWER:
-					if( !veh_type->get_power() ) {
+					if( !veh_type->get_power(mode) ) {
 						lb->buf().append("-");
 						lb->set_color(SYSCOL_TEXT_INACTIVE);
 					}
 					else {
-						lb->buf().printf("%u kW", veh_type->get_power());
-					}
-					break;
-				case SPEC_GEAR:
-					if( veh_type->get_power() ) {
-						lb->buf().printf("%0.2f : 1", veh_type->get_gear() / 64.0);
+						lb->buf().printf("%u kW", veh_type->get_power(mode));
+						if (veh_type->get_gear(mode) != 64) {
+							lb->buf().printf(" (gear %0.2f : 1)", veh_type->get_gear(mode) / 64.0);
+						}
 					}
 					break;
 				case SPEC_TRACTIVE_FORCE:
-					if( veh_type->get_power() ) {
-						lb->buf().printf("%u kN", veh_type->get_tractive_effort());
+					if( veh_type->get_power(mode) ) {
+						lb->buf().printf("%u kN", veh_type->get_tractive_effort(mode));
+					}
+					break;
+				case SPEC_AUX_FUEL:
+				{
+					const sint64 aux_cost_per_hour = ((veh_type->get_fuel_cost_per_unit(mode) + veh_type->get_fuel_duty_per_unit(mode)) * (sint64)veh_type->get_aux_fuel_per_hour(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+					if (aux_cost_per_hour > 0) {
+						lb->buf().append_money((double)aux_cost_per_hour / 100.0, "/h");
+					}
+					else {
+						lb->buf().append("-");
+						lb->set_color(SYSCOL_TEXT_WEAK);
+					}
+					break;
+				}
+				case SPEC_REGEN_BRAKING:
+					if (veh_type->get_regen_braking_percent(mode) > 0) {
+						lb->buf().printf("%u %%", veh_type->get_regen_braking_percent(mode));
+					}
+					else {
+						lb->buf().append("-");
+						lb->set_color(SYSCOL_TEXT_WEAK);
 					}
 					break;
 				case SPEC_RATED_SPEED:
-					if (veh_type->get_power()) {
-						vehicle_as_potential_convoy_t convoy(*veh_type);
+					// The rated speed is the speed this vehicle reaches as a
+					// single-vehicle consist at full power in the display mode.
+					if (veh_type->get_power(mode)) {
+						vehicle_as_potential_convoy_t convoy(*veh_type, veh_type->get_engine_type(mode));
 						sint32 friction = convoy.get_current_friction();
-						sint32 min_speed = convoy.calc_max_speed(weight_summary_t(convoy.calc_max_starting_weight(friction), friction));
+						sint32 min_speed = convoy.calc_max_speed(weight_summary_t(convoy.calc_max_starting_weight(0), friction));
 						lb->buf().printf("%i km/h", min_speed);
 					}
 					break;
 				case SPEC_SPEED:
-					lb->buf().printf("%i km/h", veh_type->get_topspeed());
-					lb->set_color(veh_type->get_topspeed() > cnv->get_min_top_speed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+					lb->buf().printf("%i km/h", veh_type->get_topspeed(mode));
+					lb->set_color(veh_type->get_topspeed(mode) > cnv->get_min_top_speed() ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
 					break;
 				case SPEC_TARE_WEIGHT:
 					lb->buf().printf("%.1f t", veh_type->get_weight() / 1000.0);
@@ -715,7 +775,6 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 			case SPEC_FUEL_PER_KM: // Unified notation is difficult in the case of compound
 			case SPEC_FREIGHT_TYPE:
 			case SPEC_REPLENSHMENT_SEC:
-			case SPEC_GEAR:
 			case SPEC_RATED_SPEED:
 			default:
 				break;
@@ -1088,6 +1147,7 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
 	const char *const simplified_tooltip = translator::translate("Disabled in simplified maintenance mode.");
 	sint64 total; // convoy total; a sum of overhaul costs or the least interval
+	sint64 total_duty; // convoy total fuel duty per km
 	sint64 total_months; // least months-based maintenance interval
 	bool overhaul_total_set;
 	overhaul_counter_unit_t overhaul_total_unit;
@@ -1095,6 +1155,7 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 
 	for (uint8 i = SPECS_MAINTENANCE_START; i < SPECS_MAINTENANCE_END; i++) {
 		total = 0;
+		total_duty = 0;
 		total_months = 0;
 		overhaul_total_set = false;
 		overhaul_total_unit = OVERHAUL_COUNTER_NONE;
@@ -1109,7 +1170,10 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 			&& (i == SPEC_MAINTENANCE_INTERVAL || i == SPEC_OVERHAUL_INTERVAL || i == SPEC_OVERHAUL_COST);
 		gui_table_header_t *spec_header = add_spec_table_header(i, SYSCOL_TH_BACKGROUND_LEFT);
 		if (i == SPEC_FUEL_COST) {
-			spec_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre at the vehicle's calibration speed."));
+			spec_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre, including fuel duty, at the mode's design speed."));
+		}
+		if (i == SPEC_FUEL_DUTY) {
+			spec_header->set_tooltip(translator::translate("The part of the fuel cost per kilometre that is fuel duty."));
 		}
 		if (maintenance_disabled) {
 			spec_header->set_color(SYSCOL_TEXT_INACTIVE);
@@ -1117,6 +1181,7 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 		}
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 			const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
+			const uint8 mode = get_display_mode(veh_type);
 
 			if( i==SPEC_CAN_UPGRADE  && skinverwaltung_t::upgradable ) {
 				// use symbol cell
@@ -1205,13 +1270,28 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 						break;
 					case SPEC_FUEL_COST:
 					{
-						const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit() * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
-						if (fuel_cost_per_km > 0) {
-							lb->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
-							if (veh_type->get_calibration_speed() > 0) {
-								lb->buf().printf(" @ %u km/h", veh_type->get_calibration_speed());
+						const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit(mode) * veh_type->get_reference_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+						const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit(mode) * veh_type->get_reference_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+						const sint64 total_fuel_cost = fuel_cost_per_km + fuel_duty_per_km;
+						if (total_fuel_cost != 0) {
+							lb->buf().append_money((double)total_fuel_cost / 100.0, "/km");
+							if (veh_type->get_mode_topspeed(mode) > 0) {
+								lb->buf().printf(" @ %u km/h", veh_type->get_mode_topspeed(mode));
 							}
-							total += fuel_cost_per_km;
+							total += total_fuel_cost;
+						}
+						else {
+							lb->buf().append("-");
+							lb->set_color(SYSCOL_TEXT_WEAK);
+						}
+						break;
+					}
+					case SPEC_FUEL_DUTY:
+					{
+						const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit(mode) * veh_type->get_reference_fuel_per_km(mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+						if (fuel_duty_per_km != 0) {
+							lb->buf().append_money((double)fuel_duty_per_km / 100.0, "/km");
+							total_duty += fuel_duty_per_km;
 						}
 						else {
 							lb->buf().append("-");
@@ -1346,8 +1426,16 @@ void gui_convoy_spec_table_t::insert_maintenance_rows()
 				case SPEC_FIXED_COST:
 					td->buf().append_money(world()->calc_adjusted_monthly_figure(cnv->get_fixed_cost()) / 100.0, "/"); td->buf().append(translator::translate("month")); break;
 				case SPEC_FUEL_COST:
-					if (total > 0) {
+					if (total != 0) {
 						td->buf().append_money(total / 100.0, "/km");
+					}
+					else {
+						td->buf().append("-");
+					}
+					break;
+				case SPEC_FUEL_DUTY:
+					if (total_duty != 0) {
+						td->buf().append_money(total_duty / 100.0, "/km");
 					}
 					else {
 						td->buf().append("-");
@@ -1482,7 +1570,8 @@ void gui_convoy_spec_table_t::insert_constraints_rows()
 void gui_convoy_spec_table_t::draw(scr_coord offset)
 {
 	if( cnv.is_bound() ) {
-		const uint32 temp_seed = cnv->get_vehicle_count() + world()->get_current_month() + cnv->get_current_schedule_order() + spec_table_mode + show_sideview;
+		const uint32 temp_seed = cnv->get_vehicle_count() + world()->get_current_month() + cnv->get_current_schedule_order() + spec_table_mode + show_sideview
+			+ ((uint32)cnv->get_traction_mode() << 24);
 
 		if( temp_seed!=update_seed ) {
 			update_seed = temp_seed;
@@ -1512,9 +1601,46 @@ convoi_detail_t::convoi_detail_t(convoihandle_t cnv) :
 }
 
 
+void convoi_detail_t::build_physics_mode_list()
+{
+	static const vehicle_desc_t::engine_t mode_priority[] = {
+		vehicle_desc_t::electric,
+		vehicle_desc_t::battery,
+		vehicle_desc_t::fuel_cell,
+		vehicle_desc_t::hydrogene,
+		vehicle_desc_t::diesel,
+		vehicle_desc_t::petrol,
+		vehicle_desc_t::bio,
+		vehicle_desc_t::turbine,
+		vehicle_desc_t::steam,
+		vehicle_desc_t::sail
+	};
+
+	physics_modes.clear();
+	const uint16 types = cnv->get_traction_types();
+	for (uint8 i = 0; i < lengthof(mode_priority); i++) {
+		if ((types & (1u << (uint8)mode_priority[i])) != 0) {
+			physics_modes.append(mode_priority[i]);
+		}
+	}
+	if (physics_modes.get_count() == 0) {
+		physics_engine_type = vehicle_desc_t::MAX_TRACTION_TYPE;
+		return;
+	}
+	for (uint8 i = 0; i < physics_modes.get_count(); i++) {
+		if (physics_modes[i] == physics_engine_type) {
+			return;
+		}
+	}
+	physics_engine_type = physics_modes[0];
+}
+
+
 void convoi_detail_t::init(convoihandle_t cnv)
 {
 	this->cnv = cnv;
+	physics_engine_type = cnv->get_traction_mode();
+	build_physics_mode_list();
 	gui_frame_t::set_name(cnv->get_name());
 	gui_frame_t::set_owner(cnv->get_owner());
 
@@ -1673,16 +1799,30 @@ void convoi_detail_t::init(convoihandle_t cnv)
 	container_chart.add_table(3,0)->set_spacing(scr_size(0,1));
 	{
 		container_chart.set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_MARGIN_RIGHT,0));
+		if (physics_modes.get_count() > 0) {
+			container_chart.new_component<gui_label_t>("Traction mode:")->set_tooltip(translator::translate("The traction mode whose theoretical acceleration curves, times and distances are shown. The actual curve uses the consist's current mode."));
+			for (uint8 i = 0; i < physics_modes.get_count(); i++) {
+				cb_physics_mode.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vehicle_builder_t::engine_type_names[(uint8)physics_modes[i] + 1]), SYSCOL_TEXT);
+				if (physics_modes[i] == physics_engine_type) {
+					cb_physics_mode.set_selection(i);
+				}
+			}
+			cb_physics_mode.set_width_fixed(true);
+			cb_physics_mode.set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
+			cb_physics_mode.add_listener(this);
+			container_chart.add_component(&cb_physics_mode);
+			container_chart.new_component<gui_fill_t>();
+		}
 		container_chart.new_component<gui_label_t>("Starting acceleration:")->set_tooltip(translator::translate("helptxt_starting_acceleration"));
-		lb_acceleration = container_chart.new_component<gui_acceleration_label_t>(cnv);
+		lb_acceleration = container_chart.new_component<gui_acceleration_label_t>(cnv, &physics_engine_type);
 		container_chart.new_component<gui_fill_t>();
 
 		container_chart.new_component<gui_label_t>("time_to_top_speed:")->set_tooltip(translator::translate("helptxt_acceleration_time"));
-		lb_acc_time = container_chart.new_component<gui_acceleration_time_label_t>(cnv);
+		lb_acc_time = container_chart.new_component<gui_acceleration_time_label_t>(cnv, &physics_engine_type);
 		container_chart.new_component<gui_fill_t>();
 
 		container_chart.new_component<gui_label_t>("distance_required_to_top_speed:")->set_tooltip(translator::translate("helptxt_acceleration_distance"));
-		lb_acc_distance = container_chart.new_component<gui_acceleration_dist_label_t>(cnv);
+		lb_acc_distance = container_chart.new_component<gui_acceleration_dist_label_t>(cnv, &physics_engine_type);
 		container_chart.new_component<gui_fill_t>();
 	}
 	container_chart.end_table();
@@ -1752,11 +1892,13 @@ void convoi_detail_t::init(convoihandle_t cnv)
 	if (cnv->in_depot()) {
 		tabs.set_active_tab_index(3);
 	}
+	tabstate = tabs.get_active_tab_index();
 
 	update_labels();
 
 	reset_min_windowsize();
-	set_windowsize(scr_size(D_DEFAULT_WIDTH, tabs.get_pos().y + container_chart.get_size().h));
+	set_windowsize(scr_size(D_DEFAULT_WIDTH, get_windowsize().h));
+	set_tab_opened();
 	set_resizemode(diagonal_resize);
 }
 
@@ -1776,6 +1918,15 @@ void convoi_detail_t::set_tab_opened()
 		case CD_TAB_PHYSICS_CHARTS:
 			ideal_size_h += container_chart.get_size().h + D_V_SPACE*2;
 			break;
+		case CD_TAB_SPEC_TABLE:
+		{
+			// A scroll pane caps its reported minimum height at half the default
+			// window height, so use the table's actual height instead and add the
+			// header row above the pane.
+			const scr_coord_val spec_header_h = max((scr_coord_val)0, cont_spec_tab.get_min_size().h - scroll_spec.get_min_size().h);
+			ideal_size_h += spec_header_h + spec_table.get_min_size().h + D_V_SPACE*2;
+			break;
+		}
 	}
 	if (get_windowsize().h != ideal_size_h) {
 		set_windowsize(scr_size(get_windowsize().w, min(display_get_height() - margin_above_tab, ideal_size_h)));
@@ -1828,7 +1979,11 @@ void convoi_detail_t::update_labels()
 			}
 			lb_overhaul.update();
 
-			const sint64 seed_temp = cnv->is_reversed() + cnv->get_vehicle_count() + world()->get_timeline_year_month();
+			// The fuel rows show the consist's active traction mode, so a mode
+			// change itself must rebuild the list. The mode occupies the high
+			// bits so that it cannot cancel a change in the other terms.
+			const sint64 seed_temp = cnv->is_reversed() + cnv->get_vehicle_count() + world()->get_timeline_year_month()
+				+ ((sint64)cnv->get_traction_mode() << 24);
 
 			if (old_seed != seed_temp) {
 				// something has changed => update
@@ -1865,7 +2020,6 @@ void convoi_detail_t::update_labels()
 
 		case CD_TAB_PHYSICS_CHARTS:
 		{
-			// common existing_convoy_t for acceleration curve and weight/speed info.
 			convoi_t &convoy = *cnv.get_rep();
 
 			// create dummy convoy and calcurate theoretical acceleration curve
@@ -1874,8 +2028,8 @@ void convoi_detail_t::update_labels()
 			{
 				vehicles.append(cnv->get_vehicle(i)->get_desc());
 			}
-			potential_convoy_t empty_convoy(vehicles);
-			potential_convoy_t dummy_convoy(vehicles);
+			potential_convoy_t empty_convoy(vehicles, physics_engine_type);
+			potential_convoy_t dummy_convoy(vehicles, physics_engine_type);
 			const sint32 min_weight = dummy_convoy.get_vehicle_summary().weight;
 			const sint32 max_freight_weight = dummy_convoy.get_freight_summary().max_freight_weight;
 
@@ -1934,7 +2088,9 @@ void convoi_detail_t::update_labels()
 			// force chart
 			if (max_speed > 0) {
 				const uint16 display_interval = (max_speed + SPEED_RECORDS-1) / SPEED_RECORDS;
-				float32e8_t rolling_resistance = cnv->get_adverse_summary().fr;
+				// The rolling and slope part of the one force, in N. adverse.fr
+				// is a coefficient and must be multiplied by g and the mass.
+				const float32e8_t rolling_resistance = cnv->calc_rolling_and_slope_force(cnv->get_weight_summary());
 				te_curve_abort_x = max(2,(uint8)((max_speed + (display_interval-1)) / display_interval));
 				force_chart.set_abort_display_x(te_curve_abort_x);
 				force_chart.set_dimension(te_curve_abort_x, 10000);
@@ -2034,14 +2190,27 @@ bool convoi_detail_t::action_triggered(gui_action_creator_t *comp, value_t)
 			cont_payload_info.set_display_mode(cb_loaded_detail.get_selection());
 			return true;
 		}
+		else if (comp == &cb_physics_mode) {
+			const uint8 selection = cb_physics_mode.get_selection();
+			if (selection < physics_modes.get_count()) {
+				physics_engine_type = physics_modes[selection];
+				old_seed = -1;
+				update_labels();
+			}
+			return true;
+		}
 		else if (comp == &cb_spec_table_mode) {
 			spec_table_mode = cb_spec_table_mode.get_selection();
 			spec_table.spec_table_mode = spec_table_mode;
+			spec_table.refresh();
+			set_tab_opened();
 			return true;
 		}
 		else if (comp == &bt_show_sideview) {
 			spec_table.show_sideview = !spec_table.show_sideview;
 			bt_show_sideview.pressed = spec_table.show_sideview;
+			spec_table.refresh();
+			set_tab_opened();
 			return true;
 		}
 		else if (comp == &tabs) {
@@ -2265,6 +2434,17 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 	vehicle = v;
 	const vehicle_desc_t *veh_type = vehicle->get_desc();
 
+	// The mode whose fuel figures the panel shows: the mode of the type the
+	// vehicle's consist is currently using. A loose vehicle, or a vehicle that
+	// has no such mode, shows its first mode (index 0).
+	uint8 display_mode = 0;
+	if (const convoi_t *cnv = vehicle->get_convoi()) {
+		const uint8 mode = veh_type->get_mode_index(cnv->get_traction_mode());
+		if (mode != 0xFF) {
+			display_mode = mode;
+		}
+	}
+
 	set_table_layout(1,0);
 	set_alignment(ALIGN_LEFT | ALIGN_TOP);
 	set_spacing(scr_size(D_H_SPACE,1));
@@ -2383,14 +2563,16 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 		new_component<gui_fill_t>();
 
 		gui_table_header_t *fuel_header = new_component<gui_table_header_t>("Fuel cost per km", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-		fuel_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre at the vehicle's calibration speed."));
+		fuel_header->set_tooltip(translator::translate("Fuel or electricity cost per kilometre, including fuel duty, at the mode's design speed."));
 		{
 			gui_label_buf_t *fuel_label = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
-			const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit() * veh_type->get_fuel_per_km()) / world()->get_settings().get_fuel_unit_cost_divider();
-			if (fuel_cost_per_km > 0) {
-				fuel_label->buf().append_money((double)fuel_cost_per_km / 100.0, "/km");
-				if (veh_type->get_calibration_speed() > 0) {
-					fuel_label->buf().printf(" @ %u km/h", veh_type->get_calibration_speed());
+			const sint64 fuel_cost_per_km = (veh_type->get_fuel_cost_per_unit(display_mode) * veh_type->get_reference_fuel_per_km(display_mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+			const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit(display_mode) * veh_type->get_reference_fuel_per_km(display_mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+			const sint64 total_fuel_cost = fuel_cost_per_km + fuel_duty_per_km;
+			if (total_fuel_cost != 0) {
+				fuel_label->buf().append_money((double)total_fuel_cost / 100.0, "/km");
+				if (veh_type->get_mode_topspeed(display_mode) > 0) {
+					fuel_label->buf().printf(" @ %u km/h", veh_type->get_mode_topspeed(display_mode));
 				}
 			}
 			else {
@@ -2398,6 +2580,50 @@ gui_vehicle_maintenance_t::gui_vehicle_maintenance_t(vehicle_t *v)
 				fuel_label->set_color(SYSCOL_TEXT_WEAK);
 			}
 			fuel_label->update();
+		}
+		new_component<gui_fill_t>();
+
+		new_component<gui_table_header_t>("of which fuel duty", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		{
+			gui_label_buf_t *duty_label = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			const sint64 fuel_duty_per_km = (veh_type->get_fuel_duty_per_unit(display_mode) * veh_type->get_reference_fuel_per_km(display_mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+			if (fuel_duty_per_km != 0) {
+				duty_label->buf().append_money((double)fuel_duty_per_km / 100.0, "/km");
+			}
+			else {
+				duty_label->buf().append("-");
+				duty_label->set_color(SYSCOL_TEXT_WEAK);
+			}
+			duty_label->update();
+		}
+		new_component<gui_fill_t>();
+
+		new_component<gui_table_header_t>("Auxiliary fuel cost per hour", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left)->set_tooltip(translator::translate("Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty."));
+		{
+			gui_label_buf_t *aux_label = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			const sint64 aux_cost_per_hour = ((veh_type->get_fuel_cost_per_unit(display_mode) + veh_type->get_fuel_duty_per_unit(display_mode)) * (sint64)veh_type->get_aux_fuel_per_hour(display_mode)) / world()->get_settings().get_fuel_unit_cost_divider();
+			if (aux_cost_per_hour > 0) {
+				aux_label->buf().append_money((double)aux_cost_per_hour / 100.0, "/h");
+			}
+			else {
+				aux_label->buf().append("-");
+				aux_label->set_color(SYSCOL_TEXT_WEAK);
+			}
+			aux_label->update();
+		}
+		new_component<gui_fill_t>();
+
+		new_component<gui_table_header_t>("Regenerative braking", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		{
+			gui_label_buf_t *regen_label = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::left);
+			if (veh_type->get_regen_braking_percent(display_mode) > 0) {
+				regen_label->buf().printf("%u %%", veh_type->get_regen_braking_percent(display_mode));
+			}
+			else {
+				regen_label->buf().append("-");
+				regen_label->set_color(SYSCOL_TEXT_WEAK);
+			}
+			regen_label->update();
 		}
 		new_component<gui_fill_t>();
 
