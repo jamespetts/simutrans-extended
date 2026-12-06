@@ -6,6 +6,7 @@
 #ifndef GUI_FLEET_MANAGEMENT_FRAME_H
 #define GUI_FLEET_MANAGEMENT_FRAME_H
 
+
 #include "simwin.h"
 #include "gui_frame.h"
 #include "components/action_listener.h"
