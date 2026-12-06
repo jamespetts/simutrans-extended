@@ -463,6 +463,11 @@ private:
 
 	uint8 curve_friction_factor[10];
 
+	// The share, in per cent, of a trailing vehicle's drag coefficient added
+	// to the leading vehicle's coefficient on land. Index 9 is used for air,
+	// whose waytype value is 16 and which is not aggregated into a consist.
+	uint8 trailing_drag_percent[10];
+
 	sint32 tilting_min_radius_effect;
 
 	/* if set, goods will avoid being routed over overcrowded stops */
@@ -701,9 +706,11 @@ public:
 	/// Last calendar year to which the statutory dividend cap applies.
 	sint16 statutory_dividend_cap_end_year;
 
-	// Round-trip efficiency used to derive the electricity-based running cost of
-	// battery and fuel-cell traction (see config/fuel.tab). A global default;
-	// per-vehicle .dat values override it (vehicle_desc_t).
+	// Round-trip efficiency of battery and fuel-cell traction, as a pakset
+	// authoring aid for deriving each mode's fuel_per_kwh. The engine does not
+	// apply either value: the mode's fuel_per_kwh is the measured energy drawn
+	// per wheel-kilowatt-hour and already includes the round trip, so the
+	// electricity price and duty are charged once.
 	uint8 battery_round_trip_efficiency;
 	uint8 fuel_cell_round_trip_efficiency;
 
@@ -722,6 +729,14 @@ public:
 	//@author: jamespetts
 	uint16 global_power_factor_percent;
 	uint16 global_force_factor_percent;
+
+	// The bollard pull of a propeller-driven water craft whose pakset declares
+	// no tractive_effort, as a percentage of the thrust the craft needs at its
+	// design speed (power / design speed). A propeller craft's force law holds
+	// the low-speed force at this bollard pull up to the speed at which the
+	// effective power supplies the same force, so 200 sets the threshold at
+	// half the design speed. Read when the descriptor's force table is built.
+	uint16 water_bollard_pull_factor_percent;
 
 	// Whether and how weight limits are enforced
 	// @author: jamespetts
@@ -996,6 +1011,14 @@ public:
 	// For allowing sensibly small per unit costs of fuel (e.g., using the per tonne cost for coal when the prices are calibrated per gramme)
 	uint32 fuel_unit_cost_divider = 1000;
 
+	// The fuel reserves loaded at a replenishment point beyond the fuel needed
+	// for the next leg. The percentage is a share of the leg's trip fuel; the
+	// minutes are burned at fuel_reserve_speed_kmh, where zero means the
+	// vehicle's design speed for the active mode.
+	uint16 fuel_reserve_percent = 5;
+	uint16 fuel_reserve_minutes = 30;
+	uint32 fuel_reserve_speed_kmh = 0;
+
 	// The minimum number of seconds between a vehicle entering layover and leaving it.
 	uint32 min_layover_overhead_seconds = 120;
 
@@ -1269,6 +1292,12 @@ public:
 
 	uint8 get_curve_friction_factor (waytype_t waytype) const { assert((int)waytype < 10); return curve_friction_factor[waytype]; }
 
+	uint8 get_trailing_drag_percent(waytype_t waytype) const
+	{
+		const int index = waytype == air_wt ? 9 : (int)waytype;
+		return index >= 0 && index < 10 ? trailing_drag_percent[index] : 0;
+	}
+
 	sint32 get_corner_force_divider(waytype_t waytype) const { assert((int)waytype < 10); return corner_force_divider[waytype]; }
 
 	sint32 get_tilting_min_radius_effect() const { return tilting_min_radius_effect; }
@@ -1321,6 +1350,7 @@ public:
 	void set_global_power_factor_percent(uint16 value) { global_power_factor_percent = value; }
 	uint16 get_global_force_factor_percent() const { return global_force_factor_percent; }
 	void set_global_force_factor_percent(uint16 value) { global_force_factor_percent = value; }
+	uint16 get_water_bollard_pull_factor_percent() const { return water_bollard_pull_factor_percent; }
 
 	uint8 get_enforce_weight_limits() const { return enforce_weight_limits; }
 	void set_enforce_weight_limits(uint8 value) { enforce_weight_limits = value; }
@@ -1667,6 +1697,10 @@ public:
 
 	uint32 get_fuel_unit_cost_divider() const { return fuel_unit_cost_divider; }
 	void set_fuel_unit_cost_divider(uint32 value) { fuel_unit_cost_divider = value; }
+
+	uint16 get_fuel_reserve_percent() const { return fuel_reserve_percent; }
+	uint16 get_fuel_reserve_minutes() const { return fuel_reserve_minutes; }
+	uint32 get_fuel_reserve_speed_kmh() const { return fuel_reserve_speed_kmh; }
 };
 
 #endif

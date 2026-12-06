@@ -1130,8 +1130,6 @@ inline weg_t *get_weg_on_grund(const grund_t *grund, const waytype_t waytype)
  */
 void convoi_t::calc_acceleration(uint32 delta_t)
 {
-	// existing_convoy_t is designed to become a part of convoi_t.
-	// There it will help to minimize updating convoy summary data.
 	vehicle_t &front = *this->front();
 
 	const uint32 route_count = route.get_count(); // at least ziel will be there, even if calculating a route failed.
@@ -1436,9 +1434,15 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 	if (state != INITIAL && state != EDIT_SCHEDULE && state != LAYOVER
 		&& state != MAINTENANCE && state != OVERHAUL)
 	{
+		const float32e8_t seconds = welt->get_settings().ticks_to_seconds(delta_t);
 		for (uint8 i = 0; i < vehicle_count; i++)
 		{
 			vehicle[i]->add_active_service_time(delta_t);
+			// The time-based auxiliary is charged in every in-service state,
+			// including LOADING, WAITING and REPLENISHING while wait_lock holds
+			// the convoy. This runs before the wait_lock early return below so
+			// that a long stop books its fuel.
+			vehicle[i]->charge_standing_aux(seconds);
 		}
 	}
 
@@ -2144,7 +2148,33 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 					old_veh->discard_cargo();
 					old_veh->set_leading(false);
 					old_veh->set_last(false);
-					dep->get_vehicle_list().append(old_veh);
+
+					// A Cascade step may name the depot at which the next step
+					// will look for retained vehicles. Delivery is a charged
+					// transfer, as in a second-hand purchase.
+					depot_t *receiving = dep;
+					const koord3d &receiving_pos = replace->get_receiving_depot();
+					if (receiving_pos != koord3d::invalid  &&  receiving_pos != dep->get_pos())
+					{
+						grund_t *receiving_ground = welt->lookup(receiving_pos);
+						depot_t *candidate = receiving_ground != NULL ? receiving_ground->get_depot() : NULL;
+						const sint64 delivery = old_veh->calc_delivery_cost(dep->get_pos(), receiving_pos);
+						if (candidate != NULL  &&  candidate->get_owner_nr() == owner->get_player_nr()
+							&&  candidate->is_suitable_for(old_veh)  &&  owner->can_afford(delivery))
+						{
+							owner->book_vehicle_maintenance_one_off(-delivery, old_veh->get_desc()->get_waytype());
+							old_veh->set_pos(receiving_pos);
+							receiving = candidate;
+						}
+						else
+						{
+							cbuffer_t msg;
+							msg.printf(translator::translate("%s could not be delivered to the receiving depot; it stays at the release depot."),
+								translator::translate(old_veh->get_desc()->get_name()));
+							welt->get_message()->add_message(msg, dep->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | owner->get_player_nr());
+						}
+					}
+					receiving->get_vehicle_list().append(old_veh);
 				}
 			}
 			vehicle_count = 0;
@@ -2997,6 +3027,11 @@ void convoi_t::advance_schedule(bool lookahead)
 			{
 				will_visit = true;
 			}
+			if (!will_visit && needs_replenishment_here())
+			{
+				// A conditional depot entry is also a replenishment point.
+				will_visit = true;
+			}
 			if (!will_visit)
 			{
 				// If no maintenance is required and this is a conditionally skipped depot, skip the depot call
@@ -3075,9 +3110,14 @@ void convoi_t::turn_at_skipped_depot()
 	uint8 index = current;
 	bool rev = reverse_schedule;
 	bool used_early_decision = false;
+	koord3d previous_pos = front()->get_pos();
+	uint64 distance_to_entry_metres = 0;
+	const uint64 metres_per_tile = (uint64)welt->get_settings().get_meters_per_tile();
 	for (uint16 i = 0; i < count; i++)
 	{
 		schedule->increment_index(&index, &rev);
+		distance_to_entry_metres += (uint64)shortest_distance(previous_pos.get_2d(), schedule->entries[index].pos.get_2d()) * metres_per_tile;
+		previous_pos = schedule->entries[index].pos;
 		if (index == current)
 		{
 			// Every entry up to the turning point is skipped: this stop is the end of the schedule.
@@ -3097,6 +3137,10 @@ void convoi_t::turn_at_skipped_depot()
 			return;
 		}
 		const grund_t* gr = welt->lookup(entry.pos);
+		if (!gr || !gr->get_depot())
+		{
+			return;
+		}
 		bool will_visit;
 		if (!used_early_decision && conditional_depot_decided)
 		{
@@ -3111,11 +3155,11 @@ void convoi_t::turn_at_skipped_depot()
 		{
 			will_visit = true;
 		}
-		if (!gr || !gr->get_depot())
-		{
-			return;
-		}
-		if (will_visit && (!line.is_bound() || line->has_depot_maintenance_slot(entry.pos, this)))
+		const bool visit_allowed = is_maintenance_urgently_needed() || can_afford_overhaul_visit();
+		const bool will_replenish = visit_allowed
+			&& needs_replenishment_at(index, rev, distance_to_entry_metres);
+		if ((will_visit || will_replenish)
+			&& (!line.is_bound() || line->has_depot_maintenance_slot(entry.pos, this)))
 		{
 			return;
 		}
@@ -3558,6 +3602,8 @@ void convoi_t::start(depot_t* dep)
 {
 	if(state == INITIAL || state == ROUTING_1 || state == ROUTE_JUST_FOUND)
 	{
+		const bool leaving_depot = state == INITIAL;
+		bool refuel_at_departure = leaving_depot;
 		if (state == INITIAL && arrival_time != WAIT_INFINITE)
 		{
 			// A storage visit replenishes the range of every ranged vehicle
@@ -3581,6 +3627,9 @@ void convoi_t::start(depot_t* dep)
 				const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
 				if (any_needs_replenishment && now - arrival_time < required)
 				{
+					// The visit is too short to replenish, so it does not
+					// refuel either: the fuel mass stays with the range state.
+					refuel_at_departure = false;
 					cbuffer_t buf;
 					buf.printf(translator::translate("Consist %s leaves the depot before its range is fully replenished; %u km of range remain."), get_name(), get_min_remaining_range());
 					const koord3d message_pos = dep ? dep->get_pos() : front()->get_pos();
@@ -3598,6 +3647,27 @@ void convoi_t::start(depot_t* dep)
 				}
 			}
 			arrival_time = WAIT_INFINITE;
+		}
+
+		if (refuel_at_departure && vehicle_count > 0)
+		{
+			// A depot is a replenishment point and the start of the journey.
+			// Every vehicle is topped up for the next leg when the schedule
+			// gives one, or filled to capacity when it does not. The schedule
+			// walk starts at the current entry, so the depot-to-first-entry leg
+			// is added here; it is zero when that entry is the depot itself. A
+			// vehicle that already carries more than the leg requirement keeps
+			// it.
+			uint64 leg_metres = 0;
+			const bool leg_known = get_next_leg_metres(leg_metres);
+			if (leg_known)
+			{
+				leg_metres += get_depot_to_entry_metres(dep != NULL ? dep->get_pos() : front()->get_pos(), dep);
+			}
+			for (uint8 i = 0; i < vehicle_count; i++)
+			{
+				vehicle[i]->refuel_for_leg(leg_metres, leg_known);
+			}
 		}
 
 		// set home depot to location of depot convoi is leaving
@@ -3748,7 +3818,7 @@ void convoi_t::ziel_erreicht()
 
 		if ((!replace || !replace->get_autostart()) && owner->check_solvency() != player_t::in_liquidation)
 		{
-			buf.printf( translator::translate("!1_DEPOT_REACHED"), get_name() );
+			buf.printf( translator::translate("%s has entered %s."), get_name(), dp->get_name() );
 			welt->get_message()->add_message(buf, v->get_pos().get_2d(),message_t::warnings, PLAYER_FLAG|get_owner()->get_player_nr(), IMG_EMPTY);
 		}
 
@@ -4885,6 +4955,10 @@ void convoi_t::reverse_order(bool rev)
 	}
 
 	set_working_method(wm);
+
+	// The leading vehicle has changed, so the drag aggregation, the weight
+	// summary and the physical-speed cache all describe the old order.
+	invalidate_vehicle_summary();
 
 	welt->set_dirty();
 }
@@ -6338,6 +6412,17 @@ void convoi_t::rdwr(loadsave_t *file)
 		conditional_depot_present = false;
 		conditional_depot_decided = false;
 		conditional_depot_visit = false;
+	}
+
+	if (file->is_version_ex_atleast(15, 29))
+	{
+		release_depot.rdwr(file);
+		file->rdwr_short(release_line_id);
+		file->rdwr_bool(release_pending);
+	}
+	else if (file->is_loading())
+	{
+		clear_release_order();
 	}
 
 	// This must come *after* all the loading/saving.
@@ -8868,7 +8953,7 @@ void convoi_t::set_depot_when_empty(bool new_dwe, bool manually_sent)
 /**
  * Convoy is sent to depot.  Return value, success or not.
  */
-bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain, bool manually_sent)
+bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain, bool manually_sent, const koord3d *forced_depot)
 {
 	if(!schedule->is_editing_finished())
 	{
@@ -8934,6 +9019,8 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		}
 	}
 
+	const koord3d forced_pos = forced_depot != NULL ? *forced_depot : koord3d::invalid;
+
 	const uint32 range = (uint32)get_min_range();
 	const uint32 distance_to_last_stop_km = ((front()->get_last_stop_pos() != koord3d::invalid && (!welt->lookup(front()->get_pos()) || !welt->lookup(front()->get_pos())->get_depot()) ? shortest_distance(front()->get_last_stop_pos().get_2d(), front()->get_pos().get_2d()) : 0) * welt->get_settings().get_meters_per_tile()) / 1000u;
 	bool home_depot_valid = false;
@@ -8971,13 +9058,33 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 	bool home_depot_found = false;
 	bool other_depot_found = false;
 
+	if (forced_pos != koord3d::invalid)
+	{
+		// A named receiving depot is tried before every other fallback. If it
+		// cannot hold the Consist or has no route, the action reports failure
+		// instead of releasing the vehicles at a different depot.
+		const grund_t *forced_ground = welt->lookup(forced_pos);
+		depot_t *forced_depot_obj = forced_ground != NULL ? forced_ground->get_depot() : NULL;
+		if (forced_depot_obj == NULL  ||  !forced_depot_obj->is_suitable_for(front(), traction_types))
+		{
+			return false;
+		}
+		front()->release_target_reservations();
+		if (front()->calc_route(get_pos(), forced_pos, get_min_top_speed(), has_tall_vehicles(), &route) == route_t::no_route)
+		{
+			return false;
+		}
+		depot_pos = forced_pos;
+		other_depot_found = true;
+	}
+
 	// Prefer the next depot on the schedule. Only when the schedule has no
 	// reachable depot entry does the existing home-depot or nearest-depot
 	// search apply. A Convoy already standing on a suitable depot enters it
 	// instead of routing to a later schedule entry.
 	const grund_t *here_gr = welt->lookup(get_pos());
 	const bool already_at_depot = here_gr && here_gr->get_depot() && here_gr->get_depot()->is_suitable_for(front(), traction_types);
-	if (!already_at_depot && (!aircraft || aircraft->is_on_ground()) && schedule && schedule->get_count() > 0)
+	if (forced_pos == koord3d::invalid && !already_at_depot && (!aircraft || aircraft->is_on_ground()) && schedule && schedule->get_count() > 0)
 	{
 		const uint8 schedule_count = schedule->get_count();
 		uint8 pos = schedule->get_current_stop();
@@ -9742,19 +9849,18 @@ bool convoi_t::all_ranged_vehicles_replenished() const
 	return true;
 }
 
-bool convoi_t::needs_replenishment_here() const
+bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres) const
 {
-	if (schedule == NULL || schedule->empty() || vehicle_count == 0)
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0 || index >= schedule->get_count())
 	{
 		return false;
 	}
-	const uint8 index = schedule->get_current_stop();
 	const waytype_t wt = front()->get_waytype();
 	if (!schedule->is_replenishment_point(index, owner, wt))
 	{
 		return false;
 	}
-	if (schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop))
+	if (schedule->entries[index].is_flag_set(schedule_entry_t::force_range_stop))
 	{
 		return !all_ranged_vehicles_replenished();
 	}
@@ -9765,23 +9871,104 @@ bool convoi_t::needs_replenishment_here() const
 	uint8 next_index;
 	bool next_reversed;
 	uint64 distance;
-	if (!schedule->find_next_replenishment_point(owner, wt, index, reverse_schedule, next_index, next_reversed, distance))
+	if (!schedule->find_next_replenishment_point(owner, wt, index, reversed, next_index, next_reversed, distance))
 	{
 		// No further facility is reachable; replenish here rather than leave
 		// the convoy without a point.
 		return true;
 	}
-	return distance > (uint64)get_min_remaining_range() * 1000;
+	return distance_to_entry_metres + distance > (uint64)get_min_remaining_range() * 1000;
+}
+
+bool convoi_t::needs_replenishment_here() const
+{
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0)
+	{
+		return false;
+	}
+	const uint8 index = schedule->get_current_stop();
+	if (index >= schedule->get_count())
+	{
+		return false;
+	}
+	const uint64 distance_to_entry = (uint64)shortest_distance(front()->get_pos().get_2d(), schedule->entries[index].pos.get_2d())
+		* (uint64)welt->get_settings().get_meters_per_tile();
+	return needs_replenishment_at(index, reverse_schedule, distance_to_entry);
+}
+
+bool convoi_t::get_next_leg_metres(uint64 &leg_metres)
+{
+	leg_metres = 0;
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0)
+	{
+		return false;
+	}
+	const uint8 index = schedule->get_current_stop();
+	if (index >= schedule->get_count())
+	{
+		return false;
+	}
+	uint8 next_index;
+	bool next_reversed;
+	uint64 distance = 0;
+	if (!schedule->find_next_replenishment_point(owner, front()->get_waytype(),
+			index, reverse_schedule, next_index, next_reversed, distance))
+	{
+		return false;
+	}
+	leg_metres = distance;
+	return true;
+}
+
+uint64 convoi_t::schedule_leg_metres(const koord3d &from, const koord3d &to)
+{
+	return (uint64)shortest_distance(from.get_2d(), to.get_2d())
+		* (uint64)welt->get_settings().get_meters_per_tile();
+}
+
+uint64 convoi_t::get_depot_to_entry_metres(const koord3d &depot_pos, const depot_t *dep) const
+{
+	if (schedule == NULL || schedule->empty())
+	{
+		return 0;
+	}
+	const uint8 index = schedule->get_current_stop();
+	if (index >= schedule->get_count())
+	{
+		return 0;
+	}
+	const koord3d entry_pos = schedule->entries[index].pos;
+	// The first entry is the depot the convoy is leaving: the departure point
+	// is that entry, so there is no depot-to-entry leg to add.
+	if (dep != NULL)
+	{
+		const grund_t *entry_ground = welt->lookup(entry_pos);
+		if (entry_ground != NULL && entry_ground->get_depot() == dep)
+		{
+			return 0;
+		}
+	}
+	return schedule_leg_metres(depot_pos, entry_pos);
 }
 
 void convoi_t::complete_replenishment()
 {
+	// The fuel load covers the next leg plus the reserves. The leg is the
+	// schedule-polyline distance from the current visit to the next
+	// replenishment point, not the next stop, so a vehicle loaded here can
+	// reach the point at which it will next be refuelled.
+	uint64 leg_metres = 0;
+	const bool leg_known = get_next_leg_metres(leg_metres);
 	for (int i = 0; i < vehicle_count; i++)
 	{
 		if (vehicle[i]->has_limited_range())
 		{
 			vehicle[i]->reset_replenishment();
 		}
+		// With no further replenishment point the vehicle is filled to capacity;
+		// otherwise it is topped up to the leg load and never reduced below what
+		// it already carries.
+		vehicle[i]->refuel_for_leg(leg_metres, leg_known);
 	}
 }
 
@@ -10350,22 +10537,29 @@ sint32 convoi_t::calc_max_physical_speed(const weight_summary_t &weight)
 		return convoy_t::calc_max_physical_speed(weight);
 	}
 #endif
-	// calc_fuel_consumption() asks for this value once per powered vehicle on
-	// every tile hop, with the convoy's current weight summary (cargo and
-	// per-vehicle friction terms included). The cubic solve behind
-	// convoy_t::calc_max_physical_speed() is expensive, so reuse the previous
-	// result while the weight summary and the cached summaries the solve
-	// depends on are unchanged.
+	// The force-law solve behind convoy_t::calc_max_physical_speed() is
+	// expensive, so reuse the previous result while the weight summary, the
+	// mass-weighted rolling numerator and the drag coefficient are unchanged.
+	// The numerator and the mass total include the mass distribution, so a load
+	// shift between vehicles of different rolling resistance invalidates the
+	// result even when the total mass and weight_sin are unchanged.
+	const adverse_summary_t &adv = get_adverse_summary();
 	if ((is_valid & cd_max_physical_speed)
 		&& weight.weight == cached_max_physical_weight.weight
 		&& weight.weight_cos == cached_max_physical_weight.weight_cos
-		&& weight.weight_sin == cached_max_physical_weight.weight_sin)
+		&& weight.weight_sin == cached_max_physical_weight.weight_sin
+		&& adv.fr_numerator == cached_max_physical_rolling_numerator
+		&& adv.mass_sum == cached_max_physical_mass
+		&& adv.cf == cached_max_physical_drag)
 	{
 		return cached_max_physical_speed;
 	}
 	const sint32 result = convoy_t::calc_max_physical_speed(weight);
 	cached_max_physical_speed = result;
 	cached_max_physical_weight = weight;
+	cached_max_physical_rolling_numerator = adv.fr_numerator;
+	cached_max_physical_mass = adv.mass_sum;
+	cached_max_physical_drag = adv.cf;
 	is_valid |= cd_max_physical_speed;
 	return result;
 }
@@ -10395,18 +10589,7 @@ void convoi_t::update_adverse_summary(adverse_summary_t &adverse)
 		{
 			adverse.add_vehicle(**i);
 		}
-		if (adverse.cf.is_zero())
-		{
-			// No vehicle is currently flagged as leading (for example while a
-			// loaded convoy is still being assembled, or while the front
-			// vehicle's leading flag is temporarily clear during depot
-			// movement). adverse_summary_t only takes the drag coefficient
-			// from a leading vehicle, and the cubic maximum-speed solution
-			// divides by it. Use the front vehicle's value as the only
-			// available aerodynamic front.
-			adverse.cf = front()->get_desc()->get_air_resistance();
-		}
-		adverse.fr /= count;
+		adverse.finalize(front()->get_waytype());
 	}
 }
 
@@ -10462,15 +10645,11 @@ float32e8_t convoi_t::get_brake_summary(/*const float32e8_t &speed*/ /* in m/s *
 float32e8_t convoi_t::get_force_summary(const float32e8_t &speed /* in m/s */)
 {
 	sint64 force = 0;
-	sint32 v = speed.to_sint32();
 
 	for (const_iterator i = begin(); i != end(); ++i )
 	{
-		force += (*i)->get_desc()->get_effective_force_index_for_engine(v, traction_mode);
+		force += (*i)->get_desc()->get_effective_force_index_for_engine(speed, traction_mode);
 	}
-
-	//for (array_tpl<vehicle_t*>::iterator i = vehicle.begin(), n = i + get_vehicle_count(); i != n; ++i)
-	//	force += (*i)->get_desc()->get_effective_force_index(v);
 
 	return power_index_to_power(force, welt->get_settings().get_global_force_factor_percent());
 }
@@ -10479,12 +10658,56 @@ float32e8_t convoi_t::get_force_summary(const float32e8_t &speed /* in m/s */)
 float32e8_t convoi_t::get_power_summary(const float32e8_t &speed /* in m/s */)
 {
 	sint64 power = 0;
-	sint32 v = speed.to_sint32();
 	for (const_iterator i = begin(); i != end(); ++i )
 	{
-		power += (*i)->get_desc()->get_effective_power_index_for_engine(v, traction_mode);
+		power += (*i)->get_desc()->get_effective_power_index_for_engine(speed, traction_mode);
 	}
 	return power_index_to_power(power, welt->get_settings().get_global_power_factor_percent());
+}
+
+void convoi_t::set_physics_probe_traction_mode(vehicle_desc_t::engine_t mode)
+{
+	traction_mode = mode;
+	is_electric = mode == vehicle_desc_t::electric;
+	invalidate_vehicle_summary();
+}
+
+float32e8_t convoi_t::get_fuel_traction_share(const vehicle_t &vehicle) const
+{	const vehicle_desc_t *desc = vehicle.get_desc();
+	const uint8 own_mode = desc->get_mode_index(traction_mode);
+	if (own_mode == 0xFF || desc->get_mode_power(own_mode) == 0)
+	{
+		return float32e8_t::zero;
+	}
+	const float32e8_t speed = get_fuel_step().mid_speed;
+	sint64 total_force = 0;
+	sint64 own_force = 0;
+	uint32 supporters = 0;
+	for (const_iterator i = begin(); i != end(); ++i )
+	{
+		const vehicle_t &v = **i;
+		const uint8 mode = v.get_desc()->get_mode_index(traction_mode);
+		if (mode == 0xFF || v.get_desc()->get_mode_power(mode) == 0)
+		{
+			continue;
+		}
+		const uint32 force = v.get_desc()->get_effective_force_index_for_engine(speed, traction_mode);
+		total_force += force;
+		supporters++;
+		if (&v == &vehicle)
+		{
+			own_force = force;
+		}
+	}
+	if (supporters <= 1)
+	{
+		return own_force > 0 ? float32e8_t::one : float32e8_t::zero;
+	}
+	if (total_force <= 0)
+	{
+		return float32e8_t::zero;
+	}
+	return float32e8_t((sint32)own_force, (sint32)total_force);
 }
 // BG, 31.12.2012: end of virtual methods of lazy_convoy_t
 
@@ -10755,13 +10978,38 @@ bool convoi_t::can_afford_overhaul_visit() const
 
 void convoi_t::update_conditional_depot_state()
 {
-	if (!conditional_depot_present || conditional_depot_decided || !schedule)
+	if (!conditional_depot_present || !schedule)
 	{
 		return;
 	}
-	conditional_depot_decided = true;
-	conditional_depot_visit = is_maintenance_needed()
-		&& (is_maintenance_urgently_needed() || can_afford_overhaul_visit());
+	if (!conditional_depot_decided)
+	{
+		conditional_depot_decided = true;
+		conditional_depot_visit = is_maintenance_needed()
+			&& (is_maintenance_urgently_needed() || can_afford_overhaul_visit());
+	}
+	if (conditional_depot_visit)
+	{
+		return;
+	}
+	uint8 depot_index;
+	bool depot_reversed;
+	uint64 distance_metres;
+	if (!find_next_depot_visit(depot_index, depot_reversed, distance_metres)
+		|| !schedule->entries[depot_index].is_flag_set(schedule_entry_t::conditional_skip))
+	{
+		return;
+	}
+	// At the last halt before a conditional depot, take the visit if the
+	// convoy would otherwise leave without enough range for the next
+	// replenishment point. This also discharges the load at this halt through
+	// get_conditional_depot_visit(), as a maintenance visit does.
+	if ((is_maintenance_urgently_needed() || can_afford_overhaul_visit())
+		&& (!line.is_bound() || line->has_depot_maintenance_slot(schedule->entries[depot_index].pos, this))
+		&& needs_replenishment_at(depot_index, depot_reversed, distance_metres))
+	{
+		conditional_depot_visit = true;
+	}
 }
 
 void convoi_t::reset_conditional_depot_state()
@@ -10789,8 +11037,9 @@ void convoi_t::reset_conditional_depot_state()
 	}
 }
 
-bool convoi_t::is_last_halt_before_depot() const
+bool convoi_t::find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres) const
 {
+	distance_metres = 0;
 	if (!schedule || schedule->empty())
 	{
 		return false;
@@ -10802,13 +11051,18 @@ bool convoi_t::is_last_halt_before_depot() const
 	const uint16 count = schedule->is_mirrored()
 		? (uint16)(schedule->get_count() * 2 - 2)
 		: (uint16)schedule->get_count();
+	const uint64 metres_per_tile = (uint64)welt->get_settings().get_meters_per_tile();
 	for (uint16 i = 0; i < count; i++)
 	{
+		const uint8 from = index;
 		schedule->increment_index(&index, &reverse);
+		distance_metres += (uint64)shortest_distance(schedule->entries[from].pos.get_2d(), schedule->entries[index].pos.get_2d()) * metres_per_tile;
 		const schedule_entry_t &entry = schedule->entries[index];
 		const grund_t *gr = welt->lookup(entry.pos);
 		if (gr && gr->get_depot())
 		{
+			depot_index = index;
+			depot_reversed = reverse;
 			return true;
 		}
 		if (haltestelle_t::get_halt(entry.pos, get_owner()).is_bound())
@@ -10817,6 +11071,14 @@ bool convoi_t::is_last_halt_before_depot() const
 		}
 	}
 	return false;
+}
+
+bool convoi_t::is_last_halt_before_depot() const
+{
+	uint8 depot_index;
+	bool depot_reversed;
+	uint64 distance_metres;
+	return find_next_depot_visit(depot_index, depot_reversed, distance_metres);
 }
 
 void convoi_t::report_unaffordable_overhaul_held(const koord &pos) const

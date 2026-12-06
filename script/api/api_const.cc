@@ -313,6 +313,7 @@ void export_global_constants(HSQUIRRELVM vm)
 	enum_slot(vm, "atv_staff_cost", ATV_STAFF_COST);
 	/// vehicle fuel and electricity cost
 	enum_slot(vm, "atv_fuel_cost", ATV_FUEL_COST);
+	enum_slot(vm, "atv_fuel_duty", ATV_FUEL_DUTY);
 	/// infrastructure maintenance
 	enum_slot(vm, "atv_infrastructure_maintenance", ATV_INFRASTRUCTURE_MAINTENANCE);
 	/// tolls paid to other players

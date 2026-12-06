@@ -46,7 +46,10 @@ public:
 class tabfile_t
 {
 public:
-	tabfile_t() : file(NULL) {}
+	// Callers whose file uses square brackets literally, such as
+	// config/prices.tab's fuel_duty[engine,waytype] keys, pass false so
+	// that the generic parameter-expansion reader stores the key unchanged.
+	tabfile_t(bool expand_parameters_ = true) : file(NULL), expand_parameters(expand_parameters_) {}
 	~tabfile_t() { close(); }
 
 public:
@@ -102,6 +105,8 @@ private:
 
 private:
 	FILE *file;
+
+	bool expand_parameters;
 
 	int current_line_number;
 };

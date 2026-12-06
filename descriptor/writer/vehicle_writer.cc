@@ -214,9 +214,10 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	int i;
 	uint8  uv8;
 
-	// The fixed fields and the 42-byte appended tail occupy 185 bytes. The
-	// per-class data (capacity, comfort and journey times) and the optional
-	// sound name, staff and driver entries are added below.
+	// The fixed fields and the always-written version 12 to 14 appended tails
+	// occupy 185 bytes. The per-class data (capacity, comfort and journey
+	// times), the optional sound name, staff and driver entries, and the
+	// optional version 15 to 19 tails are added below.
 	int total_len = 185;
 
 	vehicle_desc_t::engine_t engine_types[vehicle_desc_t::MAX_TRACTION_MODES];
@@ -250,20 +251,85 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	bool write_mode_table = declared_mode_count > 1 || has_mode_constraints;
 	const int recharge_setting = obj.get_int("recharge_from_electrified_way", -1);
 	const bool recharge_from_electrified_way = recharge_setting != 0;
-	const bool write_recharge_flag = recharge_setting >= 0;
-	if (write_recharge_flag)
+	bool write_recharge_flag = recharge_setting >= 0;
+
+	const char *const fuel_model_keys[] =
 	{
-		// Extended version 16 appends the flag after the version 15 mode table,
-		// so a single-mode descriptor that declares the key needs the table too.
+		"fuel_per_kwh", "aux_fuel_per_hour", "regen_braking_percent",
+		"fuel_ref_weight", "fuel_model"
+	};
+	bool write_fuel_model_tail = false;
+	for (uint8 key = 0; key < lengthof(fuel_model_keys); key++)
+	{
+		const char *const value = obj.get(fuel_model_keys[key]);
+		if (value != NULL && *value != 0)
+		{
+			write_fuel_model_tail = true;
+			break;
+		}
+	}
+	if (write_fuel_model_tail)
+	{
+		// Extended version 18 appends the work-based fuel fields after the
+		// version 16 recharge flag, so the mode table and the flag are present
+		// even for a single-mode descriptor that declares only a fuel key.
 		write_mode_table = true;
+		write_recharge_flag = true;
+	}
+	const char *const version_19_keys[] =
+	{
+		"power_output_ratio", "force_output_ratio", "water_resistance",
+		"cruise_altitude_meters", "cruise_altitude_feet"
+	};
+	bool write_version_19_tail = false;
+	for (uint8 key = 0; key < lengthof(version_19_keys); key++)
+	{
+		const char *const value = obj.get(version_19_keys[key]);
+		if (value != NULL && *value != 0)
+		{
+			write_version_19_tail = true;
+			break;
+		}
+	}
+	// The taxi and ground fuel distance needs the version 20 layout, which
+	// contains the version 19 water resistance and cruise altitude fields.
+	bool write_version_20_tail = *obj.get("ground_fuel_km") != 0;
+	if (write_version_20_tail)
+	{
+		write_version_19_tail = true;
+	}
+	if (write_version_19_tail)
+	{
+		// The version 19 layout contains the version 15 mode table, the
+		// version 16 recharge flag and the version 17 fuel-model tail, so all
+		// three are present even for a single-mode descriptor.
+		write_mode_table = true;
+		write_recharge_flag = true;
+		write_fuel_model_tail = true;
 	}
 	if (write_mode_table)
 	{
 		total_len += 1 + mode_count * 27;
+		if (write_version_19_tail)
+		{
+			total_len += mode_count * 4;
+		}
 	}
 	if (write_recharge_flag)
 	{
 		total_len += 1;
+	}
+	if (write_fuel_model_tail)
+	{
+		total_len += mode_count * 9 + 5;
+	}
+	if (write_version_19_tail)
+	{
+		total_len += 6;
+	}
+	if (write_version_20_tail)
+	{
+		total_len += 2;
 	}
 
 	uint32 mode_power[vehicle_desc_t::MAX_TRACTION_MODES];
@@ -274,14 +340,42 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	uint32 mode_fuel_per_km[vehicle_desc_t::MAX_TRACTION_MODES];
 	uint32 mode_calibration_speed[vehicle_desc_t::MAX_TRACTION_MODES];
 	uint32 mode_cut_off_speed[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_fuel_per_kwh[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_aux_fuel_per_hour[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_regen_braking_percent[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_power_output_ratio[vehicle_desc_t::MAX_TRACTION_MODES];
+	uint32 mode_force_output_ratio[vehicle_desc_t::MAX_TRACTION_MODES];
 	parse_mode_values(obj, "power", mode_power, mode_count, 0);
 	parse_mode_values(obj, "tractive_effort", mode_tractive_effort, mode_count, 0);
 	parse_mode_values(obj, "gear", mode_gear, mode_count, 100);
+	parse_mode_values(obj, "power_output_ratio", mode_power_output_ratio, mode_count, 100);
+	parse_mode_values(obj, "force_output_ratio", mode_force_output_ratio, mode_count, 100);
 	parse_mode_values(obj, "speed", mode_topspeed, mode_count, 0);
 	parse_mode_values(obj, "range", mode_range, mode_count, 0);
 	parse_mode_values(obj, "fuel_per_km", mode_fuel_per_km, mode_count, 0);
 	parse_mode_values(obj, "calibration_speed", mode_calibration_speed, mode_count, 0);
 	parse_mode_values(obj, "cut_off_speed", mode_cut_off_speed, mode_count, 0);
+	parse_mode_values(obj, "fuel_per_kwh", mode_fuel_per_kwh, mode_count, 0);
+	parse_mode_values(obj, "aux_fuel_per_hour", mode_aux_fuel_per_hour, mode_count, 0);
+	parse_mode_values(obj, "regen_braking_percent", mode_regen_braking_percent, mode_count, 0);
+
+	// fuel_per_kwh and fuel_per_km are two measured forms of the same specific
+	// consumption, so a mode may carry only one of them. The legacy
+	// fuel_per_kwh == 1 marker, which the engine pairs with a measured
+	// fuel_per_km for old compiled paks, is not exempt: makeobj requires new
+	// paks to carry one measured form.
+	for (uint8 mode = 0; mode < mode_count; mode++)
+	{
+		if (mode_fuel_per_kwh[mode] != 0 && mode_fuel_per_km[mode] != 0)
+		{
+			dbg->fatal(obj_writer_t::last_name,
+				"mode %u (%s): fuel_per_kwh (%u) and fuel_per_km (%u) are two measured forms of the same specific consumption; set only one",
+				(unsigned)mode,
+				vehicle_desc_t::get_engine_type_string((uint8)engine_types[mode]),
+				(unsigned)mode_fuel_per_kwh[mode],
+				(unsigned)mode_fuel_per_km[mode]);
+		}
+	}
 
 	// must be done here, since it may affect the len of the header!
 	string sound_str = ltrim( obj.get("sound") );
@@ -430,7 +524,11 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0xF00 - maximum months between overhauls appended at the end
 	// Standard 11, 0x1000 - traction-mode table appended at the end
 	// Standard 11, 0x1100 - recharge_from_electrified_way flag after the table
-	version += write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00);
+	// Standard 11, 0x1200 - work-based fuel fields after the recharge flag
+	// Standard 11, 0x1300 - fuel air-drag override removed
+	// Standard 11, 0x1400 - mode output ratios, water resistance and cruise altitude
+	// Standard 11, 0x1500 - taxi and ground fuel distance
+	version += write_version_20_tail ? 0x1500 : (write_version_19_tail ? 0x1400 : (write_fuel_model_tail ? 0x1300 : (write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00))));
 
 	node.write_uint16(fp, version, pos);
 
@@ -1326,6 +1424,65 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	node.write_uint16(fp, air_resistance_hundreds, pos);
 	pos += sizeof(uint16);
 
+	// Water resistance: the quadratic drag coefficient of a displacement hull,
+	// in hundredths of a newton per metre per second squared. A vehicle may
+	// not set both water_resistance and air_resistance to a non-zero value.
+	// The air_resistance default above does not count as setting the key.
+	const bool air_resistance_set = *obj.get("air_resistance") != 0;
+	const bool water_resistance_set = *obj.get("water_resistance") != 0;
+	const uint32 water_resistance = water_resistance_set ? (uint32)obj.get_int("water_resistance", 0) : 0;
+	if (water_resistance_set && air_resistance_set && water_resistance != 0 && air_resistance_hundreds != 0)
+	{
+		dbg->fatal(obj_writer_t::last_name, "water_resistance and air_resistance cannot both be set to a non-zero value");
+	}
+
+	// Cruise altitude in metres, from either the metres or the feet key. When
+	// both are present, the metres value is used if the two agree within one
+	// metre after the feet value is rounded to the nearest metre.
+	uint16 cruise_altitude = 0;
+	{
+		const bool has_metres = *obj.get("cruise_altitude_meters") != 0;
+		const bool has_feet = *obj.get("cruise_altitude_feet") != 0;
+		const int metres_value = has_metres ? obj.get_int("cruise_altitude_meters", 0) : 0;
+		const int feet_value = has_feet ? obj.get_int("cruise_altitude_feet", 0) : 0;
+		if (metres_value < 0 || feet_value < 0)
+		{
+			dbg->fatal(obj_writer_t::last_name, "cruise altitude cannot be negative");
+		}
+		const uint32 feet_metres = (uint32)(((sint64)feet_value * 3048 + 5000) / 10000);
+		if (has_metres && has_feet)
+		{
+			const uint32 difference = (uint32)metres_value > feet_metres ? (uint32)metres_value - feet_metres : feet_metres - (uint32)metres_value;
+			if (difference > 1)
+			{
+				dbg->fatal(obj_writer_t::last_name, "cruise_altitude_meters (%d) and cruise_altitude_feet (%d, converted to %u m) differ by more than one metre", metres_value, feet_value, feet_metres);
+			}
+		}
+		const uint32 result = has_metres ? (uint32)metres_value : feet_metres;
+		if (result > 65535u)
+		{
+			dbg->fatal(obj_writer_t::last_name, "cruise altitude %u m exceeds the 65535 m field range", result);
+		}
+		cruise_altitude = (uint16)result;
+	}
+
+	// The taxi and ground fuel distance in kilometres, stored in tenths of a
+	// kilometre. A missing key is zero, which charges no ground fuel.
+	uint16 ground_fuel_km_tenths = 0;
+	{
+		const double ground_fuel_km = atof(obj.get("ground_fuel_km"));
+		if (ground_fuel_km < 0)
+		{
+			dbg->fatal(obj_writer_t::last_name, "ground_fuel_km cannot be negative");
+		}
+		const double tenths = ground_fuel_km * 10.0;
+		if (tenths > 65535.0)
+		{
+			dbg->fatal(obj_writer_t::last_name, "ground_fuel_km %g exceeds the 6553.5 km field range", ground_fuel_km);
+		}
+		ground_fuel_km_tenths = (uint16)(tenths + 0.5);
+	}
+
 	// can_be_at_rear was integrated into one variable
 	node.write_uint8(fp, basic_constraint_next, pos);
 	pos += sizeof(uint8);
@@ -1512,8 +1669,8 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	pos += sizeof(availability_decay_start_takeoffs);
 
 	// The battery round-trip efficiency as an integer percentage (e.g. 85 = 85%).
-	// A per-vehicle override; 0 means "not set" and the global default (simuconf.tab,
-	// else hard-coded) applies. Only used when battery traction has no fuel.tab entry.
+	// A pakset authoring aid for deriving the mode's fuel_per_kwh; the engine does
+	// not apply it. 0 means "not set".
 	uint8 battery_round_trip_efficiency = obj.get_int("battery_round_trip_efficiency", 0);
 	node.write_uint8(fp, battery_round_trip_efficiency, pos);
 	pos += sizeof(battery_round_trip_efficiency);
@@ -1601,6 +1758,13 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 			pos += sizeof(uint8);
 			node.write_uint8(fp, mode_prohibitive[mode], pos);
 			pos += sizeof(uint8);
+			if (write_version_19_tail)
+			{
+				node.write_uint16(fp, (uint16)((mode_power_output_ratio[mode] * 64) / 100), pos);
+				pos += sizeof(uint16);
+				node.write_uint16(fp, (uint16)((mode_force_output_ratio[mode] * 64) / 100), pos);
+				pos += sizeof(uint16);
+			}
 		}
 	}
 
@@ -1610,6 +1774,46 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	{
 		node.write_uint8(fp, recharge_from_electrified_way ? 1 : 0, pos);
 		pos += sizeof(uint8);
+	}
+
+	// Extended version 18 appends the work-based fuel model: one specific
+	// consumption, auxiliary rate and regenerative share per mode, then the
+	// vehicle-wide reference mass and force law. The fuel charge takes air
+	// resistance from the vehicle's air_resistance.
+	if (write_fuel_model_tail)
+	{
+		for (uint8 mode = 0; mode < mode_count; mode++)
+		{
+			node.write_uint32(fp, mode_fuel_per_kwh[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint32(fp, mode_aux_fuel_per_hour[mode], pos);
+			pos += sizeof(uint32);
+			node.write_uint8(fp, (uint8)min(100u, mode_regen_braking_percent[mode]), pos);
+			pos += sizeof(uint8);
+		}
+		node.write_uint32(fp, (uint32)obj.get_int("fuel_ref_weight", 0), pos);
+		pos += sizeof(uint32);
+		node.write_uint8(fp, (uint8)obj.get_int("fuel_model", 0), pos);
+		pos += sizeof(uint8);
+	}
+
+	// Extended version 19 appends the uint32 water drag coefficient and the
+	// uint16 cruise altitude after the version 17 fuel-model tail. The
+	// per-mode output ratios are written in the mode records above.
+	if (write_version_19_tail)
+	{
+		node.write_uint32(fp, water_resistance, pos);
+		pos += sizeof(uint32);
+		node.write_uint16(fp, cruise_altitude, pos);
+		pos += sizeof(uint16);
+	}
+
+	// Extended version 20 appends the taxi and ground fuel distance in tenths
+	// of a kilometre.
+	if (write_version_20_tail)
+	{
+		node.write_uint16(fp, ground_fuel_km_tenths, pos);
+		pos += sizeof(uint16);
 	}
 
 	node.write(fp);

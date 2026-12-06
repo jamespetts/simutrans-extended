@@ -91,12 +91,40 @@ public:
 		uint32 power = 0;
 		uint16 tractive_effort = 0;
 		uint16 gear = GEAR_FACTOR;
+		// Output ratios in 64ths, like gear. The geared_power and geared_force
+		// arrays hold the effective power and force multiplied by GEAR_FACTOR:
+		// power * gear * power_output_ratio / GEAR_FACTOR and
+		// tractive_effort * gear * force_output_ratio / GEAR_FACTOR.
+		uint16 power_output_ratio = GEAR_FACTOR;
+		uint16 force_output_ratio = GEAR_FACTOR;
 		uint16 topspeed = 0;
 		uint16 range = 0;
 		uint32 fuel_per_km = 0;
 		uint32 calibration_speed = 0;
 		uint32 cut_off_speed = 0;
+		// Work-based fuel model. A zero fuel_per_kwh selects the legacy
+		// fuel_per_km charge for this mode.
+		uint32 fuel_per_kwh = 0;
+		// The measured auxiliary draw, in the mode's fuel unit per hour. Zero
+		// when the pakset does not declare one.
+		uint32 aux_fuel_per_hour = 0;
+		uint8 regen_braking_percent = 0;
 		way_constraints_of_vehicle_t way_constraints;
+	};
+
+	/**
+	 * The force law that the work-based fuel model uses for a vehicle.
+	 * A descriptor without an explicit fuel_model uses the law that its
+	 * waytype implies.
+	 */
+	enum fuel_model_t : uint8
+	{
+		fuel_model_by_waytype = 0,
+		fuel_model_land = 1,
+		fuel_model_displacement_hull = 2,
+		fuel_model_non_displacement_hull = 3,
+		fuel_model_aerodynamic = 4,
+		fuel_model_lighter_than_air = 5
 	};
 
 	/**
@@ -212,6 +240,53 @@ public:
 		}
 	}
 
+	// True for Traction Types that burn fuel in the vehicle and therefore
+	// produce exhaust smoke. Electric, battery, fuel-cell, hydrogen and sail
+	// traction produce no exhaust. Used to suppress the descriptor's smoke
+	// while the active traction mode produces no combustion products.
+	static bool produces_exhaust(const engine_t type)
+	{
+		switch (type)
+		{
+		case vehicle_desc_t::steam:
+		case vehicle_desc_t::diesel:
+		case vehicle_desc_t::bio:
+		case vehicle_desc_t::petrol:
+		case vehicle_desc_t::turbine:
+			return true;
+
+		default:
+			return false;
+		}
+	}
+
+	// The display unit of a traction mode's fuel, without a rate suffix: Wh for
+	// electrical and hydrogen traction, mL for liquid fuels, g for steam and
+	// units for every other engine type. Callers append "/km" for the fuel
+	// consumed per kilometre or "/h" for the fuel consumed per hour.
+	static inline const char *get_fuel_unit_name(engine_t engine_type)
+	{
+		switch (engine_type)
+		{
+			case vehicle_desc_t::electric:
+			case vehicle_desc_t::battery:
+			case vehicle_desc_t::fuel_cell:
+			case vehicle_desc_t::hydrogene:
+				return "Wh";
+
+			case vehicle_desc_t::diesel:
+			case vehicle_desc_t::petrol:
+			case vehicle_desc_t::bio:
+				return "mL";
+
+			case vehicle_desc_t::steam:
+				return "g";
+
+			default:
+				return "units";
+		}
+	}
+
 private:
 	sint64 upgrade_price;						// Price if this vehicle is bought as an upgrade, not a new vehicle.
 	sint64 base_upgrade_price;					// Upgrade price (without scale factor)
@@ -248,22 +323,19 @@ private:
 
 	uint32 fuel_per_km = 0;						// Fuel cost calibrated according to the above. Not all powered vehicles (e.g. sailing ships) use fuel. The traction type records the fuel type.
 
+	uint32 fuel_ref_weight = 0;					// Reference gross mass in tonnes for a water or air vehicle's fuel_per_km. 0 = get_max_loading_weight() / 1000.
+	uint8 fuel_model = fuel_model_by_waytype;	// Force law for the work-based charge. 0 = select by waytype.
+
 	/**
-	 * Per-vehicle override for the round-trip efficiency of battery traction,
-	 * as an integer percentage (e.g. 85 = 85%). 0 means "not set", in which case
-	 * the global default is used (from simuconf.tab, else a hard-coded default
-	 * in the settings). Only consulted when battery traction has no fuel.tab
-	 * entry of its own: its energy is bought as electricity (the fuel[electric]
-	 * entries of config/fuel.tab) and a proportion is lost in charging and
-	 * discharging, so the delivered unit cost is the electricity cost divided
-	 * by this efficiency.
+	 * Per-vehicle record of the round-trip efficiency of battery traction, as an
+	 * integer percentage (e.g. 85 = 85%). It is a pakset authoring aid for
+	 * deriving the mode's fuel_per_kwh; the engine does not apply it. 0 means
+	 * "not set".
 	 */
 	uint8 battery_round_trip_efficiency = 0;
 
 	/**
-	 * As above, for fuel-cell traction: the electricity is converted to
-	 * hydrogen by electrolysis and back to electricity by the cell, so the
-	 * round trip loses a large proportion.
+	 * As above, for fuel-cell traction.
 	 */
 	uint8 fuel_cell_round_trip_efficiency = 0;
 
@@ -283,6 +355,25 @@ private:
 	// at zero; loaded() fills mode 0 from the scalar fields above.
 	uint8 traction_mode_count = 0;
 	traction_mode_t traction_modes[MAX_TRACTION_MODES];
+	// Reference fuel per kilometre, derived on first use after the
+	// descriptor's child nodes have been linked. A mutable cache so the
+	// getter can stay const and the hot path does not recompute it.
+	mutable uint32 mode_reference_fuel_per_km[MAX_TRACTION_MODES] = {};
+	mutable bool mode_reference_fuel_per_km_computed[MAX_TRACTION_MODES] = {};
+	// Specific fuel consumption per mode. It is the stored fuel_per_kwh, or
+	// the value derived from the stored fuel_per_km through the one resistance
+	// force at the reference condition. Cached on first use; loaded() clears it.
+	mutable float32e8_t mode_specific_fuel_consumption[MAX_TRACTION_MODES] = {};
+	mutable bool mode_specific_fuel_consumption_computed[MAX_TRACTION_MODES] = {};
+	// True when the specific consumption is the stored fuel_per_kwh, which is
+	// per engine or motor output kWh. False when it is derived from fuel_per_km,
+	// which is a vehicle burn at the reference condition and is already at the
+	// movement boundary.
+	mutable bool mode_specific_fuel_consumption_at_output[MAX_TRACTION_MODES] = {};
+	// Cached reference gross mass in kilogrammes; the water and air force
+	// laws read it once per movement step.
+	mutable uint32 fuel_ref_weight_kg_cache = 0;
+	mutable bool fuel_ref_weight_kg_computed = false;
 	uint8 mode_index_by_engine_type[MAX_TRACTION_TYPE]; // 0xFF when the vehicle has no such mode
 
 	// Whether modes whose replenishment method is replenish_from_electrified_way
@@ -365,11 +456,29 @@ private:
 	float32e8_t air_resistance;			// The "cf" value in physics calculations.
 	float32e8_t rolling_resistance;		// The "fr" value in physics calculations.
 
+	// The quadratic drag coefficient of a displacement hull, in hundredths of
+	// a newton per metre per second squared, the same unit as the
+	// air_resistance pak value. A uint32 holds the full measured range; the
+	// air_resistance pak value is a uint16. Zero means that the pak does not
+	// set it.
+	uint32 water_resistance = 0;
+
+	// The cruise altitude in metres for an aircraft. Zero means that the pak
+	// does not set it.
+	uint16 cruise_altitude = 0;
+
+	// The taxi and ground fuel of an aircraft, expressed as the distance in
+	// tenths of a kilometre that the aircraft would fly at its reference cruise
+	// burn. The pak key ground_fuel_km is in kilometres, so 33.1 km is stored
+	// as 331. Zero means that the pak does not set it and the vehicle pays no
+	// ground fuel.
+	uint16 ground_fuel_km_tenths = 0;
+
 	// these values are not stored and therefore calculated in loaded():
 	// they are arrays having one element per speed in m/s, one array per mode:
 	uint32 max_speed[MAX_TRACTION_MODES];     // @author: Bernd Gabriel, May 27, 2012: length of the geared_* arrays (== maximum speed in m/s)
-	uint32 *geared_power[MAX_TRACTION_MODES]; // @author: Bernd Gabriel, Nov  4, 2009: == power * gear in W
-	uint32 *geared_force[MAX_TRACTION_MODES]; // @author: Bernd Gabriel, Dec 12, 2009: == tractive_effort * gear in N
+	uint32 *geared_power[MAX_TRACTION_MODES]; // effective power in W times GEAR_FACTOR: power * gear * power_output_ratio / GEAR_FACTOR
+	uint32 *geared_force[MAX_TRACTION_MODES]; // effective force in N times GEAR_FACTOR: tractive_effort * gear * force_output_ratio / GEAR_FACTOR
 	/**
 	 * force threshold speed in km/h.
 	 * Below this threshold the engine works as constant force engine.
@@ -913,19 +1022,74 @@ public:
 	uint32 get_cut_off_speed(uint8 mode) const { return get_mode_cut_off_speed(mode); }
 	uint32 get_fuel_per_km() const { return get_mode_fuel_per_km(0); }
 	uint32 get_fuel_per_km(uint8 mode) const { return get_mode_fuel_per_km(mode); }
+	uint32 get_fuel_per_kwh() const { return get_mode_fuel_per_kwh(0); }
+	uint32 get_fuel_per_kwh(uint8 mode) const { return get_mode_fuel_per_kwh(mode); }
+	uint32 get_aux_fuel_per_hour() const { return get_aux_fuel_per_hour(0); }
+	uint32 get_aux_fuel_per_hour(uint8 mode) const;
+	uint8 get_regen_braking_percent() const { return get_mode_regen_braking_percent(0); }
+	uint8 get_regen_braking_percent(uint8 mode) const { return get_mode_regen_braking_percent(mode); }
+	uint32 get_reference_fuel_per_km() const { return get_reference_fuel_per_km(0); }
+	uint32 get_reference_fuel_per_km(uint8 mode) const;
+
+	/**
+	 * The tank capacity of a mode, in the mode's fuel unit: the mode's range in
+	 * kilometres multiplied by the reference burn per kilometre. Zero means the
+	 * pakset declares no finite tank for the mode (range 0), so the mode
+	 * carries no modelled fuel mass.
+	 */
+	uint32 get_tank_capacity(uint8 mode) const;
+
+	/**
+	 * The mass in kilogrammes that one thousandth of the mode's fuel unit
+	 * represents, as the exact fraction numerator / denominator. Returns false
+	 * when the fuel unit is energy (Wh), which has no consumable mass, and when
+	 * a volume unit has no fuel density declared in config/fuel.tab.
+	 */
+	bool get_fuel_unit_mass_ratio(uint8 mode, uint32 &numerator, uint32 &denominator) const;
+
+	/**
+	 * The mass in kilogrammes of load_milli thousandths of the mode's fuel unit,
+	 * rounded to the nearest kilogramme and capped at the tank capacity. Zero
+	 * for a mode whose fuel unit carries no consumable mass.
+	 */
+	uint32 get_fuel_mass_kg(uint8 mode, uint64 load_milli) const;
+
+	/**
+	 * The specific fuel consumption for a mode, in the mode's fuel unit per
+	 * kilowatt-hour. It is the stored fuel_per_kwh, or, when the pak stores
+	 * only fuel_per_km, the value derived from that burn and the one resistance
+	 * force at the descriptor's reference mass and speed. A mode with neither
+	 * value charges nothing.
+	 */
+	float32e8_t get_specific_fuel_consumption(uint8 mode) const;
+	/**
+	 * True when the specific consumption is the stored fuel_per_kwh, which is
+	 * per engine or motor output kWh. The charge converts the rail work to
+	 * output work through get_transmission_factor(). False for the fuel_per_km
+	 * reference form, which is a vehicle burn at the reference condition.
+	 */
+	bool is_specific_fuel_consumption_at_output(uint8 mode) const;
+	/**
+	 * The transmission factor from rail work to engine or motor output work:
+	 * gear/GEAR_FACTOR * power_output_ratio/GEAR_FACTOR. It is the same factor
+	 * the movement's effective power uses. A zero factor means no drive.
+	 */
+	float32e8_t get_transmission_factor(uint8 mode) const;
+	uint32 get_fuel_ref_weight_kg() const;
+	uint8 get_fuel_model() const;
 	uint8 get_battery_round_trip_efficiency() const { return battery_round_trip_efficiency; }
 	uint8 get_fuel_cell_round_trip_efficiency() const { return fuel_cell_round_trip_efficiency; }
 	/**
 	 * Returns the fuel (energy) cost per unit for this vehicle's traction type
 	 * at the current timeline date. Battery and fuel-cell traction use their
 	 * fuel.tab cost directly when the pakset defines one; otherwise their cost
-	 * is the electricity cost divided by the round-trip efficiency, where the
-	 * efficiency is the per-vehicle .dat value if set, else the global default
-	 * (simuconf.tab, else a hard-coded default). All other traction types use
-	 * their fuel.tab cost directly.
+	 * is the electricity cost, because the pakset's fuel_per_kwh for the mode is
+	 * the measured energy drawn per wheel-kilowatt-hour and so already includes
+	 * the round trip. All other traction types use their fuel.tab cost directly.
 	 */
 	sint64 get_fuel_cost_per_unit() const { return get_fuel_cost_per_unit(0); }
 	sint64 get_fuel_cost_per_unit(uint8 mode) const;
+	sint64 get_fuel_duty_per_unit(uint8 mode = 0) const;
 	sint64 get_initial_overhaul_cost() const;
 	sint64 get_max_overhaul_cost() const;
 	uint16 get_overhauls_before_max_cost() const { return overhauls_before_max_cost; }
@@ -1055,6 +1219,16 @@ public:
 		return mode < traction_mode_count ? traction_modes[mode].gear : (uint16)(mode == 0 ? gear : GEAR_FACTOR);
 	}
 
+	uint16 get_mode_power_output_ratio(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].power_output_ratio : (uint16)GEAR_FACTOR;
+	}
+
+	uint16 get_mode_force_output_ratio(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].force_output_ratio : (uint16)GEAR_FACTOR;
+	}
+
 	uint16 get_mode_topspeed(uint8 mode) const
 	{
 		return mode < traction_mode_count ? traction_modes[mode].topspeed : (uint16)(mode == 0 ? topspeed : 0);
@@ -1080,6 +1254,16 @@ public:
 		return mode < traction_mode_count ? traction_modes[mode].cut_off_speed : (mode == 0 ? cut_off_speed : 0);
 	}
 
+	uint32 get_mode_fuel_per_kwh(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].fuel_per_kwh : 0;
+	}
+
+	uint8 get_mode_regen_braking_percent(uint8 mode) const
+	{
+		return mode < traction_mode_count ? traction_modes[mode].regen_braking_percent : 0;
+	}
+
 	engine_t get_mode_engine_type(uint8 mode) const
 	{
 		return mode < traction_mode_count ? traction_modes[mode].engine_type : (engine_t)(mode == 0 ? engine_type : unknown);
@@ -1089,9 +1273,12 @@ public:
 	uint16 get_topspeed(uint8 mode) const { return get_mode_topspeed(mode); }
 
 	float32e8_t get_power_force_ratio(uint8 mode = 0) const;
-	uint32 calc_max_force(uint8 mode, const uint32 power) const {
-		return power ? (uint32)(power / get_power_force_ratio(mode) + float32e8_t::half).to_sint32() : 0;
-	}
+
+	// True when a water vehicle's thrust follows the propeller curve
+	// min(F_limit, P / v): a displacement hull driven by a mechanical engine
+	// with positive power. A non-displacement hull or hovercraft, a sail or bio
+	// craft, and a mode with no positive power use the constant-force law.
+	bool is_water_propeller(uint8 mode = 0) const;
 	uint32 calc_max_power(uint8 mode, const uint32 force) const {
 		return force ? (uint32)(force * get_power_force_ratio(mode)).to_sint32() : 0;
 	}
@@ -1099,10 +1286,13 @@ public:
 		const uint32 mode_power = get_mode_power(mode);
 		return mode_power ? mode_power : calc_max_power(mode, get_mode_tractive_effort(mode));
 	}
-	uint32 get_tractive_effort(uint8 mode = 0) const {
-		const uint32 mode_force = get_mode_tractive_effort(mode);
-		return mode_force ? mode_force : calc_max_force(mode, get_mode_power(mode));
-	}
+
+	// The effective low-speed force in kN, after gear and force_output_ratio.
+	// Where the pakset declares no tractive_effort it is derived from the
+	// effective power and the force-law threshold, exactly as loaded() derives
+	// it for the movement table. This getter is display and filter only; the
+	// movement reads the force table built in loaded().
+	uint32 get_tractive_effort(uint8 mode = 0) const;
 
 	uint16 get_brake_force() const { return brake_force; }
 
@@ -1185,6 +1375,13 @@ public:
 	uint16 get_gear() const { return get_mode_gear(0); }
 	uint16 get_gear(uint8 mode) const { return get_mode_gear(mode); }
 
+	// The per-mode output ratios in 64ths. A descriptor without a mode table
+	// uses GEAR_FACTOR, which is 1.0.
+	uint16 get_power_output_ratio() const { return get_mode_power_output_ratio(0); }
+	uint16 get_power_output_ratio(uint8 mode) const { return get_mode_power_output_ratio(mode); }
+	uint16 get_force_output_ratio() const { return get_mode_force_output_ratio(0); }
+	uint16 get_force_output_ratio(uint8 mode) const { return get_mode_force_output_ratio(mode); }
+
 	/**
 	* @return engine type
 	* eletric engines require an electrified way to run
@@ -1244,6 +1441,18 @@ public:
 		return air_resistance.is_zero() ? get_air_default(wtyp) * float32e8_t::centi : air_resistance;
 	}
 	float32e8_t get_rolling_resistance() const { return rolling_resistance; }
+
+	// The displacement-hull quadratic drag coefficient, in newtons per metre
+	// per second squared. Zero means that the pak sets no water coefficient.
+	float32e8_t get_water_resistance() const { return float32e8_t(water_resistance) * float32e8_t::centi; }
+
+	// The cruise altitude in metres. Zero means that the pak sets no value and
+	// the engine's fallback applies.
+	uint16 get_cruise_altitude() const { return cruise_altitude; }
+
+	// The taxi and ground fuel distance in tenths of a kilometre. Zero means
+	// that the pak sets no value and the vehicle pays no ground fuel.
+	uint16 get_ground_fuel_km_tenths() const { return ground_fuel_km_tenths; }
 
 	const way_constraints_of_vehicle_t& get_way_constraints() const { return way_constraints; }
 	const way_constraints_of_vehicle_t& get_mode_way_constraints(uint8 mode) const { return traction_modes[mode].way_constraints; }
@@ -1386,7 +1595,10 @@ public:
 	 * @author Bernd Gabriel
 	 */
 	uint32 get_effective_force_index(sint32 speed /* in m/s */, uint8 mode = 0) const;
+	// Interpolates between the two adjacent integer speeds in metres per second.
+	uint32 get_effective_force_index(const float32e8_t &speed /* in m/s */, uint8 mode) const;
 	uint32 get_effective_force_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const;
+	uint32 get_effective_force_index_for_engine(const float32e8_t &speed /* in m/s */, engine_t engine) const;
 
 	/**
 	 * Get effective power index.
@@ -1395,7 +1607,10 @@ public:
 	 * @author Bernd Gabriel
 	 */
 	uint32 get_effective_power_index(sint32 speed /* in m/s */, uint8 mode = 0) const;
+	// Interpolates between the two adjacent integer speeds in metres per second.
+	uint32 get_effective_power_index(const float32e8_t &speed /* in m/s */, uint8 mode) const;
 	uint32 get_effective_power_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const;
+	uint32 get_effective_power_index_for_engine(const float32e8_t &speed /* in m/s */, engine_t engine) const;
 
 	void calc_checksum(checksum_t *chk) const;
 

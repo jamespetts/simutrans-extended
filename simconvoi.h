@@ -166,7 +166,7 @@ private:
 
 	/**
 	 * Last result of convoy_t::calc_max_physical_speed() and the weight
-	 * summary it was computed for. calc_fuel_consumption() asks for the same
+	 * summary it was computed for. The legacy fuel charge asks for the same
 	 * value once per powered vehicle and per tile hop, with the convoy's
 	 * current weight summary (which includes cargo and the per-vehicle
 	 * friction terms), so the cubic solve is done once for all of them.
@@ -175,6 +175,12 @@ private:
 	 */
 	mutable sint32 cached_max_physical_speed;
 	mutable weight_summary_t cached_max_physical_weight;
+	// The mass-weighted rolling numerator, the mass total and the drag
+	// coefficient are part of the key: a load shift between vehicles of
+	// different rolling resistance changes them without changing weight.
+	mutable float32e8_t cached_max_physical_rolling_numerator;
+	mutable float32e8_t cached_max_physical_mass;
+	mutable float32e8_t cached_max_physical_drag;
 
 protected:
 	virtual void update_vehicle_summary(vehicle_summary_t &vehicle) OVERRIDE;
@@ -186,6 +192,18 @@ public:
 	virtual void update_adverse_summary(adverse_summary_t &adverse) OVERRIDE;
 	virtual float32e8_t get_force_summary(const float32e8_t &speed /* in m/s */) OVERRIDE;
 	virtual sint16 get_current_friction() OVERRIDE;
+
+	/**
+	 * The vehicle's share of the consist's available tractive force at the
+	 * midpoint speed of the last movement step. Used by the work-based fuel
+	 * charge. A vehicle that does not support the active mode has share 0.
+	 */
+	float32e8_t get_fuel_traction_share(const vehicle_t &vehicle) const;
+
+	// Select the active traction mode for a consist built in memory by the
+	// physics identity harness (physics_probe.cc). The harness has no way or
+	// route, so it cannot use select_traction_mode_for_way().
+	void set_physics_probe_traction_mode(vehicle_desc_t::engine_t mode);
 
 	/**
 	 * Cached calculation of the convoy's maximum physical speed in km/h for
@@ -529,6 +547,12 @@ private:
 	* the last depot visited is considered being the home depot
 	*/
 	koord3d home_depot;
+
+	// A Release to pool order: the consist goes to the named depot, is
+	// decomposed there, and its vehicles are reserved for the recipient line.
+	koord3d release_depot = koord3d::invalid;
+	uint16 release_line_id = 0;
+	bool release_pending = false;
 
 	/*
 	 * The position of the last signal passed by this convoy
@@ -1433,6 +1457,17 @@ public:
 
 	void set_home_depot(koord3d hd) { home_depot = hd; }
 
+	void set_release_order(const koord3d &depot_pos, uint16 line_id)
+	{
+		release_depot = depot_pos;
+		release_line_id = line_id;
+		release_pending = true;
+	}
+	void clear_release_order() { release_depot = koord3d::invalid; release_line_id = 0; release_pending = false; }
+	bool has_release_order() const { return release_pending; }
+	koord3d get_release_depot() const { return release_depot; }
+	uint16 get_release_line_id() const { return release_line_id; }
+
 	inline koord3d get_home_depot() { return home_depot; }
 
 	inline void set_last_signal_pos(koord3d p) { last_signal_pos = p; }
@@ -1497,7 +1532,7 @@ public:
 	bool has_same_vehicles(convoihandle_t other) const;
 
 	// Go to depot, if possible
-	bool go_to_depot(bool show_success, bool use_home_depot = false, bool maintain = false, bool manually_sent = false);
+	bool go_to_depot(bool show_success, bool use_home_depot = false, bool maintain = false, bool manually_sent = false, const koord3d *forced_depot = NULL);
 
 	// True if convoy has no cargo
 	//@author: isidoro
@@ -1588,6 +1623,29 @@ public:
 	 * consumable traction range. Called when the replenishment dwell completes.
 	 */
 	void complete_replenishment();
+
+	/**
+	 * The distance in metres along the schedule's Expanded Sequence from the
+	 * convoy's current visit to the next replenishment point. Returns false
+	 * when the convoy has no schedule, no current visit, or no further
+	 * replenishment point.
+	 */
+	bool get_next_leg_metres(uint64 &leg_metres);
+
+	/**
+	 * The straight-line distance in metres between two schedule positions,
+	 * using the schedule polyline's distance and the metres-per-tile setting.
+	 * This is the Expanded Sequence convention.
+	 */
+	static uint64 schedule_leg_metres(const koord3d &from, const koord3d &to);
+
+	/**
+	 * The distance in metres from a depot being left to the convoy's current
+	 * schedule entry. Zero when that entry is the depot itself. This completes
+	 * the first leg at a depot departure, whose schedule walk starts at the
+	 * current entry and so omits the depot-to-entry distance.
+	 */
+	uint64 get_depot_to_entry_metres(const koord3d &depot_pos, const depot_t *dep) const;
 
 	//@author: jamespetts
 	uint32 calc_longest_min_loading_time();
@@ -1737,6 +1795,10 @@ public:
 	uint8 get_auto_removal_vehicle_count(uint8 car_no) const;
 
 private:
+	// True when the convoy would replenish at the given schedule visit,
+	// adding the distance from its current position to that visit.
+	bool needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres) const;
+
 	// returns level of coupling constraints between vehicles
 	uint8 check_couple_constraint_level(uint8 car_no, bool rear_side) const;
 
@@ -1778,6 +1840,10 @@ public:
 	// True when the next non-halt schedule entry is a depot, so the
 	// current halt is the last chance to empty the convoy before the visit.
 	bool is_last_halt_before_depot() const;
+
+	// Finds the next depot on the schedule before any halt. Stores its index,
+	// direction and the schedule distance from the current visit.
+	bool find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres) const;
 
 	// Returns true if any vehicle in this consist requires an overhaul.
 	bool is_overhaul_due() const;

@@ -25,9 +25,12 @@
 
 #include "../bauer/brueckenbauer.h"
 #include "../bauer/hausbauer.h"
+#include "../bauer/vehikelbauer.h"
+#include "../dataobj/replace_data.h"
 #include "../bauer/tunnelbauer.h"
 
 #include "../descriptor/tunnel_desc.h"
+#include "../descriptor/vehicle_desc.h"
 #include "../descriptor/way_desc.h"
 
 #include "../boden/grund.h"
@@ -57,6 +60,7 @@
 #include "../utils/simstring.h"
 
 #include "../vehicle/air_vehicle.h"
+#include "../vehicle/vehicle.h"
 
 #include "simplay.h"
 #include "finance.h"
@@ -105,6 +109,11 @@ player_t::player_t(uint8 nr) :
 
 	for( uint8 i=0; i < simline_t::MAX_LINE_TYPE; ++i ) {
 		favorite_livery_scheme[i]=UINT16_MAX;
+	}
+
+	for (uint8 i = 0; i < fleet_policy_count; i++)
+	{
+		fleet_policies.append(fleet_policy_t());
 	}
 }
 
@@ -235,6 +244,17 @@ void player_t::book_staff_costs(const sint64 amount, const waytype_t wt)
 void player_t::book_fuel_costs(const sint64 amount, const waytype_t wt)
 {
 	finance->book_fuel_costs(amount, wt);
+}
+
+void player_t::book_fuel_duty(const sint64 amount, const waytype_t wt)
+{
+	finance->book_fuel_duty(amount, wt);
+	// Duty is a transfer to the public player, not a cost that disappears.
+	player_t *public_player = welt->get_public_player();
+	if (public_player != NULL && public_player != this)
+	{
+		public_player->book_tax(-amount);
+	}
 }
 
 void player_t::book_convoy_distance(const sint64 distance, const waytype_t wt, uint8 vehicle_count)
@@ -417,8 +437,221 @@ void player_t::set_player_color_no_message(uint8 col1, uint8 col2)
 }
 
 
+void player_t::step_fleet_policies()
+{
+	// Automatic policies run on every peer from the same saved definitions and
+	// world state. A fixed phase keeps the work bounded and deterministic.
+	if ((welt->get_steps() & 127) != (player_nr & 127))
+	{
+		return;
+	}
+
+	for (uint8 policy_nr = 0; policy_nr < fleet_policies.get_count(); policy_nr++)
+	{
+		const fleet_policy_t &policy = fleet_policies[policy_nr];
+		if (policy.mode != fleet_policy_t::mode_automatic  ||  !policy.automatic_confirmed)
+		{
+			continue;
+		}
+
+		if (policy_nr == 0  &&  policy.least_busy_depot)
+		{
+			// Choose the suitable depot on the Consist's line with the fewest
+			// waiting jobs, breaking ties by schedule order.
+			vector_tpl<linehandle_t> lines;
+			for (const convoihandle_t cnv : welt->convoys())
+			{
+				if (cnv.is_bound()  &&  cnv->get_owner() == this  &&  cnv->get_line().is_bound()
+					&&  !lines.is_contained(cnv->get_line()))
+				{
+					lines.append(cnv->get_line());
+				}
+			}
+			for (const linehandle_t line : lines)
+			{
+				if (line->count_convoys() < 2  ||  line->get_schedule() == NULL)
+				{
+					continue;
+				}
+				depot_t *best = NULL;
+				uint32 best_waiting = 0;
+				for (uint32 i = 0; i < line->get_schedule()->get_count(); i++)
+				{
+					const grund_t *gr = welt->lookup(line->get_schedule()->entries[i].pos);
+					depot_t *dep = gr != NULL ? gr->get_depot() : NULL;
+					if (dep == NULL  ||  dep->get_owner_nr() != player_nr)
+					{
+						continue;
+					}
+					const uint32 waiting = dep->get_maintenance_queue().get_count();
+					if (best == NULL  ||  waiting < best_waiting)
+					{
+						best = dep;
+						best_waiting = waiting;
+					}
+				}
+				if (best != NULL)
+				{
+					for (uint32 i = 0; i < line->count_convoys(); i++)
+					{
+						convoihandle_t cnv = line->get_convoy(i);
+						if (cnv.is_bound()  &&  cnv->get_vehicle_count() > 0
+							&&  !cnv->front()->has_depot_job()
+					&&  (cnv->front()->is_maintenance_needed() || cnv->front()->is_overhaul_due())
+							&&  best->is_suitable_for(cnv->front()))
+						{
+							cnv->set_home_depot(best->get_pos());
+							char reason[128];
+							snprintf(reason, lengthof(reason), "%s: %u waiting jobs at %s",
+								translator::translate(fleet_policy_names[0]), best_waiting, best->get_name());
+							append_policy_log(0, 1, reason, "Home depot updated");
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		if (policy_nr == 2)
+		{
+			const vehicle_desc_t *target = vehicle_builder_t::get_info(policy.target_type_name);
+			const sint32 month = welt->get_current_month();
+			for (const convoihandle_t cnv : welt->convoys())
+			{
+				if (!cnv.is_bound()  ||  cnv->get_owner() != this  ||  cnv->get_vehicle_count() == 0
+					||  cnv->front()->has_depot_job() ||  cnv->get_state() == convoi_t::INITIAL
+					||  cnv->get_depot_when_empty())
+				{
+					continue;
+				}
+				bool matches = false;
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					vehicle_t *const v = cnv->get_vehicle(i);
+					bool type_group = true;
+					if (policy.retirement_type_months_enabled  &&  policy.retirement_type_months > 0)
+					{
+						const sint32 retire = v->get_desc()->get_retire_year_month();
+						type_group = retire > 0  &&  retire - month <= policy.retirement_type_months;
+					}
+					const bool maintenance = v->is_maintenance_needed();
+					const bool overhaul = v->is_overhaul_due();
+					bool service_group = true;
+					if (policy.service_maintenance  ||  policy.service_overhaul)
+					{
+						service_group = policy.service_any
+							? (policy.service_maintenance && maintenance) || (policy.service_overhaul && overhaul)
+							: (!policy.service_maintenance || maintenance) && (!policy.service_overhaul || overhaul);
+					}
+					const bool availability = v->get_availability() < policy.availability_threshold;
+					const bool mileage = v->get_km_since_new() > policy.mileage_threshold;
+					bool condition_group = true;
+					if (policy.condition_availability  ||  policy.condition_mileage)
+					{
+						condition_group = policy.condition_any
+							? (policy.condition_availability && availability) || (policy.condition_mileage && mileage)
+							: (!policy.condition_availability || availability) && (!policy.condition_mileage || mileage);
+					}
+					if (type_group  &&  service_group  &&  condition_group)
+					{
+						matches = true;
+						break;
+					}
+				}
+				if (!matches)
+				{
+					continue;
+				}
+				if (policy.retirement_action == fleet_policy_t::action_replace  &&  target != NULL)
+				{
+					replace_data_t *recipe = new replace_data_t();
+					for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+					{
+						recipe->add_vehicle(target);
+					}
+					recipe->set_replace_at(replace_data_t::on_maintenance);
+					cnv->set_replace(recipe);
+					append_policy_log(2, 1, translator::translate(fleet_policy_names[2]), "Replacement recipe set");
+				}
+				else if (policy.retirement_action == fleet_policy_t::action_retire
+					||  policy.retirement_action == fleet_policy_t::action_scrap
+					||  policy.retirement_action == fleet_policy_t::action_list)
+				{
+					cnv->set_depot_when_empty(true);
+					cnv->set_no_load(true);
+					append_policy_log(2, 1, translator::translate(fleet_policy_names[2]), "Consist held at depot for disposal");
+				}
+			}
+		}
+
+		if (policy_nr == 3)
+		{
+			const vehicle_desc_t *target = vehicle_builder_t::get_info(policy.target_type_name);
+			for (const convoihandle_t cnv : welt->convoys())
+			{
+				if (!cnv.is_bound()  ||  cnv->get_owner() != this  ||  cnv->get_vehicle_count() == 0
+					||  cnv->get_replace() != NULL)
+				{
+					continue;
+				}
+				bool due = false;
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					due = due || cnv->get_vehicle(i)->is_overhaul_due();
+				}
+				if (!due  ||  target == NULL)
+				{
+					continue;
+				}
+				const vehicle_t *const first = cnv->front();
+				const sint64 overhaul_cost = first->get_overhaul_cost();
+				const sint64 replacement_cost = target->get_value() - first->calc_scrap_value();
+				const vehicle_desc_t *upgrade = first->get_desc()->get_upgrades_count() > 0
+					? first->get_desc()->get_upgrades(0) : NULL;
+				const sint64 upgrade_cost = upgrade != NULL ? upgrade->get_upgrade_price() : SINT64_MAX_VALUE;
+				const vehicle_desc_t *recipe_target = NULL;
+				if (policy.overhaul_option == fleet_policy_t::overhaul_upgrade)
+				{
+					recipe_target = upgrade;
+				}
+				else if (policy.overhaul_option == fleet_policy_t::overhaul_replace_if_costly
+					&&  overhaul_cost > first->get_desc()->get_value())
+				{
+					recipe_target = target;
+				}
+				else if (policy.overhaul_option == fleet_policy_t::overhaul_best_value)
+				{
+					recipe_target = overhaul_cost <= upgrade_cost  &&  overhaul_cost <= replacement_cost ? NULL
+						: (upgrade_cost <= replacement_cost ? upgrade : target);
+					if (recipe_target == NULL  &&  upgrade_cost == SINT64_MAX_VALUE)
+					{
+						continue;
+					}
+				}
+				if (recipe_target == NULL  &&  policy.overhaul_option != fleet_policy_t::overhaul_prefer)
+				{
+					continue;
+				}
+				if (recipe_target != NULL)
+				{
+					replace_data_t *recipe = new replace_data_t();
+					for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+					{
+						recipe->add_vehicle(recipe_target);
+					}
+					recipe->set_replace_at(replace_data_t::on_overhaul);
+					cnv->set_replace(recipe);
+				}
+				append_policy_log(3, 1, translator::translate(fleet_policy_names[3]),
+					recipe_target != NULL ? "Upgrade or replacement recipe set" : "Overhaul preferred");
+			}
+		}
+	}
+}
+
 void player_t::step()
 {
+	step_fleet_policies();
 	/*
 	NOTE: This would need updating to the new FOR iterators to work now.
 	// die haltestellen m?Esen die Fahrpl?ne rgelmaessig pruefen
@@ -931,6 +1164,107 @@ void player_t::complete_liquidation()
 }
 
 
+const char* const player_t::fleet_policy_names[player_t::fleet_policy_count] =
+{
+	"Least-busy depot maintenance",
+	"Stock before new",
+	"Vehicle retirement",
+	"Overhaul, upgrade or replace"
+};
+
+void player_t::disposal_record_t::rdwr(loadsave_t *file)
+{
+	file->rdwr_long(month);
+	file->rdwr_str(desc_name, (sint32)lengthof(desc_name));
+	file->rdwr_short(count);
+	file->rdwr_byte(outcome);
+	file->rdwr_byte(buyer_nr);
+	file->rdwr_longlong(amount);
+	depot_pos.rdwr(file);
+	if (file->is_loading())
+	{
+		desc = vehicle_builder_t::get_info(desc_name);
+	}
+}
+
+
+void player_t::fleet_policy_t::rdwr(loadsave_t *file)
+{
+	file->rdwr_byte(mode);
+	file->rdwr_byte(least_busy_depot);
+	file->rdwr_byte(prefer_new_stock);
+	file->rdwr_byte(retirement_type_months_enabled);
+	file->rdwr_short(retirement_type_months);
+	file->rdwr_byte(service_maintenance);
+	file->rdwr_byte(service_overhaul);
+	file->rdwr_byte(service_any);
+	file->rdwr_byte(condition_availability);
+	file->rdwr_short(availability_threshold);
+	file->rdwr_byte(condition_mileage);
+	file->rdwr_long(mileage_threshold);
+	file->rdwr_byte(condition_any);
+	file->rdwr_byte(retirement_action);
+	file->rdwr_byte(overhaul_option);
+	file->rdwr_byte(automatic_confirmed);
+	file->rdwr_str(target_type_name, (sint32)lengthof(target_type_name));
+}
+
+
+void player_t::policy_log_t::rdwr(loadsave_t *file)
+{
+	file->rdwr_long(month);
+	file->rdwr_byte(policy_nr);
+	file->rdwr_short(affected);
+	file->rdwr_str(reason, (sint32)lengthof(reason));
+	file->rdwr_str(result, (sint32)lengthof(result));
+}
+
+
+void player_t::append_disposal_record(const vehicle_desc_t *desc, uint16 count, uint8 outcome, uint8 buyer_nr, sint64 amount, const koord3d &depot_pos)
+{
+	disposal_record_t record;
+	record.month = welt->get_current_month();
+	record.desc = desc;
+	if (desc != NULL)
+	{
+		strncpy(record.desc_name, desc->get_name(), lengthof(record.desc_name) - 1);
+		record.desc_name[lengthof(record.desc_name) - 1] = 0;
+	}
+	record.count = count;
+	record.outcome = outcome;
+	record.buyer_nr = buyer_nr;
+	record.amount = amount;
+	record.depot_pos = depot_pos;
+	if (disposal_records.get_count() == max_disposal_records)
+	{
+		disposal_records.remove_at(0);
+	}
+	disposal_records.append(record);
+}
+
+
+void player_t::append_policy_log(uint8 policy_nr, uint16 affected, const char *reason, const char *result)
+{
+	policy_log_t entry;
+	entry.month = welt->get_current_month();
+	entry.policy_nr = policy_nr;
+	entry.affected = affected;
+	if (reason != NULL)
+	{
+		strncpy(entry.reason, reason, lengthof(entry.reason) - 1);
+	}
+	if (result != NULL)
+	{
+		strncpy(entry.result, result, lengthof(entry.result) - 1);
+	}
+	if (policy_log.get_count() == max_policy_log_records)
+	{
+		policy_log.remove_at(0);
+	}
+	policy_log.append(entry);
+}
+
+
 void player_t::rdwr(loadsave_t *file)
 {
 	xml_tag_t sss( file, "spieler_t" );
@@ -1139,6 +1473,73 @@ DBG_DEBUG("player_t::rdwr()","player %i: loading %i halts.",welt->sp2num( this )
 				file->rdwr_longlong(value);
 
 				staff_costs_this_month.put(key, value);
+			}
+		}
+	}
+
+	if (file->is_version_ex_atleast(15, 29))
+	{
+		uint32 count = disposal_records.get_count();
+		file->rdwr_long(count);
+		if (file->is_loading())
+		{
+			disposal_records.clear();
+			for (uint32 i = 0; i < count; i++)
+			{
+				disposal_record_t record;
+				record.rdwr(file);
+				disposal_records.append(record);
+			}
+		}
+		else
+		{
+			for (uint32 i = 0; i < count; i++)
+			{
+				disposal_records[i].rdwr(file);
+			}
+		}
+
+		count = fleet_policies.get_count();
+		file->rdwr_long(count);
+		if (file->is_loading())
+		{
+			fleet_policies.clear();
+			for (uint32 i = 0; i < count; i++)
+			{
+				fleet_policy_t policy;
+				policy.rdwr(file);
+				fleet_policies.append(policy);
+			}
+			while (fleet_policies.get_count() < fleet_policy_count)
+			{
+				fleet_policies.append(fleet_policy_t());
+			}
+		}
+		else
+		{
+			for (uint32 i = 0; i < count; i++)
+			{
+				fleet_policies[i].rdwr(file);
+			}
+		}
+
+		count = policy_log.get_count();
+		file->rdwr_long(count);
+		if (file->is_loading())
+		{
+			policy_log.clear();
+			for (uint32 i = 0; i < count; i++)
+			{
+				policy_log_t entry;
+				entry.rdwr(file);
+				policy_log.append(entry);
+			}
+		}
+		else
+		{
+			for (uint32 i = 0; i < count; i++)
+			{
+				policy_log[i].rdwr(file);
 			}
 		}
 	}

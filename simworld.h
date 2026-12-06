@@ -8,6 +8,7 @@
 
 
 #include "simconst.h"
+#include "simname.h"
 #include "simtypes.h"
 #include "simunits.h"
 
@@ -162,6 +163,21 @@ public:
 		year = y * 12;
 		cost = cst;
 	};
+};
+
+/**
+ * One sparse fuel-duty series. Duty is an absolute amount added to the
+ * net fuel price, so it is kept apart from the indexed prices array and is
+ * never inflated.
+ */
+class fuel_duty_series_t
+{
+public:
+	uint8 engine;
+	uint8 waytype;
+	vector_tpl<fuel_cost_record_t> series;
+
+	fuel_duty_series_t(uint8 e = 0, uint8 w = 0) : engine(e), waytype(w) {}
 };
 
 class price_record_t
@@ -496,6 +512,9 @@ private:
 	 * The world-wide market in second-hand vehicles.
 	 */
 	second_hand_market_t *second_hand_market;
+
+	// Generated names of halts and depots in this world.
+	name_registry_t world_names;
 
 	/// Market appetite shared by all transport companies, 0 to 200 with 100 neutral.
 	uint8 market_appetite;
@@ -1199,11 +1218,22 @@ private:
 	// This is an array of fuel costs per traction type.
 	static vector_tpl<fuel_cost_record_t> fuel[vehicle_desc_t::MAX_TRACTION_TYPE];
 
+	// The declared density of each volume fuel, in grammes per litre, indexed by
+	// traction type. Zero means the pakset declares no density for that fuel, in
+	// which case the mode carries no modelled fuel mass.
+	static uint16 fuel_density[vehicle_desc_t::MAX_TRACTION_TYPE];
+
+	// Sparse fuel-duty series, keyed by engine type and waytype.
+	static vector_tpl<fuel_duty_series_t> fuel_duty;
+
 	void fuel_rdwr(loadsave_t* file);
+	static void fuel_duty_init(const std::string &objfilename);
 
 public:
 
 	sint64 get_fuel_cost(sint32 monthyear, uint8 engine_type) const;
+	sint64 get_fuel_duty(sint32 monthyear, uint8 engine_type, uint8 waytype) const;
+	static bool is_fuel_duty_defined(uint8 engine_type, uint8 waytype);
 
 private:
 
@@ -1220,6 +1250,21 @@ public:
 	static const char* get_price_type_name(uint8 pt) { return get_price_type_string(pt); }
 	static bool is_price_type_defined(uint8 pt) { return pt < MAX_PRICE_TYPE && prices[pt].get_count() > 0; }
 	static bool is_fuel_cost_defined(uint8 engine_type) { return engine_type < vehicle_desc_t::MAX_TRACTION_TYPE && fuel[engine_type].get_count() > 0; }
+
+	// The declared mass density of an engine type's fuel, in grammes per litre.
+	// Zero means the pakset declares none.
+	static uint32 get_fuel_density(uint8 engine_type) { return engine_type < vehicle_desc_t::MAX_TRACTION_TYPE ? fuel_density[engine_type] : 0; }
+
+	// Set a fuel density. Used by the physics identity harness
+	// (physics_probe.cc) so that its fuel-mass checks do not depend on whether
+	// the pakset under test declares densities.
+	static void set_fuel_density_for_probe(uint8 engine_type, uint16 grammes_per_litre)
+	{
+		if (engine_type < vehicle_desc_t::MAX_TRACTION_TYPE)
+		{
+			fuel_density[engine_type] = grammes_per_litre;
+		}
+	}
 	static bool is_staff_type_defined(uint8 staff_type) { return salaries.get(staff_type).get_count() > 0; }
 
 	// Translatable tooltip/description text for a pakset-defined staff type, for
@@ -1260,6 +1305,8 @@ public:
 	message_t *get_message() const { return msg; }
 
 	second_hand_market_t *get_second_hand_market() const { return second_hand_market; }
+
+	name_registry_t& get_world_names() { return world_names; }
 
 	uint8 get_market_appetite() const { return market_appetite; }
 	sint32 get_market_appetite_assessment_month() const { return market_appetite_assessment_month; }

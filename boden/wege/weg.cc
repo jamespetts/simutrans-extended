@@ -144,8 +144,13 @@ sint32 weg_t::get_max_speed(bool needs_electrification) const
 {
 	if( needs_electrification && is_electrified() ) {
 		if( grund_t* gr = welt->lookup(get_pos()) ) {
-			// "is_electrified()==true" means tile has an overhead_line wayobj
-			return min(max_speed, gr->get_wayobj(get_waytype())->get_desc()->get_topspeed());
+			// A maglev guideway is electrified by construction and has no
+			// overhead-line way object, so the way object lookup may be empty.
+			const wayobj_t *const wayobj = gr->get_wayobj(get_waytype());
+			if (wayobj != NULL)
+			{
+				return min(max_speed, wayobj->get_desc()->get_topspeed());
+			}
 		}
 	}
 	return max_speed;
@@ -261,6 +266,14 @@ void weg_t::set_desc(const way_desc_t *b, bool from_saved_game)
 	}
 
 	desc = b;
+
+	// A maglev guideway delivers power by construction. The flag is derived
+	// state: weg_t::rdwr discards it on load and rebuilds it here, so no
+	// savegame revision is needed for this.
+	if (b != NULL && b->get_wtyp() == maglev_wt)
+	{
+		set_electrify(true);
+	}
 
 	// NOTE: When loading from a saved game, gr is always uninitialised.
 	grund_t* gr = welt->lookup(get_pos());

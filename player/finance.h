@@ -161,14 +161,15 @@ enum accounting_type_vehicles {
 	ATV_VEHICLE_DISTANCE,      ///< Travel distance of vehicles
 
 	// == The records below must carry over the previous month's data to the new month,
-	// except ATV_STAFF_COST and ATV_FUEL_COST, which are reset explicitly in
-	// roll_history_month() and roll_history_year().
+	// except ATV_STAFF_COST, ATV_FUEL_COST and ATV_FUEL_DUTY, which are reset
+	// explicitly in roll_history_month() and roll_history_year().
 	ATV_CONVOIS,               ///< Number of convois
 	ATV_CARRY_OVER_DATA_TO_NEXT_MON = ATV_CONVOIS,
 	ATV_VEHICLES,              ///< Number of vehicles
 	ATV_WAY_LENGTH,            ///< tile base length for Way kilometreage
 	ATV_STAFF_COST,            ///< Monthly staff cost of owned buildings and vehicles
 	ATV_FUEL_COST,             ///< Fuel and electricity cost of vehicles
+	ATV_FUEL_DUTY,             ///< Fuel duty paid by vehicles
 
 	ATV_MAX
 };
@@ -608,6 +609,17 @@ public:
 		const transport_type tt = translate_waytype_to_tt(wt);
 		veh_year[tt][0][ATV_FUEL_COST] += amount;
 		veh_month[tt][0][ATV_FUEL_COST] += amount;
+		account_balance += amount;
+	}
+
+	/**
+	 * Accounts fuel duty separately from the net fuel price.
+	 */
+	inline void book_fuel_duty(const sint64 amount, const waytype_t wt)
+	{
+		const transport_type tt = translate_waytype_to_tt(wt);
+		veh_year[tt][0][ATV_FUEL_DUTY] += amount;
+		veh_month[tt][0][ATV_FUEL_DUTY] += amount;
 		account_balance += amount;
 	}
 

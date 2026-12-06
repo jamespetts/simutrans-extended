@@ -33,6 +33,7 @@ class signal_t;
 class ware_t;
 class schiene_t;
 class strasse_t;
+class loadsave_t;
 //class karte_ptr_t;
 class consist_order_element_t;
 struct vehicle_description_element;
@@ -367,6 +368,8 @@ public:
 	virtual overtaker_t *get_overtaker() { return NULL; }
 	virtual convoi_t* get_overtaker_cv() { return NULL; }
 
+	virtual bool is_flying() const { return false; }
+
 #ifdef INLINE_OBJ_TYPE
 protected:
 	vehicle_base_t(typ type);
@@ -376,8 +379,6 @@ protected:
 
 	vehicle_base_t(koord3d pos);
 #endif
-
-	virtual bool is_flying() const { return false; }
 };
 
 
@@ -534,16 +535,37 @@ protected:
 	// same fields. The state enum is public; see the accessors below.
 	sint64 depot_release_time = 0;
 	uint8 depot_job_state = depot_job_none;
+	uint8 depot_job_type = depot_job_type_unknown;
 	uint32 depot_queue_index = 0;
 	sint64 depot_job_duration = 0;
 
 	uint32 fuel_used_this_trip = 0;
 	// The fractional part of the fuel charge, in thousandths of the unit in
-	// which vehicle_desc_t::traction_mode_t::fuel_per_km for that mode is
-	// measured, retained between movement updates. A mode's entry is
-	// independent of every other mode's unit and survives
-	// book_fuel_consumption() and replenishment.
-	uint16 fuel_remainder_milli[vehicle_desc_t::MAX_TRACTION_MODES] = {};
+	// which that mode's fuel is measured (Wh, mL or g), retained between
+	// movement updates. A negative value is a credit carried forward from a
+	// braking or descending frame whose regenerative share exceeded that
+	// frame's charge. A mode's entry is independent of every other mode's
+	// unit and survives book_fuel_consumption() and replenishment.
+	sint32 fuel_remainder_milli[vehicle_desc_t::MAX_TRACTION_MODES] = {};
+
+	// The mass of consumable fuel currently aboard, one entry per traction
+	// mode, in kilogrammes. It is part of sum_weight. A mode whose fuel unit is
+	// energy (electric, battery, fuel cell, hydrogen) carries no consumable mass,
+	// because its battery or tank is part of the tare, and keeps zero here.
+	uint32 fuel_mass_kg[vehicle_desc_t::MAX_TRACTION_MODES] = {};
+
+	// The part of the burned fuel below one kilogramme, carried as the numerator
+	// of the mode's fuel-unit-to-kilogramme ratio (see
+	// vehicle_desc_t::get_fuel_unit_mass_ratio); fuel_mass_kg holds the whole
+	// kilogrammes. Without it, a frame that burns a few grammes would round to a
+	// zero decrement and the tank would never empty. It is the fractional part of
+	// the one fuel-mass quantity, not a second mass.
+	uint64 fuel_burn_fraction[vehicle_desc_t::MAX_TRACTION_MODES] = {};
+
+	// The total fuel mass at which the convoy's cached weight summary was last
+	// invalidated. The summary is refreshed only when the live fuel mass has
+	// moved by 100 kg from this value.
+	uint32 fuel_mass_at_summary_kg = 0;
 
 	sint64 ticks_at_last_departure;
 
@@ -702,6 +724,19 @@ public:
 	// advance the active mode's fractional remainder.
 	uint32 calc_fuel_consumption(sint32 steps);
 
+	// The auxiliary fuel or energy rate for a mode, in the mode's fuel unit
+	// per hour: the pakset's measured aux_fuel_per_hour, with no derived
+	// default and no waytype or freight special case.
+	float32e8_t get_fuel_aux_rate(uint8 mode_index) const;
+
+	// Add a charge in the active mode's fuel units to the trip accumulator.
+	// Used by one-off charges such as an aircraft climb.
+	void add_fuel_charge(const float32e8_t &charge);
+
+	// Add a charge in thousandths of the mode's fuel unit, carrying the
+	// sub-unit remainder. Returns the whole units to add to fuel_used_this_trip.
+	uint32 add_fuel_remainder(uint8 mode_index, sint64 milli);
+
 	// True if the running cost is greater or availability lower on account of distance since last overhaul.
 	// Intended for UI use.
 	bool is_wear_affecting_vehicle() const;
@@ -778,9 +813,63 @@ public:
 	inline sint16 get_frictionfactor() const { return current_friction; }
 
 	/**
-	 * Return total weight including freight (in kg!)
+	 * Return total weight including freight and fuel (in kg!)
 	 */
 	inline uint32 get_total_weight() const { return sum_weight; }
+
+	// The mass of consumable fuel aboard, the sum of fuel_mass_kg[]. It is part
+	// of get_total_weight().
+	uint32 get_fuel_mass_kg() const;
+
+	// Top the fuel load of every consumable mode up for the next leg: at least
+	// the trip fuel for leg_metres plus the reserves from
+	// settings_t::fuel_reserve_percent and settings_t::fuel_reserve_minutes,
+	// capped at the mode's tank. Fuel already aboard above the leg requirement
+	// is kept, so refuelling never reduces a partially full tank. When
+	// leg_known is false (a depot visit with no route, or a vehicle with no
+	// schedule) each mode is filled to its tank capacity instead.
+	void refuel_for_leg(uint64 leg_metres, bool leg_known);
+
+	// Recompute sum_weight from the descriptor tare, the cargo and the fuel
+	// masses. This is the only place the three are combined.
+	void recalculate_sum_weight();
+
+	// Charge the active mode's time-based auxiliary for the given number of
+	// seconds through add_fuel_remainder(), so the fuel mass falls and the
+	// whole-unit booking is shared with the movement charge.
+	void charge_standing_aux(const float32e8_t &seconds);
+
+	// Read and write the fuel-mass state at Extended save revision 34. Called
+	// from rdwr_from_convoi() and by the physics identity harness.
+	void rdwr_fuel_mass(loadsave_t *file);
+
+private:
+	// Deduct the fuel mass represented by milli thousandths of the mode's fuel
+	// unit, where milli is the charge just booked. Only a positive charge burns
+	// fuel: a regenerative credit never adds mass.
+	void burn_fuel_mass(uint8 mode_index, sint64 milli);
+
+	// Invalidate the convoy's cached weight summary when the total fuel mass
+	// has moved by 100 kg since the last invalidation. Between invalidations the
+	// cached summary can differ from sum_weight by less than that.
+	void note_fuel_mass_change();
+
+public:
+
+	// Accessors for the engine's physics identity harness (physics_probe.cc).
+	// The harness builds a consist from descriptors and controls its gross mass,
+	// fuel load and the way friction so that it can check the mass, force and
+	// fuel-burn identities against known inputs. These write the same owners the
+	// movement and the charge read; they are not used by the simulation.
+	void set_physics_probe_gross_mass(uint32 dry_kg) { sum_weight = dry_kg + get_fuel_mass_kg(); }
+	void set_physics_probe_friction(sint16 per_mille) { current_friction = per_mille; }
+	uint32 get_physics_probe_fuel_mass(uint8 mode) const { return mode < vehicle_desc_t::MAX_TRACTION_MODES ? fuel_mass_kg[mode] : 0; }
+	void set_physics_probe_fuel_mass(uint8 mode, uint32 kg);
+
+	// The fuel booked on the current trip in the active mode's unit, including
+	// the thousandth remainder that has not yet been booked as a whole unit.
+	// Read-only observation for the physics identity harness.
+	float32e8_t get_physics_probe_fuel_charge() const;
 
 	bool get_is_overweight() { return is_overweight; }
 
@@ -1134,12 +1223,21 @@ public:
 		depot_job_in_progress = 2,
 		depot_job_complete = 3
 	};
+	// The kind of work that a depot job performs. An old save has no kind and
+	// loads with depot_job_type_unknown; its jobs are reported as maintenance.
+	enum depot_job_type_t : uint8 {
+		depot_job_type_unknown = 0,
+		depot_job_type_maintenance = 1,
+		depot_job_type_overhaul = 2
+	};
 	bool has_depot_job() const { return depot_job_state != depot_job_none; }
 	bool is_depot_job_complete() const { return depot_job_state == depot_job_complete; }
 	uint8 get_depot_job_state() const { return depot_job_state; }
-	void set_depot_job(uint8 state, uint32 queue_index, sint64 duration)
+	uint8 get_depot_job_type() const { return depot_job_type; }
+	void set_depot_job(uint8 state, uint32 queue_index, sint64 duration, uint8 type = depot_job_type_unknown)
 	{
 		depot_job_state = state;
+		depot_job_type = type;
 		depot_queue_index = queue_index;
 		depot_job_duration = duration;
 		depot_release_time = 0;
@@ -1157,6 +1255,7 @@ public:
 	void clear_depot_job()
 	{
 		depot_job_state = depot_job_none;
+		depot_job_type = depot_job_type_unknown;
 		depot_release_time = 0;
 		depot_queue_index = 0;
 		depot_job_duration = 0;

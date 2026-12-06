@@ -183,16 +183,23 @@ void water_vehicle_t::calc_drag_coefficient(const grund_t *gr)
 		return;
 	}
 
+	// Game-geometry model parameters for the water way. They enter the one
+	// resistance force through weight_sin, as a per-mille addition to the way
+	// base, and are not a hull coefficient: the hull drag is the consist's
+	// cf_effective.
+	static const sint16 lock_friction_per_mille = 15;
+	static const sint16 curve_friction_multiplier = 2;
+
 	// flat water
 	current_friction = get_friction_of_waytype(water_wt);
 	if(gr->get_weg_hang()) {
 		// hill up or down => in lock => deccelarte
-		current_friction += 15;
+		current_friction += lock_friction_per_mille;
 	}
 
 	if(previous_direction != direction) {
 		// curve: higher friction
-		current_friction *= 2;
+		current_friction *= curve_friction_multiplier;
 	}
 }
 

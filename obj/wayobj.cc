@@ -97,7 +97,12 @@ wayobj_t::~wayobj_t()
 			}
 			if(weg) {
 				// Weg wieder freigeben, wenn das Signal nicht mehr da ist.
-				weg->set_electrify(false);
+				// A maglev guideway stays electrified by construction even
+				// when a way object is removed.
+				if (weg->get_waytype() != maglev_wt)
+				{
+					weg->set_electrify(false);
+				}
 				// restore old speed limit and way constraints
 				weg->reset_way_constraints();
 				sint32 max_speed;

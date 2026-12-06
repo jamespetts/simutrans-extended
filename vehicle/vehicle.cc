@@ -11,6 +11,7 @@
 
 #include "vehicle.h"
 
+#include "../bauer/goods_manager.h"
 #include "../simworld.h"
 #include "../simware.h"
 #include "../dataobj/translator.h"
@@ -37,6 +38,13 @@
 #include "air_vehicle.h"
 
 #include "../path_explorer.h"
+
+// The convoy's cached weight summary is refreshed when the live fuel mass has
+// moved by this many kilogrammes from the value at the last refresh. Between
+// refreshes the cached summary can therefore differ from vehicle_t::sum_weight
+// by less than this value; every summary read after a movement or a refuel is
+// at most 99 kg stale.
+static const uint32 FUEL_MASS_INVALIDATE_KG = 100;
 
 void traffic_vehicle_t::flush_travel_times(strasse_t* str)
 {
@@ -1460,7 +1468,7 @@ void vehicle_t::remove_stale_cargo()
 		}
 	}
 	prune_through_departures();
-	sum_weight =  get_cargo_weight() + desc->get_weight();
+	recalculate_sum_weight();
 }
 
 
@@ -1556,7 +1564,7 @@ vehicle_t::vehicle_t(koord3d pos, const vehicle_desc_t* desc, player_t* player) 
 	, last_stopped_tile(koord3d::invalid)
 	, speed_limit(speed_unlimited())
 	, previous_direction(ribi_t::none)
-	, current_friction(4)
+	, current_friction(get_friction_of_waytype(desc->get_waytype()))
 	, route_index(1)
 	, total_freight(0)
 	, fracht(NULL)
@@ -1598,6 +1606,12 @@ vehicle_t::vehicle_t(koord3d pos, const vehicle_desc_t* desc, player_t* player) 
 		// Initialise these with default values.
 		class_reassignments[i] = i;
 	}
+
+	// A vehicle has no schedule at construction, so no first leg is known. It
+	// carries no fuel mass until its first depot departure, which loads the first
+	// leg when the schedule gives one, or fills to capacity when it does not.
+	// Filling here would make every new vehicle carry a full tank into service
+	// even when its first leg needs only a fraction of it.
 }
 
 
@@ -1621,7 +1635,9 @@ vehicle_t::vehicle_t() :
 	, last_stopped_tile(koord3d::invalid)
 	, speed_limit(speed_unlimited())
 	, previous_direction(ribi_t::none)
-	, current_friction(4)
+	// The descriptor is not known in the default constructor; the loader sets
+	// it, and the first hop recomputes the value from the way base.
+	, current_friction(0)
 	, route_index(1)
 	, total_freight(0)
 	, fracht(NULL)
@@ -1668,6 +1684,30 @@ void vehicle_t::set_desc(const vehicle_desc_t* value)
 
 	clear_through_departures();
 	desc = value;
+	if (desc != NULL)
+	{
+		current_friction = get_friction_of_waytype(desc->get_waytype());
+	}
+
+	// The new descriptor may declare a smaller tank. Fuel already aboard is kept
+	// up to the new capacity and the single live mass is recomputed, so an
+	// upgrade never leaves a mass above the new tank and never silently
+	// discards fuel that still fits. A mode the new descriptor does not declare
+	// has capacity zero and therefore loses its fuel.
+	for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+	{
+		const uint32 capacity = desc != NULL
+			? desc->get_fuel_mass_kg(mode, (uint64)desc->get_tank_capacity(mode) * 1000)
+			: 0;
+		fuel_mass_kg[mode] = fuel_mass_kg[mode] > capacity ? capacity : fuel_mass_kg[mode];
+		fuel_burn_fraction[mode] = 0;
+	}
+	recalculate_sum_weight();
+	if (cnv != NULL)
+	{
+		cnv->invalidate_weight_summary();
+		note_fuel_mass_change();
+	}
 }
 
 
@@ -2321,14 +2361,18 @@ vehicle_t::direction_degrees vehicle_t::get_direction_degrees(ribi_t::dir direct
 
 void vehicle_t::make_smoke() const
 {
-	// does it smoke at all?
-	if (cnv != NULL && cnv->is_using_electric_power())
+	const vehicle_desc_t::engine_t active_mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	// does it smoke at all? A traction mode that does not burn fuel in the
+	// vehicle (electric, battery, fuel cell, hydrogen or sail) produces no
+	// exhaust, whatever smoke image the descriptor declares for its
+	// combustion modes.
+	if (!vehicle_desc_t::produces_exhaust(active_mode))
 	{
 		return;
 	}
 	if(  smoke  &&  desc->get_smoke()  ) {
 		// only produce smoke when heavily accelerating or steam engine
-		if(  (cnv->get_akt_speed() < (sint32)((cnv->get_vehicle_summary().max_sim_speed * 7u) >> 3) && (route_index < cnv->get_route_infos().get_count() - 4)) ||  desc->get_engine_type() == vehicle_desc_t::steam  ) {
+		if(  (cnv->get_akt_speed() < (sint32)((cnv->get_vehicle_summary().max_sim_speed * 7u) >> 3) && (route_index < cnv->get_route_infos().get_count() - 4)) ||  active_mode == vehicle_desc_t::steam  ) {
 			grund_t* const gr = welt->lookup( get_pos() );
 			if(  gr  ) {
 				wolke_t* const abgas = new wolke_t( get_pos(),
@@ -2382,7 +2426,7 @@ void vehicle_t::discard_cargo()
 		fracht[i].clear();
 	}
 	clear_through_departures();
-	sum_weight =  desc->get_weight();
+	recalculate_sum_weight();
 }
 
 uint16 vehicle_t::load_cargo(halthandle_t halt, bool overcrowd, bool *skip_convois, bool *skip_vehicles, bool use_lower_classes, sint64 *earliest_arrival)
@@ -2406,7 +2450,7 @@ uint16 vehicle_t::load_cargo(halthandle_t halt, bool overcrowd, bool *skip_convo
 	{
 		*skip_convois = true; // don't try to load anymore from a stop that can't supply
 	}
-	sum_weight = get_cargo_weight() + desc->get_weight();
+	sum_weight = get_cargo_weight() + desc->get_weight() + get_fuel_mass_kg();
 	calc_image();
 	return total_freight - start_freight;
 }
@@ -2475,7 +2519,7 @@ void vehicle_t::update_bookkeeping(uint32 steps)
 	// or else there is double counting.
 	// NOTE: increment_odometer() also adds running costs for *all* vehicles in the convoy.
 	if (leading) cnv->increment_odometer(steps);
-	if (desc->get_power() > 0)
+	if (desc->get_traction_type() != 0)
 	{
 		consume_fuel(steps);
 	}
@@ -3105,6 +3149,10 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 			welt->add_missing_paks( s, karte_t::MISSING_VEHICLE );
 			dbg->warning("vehicle_t::rdwr_from_convoi()","no vehicle pak for '%s' search for something similar", s);
 		}
+		if (desc != NULL)
+		{
+			current_friction = get_friction_of_waytype(desc->get_waytype());
+		}
 	}
 
 	if(file->is_saving()) {
@@ -3393,7 +3441,7 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 			calc_image();
 
 			// full weight after loading
-			sum_weight = get_cargo_weight() + desc->get_weight();
+			recalculate_sum_weight();
 		}
 		// recalc total freight
 		total_freight = 0;
@@ -3481,13 +3529,35 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 		file->rdwr_short(overhauls);
 		file->rdwr_long(fuel_used_this_trip);
 
-		if (file->is_version_ex_atleast(15, 30))
+		if (file->is_version_ex_atleast(15, 32))
 		{
 			// The fractional part of each traction mode's fuel charge, in
-			// thousandths of the unit of that mode's fuel_per_km.
+			// thousandths of that mode's fuel unit. A negative value is a
+			// regenerative credit carried forward.
 			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
 			{
-				file->rdwr_short(fuel_remainder_milli[mode]);
+				file->rdwr_long(fuel_remainder_milli[mode]);
+			}
+		}
+		else if (file->is_version_ex_atleast(15, 30))
+		{
+			// Revisions 30 and 31 stored the fractional part only, as an
+			// unsigned short. A save targeted at one of those revisions
+			// cannot represent a credit, so a negative remainder is written
+			// as zero.
+			for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+			{
+				uint16 legacy = 0;
+				if (!file->is_loading())
+				{
+					const sint32 remainder = fuel_remainder_milli[mode];
+					legacy = remainder > 0 ? (uint16)(remainder < 1000 ? remainder : 999) : 0;
+				}
+				file->rdwr_short(legacy);
+				if (file->is_loading())
+				{
+					fuel_remainder_milli[mode] = legacy;
+				}
 			}
 		}
 		else if (file->is_loading())
@@ -3497,6 +3567,8 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 				fuel_remainder_milli[mode] = 0;
 			}
 		}
+
+		rdwr_fuel_mass(file);
 
 		bool moth = is_mothballed;
 		file->rdwr_bool(moth);
@@ -3606,7 +3678,31 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 	if (file->is_version_ex_atleast(15, 24))
 	{
 		file->rdwr_longlong(depot_release_time);
-		file->rdwr_byte(depot_job_state);
+		if (file->is_version_ex_atleast(15, 29))
+		{
+			// The job state occupies the low two bits and the work type the
+			// next two bits, so the packed record keeps its original size.
+			uint8 packed_job = 0;
+			if (file->is_loading())
+			{
+				file->rdwr_byte(packed_job);
+				depot_job_state = packed_job & 3;
+				depot_job_type = (packed_job >> 2) & 3;
+			}
+			else
+			{
+				packed_job = depot_job_state | (depot_job_type << 2);
+				file->rdwr_byte(packed_job);
+			}
+		}
+		else
+		{
+			file->rdwr_byte(depot_job_state);
+			if (file->is_loading())
+			{
+				depot_job_type = depot_job_type_unknown;
+			}
+		}
 		file->rdwr_long(depot_queue_index);
 		file->rdwr_longlong(depot_job_duration);
 	}
@@ -3702,9 +3798,12 @@ sint64 vehicle_t::calc_delivery_cost(const koord3d &from, const koord3d &to) con
 	const sint64 running_cost = get_running_cost(welt);
 	const uint32 divider = welt->get_settings().get_fuel_unit_cost_divider();
 	const sint64 fuel_cost = divider > 0
-		? ((sint64)desc->get_fuel_cost_per_unit() * desc->get_fuel_per_km()) / divider
+		? ((sint64)desc->get_fuel_cost_per_unit() * desc->get_reference_fuel_per_km()) / divider
 		: 0;
-	return (running_cost + fuel_cost) * (sint64)km;
+	const sint64 fuel_duty = divider > 0
+		? ((sint64)desc->get_fuel_duty_per_unit() * desc->get_reference_fuel_per_km()) / divider
+		: 0;
+	return (running_cost + fuel_cost + fuel_duty) * (sint64)km;
 }
 
 
@@ -4480,6 +4579,11 @@ void vehicle_t::maintain()
 
 	// Do not call replenish() recursively as this will trigger the wait
 	reset_replenishment();
+	// A depot is a replenishment point: top the tank up for the convoy's next
+	// leg when the schedule gives one, or fill to capacity when it does not.
+	uint64 leg_metres = 0;
+	const bool leg_known = cnv != NULL && cnv->get_next_leg_metres(leg_metres);
+	refuel_for_leg(leg_metres, leg_known);
 
 	last_maintenance_time = welt->get_ticks();
 	active_service_time = 0u;
@@ -4543,6 +4647,16 @@ bool vehicle_t::overhaul(convoi_t *context)
 			}
 		}
 		set_desc(upgrade);
+	}
+
+	// A depot is a replenishment point: top the tank up for the convoy's next
+	// leg when the schedule gives one, or fill to capacity when it does not.
+	// set_desc() has already clamped any fuel that does not fit a smaller new
+	// tank; the top-up never reduces a tank that still holds more than the leg.
+	{
+		uint64 leg_metres = 0;
+		const bool leg_known = cnv != NULL && cnv->get_next_leg_metres(leg_metres);
+		refuel_for_leg(leg_metres, leg_known);
 	}
 
 	update_livery(c);
@@ -4732,6 +4846,45 @@ bool vehicle_t::is_wear_affecting_vehicle() const
 	return km_since_last_overhaul > desc->get_availability_decay_start_km();
 }
 
+void vehicle_t::rdwr_fuel_mass(loadsave_t *file)
+{
+	if (file->is_version_ex_atleast(15, 34))
+	{
+		for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+		{
+			file->rdwr_long(fuel_mass_kg[mode]);
+		}
+		// The fractional part of the burned mass below one kilogramme. It is not
+		// a second mass: without it a reload would drop up to one kilogramme of
+		// burn per mode and the mass would diverge from the peers' value.
+		for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+		{
+			sint64 fraction = file->is_saving() ? (sint64)fuel_burn_fraction[mode] : 0;
+			file->rdwr_longlong(fraction);
+			if (file->is_loading())
+			{
+				fuel_burn_fraction[mode] = fraction > 0 ? (uint64)fraction : 0;
+			}
+		}
+	}
+	else if (file->is_loading())
+	{
+		// A save at revision 33 or earlier has no fuel-mass state. The vehicle
+		// loads with an empty tank and refuels at its next replenishment point.
+		for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
+		{
+			fuel_mass_kg[mode] = 0;
+		}
+	}
+	if (file->is_loading())
+	{
+		// The fuel mass is part of the single live mass, and the cargo read above
+		// already set sum_weight from the tare and the cargo.
+		recalculate_sum_weight();
+		fuel_mass_at_summary_kg = get_fuel_mass_kg();
+	}
+}
+
 uint32 vehicle_t::get_km_since_last_replenish() const
 {
 	uint32 total = 0;
@@ -4855,40 +5008,263 @@ void vehicle_t::replenish_from_electric_way(uint32 ticks)
 	}
 }
 
-// Check the 64x64-bit product without a division: the high word of the
-// 128-bit product must be zero. The fallback uses a division check for
-// targets without a 128-bit integer type.
-#if defined(_MSC_VER) && defined(_M_X64)
-static inline uint64 checked_fuel_multiplication(uint64 a, uint64 b)
+float32e8_t vehicle_t::get_physics_probe_fuel_charge() const
 {
-	uint64 high = 0;
-	const uint64 low = _umul128(a, b, &high);
-	if (high != 0)
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	const uint8 mode_index = desc->get_mode_index(mode);
+	if (mode_index == 0xFF)
 	{
-		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
+		return float32e8_t::zero;
 	}
-	return low;
+	return float32e8_t((uint32)fuel_used_this_trip)
+		+ float32e8_t(fuel_remainder_milli[mode_index], 1000);
 }
-#elif defined(__SIZEOF_INT128__)
-static inline uint64 checked_fuel_multiplication(uint64 a, uint64 b)
+
+float32e8_t vehicle_t::get_fuel_aux_rate(uint8 mode_index) const
 {
-	const unsigned __int128 result = (unsigned __int128)a * b;
-	if (result > UINT64_MAX_VALUE)
-	{
-		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
-	}
-	return (uint64)result;
+	// The auxiliary draw is a measured per-mode value in the mode's fuel unit
+	// per hour. There is no derived default and no waytype, freight or aircraft
+	// special case: a mode whose pakset declares no rate burns no auxiliary.
+	return float32e8_t(desc->get_aux_fuel_per_hour(mode_index));
 }
-#else
-static uint64 checked_fuel_multiplication(uint64 a, uint64 b)
+
+uint32 vehicle_t::get_fuel_mass_kg() const
 {
-	if (a != 0 && b > UINT64_MAX_VALUE / a)
+	uint32 total = 0;
+	for (uint8 mode = 0; mode < vehicle_desc_t::MAX_TRACTION_MODES; mode++)
 	{
-		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation intermediate overflow");
+		total += fuel_mass_kg[mode];
 	}
-	return a * b;
+	return total;
 }
-#endif
+
+void vehicle_t::recalculate_sum_weight()
+{
+	if (desc == NULL)
+	{
+		return;
+	}
+	sum_weight = desc->get_weight() + get_cargo_weight() + get_fuel_mass_kg();
+}
+
+void vehicle_t::refuel_for_leg(uint64 leg_metres, bool leg_known)
+{
+	if (desc == NULL)
+	{
+		return;
+	}
+	const settings_t &settings = welt->get_settings();
+	for (uint8 mode = 0; mode < desc->get_traction_mode_count(); mode++)
+	{
+		uint32 numerator = 0;
+		uint32 denominator = 1;
+		const uint64 capacity_units = desc->get_tank_capacity(mode);
+		if (!desc->get_fuel_unit_mass_ratio(mode, numerator, denominator) || capacity_units == 0)
+		{
+			// An energy mode, a mode with no declared tank, or a volume fuel
+			// with no declared density carries no consumable mass.
+			fuel_mass_kg[mode] = 0;
+			fuel_burn_fraction[mode] = 0;
+			continue;
+		}
+		const uint32 tank_kg = desc->get_fuel_mass_kg(mode, (uint64)capacity_units * 1000);
+		uint32 target_kg = tank_kg;
+		if (leg_known)
+		{
+			// The reference burn is per kilometre, so burn * metres is the trip
+			// fuel in thousandths of a unit: burn * (metres / 1000) * 1000.
+			const uint32 reference_burn = desc->get_reference_fuel_per_km(mode);
+			const uint64 trip_milli = (uint64)reference_burn * leg_metres;
+			const uint64 percent_milli = trip_milli * (uint64)settings.get_fuel_reserve_percent() / 100;
+			const uint32 reserve_speed = settings.get_fuel_reserve_speed_kmh() != 0
+				? settings.get_fuel_reserve_speed_kmh()
+				: desc->get_mode_topspeed(mode);
+			// The time reserve is the reference burn at the reserve speed for
+			// the reserve minutes, in thousandths of a unit.
+			const uint64 time_milli = ((uint64)reference_burn * (uint64)reserve_speed
+				* (uint64)settings.get_fuel_reserve_minutes() * 1000 + 30) / 60;
+			const uint32 leg_kg = desc->get_fuel_mass_kg(mode, trip_milli + percent_milli + time_milli);
+			target_kg = leg_kg > tank_kg ? tank_kg : leg_kg;
+		}
+		// Refuelling tops up: fuel already aboard above the leg requirement is
+		// kept. A mass above the tank, which a descriptor change could leave, is
+		// clamped to the tank. The sub-kilogramme burn fraction is retained
+		// because the mass state it belongs to is retained.
+		const uint32 retained = fuel_mass_kg[mode] > target_kg ? fuel_mass_kg[mode] : target_kg;
+		fuel_mass_kg[mode] = retained > tank_kg ? tank_kg : retained;
+	}
+	recalculate_sum_weight();
+	note_fuel_mass_change();
+}
+
+void vehicle_t::note_fuel_mass_change()
+{
+	if (cnv == NULL)
+	{
+		return;
+	}
+	const uint32 total = get_fuel_mass_kg();
+	const uint32 difference = total > fuel_mass_at_summary_kg
+		? total - fuel_mass_at_summary_kg
+		: fuel_mass_at_summary_kg - total;
+	if (difference >= FUEL_MASS_INVALIDATE_KG)
+	{
+		cnv->invalidate_weight_summary();
+		fuel_mass_at_summary_kg = total;
+	}
+}
+
+void vehicle_t::burn_fuel_mass(uint8 mode_index, sint64 milli)
+{
+	if (milli <= 0 || desc == NULL)
+	{
+		// A regenerative credit does not add fuel mass to a consumable mode.
+		return;
+	}
+	uint32 numerator = 0;
+	uint32 denominator = 1;
+	if (!desc->get_fuel_unit_mass_ratio(mode_index, numerator, denominator))
+	{
+		return;
+	}
+	// Accumulate the burn in the mass ratio's denominator so that a frame whose
+	// charge is below one kilogramme is not lost: one kilogramme is denominator
+	// units, and only whole kilogrammes are deducted from fuel_mass_kg.
+	const uint64 total = fuel_burn_fraction[mode_index] + (uint64)milli * (uint64)numerator;
+	const uint64 whole = total / (uint64)denominator;
+	fuel_burn_fraction[mode_index] = total % (uint64)denominator;
+	if (whole == 0)
+	{
+		return;
+	}
+	// The tank cannot go below empty. The charge is still booked, and the
+	// existing range and replenishment system is what stops a vehicle that has
+	// run out of fuel.
+	const uint32 deducted = whole >= fuel_mass_kg[mode_index]
+		? fuel_mass_kg[mode_index]
+		: (uint32)whole;
+	fuel_mass_kg[mode_index] -= deducted;
+	// The live mass falls by exactly the fuel deducted. It is not recomputed
+	// from tare and cargo here, which would cost a cargo walk on every frame and
+	// is not needed: every cargo change and every refuel already sets it from
+	// the three parts.
+	sum_weight = deducted >= sum_weight ? 0 : sum_weight - deducted;
+	note_fuel_mass_change();
+}
+
+void vehicle_t::charge_standing_aux(const float32e8_t &seconds)
+{
+	if (desc == NULL || seconds <= float32e8_t::zero || is_mothballed)
+	{
+		return;
+	}
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	const uint8 mode_index = desc->get_mode_index(mode);
+	if (mode_index == 0xFF)
+	{
+		// A hauled vehicle that does not support the active mode supplies no
+		// traction and burns no traction auxiliary.
+		return;
+	}
+	const float32e8_t rate = get_fuel_aux_rate(mode_index);
+	if (rate.is_zero())
+	{
+		return;
+	}
+	const float32e8_t charge_milli = rate * seconds * 1000 / 3600;
+	// Round to the nearest thousandth away from zero, as the movement charge
+	// does, so a long stop does not systematically lose its fraction.
+	const sint64 milli = (charge_milli >= 0
+		? charge_milli + float32e8_t::half
+		: charge_milli - float32e8_t::half).to_sint64();
+	if (milli == 0)
+	{
+		return;
+	}
+	const uint32 whole = add_fuel_remainder(mode_index, milli);
+	if (fuel_used_this_trip > UINT32_MAX_VALUE - whole)
+	{
+		dbg->fatal("vehicle_t::charge_standing_aux", "fuel charge overflow");
+	}
+	fuel_used_this_trip += whole;
+}
+
+void vehicle_t::set_physics_probe_fuel_mass(uint8 mode, uint32 kg)
+{
+	if (mode >= vehicle_desc_t::MAX_TRACTION_MODES)
+	{
+		return;
+	}
+	const uint32 capacity = desc != NULL
+		? desc->get_fuel_mass_kg(mode, (uint64)desc->get_tank_capacity(mode) * 1000)
+		: 0;
+	const uint32 previous = fuel_mass_kg[mode];
+	fuel_mass_kg[mode] = kg > capacity ? capacity : kg;
+	fuel_burn_fraction[mode] = 0;
+	// Adjust the live mass by the change, so a harness-controlled dry mass that
+	// is not the bare tare survives the write.
+	if (fuel_mass_kg[mode] >= previous)
+	{
+		sum_weight += fuel_mass_kg[mode] - previous;
+	}
+	else
+	{
+		const uint32 deducted = previous - fuel_mass_kg[mode];
+		sum_weight = deducted >= sum_weight ? 0 : sum_weight - deducted;
+	}
+	fuel_mass_at_summary_kg = get_fuel_mass_kg();
+}
+
+uint32 vehicle_t::add_fuel_remainder(uint8 mode_index, sint64 milli)
+{
+	// The fuel-mass state is reduced by this frame's exact charge, including
+	// the part below one whole fuel unit. The whole-unit accumulator below is
+	// only the money-booking mechanism and must not gate the mass change.
+	burn_fuel_mass(mode_index, milli);
+
+	const sint64 total = milli + (sint64)fuel_remainder_milli[mode_index];
+	if (total < 0)
+	{
+		// A braking or descending frame may regenerate more than it charges.
+		// Carry the whole credit forward so that later frames consume it.
+		// No negative charge is booked to the player. Saturate at the width
+		// of the accumulator rather than overflowing.
+		fuel_remainder_milli[mode_index] = total < -(sint64)SINT32_MAX_VALUE - 1
+			? -(sint32)SINT32_MAX_VALUE - 1
+			: (sint32)total;
+		return 0;
+	}
+	fuel_remainder_milli[mode_index] = (sint32)(total % 1000);
+	const sint64 whole = total / 1000;
+	if (whole > UINT32_MAX_VALUE)
+	{
+		dbg->fatal("vehicle_t::add_fuel_remainder", "fuel charge overflow");
+	}
+	return (uint32)whole;
+}
+
+void vehicle_t::add_fuel_charge(const float32e8_t &charge)
+{
+	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
+	const uint8 mode_index = desc->get_mode_index(mode);
+	if (mode_index == 0xFF)
+	{
+		return;
+	}
+	const float32e8_t charge_milli = charge * 1000;
+	// Round to the nearest thousandth away from zero. Adding a positive half
+	// to a negative charge would round towards zero and lose up to a
+	// thousandth per vehicle per frame.
+	const sint64 milli = (charge_milli >= 0
+		? charge_milli + float32e8_t::half
+		: charge_milli - float32e8_t::half).to_sint64();
+	const uint32 whole = add_fuel_remainder(mode_index, milli);
+	if (fuel_used_this_trip > UINT32_MAX_VALUE - whole)
+	{
+		dbg->fatal("vehicle_t::add_fuel_charge", "fuel charge overflow");
+	}
+	fuel_used_this_trip += whole;
+}
 
 uint32 vehicle_t::calc_fuel_consumption(sint32 steps)
 {
@@ -4899,72 +5275,91 @@ uint32 vehicle_t::calc_fuel_consumption(sint32 steps)
 		// This vehicle is being hauled; it supplies no traction or fuel.
 		return 0;
 	}
-
-	// First, get the base fuel consumption at the calibration speed.
-	const uint32 base_fuel_consumption = desc->get_fuel_per_km(mode_index);
-
-	if (base_fuel_consumption == 0 || cnv->get_akt_speed() == 0 || steps <= 0)
-	{
-		// No need to calculate this in detail if this has no fuel cost.
-		return 0;
-	}
-
-	const uint32 calibration_speed = desc->get_calibration_speed(mode_index);
-
-	const uint32 current_speed_kmh = speed_to_kmh(cnv->get_akt_speed());
-
-	if (current_speed_kmh == 0)
+	if (steps <= 0 || desc->get_mode_power(mode_index) == 0)
 	{
 		return 0;
 	}
-
-	// The maximum physical speed is needed both for the full-power test and
-	// for the power proportion below. The convoy caches the cubic solve for
-	// the current weight summary.
-	const sint32 max_physical_speed_kmh = cnv->calc_max_physical_speed(cnv->get_weight_summary());
-	const sint32 akt_speed = cnv->get_akt_speed();
-	const bool at_full_power = speed_to_v(akt_speed) < cnv->calc_effective_target_speed(cnv->get_akt_speed_soll())
-		|| akt_speed >= kmh_to_speed(max_physical_speed_kmh);
-
-	const uint64 steps_per_km = welt->get_settings().get_steps_per_km();
-	const uint64 base_numerator = checked_fuel_multiplication(
-		checked_fuel_multiplication(1000u, base_fuel_consumption), calibration_speed);
-
-	// The engine is at its maximum output while it accelerates, holds its
-	// physical speed limit, or both. Higher speed always equals higher
-	// efficiency in those conditions because the power output is at maximum.
-	uint64 numerator = checked_fuel_multiplication(base_numerator, (uint64)steps);
-	uint64 denominator = checked_fuel_multiplication((uint64)current_speed_kmh, steps_per_km);
-
-	if (!at_full_power)
+	const float32e8_t sfc = desc->get_specific_fuel_consumption(mode_index);
+	if (sfc.is_zero())
 	{
-		// The engine is not at its maximum output: it holds a speed below its
-		// physical limit, so only the proportion of its maximum power needed
-		// for that speed is used.
-		const uint64 adjusted_speed = max(current_speed_kmh, desc->get_cut_off_speed(mode_index));
-		numerator = checked_fuel_multiplication(numerator, adjusted_speed);
-		denominator = checked_fuel_multiplication(denominator, (uint64)max_physical_speed_kmh);
+		// A mode with neither a measured specific consumption nor a reference
+		// burn charges nothing.
+		return 0;
 	}
 
-	const uint64 quotient = numerator / denominator;
-	const uint64 division_remainder = numerator % denominator;
-	// Round to the nearest thousandth of a unit so that repeated updates do
-	// not bias the charge downward.
-	const uint64 rounding_threshold = denominator / 2 + denominator % 2;
-	const uint64 exact_milli = quotient + (division_remainder >= rounding_threshold ? 1 : 0);
-	const uint16 previous_remainder = fuel_remainder_milli[mode_index];
-	if (exact_milli > UINT64_MAX_VALUE - previous_remainder)
+	// Only the states that call convoy_t::calc_move() have a current
+	// fuel_step_t. Positioning moves in other states must not read a stale
+	// work value.
+	const int state = cnv->get_state();
+	if (state != convoi_t::DRIVING && state != convoi_t::LEAVING_DEPOT)
 	{
-		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation remainder overflow");
+		return 0;
 	}
-	const uint64 total_milli = exact_milli + previous_remainder;
-	fuel_remainder_milli[mode_index] = (uint16)(total_milli % 1000u);
-	const uint64 whole_units = total_milli / 1000u;
-	if (whole_units > UINT32_MAX_VALUE)
+
+	const convoi_t::fuel_step_t &step = cnv->get_fuel_step();
+	if (step.distance <= float32e8_t::zero || step.seconds <= float32e8_t::zero)
 	{
-		dbg->fatal("vehicle_t::calc_fuel_consumption", "fuel calculation charge overflow");
+		return 0;
 	}
-	return (uint32)whole_units;
+	const float32e8_t step_distance = welt->get_settings().meters_to_steps(step.distance);
+	if (step_distance <= float32e8_t::zero)
+	{
+		return 0;
+	}
+	const float32e8_t travelled((uint32)steps);
+	// The movement code moves whole vehicle steps but carries the sub-step
+	// remainder in sp_soll, so a frame may drive more or less than one
+	// frame's worth of distance. Charging the distance actually driven
+	// therefore recovers the work of a frame whose step count rounded down
+	// when the carry is driven later, and charges no work twice.
+	const float32e8_t distance_share = travelled / step_distance;
+
+	float32e8_t positive_work = float32e8_t::zero;
+	float32e8_t braking_work = float32e8_t::zero;
+	if (step.braking)
+	{
+		if (step.work < float32e8_t::zero)
+		{
+			braking_work = -step.work;
+		}
+	}
+	else if (step.work > float32e8_t::zero)
+	{
+		positive_work = step.work;
+	}
+	else
+	{
+		braking_work = -step.work;
+	}
+
+	const float32e8_t traction_share = cnv->get_fuel_traction_share(*this);
+	const float32e8_t regen(desc->get_regen_braking_percent(mode_index), 100);
+	float32e8_t charge_work = positive_work - regen * braking_work;
+	if (desc->is_specific_fuel_consumption_at_output(mode_index))
+	{
+		// fuel_per_kwh is per engine or motor output kWh. Convert the rail work
+		// through the same transmission the movement's effective power uses. A
+		// zero transmission means the vehicle supplies no drive, so there is no
+		// output work to charge.
+		const float32e8_t transmission = desc->get_transmission_factor(mode_index);
+		charge_work = transmission.is_zero()
+			? float32e8_t::zero
+			: charge_work / transmission;
+	}
+	const float32e8_t work_charge = sfc * traction_share
+		* charge_work / 3600000;
+	// Only the work is charged here. The auxiliary is charged per unit time by
+	// vehicle_t::charge_standing_aux() from the convoy's sync step, in every
+	// in-service state, so it is neither tied to the distance share nor charged
+	// twice when a frame both moves and stands.
+	const float32e8_t charge = distance_share * work_charge;
+	const float32e8_t charge_milli = charge * 1000;
+	// Round to the nearest thousandth away from zero, so a regenerative
+	// braking credit is not systematically reduced.
+	const sint64 milli = (charge_milli >= 0
+		? charge_milli + float32e8_t::half
+		: charge_milli - float32e8_t::half).to_sint64();
+	return add_fuel_remainder(mode_index, milli);
 }
 
 void vehicle_t::consume_fuel(sint32 steps)
@@ -4972,7 +5367,12 @@ void vehicle_t::consume_fuel(sint32 steps)
 	// Note that the fuel charging system is unit agnostic.
 	if (cnv->get_akt_speed() > 30) // Necessary to prevent spurious fuel use on reversing.
 	{
-		fuel_used_this_trip += calc_fuel_consumption(steps);
+		const uint32 whole = calc_fuel_consumption(steps);
+		if (fuel_used_this_trip > UINT32_MAX_VALUE - whole)
+		{
+			dbg->fatal("vehicle_t::consume_fuel", "fuel charge overflow");
+		}
+		fuel_used_this_trip += whole;
 	}
 }
 
@@ -4983,12 +5383,19 @@ void vehicle_t::book_fuel_consumption()
 	const vehicle_desc_t::engine_t mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
 	const uint8 mode_index = desc->get_mode_index(mode);
 	const sint64 fuel_cost_per_unit = mode_index == 0xFF ? 0 : desc->get_fuel_cost_per_unit(mode_index);
-	const sint64 fuel_cost = -(fuel_cost_per_unit * fuel_used_this_trip) / welt->get_settings().get_fuel_unit_cost_divider();
+	const uint32 divider = welt->get_settings().get_fuel_unit_cost_divider();
+	const sint64 fuel_cost = divider > 0 ? -(fuel_cost_per_unit * fuel_used_this_trip) / divider : 0;
+	const sint64 duty_per_unit = mode_index == 0xFF ? 0 : desc->get_fuel_duty_per_unit(mode_index);
+	const sint64 fuel_duty = divider > 0 ? -(duty_per_unit * fuel_used_this_trip) / divider : 0;
 
-	cnv->book(fuel_cost, convoi_t::CONVOI_OPERATIONS);
+	cnv->book(fuel_cost + fuel_duty, convoi_t::CONVOI_OPERATIONS);
 	if (cnv->get_owner() != NULL)
 	{
 		cnv->get_owner()->book_fuel_costs(fuel_cost, desc->get_waytype());
+		if (fuel_duty != 0)
+		{
+			cnv->get_owner()->book_fuel_duty(fuel_duty, desc->get_waytype());
+		}
 	}
 
 	fuel_used_this_trip = 0;
@@ -5104,7 +5511,7 @@ bool vehicle_t::desc_matches_rule(const vehicle_desc_t *desc, uint8 catg_index, 
 			&& vde.min_power <= desc->get_power(mode) && vde.max_power >= desc->get_power(mode)
 			&& vde.min_tractive_effort <= desc->get_tractive_effort(mode) && vde.max_tractive_effort >= desc->get_tractive_effort(mode)
 			&& vde.min_topspeed <= desc->get_topspeed(mode) && vde.max_topspeed >= desc->get_topspeed(mode)
-			&& vde.min_fuel_per_km <= desc->get_fuel_per_km(mode) && vde.max_fuel_per_km >= desc->get_fuel_per_km(mode))
+			&& vde.min_fuel_per_km <= desc->get_reference_fuel_per_km(mode) && vde.max_fuel_per_km >= desc->get_reference_fuel_per_km(mode))
 		{
 			return true;
 		}

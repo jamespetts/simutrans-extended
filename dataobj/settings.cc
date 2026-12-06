@@ -323,6 +323,13 @@ settings_t::settings_t() :
 	curve_friction_factor[waytype_t(maglev_wt)] = 0;
 	curve_friction_factor[waytype_t(narrowgauge_wt)] = 0;
 
+	for (int i = 0; i < 10; i++)
+	{
+		trailing_drag_percent[i] = 20;
+	}
+	trailing_drag_percent[waytype_t(water_wt)] = 100;
+	trailing_drag_percent[9] = 100; // air
+
 	tilting_min_radius_effect = 1000;
 
 	set_meters_per_tile(250);
@@ -510,6 +517,10 @@ settings_t::settings_t() :
 	// @author: jamespetts
 	global_power_factor_percent = 100;
 	global_force_factor_percent = 100;
+
+	// A propeller water craft without a declared tractive_effort holds a
+	// bollard pull of twice the thrust it needs at its design speed.
+	water_bollard_pull_factor_percent = 200;
 
 	avoid_overcrowding = false;
 
@@ -1463,6 +1474,13 @@ void settings_t::rdwr(loadsave_t *file)
 					file->rdwr_byte(curve_friction_factor[waytype_t(wt)]);
 				}
 			}
+			if(file->is_version_ex_atleast(15, 33))
+			{
+				for (int i = 0; i < 10; i++)
+				{
+					file->rdwr_byte(trailing_drag_percent[i]);
+				}
+			}
 			if(file->get_extended_version() >= 12)
 			{
 				file->rdwr_long(tilting_min_radius_effect);
@@ -2193,6 +2211,23 @@ void settings_t::rdwr(loadsave_t *file)
 			if (overhaul_grouping_percentage > 100)
 			{
 				overhaul_grouping_percentage = 100;
+			}
+		}
+
+		if (file->is_version_ex_atleast(15, 34))
+		{
+			// The general fuel reserves. A save at revision 33 or earlier keeps
+			// the constructor defaults set before this block.
+			file->rdwr_short(fuel_reserve_percent);
+			file->rdwr_short(fuel_reserve_minutes);
+			file->rdwr_long(fuel_reserve_speed_kmh);
+			if (fuel_reserve_percent > 1000)
+			{
+				fuel_reserve_percent = 1000;
+			}
+			if (fuel_reserve_speed_kmh > 1000)
+			{
+				fuel_reserve_speed_kmh = 1000;
 			}
 		}
 	}
@@ -3076,6 +3111,13 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	curve_friction_factor[waytype_t(maglev_wt)] = contents.get_int("curve_friction_factor_maglev", curve_friction_factor[waytype_t(maglev_wt)]);
 	curve_friction_factor[waytype_t(narrowgauge_wt)] = contents.get_int("curve_friction_factor_narrowgauge", curve_friction_factor[waytype_t(narrowgauge_wt)]);
 
+	trailing_drag_percent[waytype_t(road_wt)] = contents.get_int("trailing_drag_percent_road", trailing_drag_percent[waytype_t(road_wt)]);
+	trailing_drag_percent[waytype_t(track_wt)] = contents.get_int("trailing_drag_percent_track", trailing_drag_percent[waytype_t(track_wt)]);
+	trailing_drag_percent[waytype_t(monorail_wt)] = contents.get_int("trailing_drag_percent_monorail", trailing_drag_percent[waytype_t(monorail_wt)]);
+	trailing_drag_percent[waytype_t(maglev_wt)] = contents.get_int("trailing_drag_percent_maglev", trailing_drag_percent[waytype_t(maglev_wt)]);
+	trailing_drag_percent[waytype_t(tram_wt)] = contents.get_int("trailing_drag_percent_tram", trailing_drag_percent[waytype_t(tram_wt)]);
+	trailing_drag_percent[waytype_t(narrowgauge_wt)] = contents.get_int("trailing_drag_percent_narrowgauge", trailing_drag_percent[waytype_t(narrowgauge_wt)]);
+
 	tilting_min_radius_effect = contents.get_int("tilting_min_radius_effect", tilting_min_radius_effect);
 
 	// Factory settings
@@ -3187,6 +3229,14 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	// @author: jamespetts
 	global_power_factor_percent = contents.get_int("global_power_factor_percent", global_power_factor_percent);
 	global_force_factor_percent = contents.get_int("global_force_factor_percent", global_force_factor_percent);
+
+	// The low-speed force of a propeller water craft without a declared
+	// tractive_effort, as a percentage of its design-speed thrust.
+	water_bollard_pull_factor_percent = contents.get_int("water_bollard_pull_factor_percent", water_bollard_pull_factor_percent);
+	if (water_bollard_pull_factor_percent == 0)
+	{
+		water_bollard_pull_factor_percent = 200;
+	}
 
 	// How and whether weight limits are enforced.
 	// @author: jamespetts
@@ -3375,6 +3425,18 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	{
 		// Prevent divisions by zero
 		fuel_unit_cost_divider = 1;
+	}
+
+	fuel_reserve_percent = contents.get_int("fuel_reserve_percent", fuel_reserve_percent);
+	fuel_reserve_minutes = contents.get_int("fuel_reserve_minutes", fuel_reserve_minutes);
+	fuel_reserve_speed_kmh = contents.get_int("fuel_reserve_speed_kmh", fuel_reserve_speed_kmh);
+	if (fuel_reserve_percent > 1000)
+	{
+		fuel_reserve_percent = 1000;
+	}
+	if (fuel_reserve_speed_kmh > 1000)
+	{
+		fuel_reserve_speed_kmh = 1000;
 	}
 
 	// OK, this is a bit complex.  We are at risk of loading the same livery schemes repeatedly, which

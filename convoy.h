@@ -161,18 +161,35 @@ struct vehicle_summary_t
 struct adverse_summary_t
 {
 	float32e8_t cf;	// air resistance constant: cf = cw/2 * A * rho. Depends on rho, which depends on altitude.
-	float32e8_t fr;	// rolling resistance
+	float32e8_t fr;	// mass-weighted mean of the vehicle rolling_resistance coefficients
 	float32e8_t br; // brake force factor
 	sint32 max_speed;
+
+	// Accumulators used by finalize(). They are part of the summary only while
+	// it is being built; finalize() turns them into cf and fr.
+	float32e8_t fr_numerator;	// sum(rolling_resistance_k * mass_k), kg
+	float32e8_t mass_sum;		// sum(mass_k), kg
+	float32e8_t cf_lead;		// active drag coefficient of the leading vehicle
+	float32e8_t cf_trailing_sum;	// sum of the active drag coefficients of the trailing vehicles
+	float32e8_t cf_all;		// sum of the active drag coefficients of every vehicle
+	const vehicle_desc_t *lead_desc;	// descriptor of the leading vehicle, for the air mass scaling
+	bool has_lead;			// a vehicle has been flagged leading
+	bool has_default_lead;		// the first vehicle is the provisional lead
+	bool has_water_resistance;	// at least one vehicle carries the water_resistance key
 
 	inline void clear()
 	{
 		cf = fr = br = 0;
+		fr_numerator = mass_sum = cf_lead = cf_trailing_sum = cf_all = 0;
+		lead_desc = NULL;
+		has_lead = has_default_lead = has_water_resistance = false;
 		max_speed = KMH_SPEED_UNLIMITED;
 	}
 
 	void add_vehicle(const vehicle_t &v);
-	void add_vehicle(const vehicle_desc_t &b, bool is_leading);
+	void add_vehicle(const vehicle_desc_t &b, bool is_leading, sint32 mass_kg);
+	// Resolve the accumulators into cf and fr for the consist's waytype.
+	void finalize(waytype_t waytype);
 };
 
 /******************************************************************************/
@@ -201,6 +218,7 @@ struct weight_summary_t
 
 	weight_summary_t()
 	{
+		clear();
 	}
 
 	weight_summary_t(sint32 kgs, sint32 sin_alpha)
@@ -229,6 +247,26 @@ struct weight_summary_t
 
 class convoy_t /*abstract */
 {
+public:
+	/**
+	 * The mechanical work and distance of the most recent calc_move() call.
+	 * The charge reads this instead of recomputing the physics per vehicle.
+	 */
+	struct fuel_step_t
+	{
+		float32e8_t work;		// mechanical work in J; negative when braking or descending
+		float32e8_t distance;	// distance travelled in m
+		float32e8_t seconds;	// duration in s
+		float32e8_t mid_speed;	// midpoint speed in m/s
+		// The one resistance force at mid_speed for this step, in N. This is
+		// the same value that the work below is computed from; it is kept so
+		// that the physics identity harness can compare it independently. Not
+		// saved.
+		float32e8_t resistance;
+		bool braking;			// the movement code applied the brakes during the step
+		fuel_step_t() : work((uint32)0), distance((uint32)0), seconds((uint32)0), mid_speed((uint32)0), resistance((uint32)0), braking(false) {}
+	};
+
 private:
 	/**
 	 * Get force in N according to current speed in m/s
@@ -249,9 +287,25 @@ public:
 	{
 		return fl_min(get_force(v), adverse.cf * v * v + Frs); /* in N */
 	}
+
+public:
+	/**
+	 * The rolling and slope part of the resistance, in N:
+	 * g * (fr * weight_cos + weight_sin).
+	 */
+	float32e8_t calc_rolling_and_slope_force(const weight_summary_t &weight) const;
+
+	/**
+	 * The one resistance force, in N:
+	 * g * (fr * weight_cos + weight_sin) + cf * v^2.
+	 */
+	float32e8_t calc_resistance_force(const weight_summary_t &weight, const float32e8_t &v) const;
+
+protected:
 protected:
 	vehicle_summary_t vehicle_summary;
 	adverse_summary_t adverse;
+	fuel_step_t fuel_step;
 
 	/**
 	 * get brake force in kN according to current speed in m/s
@@ -352,6 +406,8 @@ public:
 	 * and the convoy's vehicle speed limit.
 	 */
 	float32e8_t calc_effective_target_speed(sint32 requested_speed);
+
+	const fuel_step_t &get_fuel_step() const { return fuel_step; }
 
 	/**
 	 * Get maximum pullable weight at given inclination of convoy in kg according to maximum force, allowed maximum speed and continuous power.
@@ -638,6 +694,10 @@ class potential_convoy_t : public lazy_convoy_t
 {
 private:
 	vector_tpl<const vehicle_desc_t *> &vehicles;
+	// The engine type whose power and top speed the comparison curves use.
+	// unknown means each vehicle's first mode, preserving the descriptor-only
+	// previews that have no active consist mode.
+	vehicle_desc_t::engine_t engine_type;
 protected:
 	virtual void update_vehicle_summary(vehicle_summary_t &vehicle);
 	virtual void update_adverse_summary(adverse_summary_t &adverse);
@@ -646,12 +706,11 @@ protected:
 	virtual float32e8_t get_force_summary(const float32e8_t &speed /* in m/s */);
 	virtual float32e8_t get_power_summary(const float32e8_t &speed /* in m/s */);
 public:
-	potential_convoy_t(vector_tpl<const vehicle_desc_t *> &desc) : lazy_convoy_t(), vehicles(desc)
+	potential_convoy_t(vector_tpl<const vehicle_desc_t *> &desc, vehicle_desc_t::engine_t engine = vehicle_desc_t::unknown) : lazy_convoy_t(), vehicles(desc), engine_type(engine)
 	{
 	}
 	virtual sint16 get_current_friction();
 	virtual ~potential_convoy_t(){}
-	virtual float32e8_t get_resistance_summary();
 };
 
 /******************************************************************************/
@@ -661,67 +720,12 @@ class vehicle_as_potential_convoy_t : public potential_convoy_t
 private:
 	vector_tpl<const vehicle_desc_t *> vehicles;
 public:
-	vehicle_as_potential_convoy_t(const vehicle_desc_t &desc) : potential_convoy_t(vehicles)
+	vehicle_as_potential_convoy_t(const vehicle_desc_t &desc, vehicle_desc_t::engine_t engine = vehicle_desc_t::unknown) : potential_convoy_t(vehicles, engine)
 	{
 		vehicles.append(&desc);
 	}
 };
 
 /******************************************************************************/
-
-class existing_convoy_t : public lazy_convoy_t
-{
-private:
-	class convoi_t &convoy;
-	weight_summary_t weight;
-protected:
-	virtual void update_vehicle_summary(vehicle_summary_t &vehicle);
-	virtual void update_adverse_summary(adverse_summary_t &adverse);
-	virtual void update_freight_summary(freight_summary_t &freight);
-	virtual void update_weight_summary(weight_summary_t &weight);
-	virtual float32e8_t get_brake_summary(/*const float32e8_t &speed*/ /* in m/s */);
-	virtual float32e8_t get_force_summary(const float32e8_t &speed /* in m/s */);
-	virtual float32e8_t get_power_summary(const float32e8_t &speed /* in m/s */);
-public:
-	existing_convoy_t(class convoi_t &vehicles) : lazy_convoy_t(), convoy(vehicles)
-	{
-		validate_vehicle_summary();
-		validate_adverse_summary();
-	}
-	virtual ~existing_convoy_t(){}
-
-	//-----------------------------------------------------------------------------
-
-	virtual sint16 get_current_friction();
-
-	// weight_summary becomes invalid, when vehicle_summary or envirion_summary
-	// becomes invalid.
-	inline void invalidate_weight_summary()
-	{
-		is_valid &= ~cd_weight_summary;
-	}
-
-	// weight_summary is valid if (is_valid & cd_weight_summary != 0)
-	inline void validate_weight_summary() {
-		if (!(is_valid & cd_weight_summary))
-		{
-			is_valid |= cd_weight_summary;
-			update_weight_summary(weight);
-		}
-	}
-
-	// weight_summary needs recaching only, if it is going to be used.
-	inline const weight_summary_t &get_weight_summary() {
-		validate_weight_summary();
-		return weight;
-	}
-
-	inline void calc_move(const settings_t &settings, long delta_t, sint32 akt_speed_soll, sint32 next_speed_limit, sint32 steps_til_limit, sint32 steps_til_brake, sint32 &akt_speed, sint32 &sp_soll, float32e8_t &akt_v)
-	{
-		validate_weight_summary();
-		convoy_t::calc_move(settings, delta_t, weight, akt_speed_soll, next_speed_limit, steps_til_limit, steps_til_brake, akt_speed, sp_soll, akt_v);
-	}
-
-};
 
 #endif

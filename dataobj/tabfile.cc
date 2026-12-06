@@ -366,7 +366,7 @@ bool tabfile_t::read(tabfileobj_t &objinfo, FILE *fp)
 				@param, array containing the text inside each [] field
 				@expansion, array containing the text inside each <> field
 				 */
-				if(find_parameter_expansion(line, delim, &parameters, &expansions, param, expansion) > 0) {
+				if(expand_parameters && find_parameter_expansion(line, delim, &parameters, &expansions, param, expansion) > 0) {
 					int parameter_value[10][256];
 					int parameter_length[10];
 					int parameter_values[10]; // number of possible 'values' inside each [] field | e.g. [0-4]=5 / [n,s,w]=3

@@ -16,6 +16,7 @@
 #include "../convoihandle_t.h"
 
 #include "../dataobj/koord.h"
+#include "../dataobj/koord3d.h"
 
 #include "../tpl/slist_tpl.h"
 #include "../tpl/vector_tpl.h"
@@ -26,9 +27,10 @@
 
 class karte_ptr_t;
 class fabrik_t;
-class koord3d;
 class tool_t;
 class finance_t;
+class vehicle_desc_t;
+class loadsave_t;
 
 
 #define HUMAN_PLAYER_NR  (0)
@@ -235,6 +237,7 @@ public:
 	 * @param wt type of transport used for accounting statistics
 	 */
 	void book_fuel_costs(const sint64 amount, const waytype_t wt=ignore_wt);
+	void book_fuel_duty(const sint64 amount, const waytype_t wt=ignore_wt);
 
 	/**
 	 * Adds traveled distance of convoy/vehicle to player statistics.
@@ -496,6 +499,80 @@ public:
 	virtual void notify_factory(notification_factory_t, const fabrik_t*) {}
 
 	solvency_status check_solvency() const;
+
+	// Fleet management: a disposal removes vehicles from this player's Fleet.
+	// The descriptor name is saved so that the record survives a pakset change.
+	struct disposal_record_t
+	{
+		enum outcome_t { outcome_scrapped = 0, outcome_refunded = 1, outcome_sold = 2 };
+		sint32 month = 0;
+		const vehicle_desc_t *desc = NULL;
+		char desc_name[256] = { 0 };
+		uint16 count = 0;
+		uint8 outcome = outcome_scrapped;
+		uint8 buyer_nr = 0;
+		sint64 amount = 0;
+		koord3d depot_pos = koord3d::invalid;
+
+		void rdwr(loadsave_t *file);
+	};
+
+	// Fleet management: a user-set rule. Every value is a real quantity
+	// chosen by the player; the rule never uses a hidden suitability score.
+	struct fleet_policy_t
+	{
+		enum mode_t { mode_off = 0, mode_advise = 1, mode_draft = 2, mode_automatic = 3 };
+		enum retirement_action_t { action_replace = 0, action_retire = 1, action_scrap = 2, action_list = 3 };
+		enum overhaul_option_t { overhaul_prefer = 0, overhaul_upgrade = 1, overhaul_replace_if_costly = 2, overhaul_best_value = 3 };
+
+		uint8 mode = mode_off;
+		uint8 least_busy_depot = 0;
+		uint8 prefer_new_stock = 0;
+		uint8 retirement_type_months_enabled = 0;
+		uint16 retirement_type_months = 0;
+		uint8 service_maintenance = 0;
+		uint8 service_overhaul = 0;
+		uint8 service_any = 1;
+		uint8 condition_availability = 0;
+		uint16 availability_threshold = 0;
+		uint8 condition_mileage = 0;
+		uint32 mileage_threshold = 0;
+		uint8 condition_any = 1;
+		uint8 retirement_action = action_replace;
+		uint8 overhaul_option = overhaul_prefer;
+		uint8 automatic_confirmed = 0;
+		char target_type_name[256] = { 0 };
+
+		void rdwr(loadsave_t *file);
+	};
+
+	// Fleet management: one logged run of a policy.
+	struct policy_log_t
+	{
+		sint32 month = 0;
+		uint8 policy_nr = 0;
+		uint16 affected = 0;
+		char reason[128] = { 0 };
+		char result[128] = { 0 };
+
+		void rdwr(loadsave_t *file);
+	};
+
+	enum { max_disposal_records = 16, max_policy_log_records = 16, fleet_policy_count = 4 };
+
+	static const char* const fleet_policy_names[fleet_policy_count];
+
+	vector_tpl<disposal_record_t> disposal_records;
+	vector_tpl<fleet_policy_t> fleet_policies;
+	vector_tpl<policy_log_t> policy_log;
+
+	void append_disposal_record(const vehicle_desc_t *desc, uint16 count, uint8 outcome, uint8 buyer_nr, sint64 amount, const koord3d &depot_pos);
+	void append_policy_log(uint8 policy_nr, uint16 affected, const char *reason, const char *result);
+	const vector_tpl<disposal_record_t>& get_disposal_records() const { return disposal_records; }
+	const vector_tpl<fleet_policy_t>& get_fleet_policies() const { return fleet_policies; }
+	vector_tpl<fleet_policy_t>& get_fleet_policies() { return fleet_policies; }
+	const vector_tpl<policy_log_t>& get_policy_log() const { return policy_log; }
+	void step_fleet_policies();
 
 private:
 	/// undo information

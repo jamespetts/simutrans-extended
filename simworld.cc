@@ -13021,6 +13021,8 @@ typedef vector_tpl<staff_cost_record_t> staff_cost_map;
 vector_tpl<car_ownership_record_t> *karte_t::car_ownership;
 inthashtable_tpl<uint8, staff_cost_map, N_BAGS_MEDIUM> karte_t::salaries;
 vector_tpl<fuel_cost_record_t> karte_t::fuel[vehicle_desc_t::MAX_TRACTION_TYPE];
+vector_tpl<fuel_duty_series_t> karte_t::fuel_duty;
+uint16 karte_t::fuel_density[vehicle_desc_t::MAX_TRACTION_TYPE] = {};
 vector_tpl<price_record_t> karte_t::prices[MAX_PRICE_TYPE];
 
 sint16 karte_t::get_private_car_ownership(sint32 monthyear, uint8 g_class) const
@@ -13469,12 +13471,154 @@ void karte_t::fuel_init(const std::string& objfilename)
 		}
 		delete[] tracks;
 	}
+
+	// The mass density of each volume fuel, in grammes per litre. A mass-unit
+	// fuel (steam, grammes) and an energy unit (electric, battery, fuel cell,
+	// hydrogen) do not use it: their unit-to-kilogramme factor is fixed in
+	// vehicle_desc_t::get_fuel_unit_mass_ratio. A volume fuel with no declared
+	// density carries no modelled fuel mass.
+	for (uint8 i = 0; i < vehicle_desc_t::MAX_TRACTION_TYPE; i++)
+	{
+		char buf[40];
+		sprintf(buf, "fuel_density[%s]", vehicle_desc_t::get_engine_type_string(i));
+		const int density = contents.get_int(buf, 0);
+		if (density < 0 || density > 65535)
+		{
+			dbg->message("stadt_t::fuel_init()", "Ill formed fuel_density[%s] in config/fuel.tab; expected grammes per litre.", vehicle_desc_t::get_engine_type_string(i));
+			fuel_density[i] = 0;
+		}
+		else
+		{
+			fuel_density[i] = (uint16)density;
+		}
+	}
+}
+
+static const char *fuel_duty_waytype_name(uint8 waytype)
+{
+	switch (waytype)
+	{
+		case road_wt:          return "road";
+		case track_wt:         return "track";
+		case water_wt:         return "water";
+		case tram_wt:          return "tram_track";
+		case narrowgauge_wt:   return "narrowgauge_track";
+		case monorail_wt:      return "monorail_track";
+		case maglev_wt:        return "maglev_track";
+		case air_wt:           return "air";
+		default:               return NULL;
+	}
+}
+
+void karte_t::fuel_duty_init(const std::string &objfilename)
+{
+	fuel_duty.clear();
+	tabfile_t prices_file(false); // fuel_duty[engine,waytype] keys are literal
+	if (!prices_file.open((objfilename + "config/prices.tab").c_str()))
+	{
+		return;
+	}
+	tabfileobj_t contents;
+	prices_file.read(contents);
+
+	static const uint8 waytypes[] =
+	{
+		road_wt, track_wt, water_wt, tram_wt, narrowgauge_wt,
+		monorail_wt, maglev_wt, air_wt
+	};
+	for (uint8 engine = 0; engine < vehicle_desc_t::MAX_TRACTION_TYPE; engine++)
+	{
+		for (uint8 w = 0; w < lengthof(waytypes); w++)
+		{
+			char key[64];
+			snprintf(key, sizeof(key), "fuel_duty[%s,%s]",
+				vehicle_desc_t::get_engine_type_string(engine),
+				fuel_duty_waytype_name(waytypes[w]));
+			int *records = contents.get_ints(key);
+			if (records == NULL)
+			{
+				continue;
+			}
+			if (records[0] == 0)
+			{
+				delete[] records;
+				continue;
+			}
+			if ((records[0] & 1) == 1)
+			{
+				dbg->message("karte_t::fuel_duty_init()", "Ill formed line %s in config/prices.tab. Format is [year],[amount].", key);
+				delete[] records;
+				continue;
+			}
+			fuel_duty_series_t series(engine, waytypes[w]);
+			for (uint32 j = 1; j < (uint32)records[0]; j += 2)
+			{
+				series.series.append(fuel_cost_record_t(records[j], records[j + 1]));
+			}
+			fuel_duty.append(series);
+			delete[] records;
+		}
+	}
+}
+
+bool karte_t::is_fuel_duty_defined(uint8 engine_type, uint8 waytype)
+{
+	for (uint32 i = 0; i < fuel_duty.get_count(); i++)
+	{
+		if (fuel_duty[i].engine == engine_type && fuel_duty[i].waytype == waytype && !fuel_duty[i].series.empty())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+sint64 karte_t::get_fuel_duty(sint32 monthyear, uint8 engine_type, uint8 waytype) const
+{
+	if (monthyear == 0)
+	{
+		// Timeline off - use the same 1900 normalisation as get_fuel_cost().
+		monthyear = 1900 * 12;
+	}
+	for (uint32 s = 0; s < fuel_duty.get_count(); s++)
+	{
+		const fuel_duty_series_t &series = fuel_duty[s];
+		if (series.engine != engine_type || series.waytype != waytype || series.series.empty())
+		{
+			continue;
+		}
+		uint32 i = 0;
+		while (i < series.series.get_count() && monthyear >= series.series[i].year)
+		{
+			i++;
+		}
+		if (i == series.series.get_count())
+		{
+			return series.series[i - 1].cost;
+		}
+		if (i == 0)
+		{
+			return series.series[0].cost;
+		}
+		const sint64 delta_cost = series.series[i].cost - series.series[i - 1].cost;
+		const sint64 delta_years = series.series[i].year - series.series[i - 1].year;
+		if (delta_years == 0)
+		{
+			return series.series[i].cost;
+		}
+		return ((delta_cost * (monthyear - series.series[i - 1].year)) / delta_years) + series.series[i - 1].cost;
+	}
+	return 0;
 }
 
 void karte_t::fuel_rdwr(loadsave_t* file)
 {
 	if (file->get_extended_version() < 15)
 	{
+		if (file->is_loading())
+		{
+			fuel_duty.clear();
+		}
 		return;
 	}
 
@@ -13511,15 +13655,68 @@ void karte_t::fuel_rdwr(loadsave_t* file)
 			}
 		}
 	}
+
+	if (file->is_version_ex_atleast(15, 31))
+	{
+		if (file->is_saving())
+		{
+			uint32 count = fuel_duty.get_count();
+			file->rdwr_long(count);
+			for (uint32 i = 0; i < fuel_duty.get_count(); i++)
+			{
+				uint8 engine = fuel_duty[i].engine;
+				uint8 waytype = fuel_duty[i].waytype;
+				uint32 records = fuel_duty[i].series.get_count();
+				file->rdwr_byte(engine);
+				file->rdwr_byte(waytype);
+				file->rdwr_long(records);
+				for (uint32 j = 0; j < fuel_duty[i].series.get_count(); j++)
+				{
+					file->rdwr_longlong(fuel_duty[i].series[j].year);
+					file->rdwr_longlong(fuel_duty[i].series[j].cost);
+				}
+			}
+		}
+		else
+		{
+			fuel_duty.clear();
+			uint32 count;
+			file->rdwr_long(count);
+			for (uint32 i = 0; i < count; i++)
+			{
+				uint8 engine;
+				uint8 waytype;
+				uint32 records;
+				file->rdwr_byte(engine);
+				file->rdwr_byte(waytype);
+				file->rdwr_long(records);
+				fuel_duty_series_t series(engine, waytype);
+				for (uint32 j = 0; j < records; j++)
+				{
+					sint64 year;
+					sint64 cost;
+					file->rdwr_longlong(year);
+					file->rdwr_longlong(cost);
+					series.series.append(fuel_cost_record_t(year / 12, cost));
+				}
+				fuel_duty.append(series);
+			}
+		}
+	}
+	else if (file->is_loading())
+	{
+		fuel_duty.clear();
+	}
 }
 
 void karte_t::prices_init(const std::string& objfilename)
 {
-	tabfile_t prices_file;
+	tabfile_t prices_file(false); // fuel_duty[engine,waytype] keys are literal
 	// first take user data, then user global data
 	if (!prices_file.open((objfilename + "config/prices.tab").c_str()))
 	{
 		dbg->message("stadt_t::prices_init()", "Error opening config/prices.tab.\nWill use default values.");
+		fuel_duty.clear();
 		return;
 	}
 
@@ -13548,6 +13745,8 @@ void karte_t::prices_init(const std::string& objfilename)
 		}
 		delete[] tracks;
 	}
+
+	fuel_duty_init(objfilename);
 }
 
 void karte_t::prices_rdwr(loadsave_t* file)

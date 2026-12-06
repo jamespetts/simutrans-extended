@@ -314,6 +314,7 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 	 * @returns array, index [0] corresponds to current month, in credits
 	 */
 	register_method_fv(vm, &get_player_stat, "get_fuel_costs",        freevariable<sint32,sint32,bool>(ATV_FUEL_COST, TT_ALL, true), true);
+	register_method_fv(vm, &get_player_stat, "get_fuel_duty",         freevariable<sint32,sint32,bool>(ATV_FUEL_DUTY, TT_ALL, true), true);
 	/**
 	 * Get monthly statistics of costs for vehicle purchase.
 	 * @returns array, index [0] corresponds to current month, in credits

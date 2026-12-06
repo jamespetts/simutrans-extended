@@ -10,6 +10,8 @@
 #include "../bauer/goods_manager.h"
 #include "../gui/gui_theme.h"
 #include "../dataobj/consist_order_t.h"
+#include "../dataobj/environment.h"
+#include "../vehicle/vehicle.h"
 
 uint32 vehicle_desc_t::get_running_cost() const
 {
@@ -82,20 +84,287 @@ sint64 vehicle_desc_t::get_fuel_cost_per_unit(uint8 mode) const
 			return world()->get_fuel_cost(world()->get_timeline_year_month(), mode_engine);
 		}
 		// Otherwise their energy is bought as electricity (the fuel[electric]
-		// entries of config/fuel.tab) and a proportion is lost in the round trip,
-		// so the delivered unit cost is the electricity cost divided by the
-		// round-trip efficiency. The efficiency is the per-vehicle .dat value if
-		// set, else the global default (simuconf.tab, else hard-coded).
-		const uint8 per_vehicle = (mode_engine == battery) ? battery_round_trip_efficiency : fuel_cell_round_trip_efficiency;
-		const settings_t& sets = world()->get_settings();
-		const uint8 efficiency = per_vehicle ? per_vehicle
-			: (mode_engine == battery ? sets.get_battery_round_trip_efficiency() : sets.get_fuel_cell_round_trip_efficiency());
-		const sint64 electric_cost = world()->get_fuel_cost(world()->get_timeline_year_month(), electric);
-		// A zero efficiency is invalid: fall back to the unscaled electricity cost.
-		return efficiency ? (electric_cost * 100) / efficiency : electric_cost;
+		// entries of config/fuel.tab). The mode's fuel_per_kwh is the measured
+		// energy drawn per wheel-kilowatt-hour and already includes the round
+		// trip, so the meter price is charged once, unscaled.
+		return world()->get_fuel_cost(world()->get_timeline_year_month(), electric);
 	}
 
 	return world()->get_fuel_cost(world()->get_timeline_year_month(), mode_engine);
+}
+
+uint32 vehicle_desc_t::get_fuel_ref_weight_kg() const
+{
+	if (!fuel_ref_weight_kg_computed)
+	{
+		fuel_ref_weight_kg_cache = fuel_ref_weight != 0 ? fuel_ref_weight * 1000u : get_max_loading_weight();
+		fuel_ref_weight_kg_computed = true;
+	}
+	return fuel_ref_weight_kg_cache;
+}
+
+uint8 vehicle_desc_t::get_fuel_model() const
+{
+	if (fuel_model != fuel_model_by_waytype)
+	{
+		return fuel_model;
+	}
+	switch (wtyp)
+	{
+		case water_wt:
+			return fuel_model_displacement_hull;
+		case air_wt:
+			return fuel_model_aerodynamic;
+		default:
+			return fuel_model_land;
+	}
+}
+
+uint32 vehicle_desc_t::get_aux_fuel_per_hour(uint8 mode) const
+{
+	// The auxiliary draw is a measured per-mode value. There is no derived
+	// default: a mode whose pakset declares no rate burns no auxiliary.
+	return mode < get_traction_mode_count() ? traction_modes[mode].aux_fuel_per_hour : 0;
+}
+
+uint32 vehicle_desc_t::get_tank_capacity(uint8 mode) const
+{
+	if (mode >= get_traction_mode_count())
+	{
+		return 0;
+	}
+	// Range 0 means the pakset declares no finite tank for the mode. A vehicle
+	// carrying no declared capacity also has no replenishment event that would
+	// restore a burned load, so the mode carries no modelled fuel mass.
+	const uint32 range = get_mode_range(mode);
+	if (range == 0)
+	{
+		return 0;
+	}
+	const uint64 capacity = (uint64)range * (uint64)get_reference_fuel_per_km(mode);
+	return capacity > (uint64)UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)capacity;
+}
+
+bool vehicle_desc_t::get_fuel_unit_mass_ratio(uint8 mode, uint32 &numerator, uint32 &denominator) const
+{
+	numerator = 0;
+	denominator = 1;
+	if (mode >= get_traction_mode_count())
+	{
+		return false;
+	}
+	switch (get_mode_engine_type(mode))
+	{
+		case steam:
+			// Grammes. One thousandth of a gramme is 1e-6 kg.
+			numerator = 1;
+			denominator = 1000000;
+			return true;
+
+		case diesel:
+		case petrol:
+		case bio:
+		case turbine:
+		{
+			// Millilitres. The density is grammes per litre, so one thousandth
+			// of a millilitre is density / 1e9 kilogrammes. Without a declared
+			// density the mode carries no modelled mass rather than a guessed one.
+			const uint32 density = karte_t::get_fuel_density(get_mode_engine_type(mode));
+			if (density == 0)
+			{
+				return false;
+			}
+			numerator = density;
+			denominator = 1000000000;
+			return true;
+		}
+
+		default:
+			// Electric, battery, fuel cell and hydrogen are energy units, and
+			// sail and bio with no fuel series carry no consumable mass.
+			return false;
+	}
+}
+
+uint32 vehicle_desc_t::get_fuel_mass_kg(uint8 mode, uint64 load_milli) const
+{
+	uint32 numerator = 0;
+	uint32 denominator = 1;
+	if (!get_fuel_unit_mass_ratio(mode, numerator, denominator))
+	{
+		return 0;
+	}
+	const uint64 capacity = (uint64)get_tank_capacity(mode) * 1000;
+	const uint64 capped = load_milli < capacity ? load_milli : capacity;
+	const uint64 kg = (capped * (uint64)numerator + (uint64)denominator / 2) / (uint64)denominator;
+	return kg > (uint64)UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)kg;
+}
+
+namespace
+{
+	/**
+	 * The one resistance force for a single vehicle at its own reference mass
+	 * and speed, in N. It is the same law as convoy_t::calc_resistance_force
+	 * with one vehicle: the vehicle rolling coefficient, the additive way base
+	 * and the active drag coefficient. At the reference mass the water
+	 * displacement scaling is one; a pak without water_resistance uses the
+	 * pre-key air resistance.
+	 */
+	float32e8_t reference_resistance_force(const vehicle_desc_t &desc, uint8 mode)
+	{
+		static const float32e8_t g_accel((uint32)980665, (uint32)100000);
+		const float32e8_t mass((sint64)desc.get_fuel_ref_weight_kg());
+		const float32e8_t speed = float32e8_t((uint32)desc.get_mode_topspeed(mode)) * kmh2ms;
+		const float32e8_t base((uint32)get_friction_of_waytype(desc.get_waytype()), (uint32)1000);
+
+		float32e8_t cf = desc.get_air_resistance();
+		if (desc.get_fuel_model() == vehicle_desc_t::fuel_model_displacement_hull)
+		{
+			const float32e8_t water = desc.get_water_resistance();
+			if (!water.is_zero())
+			{
+				cf = water;
+			}
+		}
+		return g_accel * (desc.get_rolling_resistance() * mass + base * mass)
+			+ cf * speed * speed;
+	}
+}
+
+uint32 vehicle_desc_t::get_reference_fuel_per_km(uint8 mode) const
+{
+	if (mode >= traction_mode_count)
+	{
+		return mode == 0 ? fuel_per_km : 0;
+	}
+	if (mode_reference_fuel_per_km_computed[mode])
+	{
+		return mode_reference_fuel_per_km[mode];
+	}
+	mode_reference_fuel_per_km_computed[mode] = true;
+	const traction_mode_t &m = traction_modes[mode];
+	if (m.fuel_per_km != 0 || m.fuel_per_kwh == 0 || get_fuel_model() != fuel_model_land)
+	{
+		// A stored cruise figure is the reference, and water and air have no
+		// derived land figure.
+		mode_reference_fuel_per_km[mode] = m.fuel_per_km;
+		return mode_reference_fuel_per_km[mode];
+	}
+
+	float32e8_t force = reference_resistance_force(*this, mode);
+	if (is_specific_fuel_consumption_at_output(mode))
+	{
+		// fuel_per_kwh is per engine or motor output kWh, so the rail work per
+		// kilometre must be converted through the same transmission the
+		// movement uses before it is multiplied by the specific consumption.
+		const float32e8_t transmission = get_transmission_factor(mode);
+		if (transmission.is_zero())
+		{
+			mode_reference_fuel_per_km[mode] = 0;
+			return mode_reference_fuel_per_km[mode];
+		}
+		force = force / transmission;
+	}
+	const float32e8_t reference = float32e8_t((uint32)m.fuel_per_kwh) * force / float32e8_t((uint32)3600) + float32e8_t::half;
+	mode_reference_fuel_per_km[mode] = (uint32)reference.to_sint32();
+	return mode_reference_fuel_per_km[mode];
+}
+
+float32e8_t vehicle_desc_t::get_specific_fuel_consumption(uint8 mode) const
+{
+	if (mode >= MAX_TRACTION_MODES)
+	{
+		return float32e8_t::zero;
+	}
+	if (mode_specific_fuel_consumption_computed[mode])
+	{
+		return mode_specific_fuel_consumption[mode];
+	}
+	mode_specific_fuel_consumption_computed[mode] = true;
+
+	const uint32 fuel_per_kwh = get_mode_fuel_per_kwh(mode);
+	const uint32 fuel_per_km = get_mode_fuel_per_km(mode);
+	float32e8_t consumption = float32e8_t::zero;
+
+	// The old pakset uses fuel_per_kwh == 1 on water and air as a marker for
+	// the work-based path while the measured value is fuel_per_km. Derive from
+	// the measured burn in that case. This is a loader compatibility path, not
+	// a design option.
+	const bool old_sentinel = fuel_per_kwh == 1 && fuel_per_km != 0;
+	mode_specific_fuel_consumption_at_output[mode] = fuel_per_kwh != 0 && !old_sentinel;
+
+	if (fuel_per_kwh != 0 && !old_sentinel)
+	{
+		if (fuel_per_km != 0)
+		{
+			// Both measured forms are present. makeobj rejects this; the engine
+			// must not choose silently.
+			dbg->warning("vehicle_desc_t::get_specific_fuel_consumption",
+				"%s mode %u has both fuel_per_kwh and fuel_per_km; using fuel_per_kwh",
+				get_name() != NULL ? get_name() : "(unnamed)", mode);
+		}
+		consumption = float32e8_t(fuel_per_kwh);
+	}
+	else if (fuel_per_km != 0)
+	{
+		if (old_sentinel)
+		{
+			dbg->warning("vehicle_desc_t::get_specific_fuel_consumption",
+				"%s mode %u uses the old fuel_per_kwh = 1 sentinel; deriving from fuel_per_km",
+				get_name() != NULL ? get_name() : "(unnamed)", mode);
+		}
+		const float32e8_t force = reference_resistance_force(*this, mode);
+		if (!force.is_zero())
+		{
+			consumption = float32e8_t(fuel_per_km) * float32e8_t((uint32)3600) / force;
+		}
+	}
+
+	mode_specific_fuel_consumption[mode] = consumption;
+	return consumption;
+}
+
+bool vehicle_desc_t::is_specific_fuel_consumption_at_output(uint8 mode) const
+{
+	if (mode >= MAX_TRACTION_MODES)
+	{
+		return false;
+	}
+	if (!mode_specific_fuel_consumption_computed[mode])
+	{
+		// Compute the flag through the one function that decides which measured
+		// form the mode uses.
+		get_specific_fuel_consumption(mode);
+	}
+	return mode_specific_fuel_consumption_at_output[mode];
+}
+
+float32e8_t vehicle_desc_t::get_transmission_factor(uint8 mode) const
+{
+	const uint32 gear = get_mode_gear(mode);
+	const uint32 power_ratio = get_mode_power_output_ratio(mode);
+	return float32e8_t(gear * power_ratio,
+		(uint32)GEAR_FACTOR * (uint32)GEAR_FACTOR);
+}
+
+sint64 vehicle_desc_t::get_fuel_duty_per_unit(uint8 mode) const
+{
+	if (!world())
+	{
+		return 0;
+	}
+	const uint8 waytype = get_waytype();
+	const engine_t mode_engine = get_mode_engine_type(mode);
+	if ((mode_engine == battery || mode_engine == fuel_cell)
+		&& !karte_t::is_fuel_duty_defined(mode_engine, waytype))
+	{
+		// These modes buy electricity when the pakset gives them no series of
+		// their own, so the electric duty applies. The mode's fuel_per_kwh
+		// already includes the round trip, so the duty is charged once,
+		// unscaled.
+		return world()->get_fuel_duty(world()->get_timeline_year_month(), electric, waytype);
+	}
+	return world()->get_fuel_duty(world()->get_timeline_year_month(), mode_engine, waytype);
 }
 
 sint64 vehicle_desc_t::calc_running_cost(sint64 base_cost) const
@@ -187,13 +456,43 @@ float32e8_t vehicle_desc_t::get_power_force_ratio(uint8 mode) const
 {
 	const uint32 mode_power = get_mode_power(mode);
 	const uint32 mode_force = get_mode_tractive_effort(mode);
+	const uint16 mode_topspeed = get_mode_topspeed(mode);
+	static const float32e8_t half_of_kmh_to_ms(10, 36 * 2);
+
+	if (get_waytype() == water_wt)
+	{
+		const float32e8_t design_speed = float32e8_t((uint32)mode_topspeed) * kmh2ms;
+		if (!is_water_propeller(mode))
+		{
+			// The constant-force law holds the low-speed force up to the design
+			// speed, so the force threshold is the design speed itself. Where
+			// the pakset declares no tractive_effort, loaded() derives that
+			// force from the descriptor's power at the design speed. On a sail
+			// or bio craft that power is a wind or muscle stand-in, not a
+			// measured nominal force, so the pakset must supply tractive_effort
+			// before the force is a measurement.
+			return design_speed.is_zero() ? float32e8_t::one : design_speed;
+		}
+		if (mode_force != 0)
+		{
+			// A declared bollard pull: the propeller curve leaves the
+			// constant-force branch at the speed where the power supplies it.
+			return float32e8_t(mode_power, mode_force);
+		}
+		// No declared bollard pull. The named model parameter gives the
+		// bollard pull as a percentage of the design-speed thrust P / v_design,
+		// so the threshold is v_design / (factor / 100).
+		const uint32 factor = env_t::default_settings.get_water_bollard_pull_factor_percent();
+		return design_speed.is_zero() || factor == 0
+			? float32e8_t::one
+			: design_speed * float32e8_t((uint32)100, factor);
+	}
+
 	if (mode_power != 0 && mode_force != 0)
 	{
 		return float32e8_t(mode_power, mode_force);
 	}
 
-	const uint16 mode_topspeed = get_mode_topspeed(mode);
-	static const float32e8_t half_of_kmh_to_ms(10, 36 * 2);
 	switch (get_waytype())
 	{
 		case track_wt:
@@ -213,10 +512,6 @@ float32e8_t vehicle_desc_t::get_power_force_ratio(uint8 mode) const
 				return mode_topspeed * half_of_kmh_to_ms;
 			}
 			return float32e8_t::ten;
-
-		//case water_wt:
-			// Ships are constant force machines at all speeds, but the pak sets are balanced for constant power.
-			//return float32e8_t(get_topspeed() * 10, 36);
 
 		case air_wt:
 			// Aircraft are constant force machines at all speeds, but the pak sets are balanced for constant power.
@@ -242,6 +537,66 @@ float32e8_t vehicle_desc_t::get_power_force_ratio(uint8 mode) const
 			*/
 			return float32e8_t::ten;
 	}
+}
+
+bool vehicle_desc_t::is_water_propeller(uint8 mode) const
+{
+	if (get_waytype() != water_wt || get_fuel_model() != fuel_model_displacement_hull)
+	{
+		// A non-displacement hull or hovercraft is not a propeller craft.
+		return false;
+	}
+	if (get_mode_power(mode) == 0)
+	{
+		return false;
+	}
+	switch (get_mode_engine_type(mode))
+	{
+		case steam:
+		case diesel:
+		case electric:
+		case petrol:
+		case turbine:
+		case fuel_cell:
+		case hydrogene:
+		case battery:
+			return true;
+
+		case sail:
+		case bio:
+		case unknown:
+		default:
+			// Wind and muscle are stand-ins, not installed power, and a mode
+			// with no engine has no propeller.
+			return false;
+	}
+}
+
+uint32 vehicle_desc_t::get_tractive_effort(uint8 mode) const
+{
+	// The effective low-speed force uses the same gear, force_output_ratio and
+	// power_output_ratio as the force table in loaded(). Both gear and a ratio
+	// are in 64ths, so their product is divided by GEAR_FACTOR twice to leave a
+	// fraction of the rated value.
+	const float32e8_t gear_factor((uint32)GEAR_FACTOR);
+	const float32e8_t gear_squared = gear_factor * gear_factor;
+	const float32e8_t gear((uint32)get_mode_gear(mode));
+	const uint32 mode_force = get_mode_tractive_effort(mode);
+	float32e8_t effective_force;
+	if (mode_force != 0)
+	{
+		effective_force = float32e8_t(mode_force) * gear
+			* float32e8_t((uint32)get_mode_force_output_ratio(mode)) / gear_squared;
+	}
+	else
+	{
+		// No declared force: derive it from the effective power and the force
+		// law's power-to-force ratio, exactly as loaded() does.
+		const float32e8_t effective_power = float32e8_t(get_mode_power(mode)) * gear
+			* float32e8_t((uint32)get_mode_power_output_ratio(mode)) / gear_squared;
+		effective_force = effective_power / get_power_force_ratio(mode);
+	}
+	return (uint32)(effective_force + float32e8_t::half).to_sint32();
 }
 
 /**
@@ -298,49 +653,111 @@ void vehicle_desc_t::loaded()
 			mode_index_by_engine_type[(uint8)m.engine_type] = mode;
 		}
 
-		float32e8_t power_force_ratio = get_power_force_ratio(mode);
-		force_threshold_speed[mode] = (uint16)(power_force_ratio + float32e8_t::half).to_sint32();
-		float32e8_t g_power = float32e8_t(m.power) * (uint32)m.gear;
-		float32e8_t g_force = float32e8_t(m.tractive_effort) * (uint32)m.gear;
-		if (g_power != 0)
+		// The caches are cleared so that loaded() is the invalidation point for
+		// every derived fuel value.
+		mode_reference_fuel_per_km[mode] = 0;
+		mode_reference_fuel_per_km_computed[mode] = false;
+		mode_specific_fuel_consumption[mode] = float32e8_t::zero;
+		mode_specific_fuel_consumption_computed[mode] = false;
+		mode_specific_fuel_consumption_at_output[mode] = false;
+
+		const float32e8_t rated_ratio = get_power_force_ratio(mode);
+		// gear and both output ratios are stored in 64ths, so the product is
+		// divided by GEAR_FACTOR once to keep the arrays' 64 = 1.0 scale.
+		float32e8_t g_power = float32e8_t(m.power) * (uint32)m.gear * (uint32)m.power_output_ratio / gear_factor;
+		float32e8_t g_force = float32e8_t(m.tractive_effort) * (uint32)m.gear * (uint32)m.force_output_ratio / gear_factor;
+		if (!g_power.is_zero())
 		{
-			if (g_force == 0)
+			if (g_force.is_zero())
 			{
-				g_force = fl_max(gear_factor, g_power / power_force_ratio);
+				// No tractive effort stated: derive it from the effective power
+				// and the rated power-to-force ratio. There is no minimum force.
+				g_force = g_power / rated_ratio;
 			}
 		}
 		else
 		{
-			if (g_force != 0)
+			if (!g_force.is_zero())
 			{
-				g_power = fl_max(gear_factor, g_force * power_force_ratio);
+				g_power = g_force * rated_ratio;
 			}
 		}
+
+		// The force threshold is the ratio of the effective power to the
+		// effective low-speed force, after gear and both output ratios.
+		float32e8_t effective_ratio = (!g_power.is_zero() && !g_force.is_zero())
+			? g_power / g_force
+			: rated_ratio;
+		const uint32 table_speed = (m.topspeed * kmh2ms + float32e8_t::half).to_sint32();
+		uint32 threshold = (effective_ratio + float32e8_t::half).to_sint32();
+		if (get_waytype() == water_wt && !is_water_propeller(mode))
+		{
+			// The non-propeller law holds the nominal force up to the design
+			// speed, so the constant-force branch covers the whole table and
+			// the force does not fall with speed.
+			threshold = table_speed;
+		}
+		force_threshold_speed[mode] = threshold;
 
 		/**
 		 * Speed up getting force or power at a given speed (in m/s).
 		 * Use arrays instead of repeatedly calculating the force resp. power.
 		 * ToDo: Add effectiveness, which depends on speed and engine type.
 		 */
-		if (g_power != 0 || g_force != 0)
+		if (!g_power.is_zero() || !g_force.is_zero())
 		{
-			uint32 speed = (m.topspeed * kmh2ms + float32e8_t::half).to_sint32();
+			uint32 speed = table_speed;
 			max_speed[mode] = speed;
 			geared_power[mode] = new uint32[speed+1];
 			geared_force[mode] = new uint32[speed+1];
 
-			for (; speed > force_threshold_speed[mode]; --speed)
+			if (get_waytype() == water_wt)
 			{
-				geared_force[mode][speed] = (g_power / speed + float32e8_t::half).to_sint32();
-				geared_power[mode][speed] = (g_power         + float32e8_t::half).to_sint32();
+				// The water table evaluates the law at each whole metre per
+				// second, so the table and the interpolated accessors are the
+				// same law. A propeller craft is min(F_limit, P / v); a
+				// non-propeller craft is F_limit at every speed.
+				const bool propeller = is_water_propeller(mode);
+				for (;; --speed)
+				{
+					if (propeller && speed > 0)
+					{
+						geared_force[mode][speed] = (fl_min(g_force, g_power / speed)
+							+ float32e8_t::half).to_sint32();
+						geared_power[mode][speed] = (fl_min(g_power, g_force * speed)
+							+ float32e8_t::half).to_sint32();
+					}
+					else
+					{
+						geared_force[mode][speed] = (g_force + float32e8_t::half).to_sint32();
+						geared_power[mode][speed] = (g_force * speed + float32e8_t::half).to_sint32();
+					}
+					if (speed == 0)
+					{
+						break;
+					}
+				}
 			}
-			for (; speed <= force_threshold_speed[mode]; --speed)
+			else
 			{
-				geared_force[mode][speed] = (g_force         + float32e8_t::half).to_sint32();
-				geared_power[mode][speed] = (g_force * speed + float32e8_t::half).to_sint32();
+				for (; speed > force_threshold_speed[mode]; --speed)
+				{
+					geared_force[mode][speed] = (g_power / speed + float32e8_t::half).to_sint32();
+					geared_power[mode][speed] = (g_power         + float32e8_t::half).to_sint32();
+				}
+				for (; speed <= force_threshold_speed[mode]; --speed)
+				{
+					geared_force[mode][speed] = (g_force         + float32e8_t::half).to_sint32();
+					geared_power[mode][speed] = (g_force * speed + float32e8_t::half).to_sint32();
+				}
 			}
 		}
 	}
+
+	// Do not derive child-dependent values here. loaded() runs before the
+	// descriptor's child nodes are linked; get_freight_type() and
+	// get_max_loading_weight() would read uninitialised child pointers. Their
+	// derived values are cached on first use after loading instead.
 }
 
 /**
@@ -357,7 +774,32 @@ uint32 vehicle_desc_t::get_effective_force_index(sint32 speed /* in m/s */, uint
 	return geared_force[mode][min(speed, (sint32)max_speed[mode])];
 }
 
+uint32 vehicle_desc_t::get_effective_force_index(const float32e8_t &speed /* in m/s */, uint8 mode) const
+{
+	if (mode >= MAX_TRACTION_MODES || geared_force[mode] == NULL)
+	{
+		return 0;
+	}
+	const float32e8_t absolute = abs(speed);
+	const uint32 top = max_speed[mode];
+	if (absolute >= float32e8_t(top))
+	{
+		return geared_force[mode][top];
+	}
+	const sint32 lower = absolute.to_sint32();
+	const float32e8_t fraction = absolute - float32e8_t(lower);
+	const float32e8_t value = float32e8_t(geared_force[mode][lower])
+		+ fraction * (float32e8_t(geared_force[mode][lower + 1]) - float32e8_t(geared_force[mode][lower]));
+	return (value + float32e8_t::half).to_sint32();
+}
+
 uint32 vehicle_desc_t::get_effective_force_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const
+{
+	const uint8 mode = get_mode_index(engine);
+	return mode == 0xFF ? 0 : get_effective_force_index(speed, mode);
+}
+
+uint32 vehicle_desc_t::get_effective_force_index_for_engine(const float32e8_t &speed /* in m/s */, engine_t engine) const
 {
 	const uint8 mode = get_mode_index(engine);
 	return mode == 0xFF ? 0 : get_effective_force_index(speed, mode);
@@ -377,7 +819,32 @@ uint32 vehicle_desc_t::get_effective_power_index(sint32 speed /* in m/s */, uint
 	return geared_power[mode][min(speed, (sint32)max_speed[mode])];
 }
 
+uint32 vehicle_desc_t::get_effective_power_index(const float32e8_t &speed /* in m/s */, uint8 mode) const
+{
+	if (mode >= MAX_TRACTION_MODES || geared_power[mode] == NULL)
+	{
+		return 0;
+	}
+	const float32e8_t absolute = abs(speed);
+	const uint32 top = max_speed[mode];
+	if (absolute >= float32e8_t(top))
+	{
+		return geared_power[mode][top];
+	}
+	const sint32 lower = absolute.to_sint32();
+	const float32e8_t fraction = absolute - float32e8_t(lower);
+	const float32e8_t value = float32e8_t(geared_power[mode][lower])
+		+ fraction * (float32e8_t(geared_power[mode][lower + 1]) - float32e8_t(geared_power[mode][lower]));
+	return (value + float32e8_t::half).to_sint32();
+}
+
 uint32 vehicle_desc_t::get_effective_power_index_for_engine(sint32 speed /* in m/s */, engine_t engine) const
+{
+	const uint8 mode = get_mode_index(engine);
+	return mode == 0xFF ? 0 : get_effective_power_index(speed, mode);
+}
+
+uint32 vehicle_desc_t::get_effective_power_index_for_engine(const float32e8_t &speed /* in m/s */, engine_t engine) const
 {
 	const uint8 mode = get_mode_index(engine);
 	return mode == 0xFF ? 0 : get_effective_power_index(speed, mode);
@@ -660,7 +1127,9 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(minimum_runway_length);
 	chk->input(range);
 	const uint16 ar = (air_resistance     * float32e8_t((uint32)100)).to_sint32();
-	const uint16 rr = (rolling_resistance * float32e8_t((uint32)100)).to_sint32();
+	// The rolling coefficient is in ten-thousandths. Record it at a finer
+	// scale so that a change within a hundredth is detected.
+	const sint64 rr = (rolling_resistance * float32e8_t((uint32)100000000)).to_sint64();
 	chk->input(ar);
 	chk->input(rr);
 	chk->input(livery_image_type);
@@ -688,6 +1157,11 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(battery_round_trip_efficiency);
 	chk->input(fuel_cell_round_trip_efficiency);
 	chk->input(recharge_from_electrified_way);
+	chk->input(fuel_ref_weight);
+	chk->input(fuel_model);
+	chk->input(water_resistance);
+	chk->input(cruise_altitude);
+	chk->input(ground_fuel_km_tenths);
 
 	for (uint8 i = 0; i < traction_mode_count; i++)
 	{
@@ -695,11 +1169,16 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 		chk->input(traction_modes[i].power);
 		chk->input(traction_modes[i].tractive_effort);
 		chk->input(traction_modes[i].gear);
+		chk->input(traction_modes[i].power_output_ratio);
+		chk->input(traction_modes[i].force_output_ratio);
 		chk->input(traction_modes[i].topspeed);
 		chk->input(traction_modes[i].range);
 		chk->input(traction_modes[i].fuel_per_km);
 		chk->input(traction_modes[i].calibration_speed);
 		chk->input(traction_modes[i].cut_off_speed);
+		chk->input(traction_modes[i].fuel_per_kwh);
+		chk->input(traction_modes[i].aux_fuel_per_hour);
+		chk->input(traction_modes[i].regen_braking_percent);
 		chk->input(traction_modes[i].way_constraints.get_permissive());
 		chk->input(traction_modes[i].way_constraints.get_prohibitive());
 	}

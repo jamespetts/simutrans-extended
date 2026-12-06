@@ -60,9 +60,22 @@ private:
 	uint32 number_of_takeoffs = 0;
 
 	void calc_altitude_level(sint32 speed_limit_kmh){
-		altitude_level = max(5, speed_limit_kmh/33);
-		altitude_level = min(altitude_level, 30);
-		landing_distance = altitude_level - 1;
+		const sint16 speed_level = (sint16)min(30, max(5, speed_limit_kmh / 33));
+		altitude_level = speed_level;
+		// The visual level is a rendering map, not a physical altitude. It
+		// places the aircraft on the map and times the visual climb; the climb
+		// charge reads vehicle_desc_t::get_cruise_altitude() instead. A pak
+		// without the key keeps the speed-derived level.
+		const uint16 cruise_altitude = desc != NULL ? desc->get_cruise_altitude() : 0;
+		if (cruise_altitude != 0)
+		{
+			altitude_level = (sint16)min(30, max(5,
+				5 + ((sint32)cruise_altitude * 25 + 10000) / 20000));
+		}
+		// The approach spacing is a game mechanic, not a height. It keeps the
+		// speed-derived value so runway reservations and holding patterns do
+		// not change with the visual altitude.
+		landing_distance = speed_level - 1;
 	}
 	// BG, 07.08.2012: extracted from calc_route()
 	route_t::route_result_t calc_route_internal(
@@ -198,6 +211,18 @@ public:
 
 	uint32 get_number_of_takeoffs() const { return number_of_takeoffs; }
 	uint32 get_takeoffs_since_last_overhaul() const OVERRIDE { return number_of_takeoffs; }
+
+	// The one-off climb charge booked on the transition from departing to
+	// flying, in the mode's fuel unit. The reference burn is passed by the call
+	// site (descriptor's fuel_per_km for the mode) so the charge has one
+	// source; the identity harness evaluates the same function at a recomputed
+	// reference burn. The altitude is the real cruise altitude in metres.
+	float32e8_t get_climb_fuel_charge(uint8 mode_index, uint32 reference_fuel_per_km, uint32 cruise_altitude_m) const;
+
+	// The one-off taxi and ground charge booked at the same transition, in the
+	// mode's fuel unit. The distance is the pak's ground_fuel_km in tenths of
+	// a kilometre at the reference cruise burn.
+	float32e8_t get_ground_fuel_charge(uint8 mode_index, uint32 reference_fuel_per_km, uint32 ground_fuel_km_tenths) const;
 };
 
 #endif

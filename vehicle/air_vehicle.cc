@@ -17,6 +17,76 @@
 #include "../utils/simrandom.h"
 
 
+// Model parameters of the air climb charge. The charge is one energy term, and
+// these values describe the whole climb-and-descent cycle rather than any one
+// aircraft type, so they are named here rather than stored per vehicle.
+//
+// The share of the ideal climb energy actually charged. The descent returns
+// part of the potential energy and the low-altitude climb costs more drag than
+// cruise, so the measured sector burn absorbs 65 per cent of the ideal climb
+// energy.
+static const float32e8_t AIR_CLIMB_ENERGY_SHARE((uint32)65, (uint32)100);
+
+// The cruise lift-to-drag ratio of the wing, by engine class. The engine has
+// no per-type aerodynamic ratio, so the air re-audit
+// (New/ai/fuel/air-reaudit.md section 3.1) uses 17 for turbine and 14 for every
+// other engine. The published type ratios differ (the A320 is 16.3, the
+// 747-400 15.5 to 17.7 in cruise), so the class value is an approximation that
+// the audit states.
+static const uint32 AIR_LIFT_TO_DRAG_TURBINE = 17;
+static const uint32 AIR_LIFT_TO_DRAG_OTHER = 14;
+
+// Standard gravity, 9.80665 m/s^2.
+static const float32e8_t AIR_GRAVITY((uint32)980665, (uint32)100000);
+
+
+float32e8_t air_vehicle_t::get_climb_fuel_charge(uint8 mode_index, uint32 reference_fuel_per_km, uint32 cruise_altitude_m) const
+{
+	if (desc == NULL || mode_index >= desc->get_traction_mode_count() || reference_fuel_per_km == 0)
+	{
+		return float32e8_t::zero;
+	}
+	const uint32 reference_mass = desc->get_fuel_ref_weight_kg();
+	if (reference_mass == 0)
+	{
+		return float32e8_t::zero;
+	}
+	// get_mode_topspeed() is in km/h; the height term needs m/s.
+	const float32e8_t cruise_speed = float32e8_t((uint32)desc->get_mode_topspeed(mode_index)) * kmh2ms;
+	const float32e8_t climb_height = float32e8_t(cruise_altitude_m)
+		+ cruise_speed * cruise_speed / (float32e8_t::two * AIR_GRAVITY);
+	const uint32 lift_to_drag = desc->get_mode_engine_type(mode_index) == vehicle_desc_t::turbine
+		? AIR_LIFT_TO_DRAG_TURBINE
+		: AIR_LIFT_TO_DRAG_OTHER;
+	// The division by 1000 converts the height in metres to kilometres so that
+	// the result is in the mode's fuel unit per kilometre, scaled by the live
+	// mass against the reference mass.
+	return float32e8_t(reference_fuel_per_km)
+		* float32e8_t(get_total_weight()) / reference_mass
+		* AIR_CLIMB_ENERGY_SHARE * lift_to_drag * climb_height / 1000;
+}
+
+
+float32e8_t air_vehicle_t::get_ground_fuel_charge(uint8 mode_index, uint32 reference_fuel_per_km, uint32 ground_fuel_km_tenths) const
+{
+	if (desc == NULL || mode_index >= desc->get_traction_mode_count()
+		|| reference_fuel_per_km == 0 || ground_fuel_km_tenths == 0)
+	{
+		return float32e8_t::zero;
+	}
+	const uint32 reference_mass = desc->get_fuel_ref_weight_kg();
+	if (reference_mass == 0)
+	{
+		return float32e8_t::zero;
+	}
+	// The stored distance is in tenths of a kilometre, so the result is in the
+	// mode's fuel unit, scaled by the live mass against the reference mass.
+	return float32e8_t(reference_fuel_per_km)
+		* float32e8_t(get_total_weight()) / reference_mass
+		* float32e8_t(ground_fuel_km_tenths, (uint32)10);
+}
+
+
 // this routine is called by find_route, to determined if we reached a destination
 bool air_vehicle_t:: is_target(const grund_t *gr,const grund_t *)
 {
@@ -1233,6 +1303,37 @@ void air_vehicle_t::hop(grund_t* gr)
 				calc_altitude_level( desc->get_topspeed() );
 				flying_height = h_cur - h_next;
 				target_height = h_cur+TILE_HEIGHT_STEP*(altitude_level+(sint16)get_pos().z);//modified
+
+				// One climb charge on the transition into flight. It covers
+				// the potential energy of the cruise altitude and the kinetic
+				// energy of the cruise speed, discounted for descent recovery
+				// and low-altitude inefficiency.
+				//
+				// The altitude is the real cruise altitude in metres from the
+				// pak. A pak without it keeps the visual height as the fallback.
+				const uint32 cruise_altitude_m = desc->get_cruise_altitude() != 0
+					? (uint32)desc->get_cruise_altitude()
+					: (uint32)(altitude_level * TILE_HEIGHT_STEP);
+				const uint8 mode_index = cnv != NULL ? desc->get_mode_index(cnv->get_traction_mode()) : 0xFF;
+				if (mode_index != 0xFF && desc->get_fuel_per_kwh(mode_index) != 0)
+				{
+					const uint32 reference = desc->get_reference_fuel_per_km(mode_index);
+					if (reference != 0 && desc->get_fuel_ref_weight_kg() != 0)
+					{
+						// A lighter-than-air vehicle obtains lift from gas and
+						// takes no wing-lift climb charge.
+						if (desc->get_fuel_model() != vehicle_desc_t::fuel_model_lighter_than_air)
+						{
+							add_fuel_charge(get_climb_fuel_charge(mode_index, reference, cruise_altitude_m));
+						}
+						// The taxi and ground burn is one charge at departure,
+						// separate from the time-based parked auxiliary.
+						if (desc->get_ground_fuel_km_tenths() != 0)
+						{
+							add_fuel_charge(get_ground_fuel_charge(mode_index, reference, desc->get_ground_fuel_km_tenths()));
+						}
+					}
+				}
 			}
 			break;
 		}

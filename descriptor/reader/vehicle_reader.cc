@@ -65,6 +65,10 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			extended_version ++;
 		}
 		extended_version -= 1;
+		if (extended_version > 20)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "Incompatible pak file version for Simutrans-Ex, number %i", extended_version);
+		}
 	}
 
 	way_constraints_of_vehicle_t way_constraints;
@@ -482,7 +486,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 16)
+			if(extended_version <= 20)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10. Extended version 14 keeps this
@@ -490,6 +494,12 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				// Extended version 15 keeps the version 14 layout and appends
 				// the traction-mode table after that field. Extended version 16
 				// appends the recharge_from_electrified_way flag after the table.
+				// Extended version 17 appends the work-based fuel fields.
+				// Extended version 18 removes the separate fuel air-drag field.
+				// Extended version 19 appends the output ratios to each mode
+				// record and the water resistance and cruise altitude to the
+				// vehicle tail.
+				// Extended version 20 appends the taxi and ground fuel distance.
 				desc->is_tilting = decode_uint8(p);
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -636,22 +646,18 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				if (extended && extended_version >= 9)
 				{
 					// The battery round-trip efficiency as an integer
-					// percentage (e.g. 85 = 85%). Used only by battery
-					// traction, whose energy costs are derived from the
-					// electricity (fuel[electric]) entries in config/fuel.tab
-					// divided by this efficiency; see battery_round_trip_efficiency
-					// in vehicle_desc.h for real-world reference values.
+					// percentage (e.g. 85 = 85%). A pakset authoring aid for
+					// deriving the mode's fuel_per_kwh; the engine does not apply
+					// it. See battery_round_trip_efficiency in vehicle_desc.h for
+					// reference values.
 					desc->battery_round_trip_efficiency = decode_uint8(p);
 				}
 				if (extended && extended_version >= 10)
 				{
 					// The fuel-cell round-trip efficiency as an integer
-					// percentage (e.g. 40 = 40%). Used only by fuel-cell
-					// traction, whose energy costs are derived from the
-					// electricity (fuel[electric]) entries divided by this
-					// efficiency (electricity -> hydrogen by electrolysis, then
-					// back to electricity by the fuel cell); see
-					// fuel_cell_round_trip_efficiency in vehicle_desc.h.
+					// percentage (e.g. 40 = 40%). A pakset authoring aid for
+					// deriving the mode's fuel_per_kwh; the engine does not apply
+					// it. See fuel_cell_round_trip_efficiency in vehicle_desc.h.
 					desc->fuel_cell_round_trip_efficiency = decode_uint8(p);
 				}
 				if (extended && extended_version >= 11)
@@ -923,9 +929,9 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 		{
 			dbg->fatal("vehicle_reader_t::read_node()", "invalid traction-mode count %u for extended version 15", mode_count);
 		}
-		if (p + mode_count * 27 > desc_buf + node.size)
+		if (p + mode_count * (extended_version >= 19 ? 31 : 27) > desc_buf + node.size)
 		{
-			dbg->fatal("vehicle_reader_t::read_node()", "truncated traction-mode table for extended version 15");
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated traction-mode table for extended version %i", extended_version);
 		}
 		desc->traction_mode_count = mode_count;
 		for (uint8 i = 0; i < mode_count; i++)
@@ -942,6 +948,11 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			mode.cut_off_speed = decode_uint32(p);
 			mode.way_constraints.set_permissive(decode_uint8(p));
 			mode.way_constraints.set_prohibitive(decode_uint8(p));
+			if (extended_version >= 19)
+			{
+				mode.power_output_ratio = decode_uint16(p);
+				mode.force_output_ratio = decode_uint16(p);
+			}
 		}
 
 		// The main body is the mode 0 compatibility copy. Keep the scalar
@@ -967,6 +978,70 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			dbg->fatal("vehicle_reader_t::read_node()", "truncated recharge flag for extended version 16");
 		}
 		desc->recharge_from_electrified_way = decode_uint8(p) != 0;
+	}
+
+	if (extended && extended_version >= 17)
+	{
+		// Extended version 17 appends the work-based fuel model after the
+		// version 16 recharge flag: one specific consumption, auxiliary rate
+		// and regenerative share per mode, then the vehicle-wide reference
+		// mass and force law. Version 17 also stored a separate fuel air-drag
+		// override; version 18 removed it and the fuel charge reads the
+		// vehicle's air_resistance instead. The version 17 bytes are read and
+		// discarded so that a version 17 pak still loads.
+		const uint32 mode_count = desc->traction_mode_count;
+		const uint32 tail_bytes = mode_count * 9 + 5 + (extended_version == 17 ? 2 : 0);
+		if (mode_count == 0 || p + tail_bytes > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated fuel-model fields for extended version %i", extended_version);
+		}
+		for (uint32 i = 0; i < mode_count; i++)
+		{
+			vehicle_desc_t::traction_mode_t &mode = desc->traction_modes[i];
+			mode.fuel_per_kwh = decode_uint32(p);
+			mode.aux_fuel_per_hour = decode_uint32(p);
+			mode.regen_braking_percent = decode_uint8(p);
+			if (mode.regen_braking_percent > 100)
+			{
+				dbg->fatal("vehicle_reader_t::read_node()", "invalid regenerative-braking share %u for extended version 17", mode.regen_braking_percent);
+			}
+		}
+		desc->fuel_ref_weight = decode_uint32(p);
+		desc->fuel_model = decode_uint8(p);
+		if (desc->fuel_model > vehicle_desc_t::fuel_model_lighter_than_air)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "invalid fuel model %u for extended version 17", desc->fuel_model);
+		}
+		if (extended_version == 17)
+		{
+			// The obsolete separate air-drag override, superseded by
+			// air_resistance.
+			(void)decode_uint16(p);
+		}
+	}
+
+	if (extended && extended_version >= 19)
+	{
+		// Extended version 19 appends the uint32 water drag coefficient and the
+		// uint16 cruise altitude after the version 17 fuel-model tail. The
+		// per-mode output ratios are stored in the mode records above.
+		if (p + 6 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated water resistance and cruise altitude for extended version 19");
+		}
+		desc->water_resistance = decode_uint32(p);
+		desc->cruise_altitude = decode_uint16(p);
+	}
+
+	if (extended && extended_version >= 20)
+	{
+		// Extended version 20 appends the taxi and ground fuel distance after
+		// the cruise altitude, in tenths of a kilometre.
+		if (p + 2 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated ground fuel distance for extended version 20");
+		}
+		desc->ground_fuel_km_tenths = decode_uint16(p);
 	}
 
 	desc->loaded();

@@ -36,14 +36,6 @@ const float32e8_t BR_DEFAULT = float32e8_t(1, 1);
 thread_local bool convoy_summary_compute_thread_local = false;
 #endif
 
-// helps to calculate roots. pow fails to calculate roots of negative bases.
-inline const float32e8_t signed_power(const float32e8_t &base, const float32e8_t &expo)
-{
-	if (base >= float32e8_t::zero)
-		return pow(base, expo);
-	return -pow(-base, expo);
-}
-
 static void get_possible_freight_weight(uint8 catg_index, sint32 &min_weight, sint32 &max_weight)
 {
 	max_weight = 0;
@@ -73,9 +65,57 @@ static void get_possible_freight_weight(uint8 catg_index, sint32 &min_weight, si
 
 /******************************************************************************/
 
+namespace
+{
+	/**
+	 * The active quadratic drag coefficient of one vehicle at the given mass,
+	 * in N/(m/s)^2. The active coefficient is selected by the fuel model, not
+	 * by testing which descriptor field is non-zero. A water vehicle without
+	 * the water_resistance key uses its air_resistance, which is the pre-key
+	 * behaviour.
+	 */
+	float32e8_t active_drag_coefficient(const vehicle_desc_t &desc, sint32 mass_kg)
+	{
+		switch (desc.get_fuel_model())
+		{
+			case vehicle_desc_t::fuel_model_displacement_hull:
+			{
+				const float32e8_t water = desc.get_water_resistance();
+				if (!water.is_zero())
+				{
+					const uint32 reference = desc.get_fuel_ref_weight_kg();
+					if (reference > 0)
+					{
+						return water * pow(float32e8_t(mass_kg) / float32e8_t((sint32)reference),
+							float32e8_t((uint32)2, (uint32)3));
+					}
+					return water;
+				}
+				return desc.get_air_resistance();
+			}
+
+			case vehicle_desc_t::fuel_model_aerodynamic:
+			{
+				const uint32 reference = desc.get_fuel_ref_weight_kg();
+				if (reference > 0)
+				{
+					return desc.get_air_resistance() * float32e8_t(mass_kg) / float32e8_t((sint32)reference);
+				}
+				return desc.get_air_resistance();
+			}
+
+			case vehicle_desc_t::fuel_model_non_displacement_hull:
+			case vehicle_desc_t::fuel_model_lighter_than_air:
+			case vehicle_desc_t::fuel_model_land:
+			default:
+				return desc.get_air_resistance();
+		}
+	}
+}
+
 void adverse_summary_t::add_vehicle(const vehicle_t &v)
 {
-	add_vehicle(*v.get_desc(), v.is_leading());
+	add_vehicle(*v.get_desc(), v.is_leading(), v.get_total_weight());
 
 	const waytype_t waytype = v.get_waytype();
 	if (waytype != air_wt || ((const air_vehicle_t &)v).get_flyingheight() <= 0)
@@ -98,8 +138,37 @@ void adverse_summary_t::add_vehicle(const vehicle_t &v)
 }
 
 
-void adverse_summary_t::add_vehicle(const vehicle_desc_t &b, bool is_leading)
+void adverse_summary_t::add_vehicle(const vehicle_desc_t &b, bool is_leading, sint32 mass_kg)
 {
+	const float32e8_t drag = active_drag_coefficient(b, mass_kg);
+	cf_all += drag;
+	has_water_resistance = has_water_resistance || !b.get_water_resistance().is_zero();
+	fr_numerator += b.get_rolling_resistance() * mass_kg;
+	mass_sum += mass_kg;
+
+	if (is_leading)
+	{
+		if (!has_lead && has_default_lead)
+		{
+			// The first vehicle was the provisional lead; it becomes trailing.
+			cf_trailing_sum += cf_lead;
+			has_default_lead = false;
+		}
+		cf_lead = drag;
+		lead_desc = &b;
+		has_lead = true;
+	}
+	else if (!has_lead && !has_default_lead)
+	{
+		cf_lead = drag;
+		lead_desc = &b;
+		has_default_lead = true;
+	}
+	else
+	{
+		cf_trailing_sum += drag;
+	}
+
 	if (br.is_zero())
 	{
 		switch (b.get_waytype())
@@ -137,12 +206,45 @@ void adverse_summary_t::add_vehicle(const vehicle_desc_t &b, bool is_leading)
 		}
 	}
 
-	if (is_leading)
-	{
-		cf = b.get_air_resistance();
-	}
+}
 
-	fr += b.get_rolling_resistance();
+void adverse_summary_t::finalize(waytype_t waytype)
+{
+	fr = mass_sum.is_zero() ? float32e8_t::zero : fr_numerator / mass_sum;
+
+	switch (waytype)
+	{
+		case water_wt:
+			// Every hull contributes in full. A pak without the water_resistance
+			// key keeps the pre-key behaviour: the leading hull's air resistance,
+			// load-invariant.
+			cf = has_water_resistance ? cf_all : cf_lead;
+			break;
+
+		case air_wt:
+			// One aircraft: the air drag scales linearly with the live mass.
+			if (lead_desc != NULL)
+			{
+				const uint32 reference = lead_desc->get_fuel_ref_weight_kg();
+				cf = reference > 0
+					? lead_desc->get_air_resistance() * mass_sum / float32e8_t((sint32)reference)
+					: lead_desc->get_air_resistance();
+			}
+			else
+			{
+				cf = 0;
+			}
+			break;
+
+		default:
+		{
+			// Land: the leading value plus the waytype's share of each trailing
+			// value. The share is a simuconf.tab model parameter.
+			const uint8 trailing = welt->get_settings().get_trailing_drag_percent(waytype);
+			cf = cf_lead + float32e8_t((uint32)trailing, (uint32)100) * cf_trailing_sum;
+			break;
+		}
+	}
 }
 
 /******************************************************************************/
@@ -192,57 +294,68 @@ void weight_summary_t::add_vehicle(const vehicle_t &v)
 
 /******************************************************************************/
 
+float32e8_t convoy_t::calc_rolling_and_slope_force(const weight_summary_t &weight) const
+{
+	return g_accel * (adverse.fr * weight.weight_cos + weight.weight_sin);
+}
+
+float32e8_t convoy_t::calc_resistance_force(const weight_summary_t &weight, const float32e8_t &v) const
+{
+	const float32e8_t speed = abs(v);
+	return calc_rolling_and_slope_force(weight) + adverse.cf * speed * speed;
+}
+
 sint32 convoy_t::calc_max_physical_speed(const weight_summary_t &weight)
 {
-	const float32e8_t Frs = g_accel * (get_adverse_summary().fr * weight.weight_cos + weight.weight_sin);
+	const float32e8_t Frs = calc_rolling_and_slope_force(weight);
 	if (Frs > get_starting_force())
 	{
 		// this convoy is too heavy to start.
 		return 0;
 	}
 
-	// this iterative version is a bit more precise as it uses the correct speed.
-	/*
-	float32e8_t v = vehicle_summary.max_speed * kmh2ms;
-	float32e8_t F = get_force(v);
-	float32e8_t Ff = adverse.cf * v * v;
-	if (Frs + Ff > F)
+	// The force law is non-increasing in speed and the resistance is rising,
+	// so the net force has one sign change. Solve it on the same force
+	// accessor the movement uses; this is not a second force law.
+	const float32e8_t v_limit = float32e8_t((uint32)vehicle_summary.max_speed) * kmh2ms;
+	if (v_limit <= float32e8_t::zero)
 	{
-		// this convoy is too weak for its maximum allowed speed.
-		float32e8_t vmax = v;
-		float32e8_t vmin = 0;
-		while (sgn(vmax - vmin, float32e8_t::milli))
-		{
-			v = (vmax + vmin) * float32e8_t::half;
-			F = get_force(v);
-			Ff = adverse.cf * v * v;
-			float32e8_t Frsf = Frs + Ff;
-			int sign = sgn(Frsf - F, float32e8_t::milli);
-			switch (sign)
-			{
-				case 1:
-					// too weak for this speed
-					vmax = v;
-					continue;
+		return 0;
+	}
+	if (get_force(v_limit) >= calc_resistance_force(weight, v_limit))
+	{
+		// The descriptor speed is within the physical capability.
+		return vehicle_summary.max_speed;
+	}
 
-				case -1:
-					// has force for more speed
-					vmin = v;
-					continue;
-			}
-			break;
+	float32e8_t low = float32e8_t::zero;
+	float32e8_t high = v_limit;
+	for (int i = 0; i < 40; i++)
+	{
+		const float32e8_t mid = (low + high) * float32e8_t::half;
+		if (get_force(mid) >= calc_resistance_force(weight, mid))
+		{
+			low = mid;
+		}
+		else
+		{
+			high = mid;
 		}
 	}
-	return (v * ms2kmh + float32e8_t::half).to_sint32();
-	*/
 
-	// this version approximates the result. It ignores that get_continuous_power() depends on vehicle.max_speed,
-	// which results in less power, than actually is present at lower speed.
-	const float32e8_t p3 = Frs / (float32e8_t::three * adverse.cf);
-	const float32e8_t q2 = get_continuous_power() / (float32e8_t::two * adverse.cf);
-	const float32e8_t sd = signed_power(q2 * q2 + p3 * p3 * p3, float32e8_t::half);
-	const float32e8_t vmax = signed_power(q2 + sd, float32e8_t::third) + signed_power(q2 - sd, float32e8_t::third);
-	return (sint32)(vmax * ms2kmh + float32e8_t::one); // 1.0 to compensate inaccuracy of calculation and make sure this is at least what calc_move() evaluates.
+	// low is a lower bound on the equilibrium. Return the greatest whole km/h
+	// that the force still holds, so calc_move() never targets a speed above
+	// the solved equilibrium.
+	sint32 result = (low * ms2kmh).to_sint32();
+	if (result < vehicle_summary.max_speed)
+	{
+		const float32e8_t next = float32e8_t((uint32)(result + 1)) * kmh2ms;
+		if (get_force(next) >= calc_resistance_force(weight, next))
+		{
+			result++;
+		}
+	}
+	return result;
 }
 
 sint32 convoy_t::calc_max_speed(const weight_summary_t& weight)
@@ -261,13 +374,22 @@ sint32 convoy_t::calc_max_weight(sint32 sin_alpha)
 		return 0;
 	}
 
-	const float32e8_t value = fl_min(f, get_starting_force()) / (_101_percent * g_accel * (adverse.fr + float32e8_t::milli * sin_alpha));
+	// The denominator is the whole rolling-and-slope coefficient: the
+	// mass-weighted vehicle rolling resistance, the additive way base, and the
+	// caller's gradient.
+	const float32e8_t coefficient = adverse.fr
+		+ float32e8_t((uint32)get_current_friction(), (uint32)1000)
+		+ float32e8_t::milli * sin_alpha;
+	const float32e8_t value = fl_min(f, get_starting_force()) / (_101_percent * g_accel * coefficient);
 	return abs(value.to_sint32());
 }
 
 sint32 convoy_t::calc_max_starting_weight(sint32 sin_alpha)
 {
-	const float32e8_t value = get_starting_force() / (_101_percent * g_accel * (adverse.fr + float32e8_t::milli * sin_alpha)); // 1.01 to compensate inaccuracy of calculation
+	const float32e8_t coefficient = adverse.fr
+		+ float32e8_t((uint32)get_current_friction(), (uint32)1000)
+		+ float32e8_t::milli * sin_alpha;
+	const float32e8_t value = get_starting_force() / (_101_percent * g_accel * coefficient); // 1.01 to compensate inaccuracy of calculation
 	return abs(value.to_sint32());
 }
 
@@ -290,10 +412,10 @@ float32e8_t convoy_t::calc_min_braking_distance(const weight_summary_t &weight, 
 
 	// Therefore and because the actual braking lasts longer than this estimation predicts anyway, we ignore Frs and Ff here:
 	const float32e8_t vv = v * v; // v in m/s
-	const float32e8_t Frs = g_accel * (adverse.fr * weight.weight_cos + weight.weight_sin); // Frs in N
-	//const float32e8_t Ff = sgn(v) * adverse.cf * vv; // Frs in N
+	const float32e8_t Frs = calc_rolling_and_slope_force(weight); // Frs in N
+	const float32e8_t Ff = adverse.cf * vv; // quadratic drag in N
 	const float32e8_t F = get_braking_force(/*v*/); // f in N
-	return (weight.weight / 2) * (vv / (F + Frs /*+ Ff*/)); // min braking distance in m
+	return (weight.weight / 2) * (vv / (F + Frs + Ff)); // min braking distance in m
 }
 
 sint32 convoy_t::calc_min_braking_distance(const settings_t &settings, const weight_summary_t &weight, sint32 speed)
@@ -305,7 +427,7 @@ sint32 convoy_t::calc_min_braking_distance(const settings_t &settings, const wei
 
 float32e8_t convoy_t::calc_acceleration(const weight_summary_t &weight, sint32 speed)
 {
-	const float32e8_t Frs = g_accel * (adverse.fr * weight.weight_cos + weight.weight_sin);
+	const float32e8_t Frs = calc_rolling_and_slope_force(weight);
 	return (get_force_summary(speed * kmh2ms) - calc_speed_holding_force(speed * kmh2ms, Frs)) * 3600 / weight.weight;
 }
 
@@ -348,19 +470,24 @@ inline float32e8_t _calc_move(const float32e8_t &a, const float32e8_t &t, const 
 
 void convoy_t::calc_move(const settings_t &settings, long delta_t, const weight_summary_t &weight, sint32 akt_speed_soll, sint32 next_speed_limit, sint32 steps_til_limit, sint32 steps_til_brake, sint32 &akt_speed, sint32 &sp_soll, float32e8_t &akt_v)
 {
-	float32e8_t delta_s = settings.ticks_to_seconds(delta_t);
+	const float32e8_t step_seconds = settings.ticks_to_seconds(delta_t);
+	const float32e8_t v_start = akt_v;
+	float32e8_t move_distance = float32e8_t::zero;
+	bool step_braking = false;
+	float32e8_t delta_s = step_seconds;
 	if (delta_s >= fl_max_seconds_til_vsoll)
 	{
 		// After fl_max_seconds_til_vsoll any vehicle has reached its akt_speed_soll.
 		// Shorten the process.
 		akt_speed = min(max(akt_speed_soll, akt_speed), kmh_to_speed(calc_max_speed(weight)));
 		akt_v = speed_to_v(akt_speed);
-		sp_soll += (sint32)(settings.meters_to_steps(delta_s * akt_v) * steps2yards); // sp_soll in simutrans yards, dx in m
+		move_distance = delta_s * akt_v;
+		sp_soll += (sint32)(settings.meters_to_steps(move_distance) * steps2yards); // sp_soll in simutrans yards, dx in m
 	}
 	else
 	{
 		const float32e8_t fweight = weight.weight; // convoy's weight in kg
-		const float32e8_t Frs = g_accel * (get_adverse_summary().fr * weight.weight_cos + weight.weight_sin); // Frs in N, weight.weight_cos and weight.weight_sin are calculated per vehicle due to vehicle specific slope angle.
+		const float32e8_t Frs = calc_rolling_and_slope_force(weight); // Frs in N, weight.weight_cos and weight.weight_sin are calculated per vehicle due to vehicle specific slope angle.
 		const float32e8_t vlim = speed_to_v(next_speed_limit); // vlim in m/s, next_speed_limit in simutrans vehicle speed.
 		const float32e8_t xlim = settings.steps_to_meters(steps_til_limit); // xbrk in m, steps_til_limit in simutrans steps
 		const float32e8_t xbrk = settings.steps_to_meters(steps_til_brake); // xbrk in m, steps_til_brake in simutrans steps
@@ -387,6 +514,7 @@ void convoy_t::calc_move(const settings_t &settings, long delta_t, const weight_
 				vsoll = fl_min(vsoll, vlim);
 				is_braking = true;
 			}
+			step_braking = step_braking || is_braking;
 
 			float32e8_t f;
 			if (is_braking)
@@ -512,8 +640,23 @@ void convoy_t::calc_move(const settings_t &settings, long delta_t, const weight_
 		}
 		akt_v = v;
 		akt_speed = v_to_speed(v); // akt_speed in simutrans vehicle speed, v in m/s
+		move_distance = dx;
 		sp_soll += (sint32)(settings.meters_to_steps(dx) * steps2yards); // sp_soll in simutrans yards, dx in m
 	}
+
+	// One mechanical-work quantity for the whole consist. The charging code
+	// splits it between the vehicles that support the active mode.
+	const float32e8_t v_end = akt_v;
+	const float32e8_t mid_speed = (v_start + v_end) * float32e8_t::half;
+	// The one resistance force at the same midpoint speed that the work uses.
+	const float32e8_t resistance = calc_resistance_force(weight, mid_speed);
+	fuel_step.resistance = resistance;
+	fuel_step.work = float32e8_t::half * weight.weight * (v_end * v_end - v_start * v_start)
+		+ resistance * move_distance;
+	fuel_step.distance = move_distance;
+	fuel_step.seconds = step_seconds;
+	fuel_step.mid_speed = mid_speed;
+	fuel_step.braking = step_braking;
 }
 
 //float32e8_t convoy_t::power_index_to_power(const sint64 &power_index, sint32 power_factor)
@@ -529,7 +672,7 @@ void potential_convoy_t::update_vehicle_summary(vehicle_summary_t &vehicle)
 	sint32 count = vehicles.get_count();
 	for (uint32 i = count; i-- > 0; )
 	{
-		vehicle.add_vehicle(*vehicles[i]);
+		vehicle.add_vehicle(*vehicles[i], engine_type);
 	}
 	if (count > 0)
 	{
@@ -544,11 +687,13 @@ void potential_convoy_t::update_adverse_summary(adverse_summary_t &adverse)
 	uint32 count = vehicles.get_count();
 	for (uint32 i = count; i-- > 0; )
 	{
-		adverse.add_vehicle(*vehicles[i], i == 0);
+		// A potential consist has no live vehicle mass. Use the descriptor's
+		// tare weight, which is also the mass the depot previews show.
+		adverse.add_vehicle(*vehicles[i], i == 0, vehicles[i]->get_weight());
 	}
 	if (count > 0)
 	{
-		adverse.fr /= count;
+		adverse.finalize(vehicles[0]->get_waytype());
 	}
 }
 
@@ -585,23 +730,15 @@ float32e8_t potential_convoy_t::get_brake_summary(/*const float32e8_t &speed*/ /
 }
 
 
-float32e8_t potential_convoy_t::get_resistance_summary()
-{
-	float32e8_t rolling_resistance = 0;
-	for (uint32 i = vehicles.get_count(); i-- > 0; )
-	{
-		rolling_resistance += vehicles[i]->get_rolling_resistance();
-	}
-	return rolling_resistance;
-}
-
 float32e8_t potential_convoy_t::get_force_summary(const float32e8_t &speed /* in m/s */)
 {
+	const bool use_engine_type = engine_type < vehicle_desc_t::MAX_TRACTION_TYPE;
 	sint64 force = 0;
-	sint32 v = speed.to_sint32();
 	for (uint32 i = vehicles.get_count(); i-- > 0; )
 	{
-		force += vehicles[i]->get_effective_force_index(v);
+		force += use_engine_type
+			? vehicles[i]->get_effective_force_index_for_engine(speed, engine_type)
+			: vehicles[i]->get_effective_force_index(speed, 0);
 	}
 	return power_index_to_power(force, welt->get_settings().get_global_force_factor_percent());
 }
@@ -609,11 +746,13 @@ float32e8_t potential_convoy_t::get_force_summary(const float32e8_t &speed /* in
 
 float32e8_t potential_convoy_t::get_power_summary(const float32e8_t &speed /* in m/s */)
 {
+	const bool use_engine_type = engine_type < vehicle_desc_t::MAX_TRACTION_TYPE;
 	sint64 power = 0;
-	sint32 v = speed.to_sint32();
 	for (uint32 i = vehicles.get_count(); i-- > 0; )
 	{
-		power += vehicles[i]->get_effective_power_index(v);
+		power += use_engine_type
+			? vehicles[i]->get_effective_power_index_for_engine(speed, engine_type)
+			: vehicles[i]->get_effective_power_index(speed, 0);
 	}
 	return power_index_to_power(power, welt->get_settings().get_global_power_factor_percent());
 }
@@ -622,110 +761,4 @@ float32e8_t potential_convoy_t::get_power_summary(const float32e8_t &speed /* in
 sint16 potential_convoy_t::get_current_friction()
 {
 	return vehicles.get_count() > 0 ? get_friction_of_waytype(vehicles[0]->get_waytype()) : 0;
-}
-
-/******************************************************************************/
-
-// Bernd Gabriel, Dec, 25 2009
-sint16 existing_convoy_t::get_current_friction()
-{
-	return convoy.get_vehicle_count() > 0 ? get_friction_of_waytype(convoy.get_vehicle(0)->get_waytype()) : 0;
-}
-
-void existing_convoy_t::update_vehicle_summary(vehicle_summary_t &vehicle)
-{
-	vehicle.clear();
-	uint32 count = convoy.get_vehicle_count();
-	for (uint32 i = count; i-- > 0; )
-	{
-		vehicle.add_vehicle(*convoy.get_vehicle(i)->get_desc(), convoy.get_traction_mode());
-	}
-	if (count > 0)
-	{
-		vehicle.update_summary(convoy.get_vehicle(count-1)->get_desc()->get_length());
-	}
-}
-
-
-void existing_convoy_t::update_adverse_summary(adverse_summary_t &adverse)
-{
-	adverse.clear();
-	uint16 count = convoy.get_vehicle_count();
-	for (uint16 i = count; i-- > 0; )
-	{
-		vehicle_t &v = *convoy.get_vehicle(i);
-		adverse.add_vehicle(v);
-	}
-	if (count > 0)
-	{
-		adverse.fr /= count;
-	}
-}
-
-
-void existing_convoy_t::update_freight_summary(freight_summary_t &freight)
-{
-	freight.clear();
-	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
-	{
-		const vehicle_desc_t &b = *convoy.get_vehicle(i)->get_desc();
-		freight.add_vehicle(b);
-	}
-}
-
-
-void existing_convoy_t::update_weight_summary(weight_summary_t &weight)
-{
-	weight.clear();
-	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
-	{
-		vehicle_t &v = *convoy.get_vehicle(i);
-		weight.add_vehicle(v);
-	}
-}
-
-
-float32e8_t existing_convoy_t::get_brake_summary(/*const float32e8_t &speed*/ /* in m/s */)
-{
-	float32e8_t force = 0;
-	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
-	{
-		vehicle_t &v = *convoy.get_vehicle(i);
-		const uint16 bf = v.get_desc()->get_brake_force();
-		if (bf != BRAKE_FORCE_UNKNOWN)
-		{
-			force += bf * (uint32) 1000;
-		}
-		else
-		{
-			// Usual brake deceleration is about -0.5 .. -1.5 m/s² depending on vehicle and ground.
-			// With F=ma, a = F/m follows that brake force in N is ~= 1/2 weight in kg
-			force += get_adverse_summary().br * v.get_total_weight();
-		}
-	}
-	return force;
-}
-
-
-float32e8_t existing_convoy_t::get_force_summary(const float32e8_t &speed /* in m/s */)
-{
-	sint64 force = 0;
-	sint32 v = speed.to_sint32();
-	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
-	{
-		force += convoy.get_vehicle(i)->get_desc()->get_effective_force_index_for_engine(v, convoy.get_traction_mode());
-	}
-	return power_index_to_power(force, welt->get_settings().get_global_force_factor_percent());
-}
-
-
-float32e8_t existing_convoy_t::get_power_summary(const float32e8_t &speed /* in m/s */)
-{
-	sint64 power = 0;
-	sint32 v = speed.to_sint32();
-	for (uint16 i = convoy.get_vehicle_count(); i-- > 0; )
-	{
-		power += convoy.get_vehicle(i)->get_desc()->get_effective_power_index_for_engine(v, convoy.get_traction_mode());
-	}
-	return power_index_to_power(power, welt->get_settings().get_global_power_factor_percent());
 }

@@ -1118,6 +1118,10 @@ public:
 	// create an unique name: better to be called with valid handle, although it will work without
 	char* create_name(koord k, char const* typ);
 
+	// Whether a name is already used by a halt. Depot naming uses this to
+	// share the namespace with stops.
+	static bool is_name_in_use(const char *name) { return name != NULL && all_names.get(name).is_bound(); }
+
 	void rdwr(loadsave_t *file);
 
 	void finish_rd(bool need_recheck_for_walking_distance);
