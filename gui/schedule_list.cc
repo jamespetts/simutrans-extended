@@ -15,6 +15,7 @@
 #include "line_item.h"
 #include "simwin.h"
 #include "replace_frame.h"
+#include "fleet_management_frame.h"
 
 #include "../simcolor.h"
 #include "../simdepot.h"
@@ -1119,7 +1120,11 @@ bool schedule_list_gui_t::action_triggered( gui_action_creator_t *comp, value_t 
 		return true;
 	}
 	else if (comp == &bt_replace && line.is_bound() && line->count_convoys()) {
-		create_win({ 20, 20 }, new replace_frame_t(line), w_info, magic_replace_line + line.get_id());
+		// Line composition replacement is authored by Fleet Management. The
+		// old window remains only for loading records from older saves.
+		const vehicle_desc_t *source = line->get_convoy(0)->get_vehicle_count() > 0
+			? line->get_convoy(0)->get_vehicle(0)->get_desc() : NULL;
+		open_fleet_substitution(line->get_owner(), source, 0, line.get_id());
 		return true;
 	}
 	else if (comp == &bt_line_color_editor && line.is_bound()) {

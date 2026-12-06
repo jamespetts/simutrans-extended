@@ -39,6 +39,7 @@
 #include "simevent.h"
 
 #include "simversion.h"
+#include "physics_probe.h"
 
 #include "gui/banner.h"
 #include "gui/pakselector.h"
@@ -488,6 +489,10 @@ void print_help()
 		" -map_factories N    with -generate_map: target number of factories\n"
 		" -map_attractions N  with -generate_map: number of tourist attractions\n"
 		" -map_water_level N  with -generate_map: sea/groundwater level (height units)\n"
+		" -physics_probe      with -generate_map: run the physics identity harness on\n"
+		"                     the generated world, print a pass/fail summary and quit\n"
+		"                     with status 1 if any identity fails (see\n"
+		"                     ai/ex-15/physics-identities.md)\n"
 		" -h | -help | --help displays this help\n"
 		" -lang CODE          starts with specified language\n"
 		" -load NAME          loads savegame with name 'NAME' from Simutrans 'save' directory\n"
@@ -606,6 +611,8 @@ int simu_main(int argc, char** argv)
 #ifdef _WIN32
 	install_crash_backtrace_handler();
 #endif
+
+	int exit_code = EXIT_SUCCESS;
 
 	args_t args(argc, argv);
 	env_t::init();
@@ -1667,6 +1674,15 @@ int simu_main(int argc, char** argv)
 			sets->get_size_x(), sets->get_size_y(), sets->get_map_number(), sets->get_city_count(),
 			welt->get_cities().get_count(), welt->get_fab_list().get_count() );
 		fflush( stdout );
+		if(  args.has_arg("-physics_probe")  ) {
+			// The physics identity harness (ai/ex-15/physics-identities.md).
+			// It is a test: it builds consists in memory and does not change
+			// the generated world or any physics behaviour.
+			const int failures = run_physics_probe(welt);
+			exit_code = failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+			printf("PHYSICS-PROBE: exit status %d (%d failed checks)\n", exit_code, failures);
+			fflush( stdout );
+		}
 		new_world = false; // suppress the default-world creation and banner below
 		world_generated_headless = true;
 		env_t::quit_simutrans = true; // run the normal shutdown path, skip the interactive loop
@@ -2021,5 +2037,5 @@ int simu_main(int argc, char** argv)
 	freelist_t::free_all_nodes();
 #endif
 
-	return EXIT_SUCCESS;
+	return exit_code;
 }

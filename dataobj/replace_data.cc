@@ -29,6 +29,7 @@ replace_data_t::replace_data_t(const replace_data_t* copy_from)
 	use_home_depot = copy_from->get_use_home_depot();
 	allow_using_existing_vehicles = copy_from->get_allow_using_existing_vehicles();
 	replace_at = copy_from->get_replace_at();
+	receiving_depot = copy_from->get_receiving_depot();
 	const uint16 replace_count = copy_from->get_replacing_vehicles()->get_count();
 	replacing_vehicles = new vector_tpl<const vehicle_desc_t*>(replace_count);
 	replacing_convoys = new vector_tpl<convoihandle_t>();
@@ -83,8 +84,10 @@ void replace_data_t::sprintf_replace(cbuffer_t &buf) const
 		buf.append(replacing_vehicle->get_name());
 		buf.append("|");
 	}
-	// Terminating character
+	// Terminating character, then the Cascade delivery depot. Older readers
+	// stop at the terminating character and ignore the coordinates.
 	buf.append("~");
+	buf.printf("|%i,%i,%i", receiving_depot.x, receiving_depot.y, receiving_depot.z);
 }
 
 
@@ -154,6 +157,18 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 		}
 		p++;
 	}
+	// The Cascade delivery depot follows the terminating character. Recipes
+	// written by older versions have no coordinates and keep no delivery.
+	receiving_depot = koord3d::invalid;
+	if (*p == '|')
+	{
+		p++;
+		int x = 0, y = 0, z = 0;
+		if (sscanf(p, "%i,%i,%i", &x, &y, &z) == 3)
+		{
+			receiving_depot = koord3d((sint16)x, (sint16)y, (sint8)z);
+		}
+	}
 	return true;
 }
 
@@ -212,6 +227,14 @@ void replace_data_t::rdwr(loadsave_t *file)
 				replacing_vehicles->append(desc);
 			}
 		}
+	}
+	if (file->is_version_ex_atleast(15, 29))
+	{
+		receiving_depot.rdwr(file);
+	}
+	else if (file->is_loading())
+	{
+		receiving_depot = koord3d::invalid;
 	}
 }
 

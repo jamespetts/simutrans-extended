@@ -1412,6 +1412,29 @@ public:
 	bool is_init_keeps_game_state() const OVERRIDE { return false; }
 };
 
+/** Flags carried by a fleet action. */
+enum fleet_action_flags_t {
+	fleet_flag_retain    = 1 << 0, // Keep removed vehicles in a depot.
+	fleet_flag_force_new = 1 << 1, // Do not use matching loose stock.
+	fleet_flag_home_depot = 1 << 2 // Use the Consist's home depot.
+};
+
+/**
+ * Executes one Fleet Management action. Selectors are carried as text so that
+ * every peer evaluates the same selection over its own world state.
+ * Parameter fields are separated by '|':
+ * action, player number, source type, target type, line id, depot position,
+ * flags, timing, recipient line, policy settings, policy target type and
+ * Consist id and composition names. A non-zero Consist id restricts a plan
+ * row to one Consist; the composition names carry action 12's target list.
+ */
+class tool_fleet_action_t : public tool_t {
+public:
+	tool_fleet_action_t() : tool_t(TOOL_FLEET_ACTION | SIMPLE_TOOL) {}
+	bool init(player_t*) OVERRIDE;
+	bool is_init_keeps_game_state() const OVERRIDE { return false; }
+};
+
 class tool_change_convoi_t : public tool_t {
 public:
 	tool_change_convoi_t() : tool_t(TOOL_CHANGE_CONVOI | SIMPLE_TOOL) {}

@@ -449,6 +449,10 @@ public:
 	void set_name(const char* value);
 	const char* get_name() const OVERRIDE;
 
+	// The building descriptor name, for example "Rail depot (electric)".
+	// This is distinct from the depot's own generated or player-set name.
+	const char* get_type_name() const;
+
 private:
 	linehandle_t last_selected_line;
 

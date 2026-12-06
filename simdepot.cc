@@ -639,6 +639,10 @@ depot_t::depot_t(loadsave_t *file) : gebaeude_t()
 	if(file->is_version_less(88, 2)) {
 		set_yoff(0);
 	}
+	if (strcmp(name, "unnamed") != 0)
+	{
+		welt->get_world_names().add(name);
+	}
 	all_depots.append(this);
 	welt->sync.add(this);
 	last_selected_line = linehandle_t();
@@ -658,6 +662,13 @@ depot_t::depot_t(koord3d pos, player_t *player, const building_tile_desc_t *t) :
 	last_selected_line = linehandle_t();
 	command_pending = false;
 	strcpy(name, "unnamed");
+	char *generated_name = create_unique_name(pos.get_2d(), "Depot", welt->get_world_names());
+	if (generated_name != NULL)
+	{
+		set_name(generated_name);
+		welt->get_world_names().add(generated_name);
+		free(generated_name);
+	}
 	add_to_world_list();
 	welt->sync.add(this);
 }
@@ -824,6 +835,40 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 				vehicles.append(vehicle);
 			}
 		}
+		return;
+	}
+
+	if (!loading && acnv.is_bound() && acnv->has_release_order())
+	{
+		// Release to pool: decompose the Consist here and reserve its vehicles
+		// for the recipient line. Nothing is scrapped or listed.
+		uint16 recipient_id = acnv->get_release_line_id();
+		linehandle_t recipient;
+		recipient.set_id(recipient_id);
+		if (!recipient.is_bound())
+		{
+			recipient_id = 0;
+		}
+		while (vehicle_t *const v = acnv->remove_vehicle_at(0))
+		{
+			v->discard_cargo();
+			v->set_leading(false);
+			v->set_last(false);
+			v->set_pos(get_pos());
+			if (recipient_id == 0)
+			{
+				v->set_loose_recipient_any();
+			}
+			else
+			{
+				v->set_loose_recipient(recipient_id, false);
+			}
+			vehicles.append(v);
+		}
+		awaiting_assembly.remove(acnv);
+		assembly_reported.remove(acnv);
+		remove_convoi(acnv);
+		acnv->self_destruct();
 		return;
 	}
 
@@ -1453,6 +1498,8 @@ void depot_t::sell_vehicle(vehicle_t* veh)
 			message.printf(translator::translate("%s was returned to your depot; you paid a refund of %s to %s."),
 				translator::translate(veh->get_desc()->get_name()), price, owner->get_name());
 			welt->get_message()->add_message(message, return_depot->get_pos().get_2d(), message_t::general, PLAYER_FLAG | seller->get_player_nr());
+			owner->append_disposal_record(veh->get_desc(), 1, player_t::disposal_record_t::outcome_refunded,
+				seller->get_player_nr(), cost, get_pos());
 			DBG_MESSAGE("depot_t::sell_vehicle()", "this=%p returns %p to %s", this, veh, seller->get_name());
 			return;
 		}
@@ -1460,6 +1507,7 @@ void depot_t::sell_vehicle(vehicle_t* veh)
 
 	owner->book_new_vehicle(cost, get_pos().get_2d(), wt);
 	owner->book_vehicle_number(-1, wt);
+	owner->append_disposal_record(veh->get_desc(), 1, player_t::disposal_record_t::outcome_scrapped, 0, cost, get_pos());
 	DBG_MESSAGE("depot_t::sell_vehicle()", "this=%p sells %p", this, veh);
 	veh->before_delete();
 	delete veh;
@@ -1837,7 +1885,6 @@ bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
 				potential_convoy_t convoy(vehicle_types);
 				const vehicle_summary_t &vsum = convoy.get_vehicle_summary();
 				const sint32 friction = convoy.get_current_friction();
-				//const double rolling_resistance = convoy.get_resistance_summary().to_double();
 				//const uint32 number_of_vehicles = vehicle_types.get_count();
 				const uint32 max_speed = convoy.calc_max_speed(weight_summary_t(vsum.weight, friction));
 				speed = max_speed;
@@ -2095,12 +2142,25 @@ void depot_t::set_name(const char* value)
 	{
 		dbg->error("void depot_t::set_name(char* value)", "Name too long");
 	}
+	if (strcmp(name, "unnamed") != 0)
+	{
+		welt->get_world_names().remove(name);
+	}
 	strcpy(name, value);
+	if (strcmp(name, "unnamed") != 0)
+	{
+		welt->get_world_names().add(name);
+	}
 
 	depot_frame_t *win = dynamic_cast<depot_frame_t *>(win_get_magic((ptrdiff_t)this));
 	if (win) {
 		win->reset_depot_name();
 	}
+}
+
+const char* depot_t::get_type_name() const
+{
+	return gebaeude_t::get_name();
 }
 
 const char* depot_t::get_name() const
@@ -2562,7 +2622,8 @@ void depot_t::queue_convoy_maintenance(convoihandle_t cnv, const vector_tpl<vehi
 		vehicle_t *v = cnv->get_vehicle(i);
 		if (!v->has_depot_job() && (overhauled.is_contained(v) || maintained.is_contained(v)))
 		{
-			v->set_depot_job(vehicle_t::depot_job_waiting, next_maintenance_queue_index++, v->get_depot_job_duration());
+			const uint8 job_type = overhauled.is_contained(v) ? vehicle_t::depot_job_type_overhaul : vehicle_t::depot_job_type_maintenance;
+			v->set_depot_job(vehicle_t::depot_job_waiting, next_maintenance_queue_index++, v->get_depot_job_duration(), job_type);
 			maintenance_queue.append(v);
 			queued = true;
 		}
@@ -2593,7 +2654,7 @@ void depot_t::queue_pool_vehicle_maintenance(vehicle_t *v, sint64 duration)
 		}
 		return;
 	}
-	v->set_depot_job(vehicle_t::depot_job_waiting, next_maintenance_queue_index++, duration);
+	v->set_depot_job(vehicle_t::depot_job_waiting, next_maintenance_queue_index++, duration, vehicle_t::depot_job_type_maintenance);
 	maintenance_queue.append(v);
 	refresh_depot_queue();
 }

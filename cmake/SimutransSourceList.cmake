@@ -25,6 +25,7 @@ target_sources(simutrans-extended PRIVATE
 	boden/wege/strasse.cc
 	boden/wege/weg.cc
 	convoy.cc
+	physics_probe.cc
 	dataobj/consist_order_t.cc
 	dataobj/crossing_logic.cc
 	dataobj/environment.cc
@@ -154,6 +155,7 @@ target_sources(simutrans-extended PRIVATE
 	gui/curiositylist_stats_t.cc
 	gui/depot_frame.cc
 	gui/depotlist_frame.cc
+	gui/fleet_management_frame.cc
 	gui/display_settings.cc
 	gui/enlarge_map_frame_t.cc
 	gui/extend_edit.cc
@@ -319,6 +321,7 @@ target_sources(simutrans-extended PRIVATE
 	simcity.cc
 	simconvoi.cc
 	simdebug.cc
+	simname.cc
 	simdepot.cc
 	simevent.cc
 	simfab.cc

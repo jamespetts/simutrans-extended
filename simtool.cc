@@ -10399,6 +10399,434 @@ static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedu
  * 'i' : init assingned fare class
  * 'j' : change a single compartment's fare class
  */
+bool tool_fleet_action_t::init(player_t *player)
+{
+	if (default_param == NULL)
+	{
+		return false;
+	}
+
+	// Split the selectors. Every peer parses the same string and evaluates the
+	// selectors over its own world, so the affected objects are identical.
+	char field[13][256];
+	uint8 field_count = 0;
+	const char *cursor = default_param;
+	while (*cursor != 0  &&  field_count < 13)
+	{
+		const char *separator = strchr(cursor, '|');
+		const size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
+		const size_t copied = min(length, sizeof(field[0]) - 1);
+		memcpy(field[field_count], cursor, copied);
+		field[field_count][copied] = 0;
+		field_count++;
+		if (separator == NULL)
+		{
+			break;
+		}
+		cursor = separator + 1;
+	}
+	if (field_count < 2)
+	{
+		return false;
+	}
+
+	const uint8 action = (uint8)atoi(field[0]);
+	const uint8 owner_nr = (uint8)atoi(field[1]);
+	player_t *const owner = welt->get_player(owner_nr);
+	if (owner == NULL  ||  (player != NULL  &&  player != owner))
+	{
+		return false;
+	}
+	const vehicle_desc_t *source = field_count > 2 && field[2][0] != 0 ? vehicle_builder_t::get_info(field[2]) : NULL;
+	const vehicle_desc_t *target = field_count > 3 && field[3][0] != 0 ? vehicle_builder_t::get_info(field[3]) : NULL;
+	const uint16 line_id = field_count > 4 ? (uint16)atoi(field[4]) : 0;
+	koord3d depot_pos = koord3d::invalid;
+	if (field_count > 5  &&  sscanf(field[5], "%i,%i,%i", &depot_pos.x, &depot_pos.y, &depot_pos.z) != 3)
+	{
+		depot_pos = koord3d::invalid;
+	}
+	const uint8 flags = field_count > 6 ? (uint8)atoi(field[6]) : 0;
+	const uint8 timing = field_count > 7 ? (uint8)atoi(field[7]) : replace_data_t::on_maintenance;
+	const uint16 recipient_line = field_count > 8 ? (uint16)atoi(field[8]) : 0;
+	const uint32 convoy_id = field_count > 11 ? (uint32)atoi(field[11]) : 0;
+	// Stock before new is a standing company preference. An action that
+	// explicitly asks for new vehicles overrides the preference.
+	const bool prefer_new_stock = owner->get_fleet_policies().get_count() > 1
+		&& owner->get_fleet_policies()[1].mode != player_t::fleet_policy_t::mode_off
+		&& owner->get_fleet_policies()[1].prefer_new_stock != 0;
+
+	// A fleet policy edit is carried in the tenth field. It changes saved
+	// player state, so it runs here on every peer from the same values.
+	if (action == 11  &&  field_count > 9)
+	{
+		int values[17];
+		const int parsed = sscanf(field[9],
+			"%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i,%i",
+			&values[0], &values[1], &values[2], &values[3], &values[4],
+			&values[5], &values[6], &values[7], &values[8], &values[9],
+			&values[10], &values[11], &values[12], &values[13], &values[14],
+			&values[15], &values[16]);
+		if (parsed == 17  &&  values[0] >= 0  &&  values[0] < player_t::fleet_policy_count
+			&&  owner->get_fleet_policies().get_count() > (uint32)values[0])
+		{
+			player_t::fleet_policy_t &policy = owner->get_fleet_policies()[values[0]];
+			policy.mode = values[1];
+			policy.least_busy_depot = values[2] != 0;
+			policy.prefer_new_stock = values[3] != 0;
+			policy.retirement_type_months_enabled = values[4] != 0;
+			policy.retirement_type_months = values[5];
+			policy.service_maintenance = values[6] != 0;
+			policy.service_overhaul = values[7] != 0;
+			policy.service_any = values[8] != 0;
+			policy.condition_availability = values[9] != 0;
+			policy.availability_threshold = values[10];
+			policy.condition_mileage = values[11] != 0;
+			policy.mileage_threshold = values[12];
+			policy.condition_any = values[13] != 0;
+			policy.retirement_action = values[14];
+			policy.overhaul_option = values[15];
+			policy.automatic_confirmed = values[16] != 0;
+			if (field_count > 10  &&  field[10][0] != 0)
+			{
+				strncpy(policy.target_type_name, field[10], lengthof(policy.target_type_name) - 1);
+				policy.target_type_name[lengthof(policy.target_type_name) - 1] = 0;
+			}
+			else
+			{
+				policy.target_type_name[0] = 0;
+			}
+			owner->append_policy_log(values[0], 1,
+				translator::translate(player_t::fleet_policy_names[values[0]]), translator::translate("Policy updated"));
+		}
+		cbuffer_t message;
+		message.printf(translator::translate("Fleet policy %u updated."), values[0]);
+		welt->get_message()->add_message(message, koord::invalid, message_t::general, PLAYER_FLAG | owner_nr);
+		return false;
+	}
+
+	// A composition substitution carries its ordered target list as names
+	// separated by semicolons. The recipe is built on each peer from the same
+	// names, then applied through the existing Consist replacement command.
+	if (action == 12  &&  field_count > 12  &&  field[12][0] != 0)
+	{
+		vector_tpl<const vehicle_desc_t *> composition;
+		const char *cursor = field[12];
+		while (*cursor != 0)
+		{
+			const char *separator = strchr(cursor, ';');
+			const size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
+			char name[256];
+			const size_t copied = min(length, sizeof(name) - 1);
+			memcpy(name, cursor, copied);
+			name[copied] = 0;
+			if (const vehicle_desc_t *desc = vehicle_builder_t::get_info(name))
+			{
+				composition.append(desc);
+			}
+			if (separator == NULL)
+			{
+				break;
+			}
+			cursor = separator + 1;
+		}
+		uint32 applied = 0;
+		if (!composition.empty())
+		{
+			for (convoihandle_t cnv : welt->convoys())
+			{
+				if (!cnv.is_bound()  ||  cnv->get_owner() != owner  ||  cnv->in_depot()
+					||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id))
+					||  (convoy_id != 0 && cnv.get_id() != convoy_id))
+				{
+					continue;
+				}
+				replace_data_t recipe;
+				for (const vehicle_desc_t *desc : composition)
+				{
+					recipe.add_vehicle(desc);
+				}
+				recipe.set_retain_in_depot((flags & fleet_flag_retain) != 0);
+				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
+				recipe.set_use_home_depot((flags & fleet_flag_home_depot) != 0);
+				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
+				cbuffer_t buf;
+				recipe.sprintf_replace(buf);
+				cnv->call_convoi_tool('R', buf);
+				applied++;
+			}
+		}
+		cbuffer_t message;
+		message.printf(translator::translate("Fleet composition substitution applied to %u Consists."), applied);
+		welt->get_message()->add_message(message, koord::invalid, message_t::general, PLAYER_FLAG | owner_nr);
+		return false;
+	}
+
+	uint32 affected_convoys = 0, affected_vehicles = 0, failures = 0;
+	for (convoihandle_t cnv : welt->convoys())
+	{
+		if (!cnv.is_bound()  ||  cnv->get_owner() != owner
+			||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id))
+			||  (convoy_id != 0 && cnv.get_id() != convoy_id))
+		{
+			continue;
+		}
+		bool contains_source = source == NULL;
+		if (!contains_source)
+		{
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+			{
+				if (cnv->get_vehicle(i)->get_desc() == source)
+				{
+					contains_source = true;
+					break;
+				}
+			}
+		}
+		if (!contains_source)
+		{
+			continue;
+		}
+
+		switch (action)
+		{
+			case 0: // Replace type
+			case 1: // Cascade step
+			case 10: // Upgrade where possible
+			{
+				if (cnv->in_depot())
+				{
+					failures++;
+					break;
+				}
+				replace_data_t recipe;
+				const vehicle_desc_t *upgrade_target = target;
+				if (action == 10  &&  source != NULL  &&  source->get_upgrades_count() > 0)
+				{
+					upgrade_target = source->get_upgrades(0);
+				}
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					const vehicle_desc_t *desc = cnv->get_vehicle(i)->get_desc();
+					if (desc == source  ||  (action == 10 && desc->get_upgrades_count() > 0))
+					{
+						if (upgrade_target != NULL)
+						{
+							recipe.add_vehicle(upgrade_target);
+						}
+					}
+					else
+					{
+						recipe.add_vehicle(desc);
+					}
+				}
+				if (recipe.get_replacing_vehicles()->get_count() == 0)
+				{
+					failures++;
+					break;
+				}
+				recipe.set_retain_in_depot(action == 1 || (flags & 1) != 0);
+				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
+				recipe.set_use_home_depot((flags & 4) != 0);
+				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
+				recipe.set_receiving_depot(action == 1 ? depot_pos : koord3d::invalid);
+				cbuffer_t buf;
+				recipe.sprintf_replace(buf);
+				cnv->call_convoi_tool('R', buf);
+				affected_convoys++;
+				affected_vehicles += cnv->get_vehicle_count();
+				break;
+			}
+			case 2: // Withdraw all
+			case 5: // Retire all
+			{
+				cnv->set_depot_when_empty(true);
+				cnv->set_no_load(true);
+				affected_convoys++;
+				break;
+			}
+			case 3: // Scrap all
+			{
+				if (cnv->in_depot())
+				{
+					failures++;
+					break;
+				}
+				cnv->call_convoi_tool('D', NULL);
+				// The recipe below removes every vehicle of the selected type on
+				// arrival; other vehicles are kept in the new Consist.
+				replace_data_t recipe;
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					if (cnv->get_vehicle(i)->get_desc() != source)
+					{
+						recipe.add_vehicle(cnv->get_vehicle(i)->get_desc());
+					}
+				}
+				cbuffer_t buf;
+				recipe.sprintf_replace(buf);
+				cnv->call_convoi_tool('R', buf);
+				affected_convoys++;
+				break;
+			}
+			case 6: // Release to pool
+			{
+				if (depot_pos == koord3d::invalid)
+				{
+					failures++;
+					break;
+				}
+				cnv->set_release_order(depot_pos, recipient_line);
+				if (!cnv->go_to_depot(true, false, false, true, &depot_pos))
+				{
+					cnv->clear_release_order();
+					failures++;
+					break;
+				}
+				affected_convoys++;
+				break;
+			}
+			case 8: // Overhaul due
+			{
+				bool due = false;
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					due = due || cnv->get_vehicle(i)->is_overhaul_due();
+				}
+				if (!due)
+				{
+					break;
+				}
+				cnv->go_to_depot(true, false, true, true);
+				affected_convoys++;
+				break;
+			}
+			case 9: // Send to depot
+			{
+				cnv->go_to_depot(true, (flags & 4) != 0, false, true);
+				affected_convoys++;
+				break;
+			}
+			default:
+				break;
+		}
+	}
+
+	// Loose stock and depot consist orders are handled once per depot. A plan
+	// row names one Consist and only changes that Consist's replacement recipe.
+	if (convoy_id == 0)
+	{
+	for (depot_t *const dep : depot_t::get_depot_list())
+	{
+		if (dep->get_owner_nr() != owner_nr)
+		{
+			continue;
+		}
+		vector_tpl<vehicle_t *> to_scrap;
+		for (vehicle_t *const v : dep->get_vehicle_list())
+		{
+			if (source != NULL  &&  v->get_desc() != source)
+			{
+				continue;
+			}
+			switch (action)
+			{
+				case 3: // Scrap loose stock immediately
+					to_scrap.append(v);
+					affected_vehicles++;
+					break;
+				case 4: // List loose stock on the second-hand market
+				{
+					bool other_player = false;
+					for (int p = 0; p < MAX_PLAYER_COUNT; p++)
+					{
+						if (p != owner_nr && welt->get_player(p) != NULL)
+						{
+							other_player = true;
+							break;
+						}
+					}
+					if (other_player && welt->get_second_hand_market() != NULL)
+					{
+						welt->get_second_hand_market()->list_vehicle(v, owner, v->calc_sale_value(), dep->get_pos(), second_hand_player, 0);
+						affected_vehicles++;
+					}
+					break;
+				}
+				case 7: // Mothball stored vehicles
+					if (!v->get_is_mothballed())
+					{
+						v->mothball();
+						affected_vehicles++;
+					}
+					break;
+				default:
+					break;
+			}
+		}
+		for (vehicle_t *const v : to_scrap)
+		{
+			dep->sell_vehicle(v);
+		}
+	}
+	}
+
+	// A substitution also changes the specific-type alternatives in the
+	// Depot Consist Orders on the player's lines. Without this step a Consist
+	// re-formed from an order would reintroduce the removed type.
+	if (convoy_id == 0 && (action == 0 || action == 1) && source != NULL)
+	{
+		vector_tpl<linehandle_t> lines;
+		for (const convoihandle_t cnv : welt->convoys())
+		{
+			if (cnv.is_bound()  &&  cnv->get_owner() == owner  &&  cnv->get_line().is_bound()
+				&&  (line_id == 0 || cnv->get_line().get_id() == line_id)
+				&&  !lines.is_contained(cnv->get_line()))
+			{
+				lines.append(cnv->get_line());
+			}
+		}
+		for (const linehandle_t line : lines)
+		{
+			schedule_t *schedule = line->get_schedule();
+			if (schedule == NULL)
+			{
+				continue;
+			}
+			for (schedule_entry_t &entry : schedule->entries)
+			{
+				consist_order_t *order = schedule->get_consist_order_for_edit(entry.unique_entry_id);
+				if (order == NULL)
+				{
+					continue;
+				}
+				for (uint32 slot = 0; slot < order->get_count(); slot++)
+				{
+					consist_order_element_t &element = order->access_order(slot);
+					for (uint32 a = element.get_count(); a-- > 0;)
+					{
+						vehicle_description_element &description = element.access_vehicle_description(a);
+						if (description.specific_vehicle == source)
+						{
+							if (target != NULL && element.append_vehicle(target))
+							{
+								affected_vehicles++;
+							}
+							element.remove_vehicle_description_at(a);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	cbuffer_t message;
+	message.printf(translator::translate("Fleet action: %u Consists and %u vehicles affected; %u skipped."),
+		affected_convoys, affected_vehicles, failures);
+	welt->get_message()->add_message(message, koord::invalid, message_t::general,
+		PLAYER_FLAG | owner_nr);
+	return false;
+}
+
 bool tool_change_convoi_t::init( player_t *player )
 {
 	char tool=0;
@@ -11629,6 +12057,8 @@ bool tool_change_depot_t::init( player_t *player )
 				player->book_vehicle_number(1, desc->get_waytype());
 				seller->book_new_vehicle(sale_price, depot->get_pos().get_2d(), desc->get_waytype());
 				seller->book_vehicle_number(-1, desc->get_waytype());
+				seller->append_disposal_record(desc, 1, player_t::disposal_record_t::outcome_sold,
+					player->get_player_nr(), sale_price, origin_depot);
 				if (delivery_cost > 0)
 				{
 					player->book_running_costs(-delivery_cost, desc->get_waytype());

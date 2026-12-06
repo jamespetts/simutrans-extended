@@ -81,6 +81,7 @@
 #include "vehicle_class_manager.h"
 #include "player_ranking_frame.h"
 #include "prices_frame.h"
+#include "fleet_management_frame.h"
 #include "loan_frame.h"
 
 #include "../simversion.h"
@@ -727,6 +728,9 @@ void rdwr_all_win(loadsave_t *file)
 						}
 						else if (id >= magic_depotlist && id < magic_depotlist + MAX_PLAYER_COUNT) {
 							w = new depotlist_frame_t(wl->get_player(id - magic_depotlist));
+						}
+						else if (id >= magic_fleet_management && id < magic_fleet_management_end) {
+							w = new fleet_management_frame_t(wl->get_player(id - magic_fleet_management));
 						}
 						else if( id>=magic_convoi_info && id < magic_convoi_info+0x10000) {
 							w = new convoi_info_t();

@@ -17,6 +17,7 @@
 #include "../dataobj/translator.h"
 
 #include "../descriptor/skin_desc.h"
+#include "../descriptor/building_desc.h"
 #include "../boden/wege/maglev.h"
 #include "../boden/wege/monorail.h"
 #include "../boden/wege/narrowgauge.h"
@@ -63,7 +64,7 @@ bool depotlist_frame_t::is_available_wt(waytype_t wt)
 depotlist_stats_t::depotlist_stats_t(depot_t *d)
 {
 	this->depot = d;
-	set_table_layout(7,1);
+	set_table_layout(8,1);
 	new_component<gui_margin_t>(0);
 	const waytype_t wt = d->get_wegtyp();
 
@@ -90,6 +91,11 @@ depotlist_stats_t::depotlist_stats_t(depot_t *d)
 	lb_vh_count.init(SYSCOL_TEXT, gui_label_t::right);
 	lb_vh_count.set_fixed_width(proportional_string_width(translator::translate("%d vehicles")));
 	add_component(&lb_vh_count);
+
+	lb_maintenance.init(SYSCOL_TEXT, gui_label_t::right);
+	lb_maintenance.set_fixed_width(proportional_string_width("888/888"));
+	lb_maintenance.set_tooltip(translator::translate("Waiting maintenance jobs against depot capacity"));
+	add_component(&lb_maintenance);
 
 	add_table(2,1)->set_spacing(scr_size(0,0));
 	{
@@ -151,6 +157,23 @@ void depotlist_stats_t::update_label()
 		lb_vh_count.buf().printf( translator::translate( "%d vehicles" ), vhls );
 	}
 	lb_vh_count.update();
+
+	const uint32 waiting = depot->get_maintenance_queue().get_count();
+	const uint32 capacity = max(1, (int)depot->get_tile()->get_desc()->get_max_vehicles_under_maintenance());
+	lb_maintenance.buf().printf("%u/%u", waiting, capacity);
+	lb_maintenance.init(waiting > capacity ? COL_DANGER : SYSCOL_TEXT, gui_label_t::right);
+	lb_maintenance.update();
+	if (waiting > capacity)
+	{
+		maintenance_tooltip.clear();
+		maintenance_tooltip.printf(translator::translate("%s has %u waiting maintenance jobs, more than its capacity of %u."),
+			depot->get_name(), waiting, capacity);
+		lb_maintenance.set_tooltip(maintenance_tooltip.get_str());
+	}
+	else
+	{
+		lb_maintenance.set_tooltip(translator::translate("Waiting maintenance jobs against depot capacity"));
+	}
 }
 
 

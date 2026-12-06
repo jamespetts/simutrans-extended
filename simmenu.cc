@@ -178,6 +178,7 @@ const char *tool_t::id_to_string(uint16 id)
 		CASE_TO_STRING(TOOL_CONVOY_LOADINGBAR);
 		CASE_TO_STRING(TOOL_SHOW_FACTORY_STORAGE);
 		CASE_TO_STRING(TOOL_REASSIGN_SIGNAL_INTERNAL);
+		CASE_TO_STRING(TOOL_FLEET_ACTION);
 		}
 	}
 	else if (id & DIALOG_TOOL) {
@@ -222,6 +223,7 @@ const char *tool_t::id_to_string(uint16 id)
 		CASE_TO_STRING(DIALOG_LIST_SIGNALBOX);
 		CASE_TO_STRING(DIALOG_PLAYER_RANKING);
 		CASE_TO_STRING(DIALOG_PRICES);
+		CASE_TO_STRING(DIALOG_FLEET_MANAGEMENT);
 		}
 	}
 
@@ -361,6 +363,7 @@ tool_t *create_simple_tool(int toolnr)
 		case TOOL_RECOLOUR_TOOL:		tool = new tool_recolour_t(); break;
 		case TOOL_ACCESS_TOOL:          tool = new tool_access_t(); break;
 		case TOOL_REASSIGN_SIGNAL_INTERNAL: tool = new tool_reassign_signal_internal_t(); break;
+		case TOOL_FLEET_ACTION: tool = new tool_fleet_action_t(); break;
 		case UNUSED_WKZ_PWDHASH_TOOL:
 			dbg->warning("create_simple_tool()","deprecated tool [%i] requested", toolnr);
 			return NULL;
@@ -391,6 +394,7 @@ tool_t *create_dialog_tool(int toolnr)
 		case DIALOG_PLAYERCOLOR:     tool = new dialog_playercolor_t();     break;
 		case DIALOG_PLAYER_RANKING:  tool = new dialog_player_ranking_t();  break;
 		case DIALOG_PRICES:          tool = new dialog_prices_t();          break;
+		case DIALOG_FLEET_MANAGEMENT: tool = new dialog_fleet_management_t(); break;
 		case DIALOG_JUMP:            tool = new dialog_jump_t();            break;
 		case DIALOG_LOAD:            tool = new dialog_load_t();            break;
 		case DIALOG_SAVE:            tool = new dialog_save_t();            break;

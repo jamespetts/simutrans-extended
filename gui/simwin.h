@@ -145,7 +145,11 @@ enum magic_numbers {
 	magic_halt_route_detail, // not saved; base for the halt/destination pair
 	magic_loan_frame,
 	magic_depot_stock, // added to the depot's address so each depot has one
-	magic_max
+	// One Fleet Management window per player. Appended so that the saved
+	// numeric values of every earlier magic number stay unchanged.
+	magic_fleet_management,
+	magic_fleet_management_end = magic_fleet_management + MAX_PLAYER_COUNT,
+	magic_max = magic_fleet_management_end
 };
 
 // Holding time for auto-closing windows

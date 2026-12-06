@@ -1021,6 +1021,14 @@ void replace_frame_t::rdwr(loadsave_t *file)
 		update_data();
 	}
 
+	// The window is a loader for the record only. It is no longer an authoring
+	// surface, so it closes after the saved state has been consumed.
+	if (file->is_loading()  &&  (cnv.is_bound() || target_line.is_bound()))
+	{
+		destroy_win(this);
+		return;
+	}
+
 	// convoy vanished
 	if (!cnv.is_bound() && !target_line.is_bound()) {
 		if(!cnv.is_bound())         dbg->error("replace_frame_t::rdwr()", "Could not restore replace window of convoy(%d)", cnv.get_id());

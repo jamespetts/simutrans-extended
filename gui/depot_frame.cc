@@ -1155,6 +1155,11 @@ void depot_frame_t::init_table()
 	set_margin(scr_size(0,0), scr_size(0,0));
 
 	add_table(1,0)->set_margin(scr_size(D_MARGIN_LEFT, D_MARGIN_TOP), scr_size(D_MARGIN_RIGHT, 0));
+		add_table(1,1)->set_spacing(scr_size(0, D_V_SPACE));
+		{
+			new_component<gui_label_t>(translator::translate(depot->get_type_name()), SYSCOL_TEXT_STRONG);
+		}
+		end_table();
 		add_table(4,1);
 		{
 			name_input.set_text(name, sizeof(name));
@@ -1324,6 +1329,26 @@ static void get_line_list(const depot_t* depot, vector_tpl<linehandle_t>* lines)
 */
 void depot_frame_t::update_data()
 {
+	bool has_stock = !depot->get_vehicle_list().empty()
+		|| !depot->get_maintenance_queue().empty()
+		|| depot->convoi_count() > 0
+		|| !depot->get_under_maintenance().empty();
+	if (welt->get_second_hand_market() != NULL)
+	{
+		for (second_hand_listing_t *const listing : welt->get_second_hand_market()->get_listings())
+		{
+			if (listing->origin_depot == depot->get_pos())
+			{
+				has_stock = true;
+				break;
+			}
+		}
+	}
+	bt_stock.enable(has_stock);
+	bt_stock.set_tooltip(has_stock
+		? translator::translate("Show the loose vehicles and the maintenance queue in this depot")
+		: translator::translate("This depot has no loose vehicles, jobs, Consists or listings to show"));
+
 	cbuffer_t &txt_convois = lb_convois.buf();
 	switch(depot->convoi_count()) {
 		case 0: {

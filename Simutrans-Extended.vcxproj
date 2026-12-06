@@ -2445,6 +2445,7 @@
     <ClCompile Include="gui\convoi_frame.cc" />
     <ClCompile Include="gui\convoi_info_t.cc" />
     <ClCompile Include="convoy.cc" />
+    <ClCompile Include="physics_probe.cc" />
     <ClCompile Include="dataobj\crossing_logic.cc" />
     <ClCompile Include="descriptor\reader\crossing_reader.cc" />
     <ClCompile Include="gui\curiosity_edit.cc" />
@@ -2452,6 +2453,7 @@
     <ClCompile Include="gui\curiositylist_stats_t.cc" />
     <ClCompile Include="gui\depot_frame.cc" />
     <ClCompile Include="gui\depotlist_frame.cc" />
+    <ClCompile Include="gui\fleet_management_frame.cc" />
     <ClCompile Include="gui\enlarge_map_frame_t.cc" />
     <ClCompile Include="gui\extend_edit.cc" />
     <ClCompile Include="gui\fabrik_info.cc" />
@@ -2581,6 +2583,7 @@
     <ClCompile Include="simcity.cc" />
     <ClCompile Include="simconvoi.cc" />
     <ClCompile Include="simdebug.cc" />
+    <ClCompile Include="simname.cc" />
     <ClCompile Include="simdepot.cc" />
     <ClCompile Include="simevent.cc">
       <ObjectFileName Condition="'$(Configuration)|$(Platform)'=='Debug (SDL 2)|Win32'">$(IntDir)%(Filename)1.obj</ObjectFileName>
@@ -2927,6 +2930,7 @@
     <ClInclude Include="gui\convoi_info_t.h" />
     <ClInclude Include="convoihandle_t.h" />
     <ClInclude Include="convoy.h" />
+    <ClInclude Include="physics_probe.h" />
     <ClInclude Include="dataobj\crossing_logic.h" />
     <ClInclude Include="descriptor\reader\crossing_reader.h" />
     <ClInclude Include="descriptor\writer\crossing_writer.h" />
@@ -2936,6 +2940,7 @@
     <ClInclude Include="tpl\debug_helper.h" />
     <ClInclude Include="gui\depot_frame.h" />
     <ClInclude Include="gui\depotlist_frame.h" />
+    <ClInclude Include="gui\fleet_management_frame.h" />
     <ClInclude Include="utils\csv.h" />
     <ClInclude Include="utils\dr_rdgif.h" />
     <ClInclude Include="utils\dr_rdppm.h" />
@@ -3119,6 +3124,7 @@
     <ClInclude Include="simconst.h" />
     <ClInclude Include="simconvoi.h" />
     <ClInclude Include="simdebug.h" />
+    <ClInclude Include="simname.h" />
     <ClInclude Include="simdepot.h" />
     <ClInclude Include="simdings.h" />
     <ClInclude Include="simevent.h" />

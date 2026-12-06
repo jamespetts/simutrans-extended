@@ -26,6 +26,7 @@
  * Replace frame, makes convoys be marked for replacing.
  */
 class replace_frame_t : public gui_frame_t,
+                        public gui_convoy_assembler_host_t,
                         public action_listener_t
 {
 private:
@@ -130,11 +131,11 @@ public:
 	/**
 	 * Update texts, image lists and buttons according to the current state.
 	 */
-	void update_data();
+	void update_data() OVERRIDE;
 
 	// for vehicle filter
 	// Returns the traction types bits of depots of this waytype owned by the player
-	uint16 get_traction_types() const { return traction_types; }
+	uint16 get_traction_types() const OVERRIDE { return traction_types; }
 
 	/**
 	 * Set the window size
@@ -153,9 +154,9 @@ public:
 
 	bool action_triggered( gui_action_creator_t *comp, value_t extra) OVERRIDE;
 
-	const convoihandle_t get_convoy() const { return cnv; }
+	convoihandle_t get_convoy() const OVERRIDE { return cnv; }
 
-	uint8 get_player_nr() const;
+	uint8 get_player_nr() const OVERRIDE;
 
 	virtual ~replace_frame_t();
 

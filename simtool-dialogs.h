@@ -52,6 +52,7 @@
 #include "gui/signalboxlist_frame.h"
 #include "gui/player_ranking_frame.h"
 #include "gui/prices_frame.h"
+#include "gui/fleet_management_frame.h"
 
 #include "obj/baum.h"
 
@@ -119,6 +120,22 @@ public:
 		return false;
 	}
 	bool exit(player_t* const player) OVERRIDE{ destroy_win(win_get_magic(magic_line_management_t + player->get_player_nr())); return false; }
+	bool is_init_keeps_game_state() const OVERRIDE{ return true; }
+	bool is_work_keeps_game_state() const OVERRIDE{ return true; }
+};
+
+// Open the Fleet Management window. The shortcut is named in the tooltip
+// because tooltips on this branch are not given the tool's key automatically.
+class dialog_fleet_management_t : public tool_t {
+public:
+	dialog_fleet_management_t() : tool_t(DIALOG_FLEET_MANAGEMENT | DIALOG_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE{ return translator::translate("Fleet Management (N)"); }
+	bool is_selected() const OVERRIDE{ return win_get_magic(magic_fleet_management + welt->get_active_player_nr()); }
+	bool init(player_t* player) OVERRIDE{
+		create_win(new fleet_management_frame_t(player), w_info, magic_fleet_management + player->get_player_nr());
+		return false;
+	}
+	bool exit(player_t* const player) OVERRIDE{ destroy_win(win_get_magic(magic_fleet_management + player->get_player_nr())); return false; }
 	bool is_init_keeps_game_state() const OVERRIDE{ return true; }
 	bool is_work_keeps_game_state() const OVERRIDE{ return true; }
 };

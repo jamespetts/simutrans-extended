@@ -8,6 +8,7 @@
 
 
 #include "../simconvoi.h"
+#include "../dataobj/koord3d.h"
 #include "../tpl/vector_tpl.h"
 
 class vehicle_t;
@@ -80,8 +81,15 @@ private:
 
 	bool clearing = false;
 
+	// Where retained vehicles are delivered for the next Cascade step. The
+	// field belongs to the recipe, not to each vehicle.
+	koord3d receiving_depot = koord3d::invalid;
+
 public:
 	sint16 get_number_of_convoys() const { return number_of_convoys; }
+
+	const koord3d& get_receiving_depot() const { return receiving_depot; }
+	void set_receiving_depot(const koord3d &value) { receiving_depot = value; }
 
 	bool get_autostart() const { return autostart; }
 	void set_autostart(bool new_autostart) { autostart=new_autostart; }
