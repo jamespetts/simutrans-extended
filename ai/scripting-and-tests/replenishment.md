@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree, 2026-11-30
+verified: ex-15 @ b88836780b plus working tree, 2026-12-02 (conditional depot entries as replenishment points; schedule guard acceptance)
 ---
 # Replenishment scripting and tests
 
@@ -17,9 +17,9 @@ and `simutrans/script/script_base.nut` (`vehicle_slot_x`). Parent:
 The vocabulary used here is defined in the Terms section of
 [ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#terms):
 **Convoy**, **Range**, **Remaining range**, **Limiting remaining range**,
-**Limiting replenishment time**, **Replenishment**, **Replenishment point**,
-**Replenishment facility**, **Automatic range stop**, **Forced range stop**,
-**Schedule polyline** and **Expanded Sequence**.
+**Limiting replenishment time**, **Replenishment**, **Conditional depot entry**,
+**Replenishment point**, **Replenishment facility**, **Automatic range stop**,
+**Forced range stop**, **Schedule polyline** and **Expanded Sequence**.
 
 A **runtime case** is one scenario directory under
 `tests/pending-runtime/replenishment-cases/`. The shared harness builds the
@@ -31,9 +31,10 @@ fixture, observes the running simulation once per sync step through
 
 The active Squirrel suite (`tests/all_tests.nut`) contains one replenishment
 test: `test_schedule_replenishment_range_guard` in
-`tests/tests/test_schedule.nut`. It commits a convoy schedule with no
-replenishment point and asserts that the schedule is refused for a non-zero
-range and accepted for a zero range. It does not run a convoy.
+`tests/tests/test_schedule.nut`. It asserts that a schedule with no
+replenishment point is refused for a non-zero range and accepted for a zero
+range, and that a conditional depot entry is accepted as a replenishment point
+for a range that covers the depot-to-depot loop. It does not run a convoy.
 
 The runtime behaviour needs a moving convoy, so it lives in the separate
 pending-runtime fixture. That fixture is not part of the active suite and no CI
@@ -96,9 +97,12 @@ window closes when the case ends; a POSIX `kill` alone does not close it.
 
 ## Not covered
 
-The fixture does not cover mixed-range consists, facility failure, out-of-range
-recovery, depot replenishment timing, replacement on replenishment, save/reload
-or two-process determinism. Depot storage replenishment timing is implemented
-but has no runtime case; replacement on replenishment has no trigger code yet.
+The fixture does not cover mixed-range consists, per-mode counters, the
+electrified-way recharge of battery and fuel cell modes, facility failure,
+out-of-range recovery, depot replenishment timing, the conditional depot
+replenishment decision, replacement on replenishment, save/reload or two-process
+determinism. Depot storage replenishment timing and the conditional depot
+replenishment decision are implemented but have no runtime case; replacement on
+replenishment has no trigger code yet.
 The remaining implementation work is listed in
 [ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#implementation-plan).

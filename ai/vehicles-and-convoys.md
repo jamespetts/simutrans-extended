@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree)
 ---
 # Vehicles, consists & convoys
 
@@ -23,7 +23,8 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 
 ## Mirrored schedules and skipped depots (ex-15)
 
-- `convoi_t::advance_schedule` skips `conditional_skip` entries (a depot is skipped unless `is_maintenance_needed()`).
+- `convoi_t::advance_schedule` skips `conditional_skip` entries. A depot entry is taken when the
+  convoy needs maintenance or range replenishment.
 - `convoi_t::turn_at_skipped_depot()` (top of `hat_gehalten`) handles skipped depots at the **start or end of a
   mirrored schedule only**: if all entries up to the turning point are skipped depots, it sets `reverse_schedule` to
   the post-turn direction, so the current stop acts as the schedule end and is served once. It needs 3+ entries and
@@ -33,8 +34,9 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 
 ## Depot maintenance visits (ex-15)
 
-- A scheduled depot entry with `conditional_skip` is visited only when `is_maintenance_needed()`
-  (`convoi_t::advance_schedule`); `enter_depot` converts the flag into `maintain_or_overhaul`.
+- A scheduled depot entry with `conditional_skip` is visited when the convoy needs maintenance or
+  range replenishment (`convoi_t::advance_schedule`); `enter_depot` converts the flag into
+  `maintain_or_overhaul`.
 - Urgently overdue convoys set no_load and divert to a depot via `emergency_go_to_depot(false, true)`
   at the first stop after the threshold (`convoi_t::step`); see
   [ex-15 economy registry](ex-15/economy-and-vehicles.md).
@@ -50,8 +52,10 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   modes in priority order. The scalar `engine_type`, `power`, `tractive_effort`,
   `gear`, `topspeed`, `range`, `fuel_per_km`, `calibration_speed` and
   `cut_off_speed` fields hold mode 0; the per-mode getters take a mode index.
-  `get_range()` returns the range of the first consumable mode (the first
-  non-electric powered mode), and `get_traction_type()` ORs the powered modes.
+  `get_range()` returns the sum of the ranges of the consumable modes (the powered
+  non-electric modes), with zero meaning unlimited, and `get_traction_type()` ORs the
+  powered modes. `is_consumable_traction_mode(mode)` and
+  `get_mode_replenish_method(mode)` describe one mode.
 - `convoi_t::select_traction_mode_for_way` selects the consist's active mode
   before the leading vehicle checks the next tile. The priority is electric,
   battery, fuel cell, hydrogen, diesel, petrol, bio, turbine, steam, sail. A mode
@@ -79,18 +83,32 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   `vehicle_desc_t::get_recharge_from_electrified_way()` is the per-vehicle switch for
   that method. Every other mode refills at a replenishment point or depot.
 - `vehicle_t::calc_fuel_consumption` charges the active mode for the distance
-  travelled since the previous update. It uses the current speed, the mode's
-  `fuel_per_km`, `calibration_speed` and `cut_off_speed`, the convoy's current
-  `weight_summary_t` (vehicle and cargo weight plus the per-vehicle friction terms
-  from `vehicle_t::get_frictionfactor()`) and the effective target speed returned
-  by `convoy_t::calc_effective_target_speed`: the requested speed capped by the
-  lower of the way's maximum speed and the convoy's vehicle speed limit. The charge
-  is calculated in thousandths of the unit in which the mode's `fuel_per_km` is
-  measured and rounded once to the nearest thousandth; whole units accumulate in
+  actually travelled. The charge follows the one force as specified in
+  [ex-15/fuel-consumption-model](ex-15/fuel-consumption-model.md):
+  `convoy_t::calc_move` stores one `convoy_t::fuel_step_t` for the movement
+  step, holding the one resistance force, the work `dW = dKE + R * dx`, distance,
+  duration and midpoint speed. Each vehicle that supports the active mode
+  receives its share of the work, multiplied by the mode's specific
+  consumption, less its `regen_braking_percent` share of negative work. A
+  non-zero `fuel_per_kwh` is per engine or motor output kWh, so the rail work is
+  divided by `gear * power_output_ratio`; a zero `fuel_per_kwh` with a non-zero
+  `fuel_per_km` derives the specific consumption through the same force at the
+  reference condition. The auxiliary is a separate per-time charge from
+  `aux_fuel_per_hour`, not part of the work term. The whole charge is prorated by the
+  vehicle's actual distance over the step distance, without a cap, so a frame
+  that rounds its step count down and a later frame that drives the carried
+  remainder together charge the work once. Whole units accumulate in
   `fuel_used_this_trip`, while `vehicle_t::fuel_remainder_milli[]` keeps one
-  fractional remainder per mode across movement updates, calls to
-  `vehicle_t::book_fuel_consumption` and mode switches.
-  `vehicle_t::book_fuel_consumption` converts the accumulated whole units to money.
+  signed accumulator per mode across movement updates, calls to
+  `vehicle_t::book_fuel_consumption` and mode switches; a negative value is a
+  regenerative credit that offsets later frames.
+  `vehicle_t::book_fuel_consumption` converts the accumulated whole units to money
+  and books the net fuel cost to `ATV_FUEL_COST` and the fuel duty to
+  `ATV_FUEL_DUTY`. `vehicle_desc_t::get_reference_fuel_per_km` supplies the
+  cruise figure used by delivery cost, consist orders and the vehicle windows;
+  a land vehicle with the work-based charge has no stored `fuel_per_km`, so the
+  figure is derived from `fuel_per_kwh`, the force law, the reference mass and the transmission
+  (`gear * power_output_ratio`), so the displayed figure uses the engine or motor output boundary.
   `convoi_t::get_power_summary`, `convoi_t::get_force_summary` and
   `vehicle_summary_t::add_vehicle` use the active mode; a vehicle that does not
   support it contributes no power, tractive effort or fuel.
@@ -98,7 +116,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   per-mode counters, so an electric, battery and diesel vehicle can cross a
   non-electrified gap up to the battery range plus the diesel range.
 - `gui_vehicle_spec_t` shows the per-mode table; see [gui](gui.md). The pak keys
-  and extended version 15 and 16 tails are in [data-and-pak](data-and-pak.md). The
+  and the extended version 15 to 18 tails are in [data-and-pak](data-and-pak.md). The
   design record is [bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Depot storage & convoy teardown [CODE ex-15 @ 343b6b9cb]
@@ -158,7 +176,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 - Depots (simdepot; depot GUI → [gui](gui.md)).
 - Vehicle physics hooks: braking/acceleration (Extended-specific — verify scope) [PRIOR → verify].
 - Descriptors & makeobj side → [data-and-pak](data-and-pak.md).
-- Multi-traction vehicles and per-mode performance, range and fuel: [bimode-vehicles](ex-15/bimode-vehicles.md) (implemented; independent range counters for a vehicle with two consumable modes remain).
+- Multi-traction vehicles and per-mode performance, range and fuel: [bimode-vehicles](ex-15/bimode-vehicles.md).
 - Load/save coupling → [savegame-versioning](savegame-versioning.md).
 
 ## Performance hotspots
@@ -169,15 +187,16 @@ Measured on the gargantuan fixture (method and full inventory: [performance](per
   18.9% incl / 8.3% self; `vehicle_base_t::do_drive` 10.0% incl; `convoy_t::calc_move` 6.1% incl;
   `calc_min_braking_distance` 3.0% incl; the sync-safe fixed-point `float32e8_t` operators ~7%
   self combined.
-- ex-15 fuel path (canonical 120 s capture, `Profile (server)|x64`):
-  `vehicle_t::calc_fuel_consumption` is 2.26% inclusive. It runs for every powered vehicle each
-  time the vehicle moves to the next tile and asks `convoi_t::calc_max_physical_speed` for the
-  convoy-level maximum physical speed; that method caches the result for the current
-  `weight_summary_t`. `convoi_t::calc_acceleration` is the largest convoy cost at 10.1%
-  inclusive. `vehicle_desc_t::get_air_resistance()` substitutes the waytype default for a stored
-  zero, and `convoi_t::update_adverse_summary()` uses the front vehicle's drag coefficient when
-  no vehicle is flagged leading, so `adverse.cf` is never zero for a convoy with vehicles
-  [EXECUTION-VERIFIED:2026-11-24 ex-15 @ 1ddc256].
+- ex-15 legacy fuel path (canonical 120 s capture, `Profile (server)|x64`):
+  `vehicle_t::calc_fuel_consumption` is 2.26% inclusive. The legacy branch runs for every powered
+  vehicle each time the vehicle moves to the next tile and asks `convoi_t::calc_max_physical_speed`
+  for the convoy-level maximum physical speed; that method caches the result for the current
+  `weight_summary_t`. The work-based branch, selected by a non-zero `fuel_per_kwh`, does not ask
+  that method; a canonical measurement of it is not yet recorded. `convoi_t::calc_acceleration`
+  is the largest convoy cost at 10.1% inclusive. `vehicle_desc_t::get_air_resistance()`
+  substitutes the waytype default for a stored zero, and `convoi_t::update_adverse_summary()` uses
+  the front vehicle's drag coefficient when no vehicle is flagged leading, so `adverse.cf` is
+  never zero for a convoy with vehicles [EXECUTION-VERIFIED:2026-11-24 ex-15 @ 1ddc256].
 - Loading a large save triggers a mass reroute wave in the first steps.
 
 ## Open questions

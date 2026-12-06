@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: none
+verified: ex-15 @ 95dcd9caa5 plus working-tree one-force fuel/physics status and revision 34 (2026-12-04)
 ---
 
 # Introduciton
@@ -52,8 +52,9 @@ This mechanism means that players should be freed from the need to ensure that t
 
 This regular call to a depot will then make overhauls, replacements and upgrades much easier, as these can simply be performed on the convoy's next routine visit to the depot rather than (as is currently the case for replacements) convoys going to the depot all at once, which players report can cause considerable disruption and be difficult to manage.
 
-Implemented on ex-15 as a conditionally skipped depot entry: the entry is skipped unless
-`convoi_t::is_maintenance_needed()` is true. See [ex-15/depot-maintenance](ex-15/depot-maintenance.md).
+Implemented on ex-15 as a conditionally skipped depot entry: the entry is taken when the
+convoy needs maintenance or range replenishment. See
+[ex-15/depot-maintenance](ex-15/depot-maintenance.md).
 
 ## Variation of costs and revenues over time [*B] <15>
 
@@ -73,9 +74,10 @@ service. The pakset object needs an ordered list of traction modes, each with it
 performance, range, fuel rate and mode-specific way constraints, and the consist needs to
 select a mode in priority order (electric, then battery, then the remaining modes). The
 depot specification must show every mode without widening the window or adding an unwanted
-scrollbar. The descriptor, extended version 15 format, runtime selection, battery recharge,
-depot specification and the Class 73/74/800/801 objects are implemented; the Class 93/99
-trimode work and a moving-convoy runtime test remain. Design and current status:
+scrollbar. The descriptor, extended versions 15 and 16, runtime selection, per-mode
+replenishment counters, the `recharge_from_electrified_way` flag, depot specification and
+the Class 73/74/800/801 objects are implemented. The Class 93/99 pakset objects and a
+moving-convoy runtime test remain. Design and current status:
 [bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Vehicle replacer enhancements <15>
@@ -315,3 +317,28 @@ This is a set of accessibility and first-run improvements. It does not change th
 Currently, it is only possible to specify power and tractive effort in units of kilowatts or kilonewtons. This is problematic for very low powered vehicles (e.g., bicycles, horses), as it is not possible to set realistic values for power. Internally, the physics engine can cope with fractional values of power and tractive effort, and it is possible to work around this to some extent for power by using "gear", but this is not effective for tractive effort.
 
 It would thus be useful to be able to specify power and tractive effort as decimals of up to two decimal places (in the same way that weight can now be specified as a decimal). This should be relatively straightforward to implement, but does require some work in altering the memory structures to accommodate it.
+
+## Whole-consist fuel estimate in the vehicle windows
+
+The work-based fuel charge (the one-force, one-work charge described in
+[ex-15/fuel-consumption-model](ex-15/fuel-consumption-model.md)) is implemented, including the
+per-mode fuel mass and the time-based auxiliary, but the convoy assembler and the consist details
+window still show one vehicle's `vehicle_desc_t::get_reference_fuel_per_km()` figure instead of an
+estimate for the assembled consist (the coupled formation represented by `convoi_t`; see
+[glossary](glossary.md)). The charge itself already uses the whole consist; this is a
+presentation-only gap.
+
+A future session should add one shared helper that computes, for the actually selected vehicles at
+the consist's maximum speed (`vehicle_summary_t::max_speed`):
+
+- the consist gross mass and the one resistance force from `convoy_t::calc_resistance_force`;
+- each vehicle that supports the active traction mode and its share of the consist's tractive force;
+- each vehicle's specific fuel consumption, `regen_braking_percent` term and `aux_fuel_per_hour` rate;
+- the total fuel per kilometre and its money cost through `vehicle_desc_t::get_fuel_cost_per_unit()`.
+
+The helper should be used by `gui/components/gui_convoy_assembler.cc` and `gui/convoi_detail_t.cc`
+in place of their per-vehicle reference rows. It must use the same deterministic force law and unit
+conventions as `convoy_t::calc_move()` and `vehicle_t::calc_fuel_consumption()`, and must not
+introduce a separate target-speed approximation or call `convoi_t::calc_max_physical_speed()`.
+
+Acceptance: a one-vehicle consist shows that vehicle's reference figure; a multi-vehicle consist accounts for every vehicle's mass, drag, tractive share and auxiliary rate; both windows show the same total at the same speed; the displayed unit is the active mode's fuel unit.

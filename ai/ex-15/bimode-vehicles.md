@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -199,14 +199,24 @@ calibration_speed=225, 160, 200
   that engine type, or the primary top speed when the vehicle does not support it.
   `convoi_t::update_vehicle_summary` passes the active engine type. The consist maximum
   speed follows the selected mode's top speed.
+- The consist details Performance tab has a **Traction mode** selector listing the
+  engine types available in the consist. It defaults to the active Traction Mode. The
+  selected mode supplies the theoretical empty-load and full-load acceleration curves, the
+  maximum-speed reference line, and the acceleration time and distance labels. The actual
+  acceleration curve and starting acceleration use the live consist and its current mode.
+  `potential_convoy_t` takes the engine type in its constructor so the comparison curves
+  and labels use the same mode.
 - `vehicle_t::calc_speed_limit` uses the active mode for the way's electrified speed
   limit. The electrification checks in `rail_vehicle_t::check_next_tile`,
   `road_vehicle_t::check_next_tile` and `simconvoi.cc` use `needs_electrification()` for
   route feasibility and `is_using_electric_power()` for speed limits and tolls; each call
   site is audited because the current code uses `convoi_t::is_electric` for both
   questions.
-- `vehicle_t::make_smoke` suppresses the descriptor's smoke while the active mode is
-  electric. `vehicle_t::check_way_constraints` uses
+- `vehicle_t::make_smoke` calls `vehicle_desc_t::produces_exhaust()` on the active
+  Traction Mode and suppresses the descriptor's smoke for every Traction Type that does
+  not burn fuel in the vehicle: electric, battery, fuel cell, hydrogen and sail. Steam,
+  diesel, bio, petrol and turbine traction emit the descriptor's smoke.
+  `vehicle_t::check_way_constraints` uses
   `desc->get_way_constraints(active_mode)`.
   `convoi_t::check_way_constraints_of_all_vehicles` uses the active-mode constraints of
   every supporting vehicle and the General Way Constraints of every other vehicle. The
@@ -250,17 +260,22 @@ calibration_speed=225, 160, 200
 - `convoi_t::calc_min_range()` uses the combined `vehicle_desc_t::get_range()` and
   `convoi_t::get_min_remaining_range()` uses `vehicle_t::get_remaining_range()`, so a
   non-electrified gap is coverable by the sum of a vehicle's consumable ranges.
-- `vehicle_t::calc_fuel_consumption(steps)` uses the active mode's `fuel_per_km`,
-  `calibration_speed` and `cut_off_speed`, the convoy's current `weight_summary_t`
-  and the effective target speed returned by `convoy_t::calc_effective_target_speed`
-  (the same cap used by `convoy_t::calc_move`). It keeps a
-  separate fractional remainder for each mode in
+- `vehicle_t::calc_fuel_consumption(steps)` charges the active mode. A mode with a
+  non-zero `fuel_per_kwh` uses the work-based charge in
+  [fuel consumption model](fuel-consumption-model.md); a mode with zero uses the legacy
+  `fuel_per_km`, `calibration_speed` and `cut_off_speed` charge. The work-based charge
+  uses the `convoy_t::fuel_step_t` that `convoy_t::calc_move` stores for the movement
+  step, the active mode's `fuel_per_kwh`, `aux_fuel_per_hour` and
+  `regen_braking_percent`, and the vehicle's share of the consist's tractive force.
+  It keeps a separate signed accumulator for each mode in
   `vehicle_t::fuel_remainder_milli[]`, measured in thousandths of the unit in
-  which that mode's `fuel_per_km` is measured, so a mode switch never converts one
-  mode's remainder into another's unit. `vehicle_t::book_fuel_consumption()` uses
-  the active mode's `get_fuel_cost_per_unit(mode)`. The single
-  `fuel_used_this_trip` accumulator is booked and cleared on every mode change,
-  so each energy source is charged at its own unit cost.
+  which that mode's fuel is measured, so a mode switch never converts one
+  mode's remainder into another's unit. A negative value is a regenerative
+  credit carried forward from a braking or descending frame. `vehicle_t::book_fuel_consumption()` uses
+  the active mode's `get_fuel_cost_per_unit(mode)` and books fuel duty to
+  `ATV_FUEL_DUTY`. The single `fuel_used_this_trip` accumulator is booked and
+  cleared on every mode change, so each energy source is charged at its own unit
+  cost.
 
 ## Savegame and Network Behaviour
 
@@ -270,6 +285,9 @@ calibration_speed=225, 160, 200
   other modes at zero.
 - `vehicle_t::rdwr_from_convoi` serialises `fuel_remainder_milli[]` from Extended
   save revision 30. A save at revision 29 or earlier loads every remainder as zero.
+  From revision 32 each value is a signed long; revisions 30 and 31 stored the
+  non-negative fractional part as an unsigned short, and a negative credit is
+  written as zero when the save target is one of those revisions.
 - `convoi_t::traction_mode` is a transient cache derived from the front vehicle's current
   way, the vehicle descriptors and the per-mode counters; `convoi_t::recalc_metrics()`
   rebuilds it after loading. Mode selection draws no random numbers and is identical on
@@ -369,7 +387,7 @@ The diesel modes are unconstrained.
 - Should schedule feasibility treat a fully electrified route as unlimited range instead
   of using the off-wire range?
 - Should sound be selectable per mode through child nodes, in addition to the current
-  smoke suppression in electric mode?
+  smoke suppression in the Traction Types that do not burn fuel?
 - Does the existing `weg_t::get_max_speed(bool)` argument mean "the vehicle needs
   electrification" at every call site? `rail_vehicle_t::check_next_tile` passes the
   inverse of `convoi_t::needs_electrification()`, while `vehicle_t::calc_speed_limit`

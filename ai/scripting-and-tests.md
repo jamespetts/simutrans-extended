@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87)
 ---
 # Scripting & tests
 
@@ -78,8 +78,9 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `convoy_x.set_min_range_for_testing(range_km)` sets the cached full range that
   the schedule commit guard reads, and
   `convoy_x.set_replenishment_distance_for_testing(index, km)` sets one vehicle's
-  distance since the last replenishment, the counter that normal gameplay
-  advances in `vehicle_t::step_km()`. Both are scenario-only and refuse in the
+  distance since the last replenishment for every consumable traction mode with a
+  range limit, the counters that normal gameplay advances in `vehicle_t::step_km()`.
+  Both are scenario-only and refuse in the
   same network circumstances. The scenario-only global
   `set_simplified_maintenance_for_testing(value)` toggles
   `settings_t::simplified_maintenance`; pre-15 saves load with that setting
@@ -167,11 +168,10 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   with a depot entry that carries `schedule_entry_t::conditional_skip` at the
   first entry, followed by four ordinary stops. The
   fixture switches the Convoy's cached full range off with
-  `convoy_x.set_min_range_for_testing(0)` before the schedule commit: the
-  mirrored line has no
-  [replenishment point](ex-15/range-stops-replenishment.md#terms), because its
-  only depot entry is conditionally skipped and no stop has a replenishment
-  facility, so `schedule_t::check_replenishment_range()` refuses the schedule.
+  `convoy_x.set_min_range_for_testing(0)` before the schedule commit so that
+  the case covers the conditional depot skip decision rather than range
+  selection. The depot entry carries `conditional_skip`; no stop has a
+  replenishment facility.
   The case then injects passengers at the far turning point so the convoy calls
   at the ordinary stops, makes maintenance due at the first return-leg stop after
   the turning-point decision, and asserts that the convoy visits the conditional
@@ -393,8 +393,9 @@ tax.
 `get_vehicle_maint` reads the distance-based running-cost series (`atv_running_cost`); the name is
 historical. `get_running_costs` reads the same series under an accurate name,
 `get_vehicle_maintenance` reads the monthly maintenance charge (`atv_vehicle_maintenance`), and
-`get_fuel_costs` reads the fuel and electricity series (`atv_fuel_cost`). Fuel and staff costs
-are both included in `atv_expenditure`.
+`get_fuel_costs` reads the fuel and electricity series (`atv_fuel_cost`), and `get_fuel_duty`
+reads the fuel-duty series (`atv_fuel_duty`). Fuel, fuel duty and staff costs are all included
+in `atv_expenditure`.
 
 Halts, cities and the world keep no company money series. The halt financial history holds usage
 counts (visitors, commuters, waiting cargo, happy/unhappy/no-route/too-slow/too-waiting

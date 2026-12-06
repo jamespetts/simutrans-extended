@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04)
 ---
 # Project general notes
 
@@ -28,6 +28,24 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 working tree) Outside capital, the dividend instruction, the market rating and the shared
   market appetite are synced state saved at Extended save revision 28. All rating and appetite
   arithmetic is integer. [equity finance](cost-of-capital/equity-finance.md) [CODE 2026-12-02]
+- (ex-15 working tree) Fleet Management state is saved at Extended save revision 29: the depot job
+  type is packed into the job-state byte, and disposal records, policy definitions and the policy
+  log belong to each player. `TOOL_FLEET_ACTION` carries selectors and one Consist id so that a
+  plan row changes one Consist on every peer. Advise and Draft policies are evaluated only in the
+  interface; Automatic policies run in `player_t::step_fleet_policies()`. [fleet management](ex-15/fleet-management.md) [CODE 2026-12-03]
+- (ex-15 working tree) The per-mode fuel remainders (`vehicle_t::fuel_remainder_milli[]`)
+  are saved at Extended save revision 30; a save at revision 29 or earlier loads them as zero.
+  They are signed from revision 32: a negative value is a regenerative credit carried forward,
+  and revisions 30-31 stored the non-negative fractional part as an unsigned short.
+  [CODE 2026-12-04]
+- (ex-15 working tree) The fuel charge uses per-mode `fuel_per_kwh`, `fuel_per_km`,
+  `aux_fuel_per_hour` and `regen_braking_percent`, and per-vehicle `fuel_ref_weight` and
+  `fuel_model` (vehicle pak format version 20). A direct `fuel_per_kwh` is per engine or motor
+  output kWh; the charge divides the rail work by `gear * power_output_ratio`. A reference
+  `fuel_per_km` is a vehicle burn at the reference condition and is not converted. Fuel duty is a sparse additive series in
+  `config/prices.tab`, booked to `ATV_FUEL_DUTY`, and saved at Extended save revision 31; an older
+  save loads zero duty. The reference burn and the reference mass that read descriptor child nodes
+  are cached on first use after loading, not in `vehicle_desc_t::loaded()`. [CODE 2026-12-04]
 - (ex-15 only) `finance_t::maintenance[]` stores nominal totals per price series: every building, including
   all halt types and station extensions, and transformers use `buildings`; ways, bridges, tunnels, wayobjects,
   roadsigns, piers and powerlines use `infrastructure`. The month change applies each series once.
@@ -44,9 +62,10 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
   overhauls, automatic upgrades) is revenue expenditure, never capitalised. Rule:
   [ex-15 economy registry](ex-15/economy-and-vehicles.md). [RECOLLECTION:2026-11-24 user statement]
 - (ex-15 working tree) Multi-traction vehicles: `vehicle_desc_t` stores up to four modes;
-  `convoi_t::traction_mode` is a transient cache selected in priority order; the single
-  `km_since_last_replenish` counter tracks the first consumable mode and a battery recharges on
-  electrified track at the standard replenishment rate. [CODE 2026-11-30 working tree;
+  `convoi_t::traction_mode` is a transient cache selected in priority order; each mode has its
+  own `km_since_last_replenish` counter, and battery and fuel cell modes recharge from the
+  electrified way at the standard rate unless the pak sets
+  `recharge_from_electrified_way=0`. [CODE 2026-12-02 working tree;
   [bimode-vehicles](ex-15/bimode-vehicles.md)]
 - (ex-15 only) Fuel is booked to `ATV_FUEL_COST` by `vehicle_t::book_fuel_consumption`; staff
   is booked to `ATV_STAFF_COST`. Both are included in `ATV_EXPENDITURE`, so accrual operating
@@ -103,3 +122,30 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 
 - User-facing text: `translator::translate("English literal")` — the key IS the English text; missing or format-mismatched
   translations silently fall back to it. Details: [translations](translations.md). [CODE master @ 84b8345a4]
+
+- (ex-15 working tree) The fuel charge is one force, one work quantity and one equation:
+  `fuel = specific consumption * positive work + auxiliary * time`; `convoy_t::calc_move` stores the
+  work from the one resistance force and the charge reads it. [fuel-consumption-model](ex-15/fuel-consumption-model.md) [CODE 2026-12-04]
+- (ex-15 working tree) Per-mode `fuel_mass_kg[]` is part of `vehicle_t::sum_weight`; a mode's tank is
+  `range * reference fuel per km`, and `refuel_for_leg` loads the next replenishment leg plus both
+  `fuel_reserve_*` settings, capped at the tank. Saved with the burn fraction at revision 34. [CODE 2026-12-04]
+- (ex-15 working tree) Only consumable modes carry fuel mass: `fuel_density[engine]` in
+  `config/fuel.tab` (grammes per litre) converts volume fuel, steam uses grammes, and electric,
+  battery, fuel-cell and hydrogen modes carry a fixed installation. [CODE 2026-12-04]
+- (ex-15 working tree) `aux_fuel_per_hour` is a measured per-mode value, default 0, charged by
+  `vehicle_t::charge_standing_aux` in every active service state except `INITIAL`, `EDIT_SCHEDULE`,
+  `LAYOVER`, `MAINTENANCE` and `OVERHAUL`; the engine derives no default. [CODE 2026-12-04]
+- (ex-15 working tree) `fuel_model` selects the active drag coefficient: mass-scaled `water_resistance`
+  for a displacement hull, mass-scaled `air_resistance` for aerodynamic, and unscaled `air_resistance`
+  for land, hovercraft and lighter than air. `trailing_drag_percent[]` is saved at revision 33. [CODE 2026-12-04]
+- (ex-15 working tree) Vehicle pak extended version 20 and `MAKEOBJ_VERSION` 60.27 add the per-mode
+  output ratios, `water_resistance`, the two cruise-altitude keys and `ground_fuel_km`; see
+  [data-and-pak](data-and-pak.md). [CODE 2026-12-04]
+- (ex-15 working tree) The engine physics is in place; the balance gate remains pakset data: measured
+  `water_resistance`, `aux_fuel_per_hour`, `fuel_density`, corrected air speeds and reference
+  sectors. `-physics_probe` reports the remaining failures. [fuel-physics-completion](ex-15/fuel-physics-completion.md) [CODE 2026-12-04]
+- **Game geometry is not a measurement.** Tile heights (`TILE_HEIGHT_STEP`), the visual flight level
+  and the gradient ramp are model parameters. Do not convert them to real metres or degrees; the real
+  aircraft altitude is the separate `cruise_altitude` field, and the tile slope is not a real grade.
+  The no-fabricated-value rule applies to fields that purport to represent a measured quantity, not
+  to these named model parameters. `[USER-DIRECTION:2026-12-04]`

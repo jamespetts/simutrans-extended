@@ -52,6 +52,26 @@ Rank on discovery; re-rank on triage.
 
 ## Detailed entries
 
+### Fuel-row presentation defects for multi-mode, steam and reference speed — priority 3
+
+- In `gui/convoi_detail_t.cc`, the `gui_convoy_spec_table_t` specification rows read Mode 0 for
+  every main value, including `get_engine_type()`, `get_range()`, `get_power()`,
+  `get_tractive_effort()`, `get_reference_fuel_per_km()`, `get_calibration_speed()` and
+  `get_fuel_cost_per_unit()`. A multi-mode vehicle therefore shows only its first traction
+  mode's values, even when it runs on another mode. `gui/fleet_management_frame.cc` hides the
+  fuel rate and cost rows for a multi-mode vehicle altogether.
+- The multi-mode depot table in `gui/components/gui_convoy_assembler.cc` labels the steam fuel
+  rate `kg/km`; the model stores grammes and the consist details and Fleet Management use
+  `g/km`. The displayed number is therefore 1000 times too small.
+- Several fuel rows append `@ <calibration speed>` from
+  `vehicle_desc_t::get_calibration_speed()`. The charge's reference speed is the mode design
+  speed through `get_mode_topspeed(mode)` in `reference_resistance_force`; `calibration_speed`
+  is not read by the charge, so the displayed reference condition can be zero or wrong.
+- The planned exposure and acceptance detail are in
+  [fuel UI exposure](ex-15/fuel-ui-exposure.md) items 9 and 11. These are presentation
+  defects; the booked fuel charge itself uses the correct mode and reference law.
+  [CODE ex-15 @ 95dcd9caa5 plus working tree, found 2026-12-05].
+
 ### Await gaps around map operations — priority 2
 
 - `karte_t::enlarge_map`'s live path (gui/enlarge_map_frame_t.cc) disables interrupts and awaits

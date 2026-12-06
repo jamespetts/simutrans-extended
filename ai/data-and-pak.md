@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ aae28118f2 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree); extended version 16 recharge flag (2026-12-02 working tree); extended version 18 work-based fuel fields with the separate fuel air-drag field removed (2026-12-04 working tree); extended versions 19 and 20 with the per-mode output ratios, water resistance, cruise altitude and ground fuel distance, MAKEOBJ_VERSION 60.27 (2026-12-04 working tree)
 ---
 # Data, descriptors & pak format
 
@@ -123,7 +123,7 @@ descriptor/reader/*_reader.cc].
 | Object type | Base version | Extended version | Appended values |
 |---|---|---|---|
 | Way | 6 | 3 | `price64` at offset 53, `way_only_cost64` at offset 61; node 69 bytes |
-| Vehicle | 11 | 14 (15 for multi-mode) | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64`, then the 16-bit `max_months_between_overhauls`, after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name; extended version 15 then appends the traction-mode table |
+| Vehicle | 11 | 20 (15 for multi-mode; 16 with `recharge_from_electrified_way`; 18 with work-based fuel fields; 19 with output ratios, water resistance and cruise altitude; 20 with the ground fuel distance) | `cost64`, `upgrade64`, `fixed_cost64`, `initial_overhaul_cost64` and `max_overhaul_cost64`, then the 16-bit `max_months_between_overhauls`, after the existing data, whose length depends on the vehicle's classes, staff, driver and sound name; extended version 15 then appends the traction-mode table, version 16 appends the one-byte `recharge_from_electrified_way` flag after that table, version 18 appends the per-mode fuel-model fields and the vehicle-wide reference mass and force law, version 19 widens each mode record with the two output ratios and appends `water_resistance` and `cruise_altitude`, and version 20 appends `ground_fuel_km_tenths`. Version 17 held the same fuel tail followed by a 16-bit fuel air-drag override; version 18 removed that field and reads it only to skip a version 17 pak |
 | Bridge | 9 | 2 | `price64` at offset 38; node 46 bytes |
 | Tunnel | 5 | 4 | `price64`, then the present sub-costs, then the present sub-maintenances, in the flag order described below |
 | Way object | 1 | 2 | `price64` at offset 23; node 31 bytes |
@@ -173,8 +173,8 @@ appended `uint64` values [CODE descriptor/writer/way_writer.cc,
 descriptor/reader/way_reader.cc].
 
 **Vehicles.** `vehicle_writer_t` emits base version 11 and extended version 14
-(`0x800B | EX_VER` plus `0xF00`) for a single-mode vehicle without mode-specific
-constraints. The existing data ends with the optional sound file name and the
+(`0x800B | EX_VER` plus `0xF00`) for a single-mode vehicle that declares no
+mode-specific constraint and none of the version 16 to 20 keys. The existing data ends with the optional sound file name and the
 version 12 tail, `cost64` and `upgrade64`. Extended version 13 appends three
 signed 64-bit values in this order: `fixed_cost64`,
 `initial_overhaul_cost64` and `max_overhaul_cost64`. Extended version 14 then
@@ -189,12 +189,31 @@ field has no sentinel meaning.
 **Multi-mode vehicles.** Extended version 15 (`0x1000` added to the version
 stamp) appends a traction-mode table after `max_months_between_overhauls`. The
 writer emits extended version 15 when a descriptor declares two or more traction
-modes, or a mode-specific constraint on its single mode. The main body holds the
-values of mode 0, so a reader that stops at version 14 sees a coherent
-single-mode vehicle.
+modes, or a mode-specific constraint on its single mode. Extended version 16
+(`0x1100` added to the version stamp) appends a one-byte
+`recharge_from_electrified_way` flag after the table; the writer emits version 16
+for a descriptor that declares that key, and a single-mode descriptor that does so
+also receives a one-record table. Extended version 18 (`0x1300` added to the
+version stamp) appends the work-based fuel fields described in
+[fuel consumption model](ex-15/fuel-consumption-model.md) after the version 16 flag. The
+writer emits version 18 when the descriptor declares any of `fuel_per_kwh`,
+`aux_fuel_per_hour`, `regen_braking_percent`, `fuel_ref_weight` or `fuel_model`; it
+then always writes the mode table and the recharge
+flag, so a single-mode descriptor that declares only a fuel key still has both.
+Extended version 19 (`0x1400` added to the version stamp) widens each mode record
+with the two output ratios and appends `water_resistance` and `cruise_altitude`
+after the fuel tail. Extended version 20 (`0x1500` added to the version stamp)
+appends `ground_fuel_km_tenths` after the altitude. A version 20 pak contains the
+version 19 tail and all the earlier tails; a version 19 pak contains the version
+18 tail. The writer emits version 19 when the descriptor declares any of
+`power_output_ratio`, `force_output_ratio`, `water_resistance`,
+`cruise_altitude_meters` or `cruise_altitude_feet`, and version 20 when it
+declares `ground_fuel_km`. The main body holds the values of mode 0, so a reader
+that stops at version 14 sees a coherent single-mode vehicle.
 
-The version 15 tail is one `uint8` mode count followed by one 27-byte record per
-mode in priority order:
+The version 15 tail is one `uint8` mode count followed by one record per mode in
+priority order: 27 bytes, or 31 bytes from extended version 19. The record fields
+are:
 
 | Field | Size |
 |---|---|---|
@@ -209,20 +228,84 @@ mode in priority order:
 | `cut_off_speed` | `uint32` |
 | permissive way constraints | `uint8` |
 | prohibitive way constraints | `uint8` |
+| `power_output_ratio` (version 19 and later) | `uint16` |
+| `force_output_ratio` (version 19 and later) | `uint16` |
 
 The two constraint bytes hold only the mode's own constraints; the general way
-constraints remain in the main body. `vehicle_reader_t` reads the existing
-version 14 layout and then the table, bounds-checks it and calls `dbg->fatal` if
-it is truncated. It rejects a version above 15. `vehicle_desc_t::calc_checksum`
-includes the mode count and every per-mode field and constraint mask.
+constraints remain in the main body. The two output ratios are percentages stored
+in 64ths, like `gear`: a value of 100 is written as 64. The version 18 tail is one
+9-byte record per mode in priority order: `uint32` `fuel_per_kwh`, `uint32` `aux_fuel_per_hour` and
+one `uint8` `regen_braking_percent` (0 to 100). It is followed by one `uint32`
+`fuel_ref_weight` in tonnes and one `uint8` `fuel_model` (0 to 5). Version 17
+held the same tail followed by one `uint16` fuel air-drag override. Version 18
+removed that field: the fuel charge reads the vehicle's existing `air_resistance` drag coefficient, so a
+version 17 pak's override is read only to advance the read pointer and is
+discarded.
+
+The version 19 tail is one `uint32` `water_resistance` in hundredths of a newton
+per metre per second squared, followed by one `uint16` `cruise_altitude` in metres.
+The version 20 tail is one `uint16` `ground_fuel_km_tenths`, the taxi and ground
+fuel distance in tenths of a kilometre.
+
+`vehicle_reader_t` reads the existing version 14 layout and then the table,
+bounds-checks it and calls `dbg->fatal` if it is truncated. For extended version
+16 or later it then reads the recharge flag; a version 15 or earlier pak loads
+with the flag set to 1. For extended version 17 or later it then reads the
+fuel-model tail, rejecting a regenerative share above 100 or a fuel model above
+5. For version 19 or later it reads the water resistance and the cruise altitude;
+for version 20 it reads the ground fuel distance. The reader rejects an extended
+version above 20. `vehicle_desc_t::calc_checksum` includes the mode count, every
+per-mode field (including the work-based fuel fields and the two output ratios),
+both constraint masks, the recharge flag, the vehicle-wide reference mass and force
+law, the water resistance, the cruise altitude and the ground fuel distance.
 
 In the `.dat` source, `engine_type` is a comma-separated list in priority order.
-The keys `power`, `tractive_effort`, `gear`, `speed`, `range`, `fuel_per_km`,
-`calibration_speed` and `cut_off_speed` each hold either one value, which applies
-to every mode, or one value per mode. `way_constraint_permissive_mode[mode][bit]`
+The keys `power`, `tractive_effort`, `gear`, `power_output_ratio`,
+`force_output_ratio`, `speed`, `range`, `fuel_per_km`, `calibration_speed`,
+`cut_off_speed`, `fuel_per_kwh`, `aux_fuel_per_hour` and
+`regen_braking_percent` each hold either one value, which applies to every mode,
+or one value per mode. `fuel_per_kwh` is fuel or energy per kilowatt-hour at the
+engine or motor output. A non-zero value is used directly at that boundary: the
+charge divides the rail work by `gear * power_output_ratio` before applying it. A
+zero value with a non-zero `fuel_per_km` derives the specific consumption from
+that reference burn through the one resistance force; that reference form is a
+vehicle burn at the reference condition and is not converted. There is no charge-method selector. A mode may state one measured form, not
+both: makeobj calls `dbg->fatal` when `fuel_per_kwh` and `fuel_per_km` are both non-zero, naming the
+object, the mode and the engine type. The engine's `fuel_per_kwh == 1` with `fuel_per_km` path is a
+compatibility path for already-compiled old paks, not a form a new build may state.
+`aux_fuel_per_hour` is fuel or energy per hour and defaults to zero: a mode whose
+pakset declares no rate burns no auxiliary. `regen_braking_percent` is 0 to 100;
+makeobj clamps a larger value to 100 and the reader rejects a stored value above
+100. `power_output_ratio` and `force_output_ratio` are per-mode percentages
+defaulting to 100, stored in 64ths: a value of 100 is written as 64.
+`way_constraint_permissive_mode[mode][bit]`
 and `way_constraint_prohibitive_mode[mode][bit]` declare mode-specific
 constraints. A single-mode descriptor may use `_mode[0]`; the writer then emits
-the one-record table. `MAKEOBJ_VERSION` is 60.22 for this format.
+the one-record table. `recharge_from_electrified_way` is a per-vehicle value of 0
+or 1, default 1: 1 lets battery and fuel cell modes recharge while the vehicle
+runs on electric power, and 0 restricts them to replenishment at a stop or a
+depot. `fuel_ref_weight` is the reference gross mass in tonnes for a water or air
+vehicle's `fuel_per_km`; zero uses `get_max_loading_weight() / 1000`.
+`fuel_model` selects the drag law: 0 by waytype, 1 land, 2 displacement hull, 3
+non-displacement hull, 4 aerodynamic and 5 lighter than air.
+
+`water_resistance` is a vehicle key in hundredths of a newton per metre per second
+squared, stored as a `uint32`; it is the quadratic drag coefficient of a
+displacement hull. `air_resistance` is the corresponding `uint16` in hundredths.
+A descriptor may not set both `water_resistance` and a non-zero `air_resistance`;
+makeobj calls `dbg->fatal` when both keys are present and non-zero. The
+`air_resistance` waytype default does not count as setting the key.
+
+`cruise_altitude_meters` and `cruise_altitude_feet` state the vehicle's typical
+cruising altitude. Makeobj stores only metres. A feet value converts exactly as
+`(feet * 3048 + 5000) / 10000`, rounded to the nearest metre. When both keys are
+present, makeobj accepts them if the converted values agree within one metre and
+otherwise calls `dbg->fatal`; the metres value is stored. A negative value, or a
+value above 65535 m, is rejected. `ground_fuel_km` is the taxi and ground fuel
+distance in kilometres, stored as a `uint16` count of tenths of a kilometre;
+makeobj rejects a negative value and a value above 6553.5 km.
+
+`MAKEOBJ_VERSION` is 60.27 for this format.
 
 An absent fixed or initial overhaul cost is stored in the appended field as
 `SINT64_MAX_VALUE`. `vehicle_reader_t` for extended version 13 maps an absent
@@ -356,7 +439,10 @@ high 32-bit halves separately so the byte stream is identical on every
 architecture. `obj_desc_transport_related_t::calc_checksum` includes `base_cost`
 and `way_only_cost`; `vehicle_desc_t::calc_checksum` includes
 `base_upgrade_price`, `base_fixed_cost`, `base_initial_overhaul_cost`,
-`base_max_overhaul_cost`, `max_months_between_overhauls` and the traction-mode table;
+`base_max_overhaul_cost`, `max_months_between_overhauls`, the traction-mode table,
+the two per-mode output ratios, the `recharge_from_electrified_way` flag, the
+vehicle-wide fuel reference mass and force law, the water resistance, the cruise
+altitude and the ground fuel distance;
 `tunnel_desc_t::calc_checksum` includes the six
 sub-costs and the two sub-maintenances;
 `roadsign_desc_t::calc_checksum` includes `base_way_only_cost`;

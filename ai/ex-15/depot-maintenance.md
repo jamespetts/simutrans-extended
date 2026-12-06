@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -99,9 +99,11 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
 ### Depot visits
 
 - A schedule entry at a depot may carry `conditional_skip`. The entry is skipped
-  unless `convoi_t::is_maintenance_needed()` is true. When simplified maintenance
-  is disabled, new schedules created from a depot append such an entry automatically.
-  A schedule is not required to contain a depot; urgent maintenance covers a convoy without one.
+  unless the convoy needs maintenance or range replenishment. When simplified
+  maintenance is disabled, new schedules created from a depot append such an
+  entry automatically. A schedule is not required to contain a depot; urgent
+  maintenance covers a convoy without one. The replenishment rules are in
+  [range-stops-replenishment](range-stops-replenishment.md).
 - Arrival at a conditionally skipped depot entry sets
   `maintain_or_overhaul` in the temporary visit flags through
   `convoi_t::enter_depot`. The flag is not stored on the schedule entry.
@@ -144,8 +146,9 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   maintained, overhauled or held for an unaffordable overhaul). This count is
   conservative: a convoy that has already decided to skip the entry still
   counts until its schedule moves past it. A convoy that finds no place
-  skips the entry and remains in service. Urgent maintenance bypasses the limit.
-  The value defaults to 1 and is saved per line under Extended save revision 23.
+  skips the entry and remains in service. Urgent maintenance bypasses the limit;
+  a range replenishment visit respects it. The value defaults to 1 and is saved
+  per line under Extended save revision 23.
   The Fleet tab of the line management window (`gui/schedule_list.cc`) sets it
   through `TOOL_CHANGE_LINE` command `'D'`; the control is disabled while
   `settings_t::get_simplified_maintenance()` is true, because simplified
@@ -434,18 +437,26 @@ The early decision is implemented:
   when a line schedule update is applied, and when the convoy enters a depot. It
   records whether the schedule has a conditional depot and clears the decision.
 - `convoi_t::update_conditional_depot_state()` runs at every halt before loading.
-  The first halt after the reset evaluates, once, the same predicate as the late
-  decision: `convoi_t::is_maintenance_needed()` and either
+  The first halt after the reset evaluates, once, the maintenance predicate:
+  `convoi_t::is_maintenance_needed()` and either
   `convoi_t::is_maintenance_urgently_needed()` or
-  `convoi_t::can_afford_overhaul_visit()`. The result is binding for the next
-  conditional depot. Urgent maintenance overrides a skip in
+  `convoi_t::can_afford_overhaul_visit()`. At the last halt before a conditional
+  depot, the same call takes the visit when
+  `convoi_t::needs_replenishment_at()` finds that the remaining range does not
+  cover the distance to the next replenishment point. The maintenance result is
+  binding for the next conditional depot; the range check can additionally take
+  the visit at the last halt, and the last-halt discharge empties the convoy
+  before a replenishment visit. Urgent maintenance overrides a skip in
   `convoi_t::advance_schedule()` and `convoi_t::turn_at_skipped_depot()`.
 - `haltestelle_t::fetch_goods()` walks the schedule from the current stop. If the
   decision is to visit, the walk stops at the first `conditional_skip` depot entry
   and refuses the packet. Cargo whose next transfer or destination is before the
   depot still loads. The filter applies only when the loading schedule is the
   convoy's own schedule; a split-off portion loaded against a target schedule is
-  not covered.
+  not covered. A range replenishment visit sets the same decision flag.
+- `convoi_t::find_next_depot_visit()` supplies the depot index, direction and
+  schedule distance to `convoi_t::update_conditional_depot_state()` and
+  `convoi_t::is_last_halt_before_depot()`.
 - `convoi_t::is_last_halt_before_depot()` identifies the last halt before a depot.
   While the decision is to visit, `convoi_t::unload_individual_vehicle_at()` is
   called with `force_discharge`, so the convoy is emptied at that halt and arrives
@@ -468,8 +479,9 @@ The early decision is implemented:
 
 The decision covers only the next conditional depot. A schedule may contain more
 than one; later entries keep the late decision in
-`convoi_t::advance_schedule()`. Tracking a specific depot would need a
-schedule-index byte. The project maintainer has deferred that byte until player
+`convoi_t::advance_schedule()`, which also takes the visit when
+`convoi_t::needs_replenishment_here()` is true. Tracking a specific depot would
+need a schedule-index byte. The project maintainer has deferred that byte until player
 feedback from a completed 15.x shows that schedules with more than one
 conditional depot need it. This is an intentional deferral, not an open design
 question; the last-halt set-down remains the protection.

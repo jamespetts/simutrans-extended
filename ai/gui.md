@@ -1,6 +1,6 @@
 ---
-status: reviewed
-verified: ex-15 @ 5914b1924 plus working-tree maintenance precision changes (2026-11-28); maintenance series split (2026-11-29); StaffCost tooltip symbol and glyph (2026-11-29); floating chart readout boxes (2026-11-29); direct depot prices (2026-11-29); depot vehicle specification layout, glyphs and fuel variants, and consist details glyphs (2026-11-29); depot condition rows, consist summary symbols, payload and constraint symbols, staff breakdown tooltip, and depot stock window (2026-11-29); depot stock compact layout, column headers and tooltips, expanding name column, vehicle images, mothball cost, unframed colour-box tooltips, table-size recalculation, vehicle-number badges, summary glyph size cap, traction fuel symbol and Old Railway margins (2026-11-30); line Fleet and Depots tabs, replacement timing controls, schedule range-stop markers, depot storage replenishment display, depot way-constraint wrapping, the depot specification viewport height and simplified-maintenance display gating in the specification and Depot stock window (2026-11-30 working tree); prices table series toggles, select all/none controls, content-fit window sizing, wrapping toggle rows and matching table margins (ex-15 @ b2b5d2e8ec, 2026-11-30); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification, consist details and Depot stock window (2026-11-30 working tree); Next overhaul label and tooltip, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); fuel cost row and finance fuel graph (2026-11-30 working tree); replenishment time clock format, overhaul interval digit grouping and zero replenishment row (2026-11-30 working tree); Fleet tab contents and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown and multi-mode vehicle specification table (2026-11-30 working tree); second-hand market listing and purchase controls (2026-11-30 working tree); edit-field text inset, number-input minimum width and Old Railway text contrast (2026-11-30 working tree); darker Old Railway paper hierarchy (2026-11-30 working tree); light Old Railway ticker background for player-coloured messages (2026-12-01 working tree); second-hand market listing and purchase controls, coupled-set listing, price step and reset, seller colour, available count, second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); coupled-set listing, price step and reset, seller colour and available count (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-vehicle replenishment rows use the combined per-mode range (2026-12-02 working tree); tabbed Financing window, equity financing controls, per-row actions, chart toggles, compact headers, tooltips and inflation-adjusted defaults (2026-12-02 working tree); multi-mode range cell shows `unlimited` with an electric-mode tooltip (2026-12-02 working tree); multi-mode fuel symbol moved into the Mode cell (2026-12-02 working tree); multi-mode Mode header aligned and electric bolt used (2026-12-02 working tree); multi-mode fuel icon column spacing (2026-12-02 working tree); multi-mode table height includes every mode row (2026-12-02 working tree)
+status: draft
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06)
 ---
 # GUI
 
@@ -51,6 +51,24 @@ for planned accessibility, first-run and explanation work see
 - `gui_frame_t` (gui_frame.h) derives (protected) from `gui_aligned_container_t` and adds a
   title bar (`D_TITLEBAR_HEIGHT`), `windowsize`/`min_windowsize`, resize modes, owner colour,
   and `rdwr()`/`get_rdwr_id()` for persistence. Its own `pos` is set to `(0, titlebar height)`.
+- `fleet_management_frame_t` (gui/fleet_management_frame.cc) is the per-player Fleet Management
+  window. It is opened by `dialog_fleet_management_t` from the toolbar button or shortcut N, uses
+  `magic_fleet_management + player_nr`, and saves its size, active tab, waytype tab, status filter
+  and name filter. The Fleet and Lines tabs use a two-pane master-detail layout: a `gui_scrolled_list_t`
+  of rows on the left and a scrolling detail container on the right. The Fleet rows are `fleet_row_t`
+  objects under a fixed `fleet_header`; the header and rows share one set of fixed column widths.
+  Fleet actions are three buttons and a "More actions" selector. The action window is
+  `fleet_action_frame_t`, the Consist plan table is `fleet_plan_frame_t`, and the policy editor is
+  `fleet_policy_frame_t`. `fleet_action_frame_t` hosts `gui_convoy_assembler_t` through
+  `gui_convoy_assembler_host_t` inside a `gui_scrollpane_t` viewport; `replace_frame_t` implements
+  the same host interface. The type detail built by `fleet_management_frame_t::fill_type_spec`
+  lists the fuel rate, the fuel cost per kilometre including fuel duty, an
+  `of which fuel duty` row, auxiliary fuel cost per hour (the tooltip explains
+  the cost basis) and regenerative braking for a single-mode vehicle. For a
+  multi-mode vehicle, the traction-mode table has one row per mode with the
+  mode's power, speed and range, fuel rate, auxiliary fuel cost, regenerative
+  braking, fuel cost and fuel duty. Auxiliary fuel and regenerative braking are
+  defined in [fuel UI exposure](ex-15/fuel-ui-exposure.md).
 - The window manager is gui/simwin.*: `create_win`/`destroy_win`/`top_win`/`modal_dialogue`;
   `magic_numbers` identify singleton and per-player windows; `wintype` flags are `w_info`,
   `w_do_not_delete`, `w_no_overlap`, `w_time_delete`; `win_get_magic` finds an open window by
@@ -81,10 +99,19 @@ the fuel symbol.
 The specification below the depot vehicle list is `gui_vehicle_spec_t`
 (gui/components/gui_convoy_assembler.*). The main view has three columns:
 technical data on the left, prices in the middle and operational data on the
-right. The prices column shows the purchase price, or the upgrade price, the
-refund or scrap value, or the second-hand sale price according to the selected
-action, then distance-based and fixed maintenance, fuel cost, the staff cost and
-the initial overhaul cost. A second-hand listing adds delivery cost and total
+right. The technical column shows the maximum speed, weight, axle load, way wear
+factor, brake force, rolling resistance, range, runway length, power, gear and
+regenerative braking percentage. The prices column shows the purchase price, or
+the upgrade price, the refund or scrap value, or the second-hand sale price
+according to the selected action, then distance-based and fixed maintenance, the
+fuel rate, the fuel cost, the duty component, the auxiliary fuel cost per hour,
+the staff cost and the initial overhaul cost. The fuel rate is the reference fuel consumption
+per kilometre at the mode's design speed (`vehicle_desc_t::get_mode_topspeed(mode)`)
+and the model's reference mass (`vehicle_desc_t::get_fuel_ref_weight_kg()`); its
+tooltip names both. The fuel cost is the net fuel price plus fuel duty for the
+vehicle's waytype; the single-mode specification adds an `of which fuel duty`
+row below it when the duty is above zero. The auxiliary fuel cost per hour
+appears when the mode draws auxiliary fuel. A second-hand listing adds delivery cost and total
 rows below the sale price, and a return-to-service row for a mothballed listing.
 When the listing has companion vehicles that must run with it (see
 [the second-hand vehicle market](ex-15/economy-and-vehicles.md#second-hand-vehicle-market--implemented)),
@@ -136,17 +163,23 @@ A multi-mode vehicle replaces the single `Max. speed`, `Range`, `Power`, `Gear`
 and fuel rows with a full-width traction-mode table below the three columns. The
 table has one header row and one row per declared mode in priority order, with
 an icon column and the columns `Mode`, `Power / tractive effort`, `Max. speed`,
-`Range`, `Fuel rate` and `Fuel cost`. The icon column carries the mode's fuel
-symbol; the Mode cell carries the mode number and the translated
-`vehicle_builder_t::engine_type_names` text. A range
-of zero shows `unlimited` for a non-electric mode and `unlimited on electrified
-way` for electric mode. The fuel rate uses `Wh/km` for electric, battery,
-fuel-cell and hydrogen modes, `mL/km` for diesel, petrol and bio modes and
-`kg/km` for steam. Mode Way Constraints appear in the constraint area as one
-wrapped row that groups the modes that declare them. The single-mode layout and
-the fixed viewport height
-are unchanged; the removed single-mode rows make room for the table in the common
-two- and three-mode cases.
+`Range`, `Fuel rate`, `Fuel cost`, `Fuel duty`, `Auxiliary fuel cost` and
+`Regenerative braking`. The `Fuel cost` column is the net fuel price plus fuel
+duty; `Fuel duty` is the duty component and is part of that total. `Auxiliary
+fuel cost` is money per hour and its tooltip explains the cost basis;
+`Regenerative braking` is a percentage. The
+icon column carries the mode's fuel symbol; the Mode cell carries the mode number
+and the translated `vehicle_builder_t::engine_type_names` text. The column
+spacing leaves a fixed gap between the icon and the mode text. Electric mode uses
+the small `skinverwaltung_t::electricity` bolt rather than the large
+`vehicle_fuel_electric` table symbol. A range of zero shows `unlimited`; an
+electric mode's cell has a tooltip that electric mode draws from the electrified
+way, so its range is unlimited while the way is electrified. The fuel rate uses
+`Wh/km` for electric, battery, fuel-cell and hydrogen modes, `mL/km` for diesel,
+petrol and bio modes and `g/km` for steam. Mode Way Constraints appear in the
+constraint area as one wrapped row that groups the modes that declare them. The
+single-mode layout and the fixed viewport height are unchanged; the removed
+single-mode rows make room for the table in the common two- and three-mode cases.
 
 The way-constraint rows use `gui_fixedwidth_textarea_t` with a width of
 `D_BUTTON_WIDTH * 2`. A long constraint such as
@@ -176,8 +209,9 @@ configured overhaul limit, the current count against that limit
 `vehicle_t::get_months_since_last_overhaul()` and
 `vehicle_t::get_takeoffs_since_last_overhaul()`); the distance since the last
 maintenance (`vehicle_t::get_km_since_last_maintenance()`) and since the last
-replenishment (`vehicle_t::get_km_since_last_replenishment()`); the remaining
-range for a vehicle with a non-zero `vehicle_desc_t::get_range()`; whether
+replenishment (the full `vehicle_desc_t::get_range()` less
+`vehicle_t::get_remaining_range()`); the remaining range for a vehicle with a non-zero
+`vehicle_desc_t::get_range()`, from `vehicle_t::get_remaining_range()`; whether
 `vehicle_t::is_overhaul_due()` is true; and a `Mothballed` row when
 `vehicle_t::get_is_mothballed()` is true. A new-vehicle entry in the purchase
 list has no instance and shows only the descriptor values.
@@ -273,12 +307,27 @@ text without an icon.
 
 `gui_convoy_spec_table_t` (gui/convoi_detail_t.*) uses
 `gui_table_header_with_symbol_t` for the first-column row labels that have a
-specification symbol: range, replenishment time, power, fuel per km,
-distance-based maintenance cost, fixed maintenance cost, fuel cost, maintenance
-interval, overhaul interval, overhaul cost, staff cost and value. The fuel per
-km row also draws the traction-specific fuel symbol in each vehicle cell; the
-fuel cost row shows the same cost per kilometre and calibration speed as the
-depot specification. The staff cost row shows
+specification symbol: range, replenishment time, power, fuel per km, auxiliary
+fuel cost per hour, regenerative braking, distance-based maintenance cost, fixed
+maintenance cost, fuel cost, maintenance interval, overhaul interval, overhaul
+cost, staff cost and value. The fuel per km row also draws the traction-specific
+fuel symbol for the active mode in each vehicle cell; the fuel cost row shows the
+net fuel price plus fuel duty per kilometre at the mode's design speed, and the
+`of which fuel duty` row below it shows the duty component and its consist total.
+The auxiliary fuel cost row shows money per hour, with the cost basis in its
+header tooltip, and the regenerative braking row shows a percentage. Both rows
+use the active mode.
+`gui_convoy_spec_table_t` and `gui_vehicle_maintenance_t` read the consist's
+active traction mode (`convoi_t::get_traction_mode()`) through
+`vehicle_desc_t::get_mode_index()` and fall back to the first mode when a vehicle
+does not have that mode. A multi-mode vehicle's Traction type cell appends the
+active mode's 1-based number and the mode count as ` (n/total)`, and its header
+tooltip states that the table shows the mode in use.
+The rated-speed row follows the active mode. Its header tooltip explains that
+the value is the speed the vehicle can sustain while hauling the heaviest load it can start
+from rest on level track at full power. The selected-vehicle
+panel uses the active mode for its fuel cost, fuel duty, auxiliary fuel cost and
+regenerative braking rows. The staff cost row shows
 each vehicle's monthly wage and the consist total in the summary column. It is
 preceded by one row per staff type used by the consist, showing the paid
 headcount per vehicle (`convoi_t::get_vehicle_staff_count()`) and the consist
@@ -304,6 +353,25 @@ time. The constraints rows use `alerts` for too tall for low bridges and
 `gui_staff_cost_cell_t`, which owns a `cbuffer_t` containing one line per staff
 grade and exposes it as a tooltip; `gui_label_t::set_tooltip` stores the pointer,
 so the cell owns the text.
+
+The window opens at a height that fits the active tab. For a consist in a depot
+the Details tab is active; `convoi_detail_t::init` records `tabstate` and calls
+`convoi_detail_t::set_tab_opened`, whose `CD_TAB_SPEC_TABLE` case uses the
+specification table's actual minimum height rather than the scroll pane's capped
+minimum. The height is capped at the display height. The **Show images** option
+defaults off because the formation panel above the tabs already shows the train;
+enabling it rebuilds the table and resizes the window.
+
+## Vehicle detail window
+
+`vehicle_detail_t` (gui/vehicle_detail.cc) is the descriptor-only reference
+window opened from the vehicle list and the consist-order editor. Its
+maintenance table shows the purchase price, maintenance costs, average fuel
+consumption per kilometre and regenerative braking percentage. The fuel
+consumption is `vehicle_desc_t::get_reference_fuel_per_km(0)` with the unit from
+`vehicle_desc_t::get_fuel_unit_name()`, at the first mode's design speed and the
+model's reference mass. The window holds no `vehicle_t`, so it shows no live fuel
+mass or fuel cost.
 
 ## Depot stock and maintenance window
 
@@ -544,7 +612,10 @@ Extended tab, not in the base tabs: General Ex. for world, physics and maintenan
 settings, and Passengers for passenger generation, comfort, catering and related
 revenue settings. The `INIT_*` and `READ_*` sequences are paired by type (numbers and
 buttons have separate iterators), so adding a control requires the matching reader in
-the same relative order.
+the same relative order. General Ex. includes the fuel settings `fuel_unit_cost_divider`,
+`fuel_reserve_percent`, `fuel_reserve_minutes`, `fuel_reserve_speed_kmh` and the six
+`trailing_drag_percent_*` values for road, track, monorail, maglev, tram and narrow gauge.
+The labels are the `simuconf.tab` key names.
 
 ## Tooltips
 
@@ -673,11 +744,56 @@ the same relative order.
 ## Prices and rates window
 
 `prices_frame_t` (gui/prices_frame.*) shows the recorded history of price indices, interest and
-tax rates, fuel costs and staff wages. Two top-level tabs, **Tables** and **Graphs**, each have
+tax rates, fuel costs, fuel duty and staff wages. Two top-level tabs, **Tables** and **Graphs**, each have
 one sub-tab per group of series: Price indices, Interest and tax rates, Fuel prices and Staff
-wages. A group with no defined series has no sub-tab. `prices_frame_t::build_series` creates one
+wages. A group with no defined series has no sub-tab. The active sub-tab is shared between the
+two pages: selecting a group on one page selects the same group on the other, so switching
+between **Tables** and **Graphs** keeps the displayed group. `prices_frame_t::build_series`
+creates one
 `series_t` per displayed series and sizes the chart value tables once, because the chart curves
 hold pointers into those tables.
+
+When `welt->get_timeline_year_month()` is 0, `prices_frame_t::build_simple_view` replaces the
+Tables and Graphs tabs with one current-values table. The table has the columns `Item`,
+`Current value` and `Fuel duty` and section rows for price indices, fuel prices and staff
+wages. Price indices read 100 per cent because `karte_t::get_inflation_adjusted_price(0, ...)`
+returns the base value. Fuel prices use `prices_frame_t::effective_fuel_cost(0, ...)` and
+`prices_frame_t::effective_fuel_duty(0, ...)`; the Waytype buttons stand above the table and
+`prices_frame_t::update_simple_values` refreshes the duty column when the selection changes.
+Interest and tax rates are omitted with a label, because the same accessor cannot supply the
+pakset rates without a timeline. The view has no charts.
+
+The Fuel prices section has a row of waytype icon buttons on both the table page and the graph
+page, using separate `button_t` instances because one component cannot live in two containers.
+The buttons list the waytypes for which the pakset defines at least one fuel-duty series; each
+button uses `skinverwaltung_t::get_waytype_skin` for its image and the translated waytype name
+for its tooltip. The table page shows the buttons without a text label. The graph page labels
+them **Show fuel duty for** and gives the label a tooltip stating that prices are shown with and
+without fuel duty and that the selected button can be pressed again to remove the duty.
+`prices_frame_t::toggle_fuel_waytype` keeps at most one button pressed in each row; pressing the
+selected button clears the selection, and `prices_frame_t::effective_fuel_duty` then returns 0.
+The table shows the net fuel price plus the selected fuel duty, or the net price alone when no
+button is pressed. The graph shows two curves per engine type: the Main Curve for the net price
+plus duty, and the Ghost Curve for the net price alone. The Ghost Curve uses the same colour
+blended 60 per cent toward white and is absent in years whose duty is zero; `gui_chart_t` treats
+`CHART_NO_VALUE` as a missing point and breaks the line there. The series toggle shows or hides
+the Main Curve and the Ghost Curve together. `prices_frame_t::build_chart` registers each pair
+with `gui_chart_t::set_band`. In `gui_chart_t::draw`, `gui_chart_t::find_band_curve` selects the
+pair whose nearer curve is closest to the pointer, and `gui_chart_t::draw_band` fills the area
+between the two curves for that pair with the series colour blended 30 per cent over the chart
+background. Only one band is filled at a time, so overlapping duty bands do not merge; the
+pointer is sampled with `get_mouse_pos()` during the draw, so no mouse button is needed. The
+graph has no legend sentence; the curve styles, the hovered band and the **Show fuel duty for**
+control carry the meaning. The fuel note reads **Fuel cost per unit, including duty.** while duty
+is enabled. It reads **Fuel cost per unit, excluding duty.** while duty is disabled; a game with
+no duty history adds **No fuel duty history is available for this game.** An engine type appears
+when it has
+its own `fuel[...]` series or any `fuel_duty[engine,waytype]` series; battery and fuel-cell
+traction with no series of its own uses the electric price and duty. A series whose price and
+duty are zero throughout the displayed span is hidden for the selected waytype, and the
+Recent/All time period re-evaluates that visibility. A game with no fuel-duty history shows a
+message in place of the buttons. This covers a pakset with no duty series and a save written
+before Extended save revision 31.
 
 Each table sub-tab contains a `prices_frame_t::section_t::page`. The page has a fixed head
 (`section_t::head`) holding the note (the line stating the units, such as "Percentages of the
@@ -768,6 +884,9 @@ alter the finance object from the interface thread.
   and element count that select one series from it, together with the curve's colour, unit
   type, marker shape and conversion procedure. The `show_value` argument enables the
   current-value readout: the label that shows the value at the first displayed point of a curve.
+- `CHART_NO_VALUE` is the value that marks an absent point. `gui_chart_t::draw` skips its marker
+  and tooltip and breaks the line at that point; `gui_chart_t::calc_gui_chart_values` ignores it
+  when it derives the axis range. The Fuel prices Ghost Curve uses it for years whose duty is zero.
 - `gui_chart_t::draw` reserves `chart_offset.x` at the left for the y-axis values: 100 pixels,
   or one sixth of the component width when the width is below `D_DEFAULT_WIDTH`. It reserves
   10 pixels at the right and `4 + LINESPACE` pixels below the framed plotting rectangle, which

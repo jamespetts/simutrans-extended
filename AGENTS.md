@@ -125,6 +125,15 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     contain "convoy" are not renamed; `convoi_t`, `convoihandle_t`, `simconvoi.cc` and
     similar historical names stay as they are. The glossary defines Consist and records
     Convoy as its historic name.
+18. **One simulation quantity, one source.** Every simulation quantity — physical, economic, temporal
+    or state — has exactly one definition and one owner. Do not compute, store, cache or serialise a
+    second copy that can differ from it, and do not add a second field for the same quantity in code,
+    the pak format, the savegame or `simuconf.tab`. Derived values are computed from the owner, or
+    cached privately and invalidated by it. Reference conditions and model parameters are allowed only
+    as named, documented layers; a sentinel value in a physical field is forbidden. The rule, the
+    registry and the five enforcement mechanisms are in `ai/ex-15/single-source-of-truth.md`; the
+    physics identity test is in `ai/ex-15/physics-identities.md`. No fuel, physics or economy change is
+    complete until that test passes.
 
 
 ## GitHub issue comments

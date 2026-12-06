@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); starting-money year scaling outside prices.tab (2026-12-01 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); starting-money year scaling outside prices.tab (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); fuel charge inputs and per-mode remainders, save revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and save revision 31 (2026-12-03 working tree); signed fuel remainder and save revision 32 (2026-12-04 working tree); Fuel Duty Prices curves and per-kilometre duty rows (2026-12-05 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -132,11 +132,13 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   revision 23. The first decides whether a convoy may take a depot maintenance place; the second
   decides which nearly due vehicles join an overhaul visit. Details are in
   [depot-maintenance](depot-maintenance.md).
-- Skippable scheduled depot entry: `conditional_skip` on a depot entry skips it unless
-  `is_maintenance_needed()`. `convoi_t::enter_depot` adds `maintain_or_overhaul` to the visit flags
-  for such entries (no stored per-entry flag), so `depot_t::convoi_arrived` overhauls
-  (`is_overhaul_due()`, not `do_not_overhaul`) or maintains each vehicle and resets its counters.
-  Entries are auto-appended with `conditional_skip` only (`convoi_t::create_schedule`, line-from-depot tool).
+- Skippable scheduled depot entry: `conditional_skip` on a depot entry takes it when the convoy
+  needs maintenance or range replenishment. `convoi_t::update_conditional_depot_state()` takes a
+  range replenishment visit at the last halt before the depot. `convoi_t::enter_depot` adds
+  `maintain_or_overhaul` to the visit flags for such entries (no stored per-entry flag), so
+  `depot_t::convoi_arrived` overhauls (`is_overhaul_due()`, not `do_not_overhaul`) or maintains
+  each vehicle and resets its counters. Entries are auto-appended with `conditional_skip` only
+  (`convoi_t::create_schedule`, line-from-depot tool).
 - After maintenance, `convoi_t::step` advances the schedule past the depot entry (if current) and
   sets `ROUTING_1`; `LEAVING_DEPOT` follows via `depot_t::start_convoi`.
 - Stepping home: convoys in `MAINTENANCE`/`OVERHAUL` are kept out of `welt.sync` and stepped once
@@ -194,21 +196,33 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 
 - fuel.tab: absolute unit prices per fuel/engine type per year (unit-agnostic);
   `karte_t::fuel_init` / get_fuel_cost (linear interpolation) / fuel_rdwr.
-- `vehicle_t::calc_fuel_consumption` / consume_fuel / book_fuel_consumption; .dat fuel_per_km,
-  calibration_speed, cut_off_speed (two-stage formula
-  [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg183022.html]). The charge uses the
-  active mode's values, the convoy's current `weight_summary_t` (vehicle and cargo weight plus the
-  per-vehicle friction terms) and the effective target speed (the requested speed capped by the
-  current way and vehicle speed limits) shared with the movement code; the fractional part is
-  retained per mode across movement updates, calls to
-  `vehicle_t::book_fuel_consumption` and mode switches.
-  `book_fuel_consumption` books the cost to `convoi_t::CONVOI_OPERATIONS` and to the owner's
-  `ATV_FUEL_COST` through `player_t::book_fuel_costs`. `ATV_FUEL_COST` is part of
-  `ATV_EXPENDITURE`, so accrual operating costs include it; the cash accounting
-  `COST_VEHICLE_RUN` line also includes it and the finance window has a separate Fuel graph.
+- `vehicle_t::calc_fuel_consumption` / consume_fuel / book_fuel_consumption. The charge is the
+  one equation in [fuel consumption model](fuel-consumption-model.md): `convoy_t::calc_move` stores
+  the step's mechanical work, distance, duration and midpoint speed from the one resistance force,
+  and the vehicle charge is its share of the work times the mode's specific consumption, plus the
+  auxiliary rate and the distance proration. A non-zero `fuel_per_kwh` is per engine or motor output
+  kWh, so the rail work is divided by `gear * power_output_ratio`; a zero `fuel_per_kwh` with a
+  non-zero `fuel_per_km` derives the specific consumption through the one force at the reference
+  condition; a mode with neither charges nothing. The signed remainder is retained per mode across
+  movement updates, calls to `vehicle_t::book_fuel_consumption` and mode switches; a negative value
+  is a regenerative credit that offsets later frames.
+  `book_fuel_consumption` books the net cost to `convoi_t::CONVOI_OPERATIONS` and to the owner's
+  `ATV_FUEL_COST` through `player_t::book_fuel_costs`, and the duty to `ATV_FUEL_DUTY` through
+  `player_t::book_fuel_duty`. Both are part of `ATV_EXPENDITURE`, so accrual operating costs
+  include them; the cash accounting `COST_VEHICLE_RUN` line also includes them and the finance
+  window has a separate Fuel graph and a Fuel duty line in the accrual tax group.
+- Fuel duty is a sparse additive series in `config/prices.tab` under
+  `fuel_duty[engine,waytype]`, read by `karte_t::fuel_duty_init` without a prices index and
+  interpolated by `karte_t::get_fuel_duty`. It is saved from Extended save revision 31; older
+  saves load zero duty. The charge is the duty for the active mode's engine type and the
+  vehicle's waytype (battery and fuel-cell modes without their own series use the electric
+  duty after the round-trip efficiency), multiplied by the whole fuel units consumed and
+  divided by `settings_t::get_fuel_unit_cost_divider()`.
 - Design decision: static averaged calibration preferred over full dynamic simulation (dynamic-only
   would misprice low-power vehicles)
   [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg174482.html].
+- The UI exposure of Fuel Duty and the other fuel model inputs and cost layers is registered in
+  [fuel UI exposure](fuel-ui-exposure.md).
 
 ## prices.tab: inflation, interest, corporation tax — IMPLEMENTED
 
@@ -230,7 +244,7 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
   price and the wayleave are each adjusted by the `country_land` or `city_land` price index.
 - prices_rdwr gated extended ≥ 15; pakset-dir override re-read on load. Forum confirms implemented
   on 15.x [FORUM:https://forum.simutrans.com/index.php/topic,22054.msg207373.html].
-- Fuel and staff sit outside prices.tab (absolute yearly prices in their own .tab files).
+- Fuel and staff prices sit outside prices.tab (absolute yearly prices in their own .tab files); fuel duty is an absolute additive series inside prices.tab.
 
 ## Vehicle replacer enhancements — MIXED
 

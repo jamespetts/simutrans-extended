@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d06ca65d09 plus working tree (2026-11-29; replenishment helpers, schedule commit checks, automatic selection and dwell, runtime fixture, depot range display); depot storage replenishment timing, pool release times, automatic schedule markers, line advisory and multi-traction counter/recharge (2026-11-30 working tree); implementation-plan status (2026-12-01 working tree)
+verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation)
 ---
 # ex-15 range stops and replenishment
 
@@ -19,20 +19,29 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 
 - **Convoy** is the historic and code name for the object represented by `convoi_t`;
   the user interface calls it a **Consist**.
-- **Range** is the maximum distance a vehicle can travel before it must be
-  replenished, expressed by `vehicle_desc_t::get_range()` in kilometres.
-- **Remaining range** is `vehicle_desc_t::get_range()` minus
-  `vehicle_t::km_since_last_replenish`.
-- **Limiting remaining range** is the smallest remaining range among the
-  convoy's vehicles with a non-zero range.
+- **Range** is the maximum distance a vehicle can travel on its stored energy before
+  it must be replenished, in kilometres. `vehicle_desc_t::get_range()` returns the sum
+  of the ranges of the vehicle's [Consumable Traction
+  Modes](bimode-vehicles.md#terms), or zero when a mode has no range limit or the vehicle
+  has no consumable mode; zero means unlimited range.
+- **Remaining range** is `vehicle_t::get_remaining_range()`: for every Consumable
+  Traction Mode with a declared range, the declared range less that mode's
+  `vehicle_t::km_since_last_replenish(mode)`, summed over the modes and clamped at
+  zero.
+- **Limiting remaining range** is the smallest remaining range among the convoy's
+  vehicles with a non-zero range.
 - **Limiting replenishment time** is the longest
   `vehicle_desc_t::get_replenishment_seconds()` among the convoy's vehicles with a
   non-zero range.
 - **Replenishment** is refuelling or otherwise restoring the vehicle's range. Its
-  duration is `vehicle_desc_t::get_replenishment_seconds()`.
-- **Replenishment point** is an unconditional depot entry or a halt with a
-  matching replenishment facility. A conditional depot entry is not a
-  replenishment point because it may be skipped.
+  duration is `vehicle_desc_t::get_replenishment_seconds()`. A mode's
+  [Replenishment Method](bimode-vehicles.md#terms) states whether the mode is restored
+  at a replenishment point or from the electrified way.
+- **Conditional depot entry** is a schedule entry at a depot whose
+  `schedule_entry_t::conditional_skip` flag is set. The convoy takes the visit
+  when it needs maintenance or replenishment there.
+- **Replenishment point** is a depot entry, including a conditional depot
+  entry, or a halt with a matching replenishment facility.
 - **Replenishment facility** is a halt containing a building whose descriptor has
   `building_desc_t::replenish_enable()` and whose
   `building_desc_t::get_finance_waytype()` equals the convoy's waytype.
@@ -61,10 +70,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   replenishing, to avoid unnecessary dwell.
 - A forced range stop always causes the convoy to replenish when its halt has a
   matching facility. It does not depend on the distance rule.
-- Replenishment applies to every vehicle with a non-zero range. The dwell is the
+- Replenishment applies to every vehicle with a limited range. The dwell is the
   longest `replenishment_seconds()` among those vehicles, and every one of their
-  `km_since_last_replenish` counters resets. A vehicle with zero range neither
-  replenishes nor contributes to the dwell.
+  per-mode counters resets. A vehicle with unlimited range neither replenishes nor
+  contributes to the dwell.
 - The selection is not cached. It is recomputed at each halt, after loading and
   unloading, and after a consist change, so a newly coupled short-range vehicle
   is taken into account before departure.
@@ -77,8 +86,9 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   selection remains true while the convoy is at the stop.
 - A forced range stop whose ranged vehicles are all already replenished has
   nothing to restore and starts no dwell.
-- A depot is a replenishment point for maintenance, overhaul and storage visits,
-  subject to the minimum stay in Depot replenishment below.
+- A depot is a replenishment point. A maintenance or overhaul visit lasts at
+  least the limiting replenishment time; a storage visit restores the counters on
+  departure; a conditional depot entry taken for range is a maintenance visit.
 
 ### Facilities and failure
 
@@ -98,6 +108,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   conditional skip is not applied when the convoy needs to replenish there:
   replenishment is something to do even with no cargo. A forced range stop is
   never skipped.
+- A conditional depot entry is a replenishment point. The convoy takes the
+  visit when it needs maintenance or when its remaining range does not cover
+  the distance to the next replenishment point. The last halt before the depot
+  discharges the load before the visit.
 - If a forced stop is reached without a matching facility, the convoy emits a
   `message_t::warnings` message at arrival naming the convoy, halt and waytype,
   and continues. If the next facility is then unreachable, the range failure
@@ -116,8 +130,7 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 ### Schedule feasibility and consist orders
 
 - A schedule must not contain a gap between replenishment points greater than the
-  smallest limiting full range among the convoys that serve it. Conditional depot
-  entries are not guaranteed replenishment points and are not counted.
+  smallest limiting full range among the convoys that serve it.
 - The check uses the full range, because the schedule is a plan and the convoy
   replenishes at each replenishment point.
 - The check runs when a line or convoy schedule is committed, when a convoy is
@@ -212,32 +225,31 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - That guard is not the automatic range-stop system. It does not read
   `km_since_last_replenish`, does not use the Expanded Sequence, and compares the
   full descriptor range with distance.
-- `vehicle_t::step_km()` increments `km_since_last_replenish`, and
-  `vehicle_t::get_km_since_last_replenish()` exposes the counter.
-  `convoi_t::get_min_remaining_range()` reduces it with the descriptor range to
-  the smallest remaining range among the convoy's vehicles with a non-zero
-  range.
-- For a multi-mode vehicle, the counter tracks the first consumable traction mode
-  (`vehicle_desc_t::get_tracked_consumable_mode()`). `vehicle_t::step_km()`
-  advances it only while the consist's active mode is that mode, so electric
-  running on the wires consumes no diesel or battery range. While the active
-  mode is electric and the tracked mode is battery,
-  `vehicle_t::recharge_battery()` counts the counter down at the standard
-  replenishment rate, restoring the full range over
-  `vehicle_desc_t::get_replenishment_seconds()`. A diesel tank does not refill on
-  the wires. The counter is serialised; the recharge fractional accumulator is
-  not, and all peers rebuild it from zero on load. Multi-traction runtime:
-  [bimode-vehicles](bimode-vehicles.md).
+- `vehicle_t::step_km()` increments `km_since_last_replenish[mode]` for the active mode
+  when the mode is consumable, and `vehicle_t::get_km_since_last_replenish()` exposes
+  the total over the modes with a range limit. `convoi_t::get_min_remaining_range()`
+  reduces `vehicle_t::get_remaining_range()` to the smallest remaining range among the
+  convoy's vehicles with a limited range.
+- A multi-mode vehicle carries one counter per Traction Mode, so electric running on the
+  wires consumes no diesel or battery range. While the active mode is electric on an
+  electrified way and `vehicle_desc_t::get_recharge_from_electrified_way()` is true,
+  `vehicle_t::replenish_from_electric_way()` restores every mode whose Replenishment
+  Method is `vehicle_desc_t::replenish_from_electrified_way` at the standard rate: the
+  full range over `vehicle_desc_t::get_replenishment_seconds()`. Battery and fuel cell
+  Traction Types have that method; the diesel Traction Type uses
+  `vehicle_desc_t::replenish_at_stop` and refills only at a replenishment point or a
+  depot. The counters and the per-mode recharge fractions are serialised from save
+  revision 27. Multi-traction runtime: [bimode-vehicles](bimode-vehicles.md).
 
 ### Schedule authoring, facilities and runtime
 
 - `force_range_stop` is stored in `schedule_entry_t`, serialised in the schedule,
   editable in `gui/schedule_gui.cc`, and exposed to scripts as
   `schedule_entry_x.force_range_stop`.
-- `schedule_t::is_replenishment_point()` classifies an entry as an unconditional
-  depot entry or a halt where `haltestelle_t::can_replenish()` matches the
-  queried waytype. `schedule_t::find_next_replenishment_point()` returns the next
-  such visit with the distance along the Expanded Sequence in metres.
+- `schedule_t::is_replenishment_point()` classifies an entry as a depot entry
+  or a halt where `haltestelle_t::can_replenish()` matches the queried waytype.
+  `schedule_t::find_next_replenishment_point()` returns the next such visit with
+  the distance along the Expanded Sequence in metres.
 - `gui/schedule_gui.cc` enables the `force_range_stop` control only when the halt
   has a matching facility or the entry already carries the flag, so a stale flag
   can be cleared after the facility is removed. Setting either flag clears the
@@ -257,23 +269,34 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   gap in the Expanded Sequence with the full range. `simtool.cc` runs it at
   convoy/line schedule commits and line assignment, using
   `convoi_t::get_min_range()` or `simline_t::get_min_range()`; an empty line warns.
-- `vehicle_t::reset_replenishment()` resets the distance counter; the convoy owns
-  the dwell and state.
-- `convoi_t::needs_replenishment_here()` applies the selection rule: a forced
-  stop replenishes unless every ranged vehicle is already replenished; otherwise
-  a facility stop replenishes when the next point is beyond the limiting
-  remaining range. `convoi_t::get_limiting_replenishment_time()` supplies the
-  dwell and `convoi_t::all_ranged_vehicles_replenished()` supports the forced rule.
+- `vehicle_t::reset_replenishment()` resets every mode's distance counter and recharge
+  fraction; the convoy owns the dwell and state.
+- `convoi_t::needs_replenishment_at()` applies the selection rule to a schedule
+  visit: a forced stop replenishes unless every ranged vehicle is already
+  replenished; otherwise a replenishment point is taken when the distance from
+  the convoy's current position, through that visit, to the next replenishment
+  point exceeds the limiting remaining range. `convoi_t::needs_replenishment_here()`
+  supplies the distance from `front()->get_pos()` to the current schedule entry.
+  `convoi_t::get_limiting_replenishment_time()` supplies the dwell and
+  `convoi_t::all_ranged_vehicles_replenished()` supports the forced rule.
 - `convoi_t::laden()` starts `REPLENISHING` and raises `wait_lock` to the limiting
   replenishment time. `convoi_t::check_departure()` uses the later of
   `current_loading_time` and the replenishment time as the departure deadline.
   When the dwell expires, `convoi_t::step()` calls
   `convoi_t::complete_replenishment()`, which resets the counters, and returns the
   convoy to `LOADING`.
-- `convoi_t::advance_schedule()` does not skip a conditional halt when
-  `needs_replenishment_here()` is true, and never skips a forced range stop. The
-  path explorer no longer treats `force_range_stop` as a through-journey boundary
-  in `through_predicate_allows()` or `collect_downstream_stops()`.
+- `convoi_t::advance_schedule()` does not skip a conditional halt or a
+  conditional depot entry when `needs_replenishment_here()` is true, and never
+  skips a forced range stop. `convoi_t::update_conditional_depot_state()` takes
+  a conditional depot visit at the last halt before the depot when
+  `needs_replenishment_at()` is true; `convoi_t::find_next_depot_visit()`
+  supplies the depot index, direction and schedule distance for that check and
+  for `convoi_t::is_last_halt_before_depot()`. `convoi_t::turn_at_skipped_depot()`
+  applies the same range test to a conditional depot ahead of a mirrored
+  schedule. The through-journey boundary test in
+  `path_explorer_t::compartment_t::through_predicate_allows()` and
+  `path_explorer_t::compartment_t::collect_downstream_stops()` excludes
+  `force_range_stop`.
 - `replace_data_t::on_replenish` has no trigger code. `convoi_t::replace_now()`
   uses `home_depot` and `convoi_t::reset()` clears `reverse_schedule`.
 - A maintenance or overhaul visit lasts at least
@@ -302,14 +325,17 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 
 The active suite checks the `force_range_stop` field, the `OUT_OF_RANGE` and
 `REPLENISHING` constants, and the schedule commit guard
-(`test_schedule_replenishment_range_guard`). The pending-runtime fixture
+(`test_schedule_replenishment_range_guard`), including the acceptance of a
+conditional depot entry as a replenishment point
+[EXECUTION-VERIFIED:2026-12-02, 87 of 87 tests]. The pending-runtime fixture
 (`tests/pending-runtime/replenishment-cases/`) covers automatic selection, the
 dwell and counter reset, the no-replenishment path, the conditional-skip
 interaction and forced stops; details:
 [replenishment test doc](../scripting-and-tests/replenishment.md). It does not
 cover mixed-range consists, facility failure, out-of-range recovery, depot
 replenishment timing, replacement, save/reload or two-process determinism. The
-automatic and forced schedule markers have no behavioural test.
+conditional depot replenishment decision, and the automatic and forced schedule
+markers, have no runtime test.
 
 ## Remaining implementation
 
@@ -317,8 +343,8 @@ automatic and forced schedule markers have no behavioural test.
    `convoi_t::replace_now()` use the current depot, and preserve
    `reverse_schedule`.
 2. Add behavioural tests for mixed-range consists, facility failure,
-   re-combination, depot timing, replacement, save/reload and two-process
-   determinism.
+   re-combination, depot timing, the conditional depot replenishment decision,
+   replacement, save/reload and two-process determinism.
 
 ## Open questions
 
@@ -335,3 +361,8 @@ automatic and forced schedule markers have no behavioural test.
   when a convoy is stored at another depot, so it is not a stable allocation.
   Deciding whether it should be per convoy or per vehicle, and how it relates to
   the next depot on the schedule, needs a separate analysis.
+- Does a conditional depot entry remain a valid replenishment point when
+  `simline_t::has_depot_maintenance_slot()` refuses the visit or an overhaul is
+  unaffordable? The schedule commit check counts the entry as a replenishment
+  point, while `convoi_t::advance_schedule()` can skip it for either reason. No
+  test covers the interaction.
