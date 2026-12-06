@@ -1088,9 +1088,10 @@ bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t
 	const grund_t *gr = world()->lookup(entry.pos);
 	if (gr != NULL && gr->get_depot() != NULL)
 	{
-		// A conditional depot entry may be skipped, so it cannot be relied on
-		// to replenish the convoy.
-		return !entry.is_flag_set(schedule_entry_t::conditional_skip);
+		// A conditional depot entry is taken when the convoy needs to
+		// replenish there; convoi_t::update_conditional_depot_state() and
+		// convoi_t::advance_schedule() make that decision.
+		return true;
 	}
 	const halthandle_t halt = haltestelle_t::get_halt(entry.pos, player);
 	return halt.is_bound() && halt->can_replenish(wt);

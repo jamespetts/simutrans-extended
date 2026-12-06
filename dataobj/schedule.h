@@ -206,8 +206,9 @@ public:
 
 	/**
 	 * True if the entry at the given index is a replenishment point for a
-	 * convoy of the given waytype owned by the given player: an unconditional
-	 * depot entry, or a halt with a matching replenishment facility.
+	 * convoy of the given waytype owned by the given player: a depot entry, or
+	 * a halt with a matching replenishment facility. A conditional depot entry
+	 * is taken when the convoy needs to replenish there.
 	 */
 	bool is_replenishment_point(uint8 index, player_t *player, waytype_t wt) const;
 
@@ -338,6 +339,10 @@ public:
 	bool entry_has_consist_order(uint16 unique_id) const;
 
 	const consist_order_t& get_consist_order(uint16 unique_id);
+
+	// Mutable access for tools that change the specific vehicle alternatives
+	// in an order, for example a fleet substitution.
+	consist_order_t* get_consist_order_for_edit(uint16 unique_id) { return orders.access(unique_id); }
 
 	// How a couple entry's target stands at a stop.
 	enum couple_target_state_t {

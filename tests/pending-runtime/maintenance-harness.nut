@@ -514,11 +514,10 @@ function setup_mirror(pl, depot)
 	]
 	local schedule = schedule_x(WAYTYPE, entries)
 	schedule.mirrored = true
-	// The mirrored line has no replenishment point: its only depot entry is
-	// conditionally skipped and no stop has a replenishment facility. The
-	// schedule commit guard therefore refuses a schedule for a ranged Convoy.
-	// This case covers the conditional depot skip decision, not range, so
-	// switch the range restriction off through the scenario-only test hook.
+	// This case covers the conditional depot skip decision rather than range
+	// selection, so switch the range restriction off through the scenario-only
+	// test hook. The schedule's only depot entry is conditionally skipped and
+	// no stop has a replenishment facility.
 	if (!check(cnv.set_min_range_for_testing(0), "switch off the range restriction for the mirror case")) { return false }
 	if (!check_tool(cnv.change_schedule(pl, schedule), "commit the mirrored convoy schedule")) { return false }
 

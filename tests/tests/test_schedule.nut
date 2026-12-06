@@ -1176,8 +1176,9 @@ function test_schedule_spacing_range()
 
 // The schedule commit guard refuses a schedule that has no replenishment point
 // when the convoy has a non-zero full range, and accepts it when the range is
-// zero. The cached range is set through the scenario-only test hook so that the
-// test does not depend on the pakset's vehicle ranges.
+// zero. A conditional depot entry counts as a replenishment point. The cached
+// range is set through the scenario-only test hook so that the test does not
+// depend on the pakset's vehicle ranges.
 function test_schedule_replenishment_range_guard()
 {
 	local pl = player_x(0)
@@ -1219,9 +1220,19 @@ function test_schedule_replenishment_range_guard()
 	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [depot_entry, w1, w2])), true)
 	ASSERT_EQUAL(cnv.get_schedule().entries.len(), 3)
 
+	// A conditional depot entry is also a replenishment point: the convoy
+	// takes the visit when it needs to replenish there. The depot-to-depot
+	// loop over the two waypoints is about 4 km, so a 10 km range accepts it.
+	ASSERT_TRUE(cnv.set_min_range_for_testing(10))
+	local conditional_depot_entry = schedule_entry_x(coord3d(10, 12, 0), 0, 0)
+	conditional_depot_entry.conditional_skip = true
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [conditional_depot_entry, w1, w2])), true)
+	local conditional_back = cnv.get_schedule()
+	ASSERT_EQUAL(conditional_back.entries.len(), 3)
+	ASSERT_EQUAL(conditional_back.entries[0].conditional_skip, true)
+
 	// A non-zero range with no replenishment point is refused. The tool call
 	// itself succeeds; the schedule is simply not applied.
-	ASSERT_TRUE(cnv.set_min_range_for_testing(1))
 	ASSERT_EQUAL(cnv.change_schedule(pl, schedule_x(wt_rail, [w1, w2])), true)
 	local back = cnv.get_schedule()
 	ASSERT_EQUAL(back.entries.len(), 3)
