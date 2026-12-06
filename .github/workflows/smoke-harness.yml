@@ -5,6 +5,8 @@
 # makeobj from the same checkout, compiles pak128.Britain-Ex from a pinned pakset commit
 # with that makeobj, and runs scripts/run-smoke-tests.sh in network mode followed by
 # scripts/run-mapgen-tests.sh (headless world-generation matrix via -generate_map).
+# It also runs scripts/run-physics-probe.sh (the -physics_probe identity harness); that
+# step is continue-on-error while the one-force physics package is incomplete.
 # Called by run-tests.yml
 # (blocking ASan variant), tsan-smoke.yml (non-blocking TSan regression detector; the
 # karte_t::load/init_threads race family that made it knowingly red is fixed) and
@@ -159,6 +161,21 @@ jobs:
           markers="FATAL ERROR|AddressSanitizer|runtime error"
         fi
         bash scripts/run-mapgen-tests.sh --exe "$ENGINE_BIN" --timeout "${{ inputs.runner_timeout_s }}" --markers "$markers"
+    - name: Run physics identity probe
+      # Non-blocking while the one-force physics package is incomplete: the
+      # harness reports the baseline identities that later package sections
+      # fix (see ai/ex-15/physics-identities.md). Remove continue-on-error to
+      # make a failing identity block CI.
+      continue-on-error: true
+      run: |
+        bash scripts/run-physics-probe.sh --exe "$ENGINE_BIN" --timeout "${{ inputs.runner_timeout_s }}"
+    - name: Upload physics probe results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: physics-probe-${{ inputs.label }}
+        path: ai/temp/physics-probe
+        if-no-files-found: ignore
     - name: Upload logs and results on failure
       if: failure()
       uses: actions/upload-artifact@v4
