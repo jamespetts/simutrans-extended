@@ -8,6 +8,7 @@
 #include "convoi_info_t.h"
 #include "minimap.h"
 #include "replace_frame.h"
+#include "fleet_management_frame.h"
 
 #include "../vehicle/air_vehicle.h"
 #include "../vehicle/rail_vehicle.h"
@@ -1065,7 +1066,9 @@ bool convoi_info_t::action_triggered( gui_action_creator_t *comp,value_t /* */)
 		}
 
 		if(  comp == &replace_button  )	{
-			create_win({ 20, 20 }, new replace_frame_t(cnv), w_info, magic_replace + cnv.get_id());
+			// Fleet Management authors substitutions; the old replacement
+			// window remains only for loading records from older saves.
+			open_fleet_substitution(cnv->get_owner(), cnv->get_vehicle_count() > 0 ? cnv->get_vehicle(0)->get_desc() : NULL, cnv.get_id(), 0);
 			return true;
 		}
 
