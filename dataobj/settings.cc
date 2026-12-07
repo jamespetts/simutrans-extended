@@ -34,6 +34,8 @@
 
 sint8 env_t::reverse_base_offsets[8][3];
 
+const uint16 settings_t::DEPOTS_UNLIMITED;
+
 settings_t::settings_t() :
 	filename(""),
 	heightfield("")
@@ -264,6 +266,9 @@ settings_t::settings_t() :
 	cst_depot_road=-130000;
 	cst_depot_ship=-250000;
 	cst_depot_air=-500000;
+
+	// No headquarters: the historic unlimited depot allowance.
+	depots_allowed_with_hq_level.append(DEPOTS_UNLIMITED);
 	// alter landscape
 	cst_buy_land=-10000;
 	cst_buy_city_land=-10000;
@@ -2230,6 +2235,33 @@ void settings_t::rdwr(loadsave_t *file)
 				fuel_reserve_speed_kmh = 1000;
 			}
 		}
+
+		if (file->is_version_ex_atleast(15, 35))
+		{
+			// The depot allowance at each headquarters level. A save at
+			// revision 34 or earlier keeps the value already set by the
+			// constructor and simuconf, which is unlimited by default.
+			uint16 count = (uint16)depots_allowed_with_hq_level.get_count();
+			file->rdwr_short(count);
+			if (file->is_loading())
+			{
+				depots_allowed_with_hq_level.clear();
+				for (uint16 i = 0; i < count; i++)
+				{
+					uint16 value = DEPOTS_UNLIMITED;
+					file->rdwr_short(value);
+					depots_allowed_with_hq_level.append(value);
+				}
+			}
+			else
+			{
+				for (uint16 i = 0; i < count; i++)
+				{
+					uint16 value = depots_allowed_with_hq_level[i];
+					file->rdwr_short(value);
+				}
+			}
+		}
 	}
 
 	if (fuel_unit_cost_divider == 0)
@@ -2935,6 +2967,63 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	cst_depot_rail           = contents.get_int64("cost_depot_rail",           cst_depot_rail          /(-100) ) * -100;
 	cst_depot_road           = contents.get_int64("cost_depot_road",           cst_depot_road          /(-100) ) * -100;
 	cst_depot_ship           = contents.get_int64("cost_depot_ship",           cst_depot_ship          /(-100) ) * -100;
+
+	// The depot allowance at each headquarters level. Level 0 is no
+	// headquarters. The first absent level and the first "unlimited" value
+	// both end the list; every later level is unlimited.
+	const char *depots_level_zero = contents.get("depots_allowed_with_hq_level[0]");
+	if (*depots_level_zero != 0)
+	{
+		vector_tpl<uint16> allowed;
+		for (uint32 level = 0; level < UINT16_MAX; level++)
+		{
+			char key[64];
+			snprintf(key, sizeof(key), "depots_allowed_with_hq_level[%u]", level);
+			const char *value = contents.get(key);
+			while (*value > 0 && *value <= ' ')
+			{
+				value++;
+			}
+			if (*value == 0)
+			{
+				allowed.append(DEPOTS_UNLIMITED);
+				break;
+			}
+			if (strncmp(value, "unlimited", 9) == 0)
+			{
+				const char *tail = value + 9;
+				while (*tail > 0 && *tail <= ' ')
+				{
+					tail++;
+				}
+				if (*tail == 0)
+				{
+					allowed.append(DEPOTS_UNLIMITED);
+					break;
+				}
+			}
+
+			char *end = NULL;
+			const long parsed = strtol(value, &end, 10);
+			while (*end > 0 && *end <= ' ')
+			{
+				end++;
+			}
+			if (end == value || *end != 0 || parsed < 0)
+			{
+				dbg->warning("settings_t::parse_simuconf()", "Invalid depots_allowed_with_hq_level[%u] value \"%s\"; treating it and all later levels as unlimited", level, value);
+				allowed.append(DEPOTS_UNLIMITED);
+				break;
+			}
+			if (parsed >= DEPOTS_UNLIMITED)
+			{
+				allowed.append(DEPOTS_UNLIMITED);
+				break;
+			}
+			allowed.append((uint16)parsed);
+		}
+		depots_allowed_with_hq_level = allowed;
+	}
 
 	// Set slope or alter it the "cheaper" way.
 	// This *should* be adjusted for distance per tile, because it's actually distance-based.
@@ -4398,6 +4487,15 @@ sint64 settings_t::get_cost_depot_ship() const
 sint64 settings_t::get_cost_depot_air() const
 {
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), cst_depot_air, buildings);
+}
+
+uint16 settings_t::get_depots_allowed_with_hq_level(sint32 level) const
+{
+	if (level < 0 || (uint32)level >= depots_allowed_with_hq_level.get_count())
+	{
+		return DEPOTS_UNLIMITED;
+	}
+	return depots_allowed_with_hq_level[(uint32)level];
 }
 
 sint64 settings_t::get_cost_alter_land() const

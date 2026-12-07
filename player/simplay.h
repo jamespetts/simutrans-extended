@@ -614,6 +614,9 @@ public:
 	koord get_headquarter_pos() const { return headquarter_pos; }
 	short get_headquarters_level() const { return headquarter_level; }
 
+	/// The number of depots owned by this company.
+	uint32 count_depots() const;
+
 	void begin_liquidation();
 	void complete_liquidation();
 

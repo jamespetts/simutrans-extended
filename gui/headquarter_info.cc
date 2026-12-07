@@ -46,11 +46,10 @@ void headquarter_info_t::update()
 		set_embedded(NULL);
 	}
 	// check for possible upgrades
-	const char * c = tool_t::general_tool[TOOL_HEADQUARTER]->get_tooltip(player);
-	if(c) {
+	headquarter_tooltip.clear();
+	tool_t::general_tool[TOOL_HEADQUARTER]->build_tooltip(headquarter_tooltip, player);
+	if(!headquarter_tooltip.empty()) {
 		// only true, if the headquarter can be built/updated
-		headquarter_tooltip.clear();
-		headquarter_tooltip.append(c);
 		upgrade.set_tooltip(headquarter_tooltip);
 		upgrade.enable();
 	}

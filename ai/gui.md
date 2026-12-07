@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree)
 ---
 # GUI
 
@@ -690,16 +690,44 @@ The labels are the `simuconf.tab` key names.
   each tooltip names the way that path will use. `tool_build_pier_auto_t` is
   the elevated support tool; its tooltip adds the phrase "elevated support" to
   the pier name.
+- `tool_build_depot_t::build_tooltip` shows the depot name icon, cost, monthly
+  maintenance and the building staff breakdown. When `player_t::count_depots()`
+  has reached the finite Depot Allowance from
+  `settings_t::get_depots_allowed_with_hq_level(player->get_headquarters_level())`,
+  `tooltip_t::set_disabled()` marks those lines as disabled, so their text uses
+  `SYSCOL_TEXT_INACTIVE`; the tooltip then adds a `Can be built now` line with
+  `TOOLTIP_SYMBOL_DEPOT` and a `TOOLTIP_SYMBOL_RESTRICTION` line naming the
+  headquarters action that raises the Depot Allowance. `tool_headquarter_t::build_tooltip`
+  adds a `Depots` section with `Can be built now` and an after-upgrade line
+  (labelled `Can be built after building the HQ` when there is no headquarters,
+  otherwise `Can be built after upgrade`), each computed as the Depot Allowance
+  less the owned depot count, or `Unlimited` when the Depot Allowance is
+  `settings_t::DEPOTS_UNLIMITED`. The tool strip icon and the tooltip title icon
+  are the theme image `TooltipHQ` when the theme provides it; otherwise
+  `tool_headquarter_t::get_icon` falls back to the pakset headquarters cursor.
+  The lines after the staff breakdown are
+  `Current HQ level: none` or `Current HQ level: <n>`, then
+  `Level after building the HQ: <n>` or `Level after upgrade: <n>`, so the
+  existing and post-build levels are separate.
+  The Depot Allowance rules are in
+  [headquarters depot allowance](ex-15/headquarters-depot-allowance.md).
+  `money_frame_t::update` (the Finances window's build HQ button) and
+  `headquarter_info_t::update` (the headquarters window's upgrade HQ button) call
+  `tool_headquarter_t::build_tooltip` and pass the result to `button_t::set_tooltip(const tooltip_t&)`,
+  so both windows show the same structured tooltip instead of the legacy single-line
+  `tool_headquarter_t::get_tooltip` text.
 - `tooltip_t` (gui/tooltip.h) holds ordered `tooltip_line_t` values. Each line has a
-  `tooltip_symbol_t`, an optional custom `image_id` and translated text. Helpers:
-  `add`, `add_icon`, `add_value` and `add_money`. `add_money` takes the amount in
-  Simucents and displays it as a positive amount ([glossary](glossary.md#money));
-  `add_value` takes an integer and an optional unit. Each helper returns the appended
-  line, so a caller can set the line's layout fields in the same statement.
-- `tooltip_line_t` has three layout fields. `indent` is an indentation level; the
+  `tooltip_symbol_t`, an optional custom `image_id`, translated text and a `disabled`
+  flag. Helpers: `add`, `add_icon`, `add_value` and `add_money`. `add_money` takes
+  the amount in Simucents and displays it as a positive amount
+  ([glossary](glossary.md#money)); `add_value` takes an integer and an optional unit.
+  Each helper returns the appended line, so a caller can set the line's layout fields
+  in the same statement. `set_disabled()` marks every line already added.
+- `tooltip_line_t` has four layout fields. `indent` is an indentation level; the
   renderer uses 24 pixels per level. `title` draws a full-width separator below the
   line and extra space after it. `total` draws half-width separators above and below
-  the line and extra space on both sides. Capital costs use `indent = 1` for the
+  the line and extra space on both sides. `disabled` draws the text in
+  `SYSCOL_TEXT_INACTIVE`. Capital costs use `indent = 1` for the
   component lines and `total = true` for the total, so the total is visibly a
   composite of the lines above it and is separated from the lines below it. This
   applies where a tooltip shows capital cost components and their total.
@@ -714,7 +742,8 @@ The labels are the `simuconf.tab` key names.
   `env_t::tooltip_textcolor`. The `modern.tab` and `theme-large.tab` theme tabs set
   `tooltip_background_color` to `#D6ECF7`, a light blue from the theme palette.
 - `win_set_tooltip` has two overloads. The `tooltip_t` overload registers a delayed
-  tooltip for the tool strip (the strip of tool icons drawn by `tool_selector_t`).
+  structured tooltip for the tool strip (the strip of tool icons drawn by
+  `tool_selector_t`) and for `button_t` instances that hold a structured tooltip.
   The `const char*` overload wraps the text in a one-line `tooltip_t` and registers
   the same delayed form for button, label and other widget tooltips. A line created
   by the one-line form has `TOOLTIP_SYMBOL_NONE`, so its text starts at the left
@@ -724,6 +753,11 @@ The labels are the `simuconf.tab` key names.
   route); the static tooltip follows the mouse. `win_display_flush` (gui/simwin.cc)
   draws `tooltip_t::draw` output inside its existing clip; the delayed form also
   follows the delay and duration rules.
+- `button_t` stores either a one-line text tooltip or a structured `tooltip_t`.
+  `button_t::set_tooltip(const char*)` selects the text form and clears the
+  structured form; `button_t::set_tooltip(const tooltip_t&)` selects the structured
+  form and clears the text form. `button_t::draw` registers whichever form is
+  selected with `win_set_tooltip`.
 - `Max. length` and `Max. height` use `TOOLTIP_SYMBOL_LENGTH` and
   `TOOLTIP_SYMBOL_HEIGHT`: a horizontal or vertical ruler with outward
   arrowheads at both ends. The height symbol also marks
@@ -800,7 +834,8 @@ The labels are the `simuconf.tab` key names.
   `TooltipWayNarrowgauge`, `TooltipWayTram`, `TooltipWayMonorail`,
   `TooltipWayMaglev`, `TooltipWayWater`, `TooltipWayAir`,
   `TooltipWayPowerline`, `TooltipLength`, `TooltipHeight`,
-  `TooltipSubseaAllowed` and `TooltipSubseaProhibited`. The shipped
+  `TooltipSubseaAllowed`, `TooltipSubseaProhibited`, `TooltipDepot` and
+  `TooltipHQ`. The shipped
   theme sources map them to cells of `tooltip-symbols.png`, except
   `oldrailway`, which uses its own sepia palette in `tooltip-symbols.png`
   and `tooltip-symbols-large.png`. The sheet has 64-pixel cells in four
@@ -810,8 +845,12 @@ The labels are the `simuconf.tab` key names.
   `tooltip-symbols.2.2` hold the original symbols,
   `tooltip-symbols.3.0` to `tooltip-symbols.5.2` hold the way and size symbols.
   `tooltip-symbols.6.0` holds the symbol for permitted subsea construction, a
-  side profile of choppy water, and `tooltip-symbols.6.1` holds the symbol for
-  prohibited subsea construction, the same water with a red cross through it.
+  side profile of choppy water, `tooltip-symbols.6.1` holds the symbol for
+  prohibited subsea construction, the same water with a red cross through it,
+  `tooltip-symbols.6.2` holds the depot glyph (a shed with a large door and two
+  rails) and `tooltip-symbols.6.3` holds the headquarters glyph (a flagged office
+  building). The large old railway sheet uses `tooltip-symbols-large.6.2` and
+  `tooltip-symbols-large.6.3`.
   `tooltip_way_symbol` (gui/tooltip.cc) maps `road_wt`,
   `track_wt`, `narrowgauge_wt`, `tram_wt`, `monorail_wt`, `maglev_wt`,
   `water_wt`, `air_wt` and `powerline_wt` to the road, railway, narrow-gauge

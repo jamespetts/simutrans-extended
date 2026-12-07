@@ -49,6 +49,12 @@ char const *const NOTICE_OWNED_BY_OTHER_PLAYER = "Das Feld gehoert\neinem andere
 char const *const NOTICE_DEPOT_BAD_POS = "Cannot built depot here!";
 
 /**
+* Message returned when a company has reached the number of depots allowed by
+* its current headquarters level.
+*/
+char const *const NOTICE_DEPOT_LIMIT = "You have reached the depot limit for your headquarters level. Build or upgrade a headquarters to allow more depots.";
+
+/**
 * Message returned when a tool fails due to the target tile being occupied.
 */
 char const *const NOTICE_TILE_FULL = "Tile not empty.";

@@ -9,6 +9,7 @@
 
 #include "gui_action_creator.h"
 #include "gui_component.h"
+#include "../tooltip.h"
 #include "../../simcolor.h"
 #include "../../dataobj/koord.h"
 #include "../../dataobj/koord3d.h"
@@ -96,9 +97,16 @@ protected:
 
 private:
 	/**
-	 * Tooltip for this button
+	 * Tooltip text for this button.
 	 */
 	const char * tooltip, *translated_tooltip;
+
+	/**
+	 * Structured tooltip for this button. When this flag is true, the
+	 * structured tooltip is shown instead of the text tooltip.
+	 */
+	tooltip_t structured_tooltip;
+	bool has_structured_tooltip;
 
 	enum type type;
 
@@ -166,9 +174,16 @@ public:
 	void set_no_translate(bool b) { b_no_translate = b; }
 
 	/**
-	 * Sets the tooltip of this button
+	 * Sets the text tooltip of this button. This clears any structured
+	 * tooltip set by the other overload.
 	 */
 	void set_tooltip(const char * tooltip);
+
+	/**
+	 * Sets the structured tooltip of this button. This clears the text
+	 * tooltip.
+	 */
+	void set_tooltip(const tooltip_t &tooltip);
 
 	/**
 	 * @return true when x, y is within button area, i.e. the button was clicked

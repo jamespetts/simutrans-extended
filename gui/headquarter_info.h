@@ -12,15 +12,13 @@
 #include "components/action_listener.h"
 #include "components/gui_location_view_t.h"
 
-#include "../utils/cbuffer_t.h"
-
 class gebaeude_t;
 class player_t;
 
 class headquarter_info_t : public base_infowin_t, private action_listener_t
 {
 	button_t upgrade;
-	cbuffer_t headquarter_tooltip;
+	tooltip_t headquarter_tooltip;
 	player_t *player;
 	location_view_t headquarter_view;
 

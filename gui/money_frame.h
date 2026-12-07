@@ -85,7 +85,7 @@ private:
 	gui_tab_panel_t year_month_tabs;
 
 	button_t headquarter, bt_open_ranking, bt_open_prices, bt_open_loans;
-	cbuffer_t headquarter_tooltip;
+	tooltip_t headquarter_tooltip;
 
 	/// Helper method to query data from players statistics
 	sint64 get_statistics_value(int transport_type, uint8 type, int yearmonth, bool monthly);

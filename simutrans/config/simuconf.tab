@@ -782,6 +782,16 @@ toll_waycost_percentage = 0
 #cost_depot_road=1300
 #cost_depot_ship=2500
 
+# The maximum number of depots that a company may own at each headquarters
+# level. Level 0 is no headquarters; level 1 is the first headquarters, level 2
+# the second, and so on. The value "unlimited" removes the limit. Reading stops
+# at the first omitted level or the first "unlimited" value, and every later
+# level is unlimited. If this setting is omitted, level 0 is unlimited, which
+# is the historic behaviour.
+#depots_allowed_with_hq_level[0]=1
+#depots_allowed_with_hq_level[1]=2
+#depots_allowed_with_hq_level[2]=unlimited
+
 # other construction/destruction stuff
 #cost_buy_land=100
 # Land inside a city's limits. If not set, cost_buy_land is used.

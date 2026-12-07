@@ -1098,12 +1098,11 @@ void money_frame_t::update_labels()
 
 		if (pos == koord::invalid) {
 			if(player == welt->get_active_player()) {
-				// reuse tooltip from tool_headquarter_t
-				const char * c = tool_t::general_tool[TOOL_HEADQUARTER]->get_tooltip(player);
-				if(c) {
+				// Reuse the structured tooltip from tool_headquarter_t.
+				headquarter_tooltip.clear();
+				tool_t::general_tool[TOOL_HEADQUARTER]->build_tooltip(headquarter_tooltip, player);
+				if(!headquarter_tooltip.empty()) {
 					// only true, if the headquarter can be built/updated
-					headquarter_tooltip.clear();
-					headquarter_tooltip.append(c);
 					headquarter.set_tooltip( headquarter_tooltip );
 					headquarter.enable();
 				}

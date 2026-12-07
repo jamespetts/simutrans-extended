@@ -52,7 +52,8 @@ enum tooltip_symbol_t
 	TOOLTIP_SYMBOL_LENGTH,
 	TOOLTIP_SYMBOL_HEIGHT,
 	TOOLTIP_SYMBOL_SUBSEA_ALLOWED,
-	TOOLTIP_SYMBOL_SUBSEA_PROHIBITED
+	TOOLTIP_SYMBOL_SUBSEA_PROHIBITED,
+	TOOLTIP_SYMBOL_DEPOT
 };
 
 
@@ -65,14 +66,15 @@ tooltip_symbol_t tooltip_way_symbol(waytype_t wt);
 
 struct tooltip_line_t
 {
-	tooltip_line_t() : symbol(TOOLTIP_SYMBOL_NONE), custom_icon(IMG_EMPTY), indent(0), title(false), total(false) {}
+	tooltip_line_t() : symbol(TOOLTIP_SYMBOL_NONE), custom_icon(IMG_EMPTY), indent(0), title(false), total(false), disabled(false) {}
 	tooltip_line_t(tooltip_symbol_t symbol_, image_id custom_icon_, const char *text_) :
 		symbol(symbol_),
 		custom_icon(custom_icon_),
 		text(text_),
 		indent(0),
 		title(false),
-		total(false)
+		total(false),
+		disabled(false)
 	{}
 
 	tooltip_symbol_t symbol;
@@ -85,6 +87,8 @@ struct tooltip_line_t
 	bool title;
 	/// Draws a separator above the line, for a total that follows its components.
 	bool total;
+	/// Draws the text in the inactive colour.
+	bool disabled;
 };
 
 
@@ -104,6 +108,10 @@ private:
 public:
 	void clear() { lines.clear(); }
 	bool empty() const { return lines.empty(); }
+
+	/// Marks every line already added as disabled, so its text is drawn in the
+	/// inactive colour.
+	void set_disabled(bool disabled = true);
 
 	tooltip_line_t &add(tooltip_symbol_t symbol, const char *text);
 	tooltip_line_t &add_icon(image_id icon, const char *text);

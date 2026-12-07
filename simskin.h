@@ -220,6 +220,8 @@ public:
 	static const skin_desc_t *tooltip_height;
 	static const skin_desc_t *tooltip_subsea_allowed;
 	static const skin_desc_t *tooltip_subsea_prohibited;
+	static const skin_desc_t *tooltip_depot;
+	static const skin_desc_t *tooltip_hq;
 	/// @}
 
 

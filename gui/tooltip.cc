@@ -71,6 +71,7 @@ static image_id get_symbol_image(tooltip_symbol_t symbol)
 		case TOOLTIP_SYMBOL_HEIGHT:       desc = skinverwaltung_t::tooltip_height; break;
 		case TOOLTIP_SYMBOL_SUBSEA_ALLOWED:    desc = skinverwaltung_t::tooltip_subsea_allowed; break;
 		case TOOLTIP_SYMBOL_SUBSEA_PROHIBITED: desc = skinverwaltung_t::tooltip_subsea_prohibited; break;
+		case TOOLTIP_SYMBOL_DEPOT:             desc = skinverwaltung_t::tooltip_depot; break;
 		default: break;
 	}
 	return desc != NULL ? desc->get_image_id(0) : IMG_EMPTY;
@@ -265,6 +266,15 @@ static uint32 draw_wrapped_text(scr_coord_val x, scr_coord_val y, const char *te
 		display_text_proportional_len_clip_rgb(x, y, line.get_str(), ALIGN_LEFT | DT_CLIP, color, dirty, line.len());
 	}
 	return line_count;
+}
+
+
+void tooltip_t::set_disabled(bool disabled)
+{
+	for (tooltip_line_t &line : lines)
+	{
+		line.disabled = disabled;
+	}
 }
 
 
@@ -503,7 +513,8 @@ void tooltip_t::draw(scr_coord pos, scr_coord anchor, bool dirty) const
 			draw_image_at(image, pos.x + TOOLTIP_PADDING + indent, line_y + (line_height - icon_size.h) / 2, dirty);
 		}
 
-		const uint32 wrapped = draw_wrapped_text(text_x, line_y + (line_height - LINESPACE) / 2, line.text.get_str(), text_max_width, text_color, dirty);
+		const PIXVAL line_text_color = line.disabled ? SYSCOL_TEXT_INACTIVE : text_color;
+		const uint32 wrapped = draw_wrapped_text(text_x, line_y + (line_height - LINESPACE) / 2, line.text.get_str(), text_max_width, line_text_color, dirty);
 		line_y += max(1, (sint32)wrapped) * line_height + TOOLTIP_LINE_GAP;
 		if(line.title)
 		{

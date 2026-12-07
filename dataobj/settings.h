@@ -815,6 +815,10 @@ private:
 	// The maximum number of months between depot visits for vehicles with no distance based maintenance interval set
 	uint32 extended_maintenance_interval_months = 18;
 
+	// The number of depots a company may own at each headquarters level.
+	// Index 0 is no headquarters; DEPOTS_UNLIMITED means no limit.
+	vector_tpl<uint16> depots_allowed_with_hq_level;
+
 public:
 	/* the big cost section */
 	sint32 maint_building; // normal building
@@ -1595,6 +1599,16 @@ public:
 	sint64 get_cost_depot_road() const;
 	sint64 get_cost_depot_ship() const;
 	sint64 get_cost_depot_air() const;
+
+	// Sentinel for an unlimited number of depots at a headquarters level.
+	static const uint16 DEPOTS_UNLIMITED = UINT16_MAX;
+
+	/**
+	 * The number of depots a company may own at @p level, where level 0 is
+	 * no headquarters and level 1 is the first headquarters. A level beyond
+	 * the configured table is unlimited.
+	 */
+	uint16 get_depots_allowed_with_hq_level(sint32 level) const;
 
 	sint64 get_cost_reclaim_land() const;
 	sint64 get_cost_alter_land() const;

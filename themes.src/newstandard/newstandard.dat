@@ -476,6 +476,16 @@ Obj=menu
 name=TooltipSubseaProhibited
 copyright=Simutrans-Extended
 Image[0]=> tooltip-symbols.6.1
+-------
+Obj=menu
+name=TooltipDepot
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.6.2
+-------
+Obj=menu
+name=TooltipHQ
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.6.3
 
 -------
 

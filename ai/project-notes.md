@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree); headquarters depot allowance and revision 35 (2026-12-07 working tree)
 ---
 # Project general notes
 
@@ -53,6 +53,10 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 working tree) Ways on bridges book their own per-tile way maintenance in addition to the
   bridge's structure maintenance; a bridge descriptor's maintenance is the structure-only amount.
   [CODE 2026-12-07]
+- (ex-15 working tree) The Depot Allowance per Headquarters Level is parsed from
+  `depots_allowed_with_hq_level[level]` and saved in `settings_t` at Extended save revision 35; a
+  missing level or the value `unlimited` makes that level and all later levels unlimited.
+  [headquarters-depot-allowance](ex-15/headquarters-depot-allowance.md) [CODE 2026-12-07]
 - (ex-15 only) Policy amounts with no dedicated prices.tab series use `general`: the private car toll,
   the non-revenue component of player way tolls, and powerline revenue. Tolls apportioned from actual
   fare revenue are not indexed again. [CODE ex-15 plus working-tree toll and powerline indexing, 2026-11-29]

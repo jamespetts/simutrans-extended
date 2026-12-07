@@ -8382,9 +8382,43 @@ const char *tool_signalbox_t::work( player_t *player, koord3d pos )
 	return tool_signalbox_t::tool_signalbox_aux(player, pos, desc, rotation);
 }
 
+/**
+ * True when the player may build another depot at the current headquarters
+ * level.
+ */
+static bool can_build_more_depots(const karte_t *welt, const player_t *player)
+{
+	const settings_t &settings = welt->get_settings();
+	const uint16 allowed = settings.get_depots_allowed_with_hq_level(player->get_headquarters_level());
+	return allowed == settings_t::DEPOTS_UNLIMITED || player->count_depots() < allowed;
+}
+
+/**
+ * Adds one "how many more depots can be built" line for the given
+ * headquarters level. A level with no finite limit shows "Unlimited".
+ */
+static void tooltip_add_depot_allowance(const karte_t *welt, tooltip_t &tooltip, const char *label, uint32 owned, sint32 hq_level, uint8 indent)
+{
+	const uint16 allowed = welt->get_settings().get_depots_allowed_with_hq_level(hq_level);
+	if (allowed == settings_t::DEPOTS_UNLIMITED)
+	{
+		cbuffer_t text;
+		text.printf("%s: %s", translator::translate(label), translator::translate("Unlimited"));
+		tooltip.add(TOOLTIP_SYMBOL_DEPOT, text.get_str()).indent = indent;
+	}
+	else
+	{
+		const uint32 remaining = allowed > owned ? allowed - owned : 0;
+		tooltip.add_value(TOOLTIP_SYMBOL_DEPOT, translator::translate(label), remaining, NULL).indent = indent;
+	}
+}
+
 // build all types of depots
 const char *tool_build_depot_t::tool_depot_aux(player_t *player, koord3d pos, const building_desc_t *desc, waytype_t wegtype, sint64 cost)
 {
+	if (!can_build_more_depots(welt, player)) {
+		return NOTICE_DEPOT_LIMIT;
+	}
 	if ( !player_t::can_afford(player, -cost) ) {
 		return NOTICE_INSUFFICIENT_FUNDS;
 	}
@@ -8565,6 +8599,33 @@ void tool_build_depot_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), price, NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli_nominal(), buildings), translator::translate("/ month"));
 	tooltip_add_staff_breakdown(tooltip, welt, desc);
+
+	const sint32 hq_level = player->get_headquarters_level();
+	const uint16 allowed = welt->get_settings().get_depots_allowed_with_hq_level(hq_level);
+	if (allowed != settings_t::DEPOTS_UNLIMITED)
+	{
+		const uint32 owned = player->count_depots();
+		if (owned >= allowed)
+		{
+			// The tool cannot be used at this headquarters level. Keep the
+			// normal details visible but muted, then state why and what to do
+			// about it.
+			tooltip.set_disabled();
+			tooltip_add_depot_allowance(welt, tooltip, "Can be built now", owned, hq_level, 0);
+			if (hq_level == 0)
+			{
+				tooltip.add(TOOLTIP_SYMBOL_RESTRICTION, translator::translate("You have reached the depot limit for a company without a headquarters. Build a headquarters to allow more depots."));
+			}
+			else if (hausbauer_t::get_headquarters(hq_level, welt->get_timeline_year_month()) != NULL)
+			{
+				tooltip.add(TOOLTIP_SYMBOL_RESTRICTION, translator::translate("You have reached the depot limit for your headquarters. Upgrade your headquarters to allow more depots."));
+			}
+			else
+			{
+				tooltip.add(TOOLTIP_SYMBOL_RESTRICTION, translator::translate("You have reached the depot limit for your headquarters."));
+			}
+		}
+	}
 }
 
 waytype_t tool_build_depot_t::get_waytype() const
@@ -9159,8 +9220,40 @@ void tool_headquarter_t::build_tooltip(tooltip_t &tooltip, const player_t *playe
 	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Cost"), factor * s.get_cost_multiply_headquarter(), NULL);
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, maint, buildings), translator::translate("/ month"));
 	tooltip_add_staff_breakdown(tooltip, welt, desc);
-	tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Level"), desc->get_level(), NULL);
+
+	const sint32 hq_level = player->get_headquarters_level();
+	const sint32 target_hq_level = (sint32)desc->get_extra() + 1;
+	if (hq_level == 0)
+	{
+		tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Current HQ level: none"));
+		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Level after building the HQ"), target_hq_level, NULL);
+	}
+	else
+	{
+		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Current HQ level"), hq_level, NULL);
+		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Level after upgrade"), target_hq_level, NULL);
+	}
+
+	const uint32 owned = player->count_depots();
+	const char *const after_label = hq_level == 0 ? "Can be built after building the HQ" : "Can be built after upgrade";
+	tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Depots")).title = true;
+	tooltip_add_depot_allowance(welt, tooltip, "Can be built now", owned, hq_level, 1);
+	tooltip_add_depot_allowance(welt, tooltip, after_label, owned, hq_level + 1, 1);
 }
+
+image_id tool_headquarter_t::get_icon(player_t *player) const
+{
+	if (skinverwaltung_t::tooltip_hq != NULL)
+	{
+		const image_id hq_image = skinverwaltung_t::tooltip_hq->get_image_id(0);
+		if (hq_image != IMG_EMPTY)
+		{
+			return hq_image;
+		}
+	}
+	return tool_t::get_icon(player);
+}
+
 
 bool tool_headquarter_t::init( player_t *player )
 {

@@ -45,6 +45,7 @@ button_t::button_t() :
 	b_no_translate = false;
 	pressed = false;
 	translated_tooltip = tooltip = NULL;
+	has_structured_tooltip = false;
 	background_color = color_idx_to_rgb(COL_WHITE);
 	b_enabled = true;
 	img = IMG_EMPTY;
@@ -58,6 +59,7 @@ void button_t::init(enum type type_par, const char *text_par, scr_coord pos_par,
 {
 	translated_tooltip = NULL;
 	tooltip = NULL;
+	has_structured_tooltip = false;
 	b_no_translate = ( type_par==posbutton );
 
 	set_typ(type_par);
@@ -261,6 +263,7 @@ void button_t::set_text(const char * text)
  */
 void button_t::set_tooltip(const char * t)
 {
+	has_structured_tooltip = false;
 	if(  t == NULL  ) {
 		translated_tooltip = tooltip = NULL;
 	}
@@ -268,6 +271,14 @@ void button_t::set_tooltip(const char * t)
 		tooltip = t;
 		translated_tooltip = b_no_translate ? tooltip : translator::translate(tooltip);
 	}
+}
+
+
+void button_t::set_tooltip(const tooltip_t &t)
+{
+	structured_tooltip = t;
+	has_structured_tooltip = true;
+	translated_tooltip = tooltip = NULL;
 }
 
 
@@ -579,7 +590,13 @@ void button_t::draw(scr_coord offset)
 	}
 
 	if(  getroffen(get_mouse_pos() - offset)  ) {
-		win_set_tooltip( scr_coord{ get_mouse_pos().x, area.get_bottom() } + TOOLTIP_MOUSE_OFFSET, translated_tooltip, this);
+		const scr_coord tooltip_pos = scr_coord{ get_mouse_pos().x, area.get_bottom() } + TOOLTIP_MOUSE_OFFSET;
+		if(  has_structured_tooltip  ) {
+			win_set_tooltip( tooltip_pos, structured_tooltip, this);
+		}
+		else {
+			win_set_tooltip( tooltip_pos, translated_tooltip, this);
+		}
 	}
 }
 

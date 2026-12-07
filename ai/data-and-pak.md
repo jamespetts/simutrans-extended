@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree); extended version 16 recharge flag (2026-12-02 working tree); extended version 18 work-based fuel fields with the separate fuel air-drag field removed (2026-12-04 working tree); extended versions 19 and 20 with the per-mode output ratios, water resistance, cruise altitude and ground fuel distance, MAKEOBJ_VERSION 60.27 (2026-12-04 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree); extended version 16 recharge flag (2026-12-02 working tree); extended version 18 work-based fuel fields with the separate fuel air-drag field removed (2026-12-04 working tree); extended versions 19 and 20 with the per-mode output ratios, water resistance, cruise altitude and ground fuel distance, MAKEOBJ_VERSION 60.27 (2026-12-04 working tree); headquarters depot allowance cross-reference (2026-12-07 working tree)
 ---
 # Data, descriptors & pak format
 
@@ -522,7 +522,8 @@ asserts the per-mode descriptor values yet.
 The settings system (`dataobj/settings.*` and `dataobj/environment.h`), the purpose of
 `io/` and `ifc/`, and the full `dataobj/` inventory are outside this article although the
 retrieval key for this document also covers them. Their network-sync status is an open
-question below.
+question below. The per-headquarters-level depot allowance is documented in
+[headquarters depot allowance](ex-15/headquarters-depot-allowance.md).
 
 ## Open questions
 

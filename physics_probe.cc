@@ -755,8 +755,8 @@ static void destroy_probe_convoy(convoi_t *cnv)
 	delete cnv;
 }
 
-// Round-trip the fuel-mass state through a real savegame stream at Extended
-// save revision 34 and at revision 33. The stream is the engine's own
+// Round-trip the fuel-mass state through a real savegame stream at the build's
+// Extended save revision and at revision 33. The stream is the engine's own
 // loadsave_t, so the version guard in vehicle_t::rdwr_fuel_mass() is tested by
 // the same conditional the game uses. A revision-33 file carries no fuel mass:
 // it must load as zero and refuel at the next replenishment point.
@@ -810,7 +810,7 @@ static void run_fuel_save_round_trip(probe_state_t *state, const probe_context_t
 			snprintf(check, sizeof(check), "fuel_save/mode%u", mode);
 			check_number(state, ctx, check, (double)saved[mode],
 				(double)v->get_physics_probe_fuel_mass(mode), 0, 0, "abs 0 kg", "kg",
-				"the mode's fuel mass written and read at revision 34",
+				"the mode's fuel mass written and read at the build's Extended save revision",
 				failure, failure_size);
 		}
 		check_number(state, ctx, "fuel_save_mass",

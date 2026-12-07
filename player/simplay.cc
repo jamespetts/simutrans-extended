@@ -932,6 +932,19 @@ bool player_t::check_owner( const player_t *owner, const player_t *test )
 	return owner == test || owner == NULL || (test != NULL  &&  test->is_public_service());
 }
 
+uint32 player_t::count_depots() const
+{
+	uint32 count = 0;
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner_nr() == player_nr)
+		{
+			count++;
+		}
+	}
+	return count;
+}
+
 void player_t::begin_liquidation()
 {
 	// Lock the player
