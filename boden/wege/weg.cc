@@ -166,18 +166,11 @@ bool weg_t::charges_own_maintenance() const
 	if(gr == NULL)
 	{
 		// The ground has already been detached (this way is being destroyed
-		// with it). Any bridge or tunnel on the tile has been removed by then,
-		// so the way still has its own maintenance booking.
+		// with it). Any tunnel on the tile has been removed by then, so the
+		// way still has its own maintenance booking.
 		return true;
 	}
 	const waytype_t wt = get_waytype();
-	if(const bruecke_t* const br = gr->find<bruecke_t>())
-	{
-		if(br->get_waytype() == wt)
-		{
-			return false;
-		}
-	}
 	if(const tunnel_t* const tn = gr->find<tunnel_t>())
 	{
 		if(tn->get_waytype() == wt)

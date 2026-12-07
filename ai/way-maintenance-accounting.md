@@ -1,14 +1,15 @@
 ---
 status: draft
-verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29); building staff booking separated from maintenance (2026-11-29)
+verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29); building staff booking separated from maintenance (2026-11-29); bridge way-maintenance coexistence (2026-12-07)
 ---
 # Way maintenance accounting
 
 **Covers:** the booking paths into the per-player infrastructure-maintenance array
 `finance_t::maintenance[]` (`player/finance.h`, updated from `player/simplay.cc`):
 `boden/wege/weg.{h,cc}`, `bauer/wegbauer.cc` (road and track builders), `boden/grund.cc`
-(`grund_t::neuen_weg_bauen`), `obj/bruecke.cc` and `obj/tunnel.cc` (bridge/tunnel
-suppression), `obj/leitung2.cc` (powerlines) and `obj/wayobj.cc` (wayobjects), plus the
+(`grund_t::neuen_weg_bauen`), `obj/bruecke.cc` and `obj/tunnel.cc` (tunnel suppression and
+the bridge and tunnel own charges), `obj/leitung2.cc` (powerlines) and `obj/wayobj.cc`
+(wayobjects), plus the
 ownership-change paths in `player/simplay.cc` and `simtool.cc` (make-public). The finance
 side of the array is documented in [economy-and-passengers](economy-and-passengers.md).
 
@@ -46,11 +47,13 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
 
 ## Which object books a tile's way maintenance
 
-- A way books its own maintenance only if it has an owner and its ground tile has no bridge or
-  tunnel of the way's waytype; otherwise the bridge or tunnel books its own per-tile amount.
-  `weg_t::charges_own_maintenance()` is the single test, consulted by every way booking path.
-- The rule applies per waytype; piers do not suppress the way's charge. The way-length
-  statistic is separate and always follows the way.
+- A way books its own maintenance if it has an owner and its ground tile has no tunnel of the
+  way's waytype; a tunnel books its own per-tile amount instead. A bridge does not suppress the
+  way's charge: the way books its normal maintenance and the bridge books its own structure
+  maintenance in addition. `weg_t::charges_own_maintenance()` is the single test for the way's
+  booking, consulted by every way booking path.
+- The rule applies per waytype; piers and bridges do not suppress the way's charge. The
+  way-length statistic is separate and always follows the way.
 
 ## Powerlines and wayobjects
 
@@ -71,8 +74,11 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
 ## Booking paths
 
 - `weg_t::set_desc()`: removes the old desc's contribution and adds the new desc's, for the
-  owner current at the time it runs. Used by renewals, upgrades and city road changes.- `weg_t::finish_rd()`: adds the current desc's contribution for the current owner. Called by
-  the load rebuild and by `grund_t::neuen_weg_bauen()` for new ways.
+  owner current at the time it runs. Used by renewals, upgrades and city road changes.
+- `weg_t::finish_rd()`: adds the current desc's contribution for the current owner. Called by
+  the load rebuild and by `grund_t::neuen_weg_bauen()` for new ways. On a bridge tile the way
+  books its own contribution; `bruecke_t::finish_rd()` calls `weg_t::change_owner()` so that
+  the way's owner and booking follow the bridge owner.
 - `weg_t::~weg_t()`: removes the contribution. It uses the stored diagonal flag rather than
   recomputing it, because the way may already be detached from the map.
 - `weg_t::change_owner(new_owner)`: removes the contribution from the old owner, sets the owner
@@ -80,11 +86,13 @@ side of the array is documented in [economy-and-passengers](economy-and-passenge
   `obj_t::set_owner()` moves no booking and leaves the contribution with the previous owner,
   because `set_desc()` books on the owner current when it runs.
 - `weg_t::stop_charging_own_maintenance()` / `start_charging_own_maintenance()`: called by the
-  bridge and tunnel lifecycle when a bridge or tunnel of the way's waytype appears on or is
-  removed from the way's tile; removes or adds the way's maintenance contribution (the
-  way-length statistic is not affected).
+  tunnel lifecycle when a tunnel of the way's waytype appears on or is removed from the way's
+  tile; removes or adds the way's maintenance contribution (the way-length statistic is not
+  affected). Bridge construction and removal do not call these functions.
 - `bruecke_t::change_owner()` / `tunnel_t::change_owner()`: move the bridge's or tunnel's own
-  per-tile charge between owners.
+  per-tile charge between owners. `bruecke_t::change_owner()` also calls
+  `weg_t::change_owner()` for the way on the tile, so the way's own booking follows the bridge
+  owner. A way on a tunnel has no booking to move.
 - `obj_t::set_owner()` (or `set_owner_nr()` on load) remains correct where the booking must not
   move: the load path uses `set_owner_nr()`, and new ways are booked by
   `neuen_weg_bauen()`/`finish_rd()`.
@@ -110,11 +118,12 @@ capability measures, the reference-descriptor search and the callers are in
 
 ## Invariant and special cases
 
-- For each (tile, waytype) where a way runs, the `MS_INFRASTRUCTURE` total contains exactly one
-  way-side amount: the way's, or, when a bridge or tunnel of that waytype occupies the tile,
-  the bridge's or tunnel's. The load rebuild restores this; in-session operations maintain it
-  through the entry points above. A powerline follows its own rule (above): it books in
-  addition to a bridge's charge and is suppressed on tunnel grounds.
+- For each (tile, waytype) where a way runs, the `MS_INFRASTRUCTURE` total contains the way's
+  own amount, plus the bridge's own amount when a bridge of that waytype occupies the tile.
+  When a tunnel of that waytype occupies the tile, the tunnel's amount replaces the way's.
+  The load rebuild restores this; in-session operations maintain it through the entry points
+  above. A powerline follows its own rule (above): it books in addition to a bridge's charge
+  and is suppressed on tunnel grounds.
 - Every `add_maintenance` call records exactly one series. A building and a transformer
   contribute only to `MS_BUILDINGS`; a way, bridge, tunnel, wayobject, road sign, pier or
   powerline contributes only to `MS_INFRASTRUCTURE`. No contribution may be added to both
@@ -123,11 +132,15 @@ capability measures, the reference-descriptor search and the callers are in
   `gebaeude_t::book_staff` records the whole building's staff once in
   `finance_t::staff_hundredths`; `finance_t::get_staff_costs_with_bits` charges it from
   `staff.tab`. Do not add a staff value to `MS_BUILDINGS`.
-- Only bridge and tunnel construction and removal change which object books a tile: the two
-  way transfer operations above, and the powerline suppression above (tunnels only). A way
-  whose ground can no longer be found is treated as having no bridge or tunnel.
+- Only tunnel construction and removal change which object books the way-side amount: the way
+  transfer operation above. Bridge construction and removal add or remove the bridge's own
+  amount without changing the way's booking. A way whose ground can no longer be found is
+  treated as having no tunnel.
 
 ## Open questions
 
 - Is a derived rebuild of way contributions (instead of incremental add/remove) viable for
   large maps, and should the other object types that add to the same array follow?
+- `bruecke_t::finish_rd()` calls `weg_t::change_owner()` on load and assumes the way's
+  `finish_rd()` has already booked its maintenance. The save writes the way before the bridge;
+  is that order guaranteed for every save version?

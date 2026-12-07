@@ -261,9 +261,10 @@ void bruecke_t::finish_rd()
 
 		weg->set_bridge_weight_limit(desc->get_max_weight());
 
-		// take ownership of way; the way does not book its own maintenance
-		// while this bridge is on its tile (see weg_t::charges_own_maintenance())
-		weg->set_owner(player);
+		// Take ownership of the way and move its maintenance booking to the
+		// bridge owner. The way books its own maintenance in addition to the
+		// bridge's structure maintenance.
+		weg->change_owner(player);
 	}
 	player_t::add_maintenance( player,  desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
 
@@ -310,9 +311,8 @@ void bruecke_t::cleanup( player_t *player2 )
 				{
 					weg0->set_max_speed(min(desc->get_topspeed(), way_desc->get_topspeed()));
 				}
-			// The way resumes booking its own maintenance now that the bridge
-			// is being removed.
-			weg0->start_charging_own_maintenance();
+			// The way continues to book its own maintenance; the bridge's
+			// structure maintenance is removed separately below.
 			// reset offsets
 			weg0->set_xoff(0);
 			weg0->set_yoff(0);
@@ -338,6 +338,14 @@ void bruecke_t::change_owner(player_t* new_owner)
 	player_t::add_maintenance(old_owner, -desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
 	obj_t::set_owner(new_owner);
 	player_t::add_maintenance(new_owner, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, desc->get_finance_waytype());
+
+	// The way on the bridge follows the bridge owner, including its own
+	// maintenance booking.
+	if(  const grund_t *gr = welt->lookup(get_pos())  ) {
+		if(  weg_t *weg = gr->get_weg(desc->get_waytype())  ) {
+			weg->change_owner(new_owner);
+		}
+	}
 }
 
 

@@ -1095,8 +1095,10 @@ void player_t::complete_liquidation()
 								bool mothball = false;
 								if (gr->ist_bruecke() || gr->ist_tunnel())
 								{
-									// The bridge or tunnel books the maintenance; only
-									// the ownership and way-length booking change here.
+									// The way's owner changes to NULL, which removes
+									// its maintenance booking where it has one. A
+									// bridge or tunnel of this waytype books its own
+									// maintenance separately in this loop.
 									w->change_owner(NULL);
 									if (!w->is_public_right_of_way())
 									{

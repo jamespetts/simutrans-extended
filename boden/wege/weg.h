@@ -494,25 +494,26 @@ public:
 
 	/**
 	 * True if this way books its own monthly maintenance: it has an owner and
-	 * its tile has no bridge or tunnel whose waytype is this way's waytype.
-	 * A bridge or tunnel of the same waytype books the tile's maintenance
-	 * instead (bruecke_t::finish_rd(), tunnel_t::finish_rd()), so the way must
-	 * not book it.
+	 * its tile has no tunnel whose waytype is this way's waytype. A tunnel of
+	 * the same waytype books the tile's maintenance instead
+	 * (tunnel_t::finish_rd()), so the way must not book it. A bridge does not
+	 * suppress the way's booking: the way books its own maintenance and the
+	 * bridge books its own structure maintenance.
 	 */
 	bool charges_own_maintenance() const;
 
 	/**
-	 * Called after a bridge or tunnel of this way's waytype has been built on
-	 * this way's tile: stops this way booking its own maintenance, which the
-	 * bridge or tunnel now books instead. The way-length statistic is not
-	 * affected. No-op if the way has no owner.
+	 * Called after a tunnel of this way's waytype has been built on this
+	 * way's tile: stops this way booking its own maintenance, which the tunnel
+	 * now books instead. The way-length statistic is not affected. No-op if
+	 * the way has no owner.
 	 */
 	void stop_charging_own_maintenance();
 
 	/**
-	 * Called when the bridge or tunnel has been removed from this way's tile:
-	 * resumes this way booking its own maintenance. The way-length statistic
-	 * is not affected. No-op if the way has no owner.
+	 * Called when the tunnel has been removed from this way's tile: resumes
+	 * this way booking its own maintenance. The way-length statistic is not
+	 * affected. No-op if the way has no owner.
 	 */
 	void start_charging_own_maintenance();
 

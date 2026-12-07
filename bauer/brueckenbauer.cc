@@ -1013,12 +1013,6 @@ void bridge_builder_t::build_bridge(player_t *player, const koord3d start, const
 		sint16 height = pos.z - gr->get_pos().z;
 		bruecke_t *br = new bruecke_t(bruecke->get_pos(), player, desc, desc->get_straight(ribi,height-slope_t::max_diff(gr->get_grund_hang())));
 		bruecke->obj_add(br);
-		if(weg)
-		{
-			// The way was built before the bridge and is now on the bridge's
-			// ground: the bridge books the maintenance from now on.
-			weg->stop_charging_own_maintenance();
-		}
 		bruecke->calc_image();
 		br->finish_rd();
 //DBG_MESSAGE("bool bridge_builder_t::build_bridge()","at (%i,%i)",pos.x,pos.y);
@@ -1246,12 +1240,6 @@ void bridge_builder_t::build_ramp(player_t* player, koord3d end, ribi_t::ribi ri
 	}
 	bruecke_t *br = new bruecke_t(end, player, desc, img);
 	bruecke->obj_add( br );
-	if(weg)
-	{
-		// The way (new, or moved from the ground that the ramp replaced) is on
-		// the bridge's ground: the bridge books the maintenance from now on.
-		weg->stop_charging_own_maintenance();
-	}
 	br->finish_rd();
 	bruecke->calc_image();
 }
