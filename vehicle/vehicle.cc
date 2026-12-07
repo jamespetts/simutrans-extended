@@ -2370,9 +2370,11 @@ void vehicle_t::make_smoke() const
 	{
 		return;
 	}
-	if(  smoke  &&  desc->get_smoke()  ) {
-		// only produce smoke when heavily accelerating or steam engine
-		if(  (cnv->get_akt_speed() < (sint32)((cnv->get_vehicle_summary().max_sim_speed * 7u) >> 3) && (route_index < cnv->get_route_infos().get_count() - 4)) ||  active_mode == vehicle_desc_t::steam  ) {
+	if(  smoke  &&  desc->get_smoke()  &&  cnv != NULL  &&  cnv->has_moved_since_smoke()  ) {
+		// A steam engine emits smoke continuously while the convoy is moving.
+		// Every other combustion engine emits smoke only while the convoy is
+		// accelerating.
+		if(  active_mode == vehicle_desc_t::steam  ||  cnv->is_accelerating()  ) {
 			grund_t* const gr = welt->lookup( get_pos() );
 			if(  gr  ) {
 				wolke_t* const abgas = new wolke_t( get_pos(),

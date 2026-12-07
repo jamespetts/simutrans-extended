@@ -457,6 +457,21 @@ private:
 	sint32 akt_speed;	        // current speed
 	sint32 akt_speed_soll;		// Target speed
 	/**
+	 * Whether the most recent movement update increased the convoy's speed.
+	 * Set by convoi_t::calc_acceleration() and read by vehicle_t::make_smoke()
+	 * so that a combustion engine that is not steam emits smoke only while the
+	 * convoy is accelerating. Derived each step; not saved.
+	 */
+	bool accelerating;
+	/**
+	 * Whether the leading vehicle actually drove any distance since the last
+	 * smoke emission. Set by convoi_t::sync_step() and read by
+	 * vehicle_t::make_smoke() so that a convoy held stationary in a traffic
+	 * jam, at a signal or at a crossing emits no smoke. Derived each step; not
+	 * saved.
+	 */
+	bool moved_since_smoke;
+	/**
 	 * The target speed before the road following rule caps it at the speed of
 	 * the vehicle in front. The overtaking decision uses this value, because a
 	 * follower that has already slowed to the leader's speed is still able to
@@ -1079,6 +1094,8 @@ public:
 	 */
 	inline sint32 get_akt_speed() const { return akt_speed; }
 	inline sint32 get_akt_speed_soll() const { return akt_speed_soll; }
+	inline bool is_accelerating() const { return accelerating; }
+	inline bool has_moved_since_smoke() const { return moved_since_smoke; }
 
 	/**
 	 * @return total power of this convoi

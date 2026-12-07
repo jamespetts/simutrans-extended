@@ -159,6 +159,8 @@ void convoi_t::reset()
 
 	set_akt_speed(0);          // momentane Geschwindigkeit / current speed
 	sp_soll = 0;
+	accelerating = false;
+	moved_since_smoke = false;
 	akt_speed_soll_unlimited = 0;
 	following_cap_active = false;
 	//brake_speed_soll = 2147483647; // ==SPEED_UNLIMITED
@@ -1303,7 +1305,11 @@ void convoi_t::calc_acceleration(uint32 delta_t)
 	if(  yielding_quit_index != -1  &&  akt_speed_soll>kmh_to_speed(15)  ) {
 		akt_speed_soll -= kmh_to_speed(15);
 	}
+	// Record whether this movement update increased the speed: vehicle_t::make_smoke()
+	// uses this to emit smoke from a combustion engine only while accelerating.
+	const float32e8_t speed_before = v;
 	calc_move(welt->get_settings(), delta_t, akt_speed_soll, next_speed_limit, steps_til_limit, steps_til_brake, akt_speed, sp_soll, v);
+	accelerating = v > speed_before;
 }
 
 void convoi_t::route_infos_t::set_holding_pattern_indexes(sint32 current_route_index, sint32 touchdown_route_index)
@@ -1550,6 +1556,7 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 					uint32 sp_hat = front()->do_drive(1<<YARDS_PER_VEHICLE_STEP_SHIFT);
 					if(  sp_hat>0  ) {
 						steps_driven++;
+						moved_since_smoke = true;
 					}
 					int v_nr = get_vehicle_at_length(steps_driven>>4);
 					// stop when depot reached
@@ -1583,6 +1590,7 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 						vehicle[i]->make_smoke();
 						vehicle[i]->last_stop_pos = vehicle[i]->get_pos();
 					}
+					moved_since_smoke = false;
 				}
 			}
 
@@ -1603,6 +1611,10 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 				// Thus running backwards is impossible.  Instead sp_soll < 0 is converted to very large
 				// distances and results in "teleporting" the convoy to the end of its pre-caclulated route.
 				uint32 sp_hat = front()->do_drive(sp_soll < 0 ? 0 : sp_soll);
+				if (sp_hat > 0)
+				{
+					moved_since_smoke = true;
+				}
 				// stop when depot reached ...
 				if(state==INITIAL) {
 					return SYNC_REMOVE;
@@ -1621,6 +1633,7 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 					for(int i=0;  i<vehicle_count;  i++  ) {
 						vehicle[i]->make_smoke();
 					}
+					moved_since_smoke = false;
 				}
 			}
 			break; // DRIVING

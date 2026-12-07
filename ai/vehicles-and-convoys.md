@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree)
 ---
 # Vehicles, consists & convoys
 
@@ -118,6 +118,27 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 - `gui_vehicle_spec_t` shows the per-mode table; see [gui](gui.md). The pak keys
   and the extended version 15 to 18 tails are in [data-and-pak](data-and-pak.md). The
   design record is [bimode-vehicles](ex-15/bimode-vehicles.md).
+
+## Exhaust smoke
+
+- `vehicle_t::make_smoke()` adds an exhaust cloud (`wolke_t`) only when
+  `vehicle_desc_t::get_smoke()` returns non-null, `convoi_t::has_moved_since_smoke()`
+  is true, and the vehicle's [Active Traction
+  Mode](ex-15/bimode-vehicles.md#terms) burns fuel in the vehicle
+  (`vehicle_desc_t::produces_exhaust()`). Electric, battery, fuel-cell, hydrogen and sail
+  traction produce no exhaust.
+- A steam engine emits smoke continuously while the Consist is moving. Diesel, petrol,
+  bio and turbine traction emit smoke only while the Consist is accelerating:
+  `convoi_t::calc_acceleration()` records whether its movement update increased the speed
+  in `convoi_t::accelerating`, and `vehicle_t::make_smoke()` reads that value through
+  `convoi_t::is_accelerating()`. `convoi_t::accelerating` is derived each movement update
+  and is not saved.
+- `convoi_t::sync_step()` calls `vehicle_t::make_smoke()` for each vehicle periodically
+  in the `convoi_t::DRIVING` and `convoi_t::LEAVING_DEPOT` states, and clears
+  `convoi_t::moved_since_smoke` after each emission. `convoi_t::sync_step()` sets that
+  flag when the leading vehicle actually drives distance, so a Consist held stationary in
+  a traffic jam, at a signal or at a crossing emits no smoke. No other state calls
+  `vehicle_t::make_smoke()`.
 
 ## Depot storage & convoy teardown [CODE ex-15 @ 343b6b9cb]
 
