@@ -18,6 +18,7 @@
 #include "components/gui_numberinput.h"
 #include "components/gui_scrolled_list.h"
 #include "components/gui_tab_panel.h"
+#include "components/gui_textarea.h"
 #include "components/gui_textinput.h"
 #include "components/gui_waytype_tab_panel.h"
 #include "messagebox.h"
@@ -26,6 +27,7 @@
 #include "../simconvoi.h"
 #include "../simtypes.h"
 #include "../tpl/vector_tpl.h"
+#include "../utils/cbuffer_t.h"
 
 class vehicle_desc_t;
 class loadsave_t;
@@ -176,6 +178,17 @@ public:
 };
 
 /**
+ * The two lists of the Consist plan window. The container accepts any width and
+ * height, so the lists take the space that the window has above its fixed
+ * controls and grow when the window is resized.
+ */
+class fleet_plan_lists_t : public gui_aligned_container_t
+{
+public:
+	scr_size get_max_size() const OVERRIDE { return scr_size::inf; }
+};
+
+/**
  * The Consist plan table. A plan is an ordered list of steps; each step has a
  * source line, a target, a timing and one action per Consist. Confirming the
  * table sends one tool command per row, in display order.
@@ -236,8 +249,10 @@ public:
 };
 
 /**
- * Editor for one user-set fleet policy. Every control is a real quantity; the
- * editor states the rule in one sentence before it is applied.
+ * Editor for one user-set fleet policy that has settings beyond on and off.
+ * The window is built for the policy it edits: it shows that policy's
+ * description, only the settings the policy uses, and a live summary of the
+ * rule that the current settings describe.
  */
 class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
 {
@@ -245,16 +260,36 @@ class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
 	uint8 policy_nr = 0;
 	vector_tpl<const vehicle_desc_t *> target_types;
 
-	gui_combobox_t cb_policy, cb_mode, cb_target;
+	gui_combobox_t cb_mode, cb_target, cb_retirement_action;
+	gui_combobox_t cb_service_match, cb_condition_match, cb_overhaul_option;
 	gui_numberinput_t ni_type_months, ni_availability, ni_mileage;
-	button_t bt_least_busy, bt_prefer_new, bt_type_months, bt_maintenance, bt_overhaul;
-	button_t bt_any_service, bt_availability, bt_mileage, bt_any_condition;
-	button_t bt_confirm_automatic, bt_run_now, bt_apply, bt_cancel;
-	gui_label_buf_t lb_rule;
+	button_t bt_type_months, bt_maintenance, bt_overhaul;
+	button_t bt_availability, bt_mileage;
+	button_t bt_apply_automatic, bt_confirm_automatic;
+	button_t bt_preview, bt_save, bt_cancel;
 
-	void update_fields();
+	// Rows that only apply to some choices, shown and hidden by refresh_ui().
+	gui_aligned_container_t *replacement_row = NULL;
+	gui_aligned_container_t *automatic_row = NULL;
+	gui_aligned_container_t *service_match_row = NULL;
+	gui_aligned_container_t *condition_match_row = NULL;
+
+	cbuffer_t description_buf, summary_buf, mode_hint_buf;
+	gui_textarea_t description_text, summary_text, mode_hint_text;
+
+	void load_policy();
+	void collect_policy(player_t::fleet_policy_t &policy);
+	void refresh_ui();
+	void update_summary();
 	void evaluate();
 	void apply();
+	void show_warning(const char *text);
+	bool set_row_visible(gui_aligned_container_t *row, bool visible);
+	uint8 selected_mode();
+	uint8 selected_retirement_action();
+	uint8 selected_overhaul_option();
+	bool has_condition();
+	bool needs_replacement_type();
 
 public:
 	fleet_policy_frame_t(player_t *player, uint8 policy_nr);
@@ -285,6 +320,10 @@ public:
 	enum { fleet_status_count = 8, max_actions = 11 };
 
 private:
+	// The first two policies have only a two-state choice, so their row carries
+	// a checkbox instead of a Configure button.
+	enum { toggled_policy_count = 2 };
+
 	struct job_ref_t
 	{
 		depot_t *depot = NULL;
@@ -319,6 +358,7 @@ private:
 	gui_aligned_container_t maintenance_header, lines_header, for_sale_header, recent_disposals_header, policy_log_header;
 	gui_label_buf_t lb_maintenance_summary, lb_lines_summary, lb_disposals_summary, lb_policies_summary;
 	gui_aligned_container_t policies_table;
+	button_t policy_toggle[toggled_policy_count];
 	button_t policy_config[player_t::fleet_policy_count];
 	gui_label_buf_t policy_mode_labels[player_t::fleet_policy_count];
 	button_t bt_prioritise, bt_deprioritise;

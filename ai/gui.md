@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree)
 ---
 # GUI
 
@@ -58,9 +58,14 @@ for planned accessibility, first-run and explanation work see
   of rows on the left and a scrolling detail container on the right. The Fleet rows are `fleet_row_t`
   objects under a fixed `fleet_header`; the header and rows share one set of fixed column widths.
   Fleet actions are three buttons and a "More actions" selector. The action window is
-  `fleet_action_frame_t`, the Consist plan table is `fleet_plan_frame_t`, and the policy editor is
-  `fleet_policy_frame_t`. `fleet_action_frame_t` hosts `gui_convoy_assembler_t` through
-  `gui_convoy_assembler_host_t` inside a `gui_scrollpane_t` viewport; `replace_frame_t` implements
+  `fleet_action_frame_t`, the Consist plan table is `fleet_plan_frame_t`, and the policy editor for
+  the two policies with further settings is `fleet_policy_frame_t`. The other two policies are
+  toggled by a checkbox in their row of the Policies tab. `fleet_plan_frame_t` is resizable in both
+  directions and stacks its parts in one column; its two scrolling lists are held in
+  `fleet_plan_lists_t`, which accepts any height so that the lists take the spare height and the
+  controls below them keep their natural height. `fleet_action_frame_t` hosts
+  `gui_convoy_assembler_t` through `gui_convoy_assembler_host_t` inside a `gui_scrollpane_t`
+  viewport; `replace_frame_t` implements
   the same host interface. The type detail built by `fleet_management_frame_t::fill_type_spec`
   lists the fuel rate, the fuel cost per kilometre including fuel duty, an
   `of which fuel duty` row, auxiliary fuel cost per hour (the tooltip explains

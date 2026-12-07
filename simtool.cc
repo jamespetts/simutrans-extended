@@ -10657,8 +10657,8 @@ bool tool_fleet_action_t::init(player_t *player)
 	const uint8 timing = field_count > 7 ? (uint8)atoi(field[7]) : replace_data_t::on_maintenance;
 	const uint16 recipient_line = field_count > 8 ? (uint16)atoi(field[8]) : 0;
 	const uint32 convoy_id = field_count > 11 ? (uint32)atoi(field[11]) : 0;
-	// Stock before new is a standing company preference. An action that
-	// explicitly asks for new vehicles overrides the preference.
+	// Replacement stock preference is a standing company preference. An action
+	// that explicitly asks for new vehicles overrides the preference.
 	const bool prefer_new_stock = owner->get_fleet_policies().get_count() > 1
 		&& owner->get_fleet_policies()[1].mode != player_t::fleet_policy_t::mode_off
 		&& owner->get_fleet_policies()[1].prefer_new_stock != 0;

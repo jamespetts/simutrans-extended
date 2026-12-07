@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; current-state section records the implemented scope)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope)
 ---
 # Fleet management: execution and plan
 
@@ -69,7 +69,7 @@ until the next action.
    argument to `convoi_t::go_to_depot()`, the decompose on arrival in `depot_t::convoi_arrived()`,
    the explicit cascade chain, the multi-step table and the depot flow check.
 9. **Disposal records.** The saved log and the listing controls.
-10. **Policies.** The policy framework, the Policies tab, the policy editor and Run now control,
+10. **Policies.** The policy framework, the Policies tab, the policy editor and Preview now control,
     the policy log, the four approved policies and the baseline depot backlog alert.
 
 ## Open questions

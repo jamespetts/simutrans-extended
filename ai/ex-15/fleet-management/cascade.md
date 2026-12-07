@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; multi-step editor and charged depot transfer implemented)
+verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented)
 ---
 # Fleet management: cascade
 
@@ -159,8 +159,11 @@ reuses those counts rather than a separate counter.
 The cascade editor is `fleet_plan_frame_t`, the multi-step form of the
 [Consist plan table](consist-action-list.md). It holds an ordered list of steps, each with a source
 line, target and timing, a receiving depot and a recipient line, and one action per Consist row.
-The flow summary shows each step's source line, receiving depot, recipient line and row count. The
-depot flow check reports detached flows before confirmation.
+The editor is a resizable window. It stacks the flow summary above the step list and the Consist row
+list, which sit side by side, and the step selectors and action buttons below the lists. The lists
+take the spare height when the window is resized, so the selectors and buttons keep their natural
+height. The flow summary shows each step's source line, receiving depot, recipient line and row
+count. The depot flow check reports detached flows before confirmation.
 
 `fleet_plan_frame_t::update_preview()` shows the purchase cost, delivery charges, scrap proceeds and
 the change in monthly fixed maintenance per step and for the whole plan, together with the action

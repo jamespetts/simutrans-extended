@@ -529,7 +529,7 @@ void player_t::step_fleet_policies()
 				{
 					vehicle_t *const v = cnv->get_vehicle(i);
 					bool type_group = true;
-					if (policy.retirement_type_months_enabled  &&  policy.retirement_type_months > 0)
+					if (policy.retirement_type_months_enabled)
 					{
 						const sint32 retire = v->get_desc()->get_retire_year_month();
 						type_group = retire > 0  &&  retire - month <= policy.retirement_type_months;
@@ -599,13 +599,13 @@ void player_t::step_fleet_policies()
 				{
 					due = due || cnv->get_vehicle(i)->is_overhaul_due();
 				}
-				if (!due  ||  target == NULL)
+				if (!due)
 				{
 					continue;
 				}
 				const vehicle_t *const first = cnv->front();
 				const sint64 overhaul_cost = first->get_overhaul_cost();
-				const sint64 replacement_cost = target->get_value() - first->calc_scrap_value();
+				const sint64 replacement_cost = target != NULL ? target->get_value() - first->calc_scrap_value() : SINT64_MAX_VALUE;
 				const vehicle_desc_t *upgrade = first->get_desc()->get_upgrades_count() > 0
 					? first->get_desc()->get_upgrades(0) : NULL;
 				const sint64 upgrade_cost = upgrade != NULL ? upgrade->get_upgrade_price() : SINT64_MAX_VALUE;
@@ -1182,7 +1182,7 @@ void player_t::complete_liquidation()
 const char* const player_t::fleet_policy_names[player_t::fleet_policy_count] =
 {
 	"Least-busy depot maintenance",
-	"Stock before new",
+	"Replacement stock preference",
 	"Vehicle retirement",
 	"Overhaul, upgrade or replace"
 };

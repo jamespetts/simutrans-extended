@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 working tree (2026-12-03; Fleet Management frame, assembler-based composition modes, plan, flow check, policy modes and Lines expansion implemented)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor, policy row checkboxes and Consist plan relayout (2026-12-07)
 ---
 # Fleet management: interface
 
@@ -15,7 +15,8 @@ actions are chosen from an action selector and opened with its Go button; the ac
 `fleet_action_frame_t`, which carries the target type or composition, line and depot selectors,
 timing and transport options, an affected-count and cost preview and warnings, then sends
 `TOOL_FLEET_ACTION`. The Maintenance page has Prioritise and Deprioritise buttons; the Policies page
-opens `fleet_policy_frame_t`.
+toggles two policies with a checkbox control in their row and opens `fleet_policy_frame_t` for the
+two policies with further settings.
 
 ## Window set
 
@@ -162,7 +163,11 @@ The **Cascade...** button opens `fleet_plan_frame_t`, the Consist plan table. It
 in-scope Consist with the actions **Replace**, **Cascade**, **Release to pool**, **Retire to depot**
 and **Keep**, and an ordered list of steps for a cascade. The flow check lists the release depots
 and the next step's use depots and marks a step with a detached flow. The receiving-depot picker for
-a step is restricted to the next step's use depots. See
+a step is restricted to the next step's use depots. The window stacks its parts in one column: the
+flow summary and the detached-flow warning, the step list and Consist row list side by side, the
+step selectors, the step buttons, the buttons that set every row's action, the cost line and the
+confirmation buttons. It is resizable in both directions; the two lists take the spare height so
+that the selectors and buttons keep their natural height. See
 [fleet management: Consist plan table](consist-action-list.md).
 
 ## Maintenance tab

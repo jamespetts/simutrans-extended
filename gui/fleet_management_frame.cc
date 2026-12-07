@@ -12,6 +12,7 @@
 #include "../simmenu.h"
 #include "../simtool.h"
 #include "../simskin.h"
+#include "../display/simgraph.h"
 #include "../bauer/vehikelbauer.h"
 #include "../vehicle/vehicle.h"
 #include "../descriptor/vehicle_desc.h"
@@ -33,6 +34,13 @@
 // add the same amount to their fixed widths so that the two tables share one
 // column geometry.
 #define FLEET_HEADER_PADDING 6
+
+/** A plain message box used for policy validation warnings. */
+class fleet_policy_warning_t : public news_window
+{
+public:
+	fleet_policy_warning_t(const char *text) : news_window(text, env_t::default_window_title_color) {}
+};
 
 // Column widths of the selected type's Fleet Item table: Where, Status, Age,
 // Odometer, Since overhaul, Job.
@@ -97,8 +105,8 @@ static const uint8 fleet_more_action_indices[] = { 1, 2, 4, 5, 6, 7, 8, 10 };
 // One sentence for each policy, so that the Policies tab explains what the
 // rule does instead of showing only its name.
 static const char *const fleet_policy_descriptions[player_t::fleet_policy_count] = {
-	"Sends each maintenance job to the depot with the shortest queue.",
-	"Uses matching loose vehicles before buying new ones.",
+	"Sets the home depot of a due Consist to the least-busy suitable depot on its line.",
+	"Chooses whether replacements use depot stock or new vehicles.",
 	"Retires or replaces vehicles that pass the chosen age, mileage or availability limits.",
 	"Chooses between an overhaul, an in-place upgrade and a replacement."
 };
@@ -107,11 +115,12 @@ static const char *fleet_plan_action_names[5] = {
 	"Replace", "Cascade", "Release to pool", "Retire to depot", "Keep"
 };
 
-static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *source, vector_tpl<const vehicle_desc_t*> &store)
+static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *source, vector_tpl<const vehicle_desc_t*> &store,
+	bool current_only = false, const char *keep_name = NULL, const char *first_item = "Nothing")
 {
 	combo.clear_elements();
 	store.clear();
-	combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Nothing"), SYSCOL_TEXT);
+	combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(first_item), SYSCOL_TEXT);
 	const sint32 month = world()->get_current_month();
 	const uint8 count = source != NULL ? 1 : (uint8)lengthof(fleet_waytypes);
 	for (uint8 w = 0; w < count; w++)
@@ -123,11 +132,30 @@ static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *
 			{
 				continue;
 			}
+			// A policy chooses a type for future replacements, so an obsolete
+			// type is useful only when it is already the saved choice.
+			if (current_only  &&  desc->is_obsolete(month)
+				&&  (keep_name == NULL  ||  strcmp(desc->get_name(), keep_name) != 0))
+			{
+				continue;
+			}
 			combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(desc->get_name()), SYSCOL_TEXT);
 			store.append(desc);
 		}
 	}
 	combo.set_selection(0);
+}
+
+/** Width that shows every item of a fixed-content combo box without clipping. */
+static scr_coord_val fleet_combo_width(const char *const *items, uint32 count, scr_coord_val minimum)
+{
+	scr_coord_val width = minimum;
+	for (uint32 i = 0; i < count; i++)
+	{
+		width = max(width, (scr_coord_val)proportional_string_width(translator::translate(items[i]))
+			+ 2 * D_ARROW_LEFT_WIDTH + 3 * D_H_SPACE);
+	}
+	return width;
 }
 
 static void add_fleet_line_options(gui_combobox_t &combo, vector_tpl<linehandle_t> &store, player_t *player, bool include_all)
@@ -633,13 +661,32 @@ void send_fleet_action(player_t *player, uint8 action, const fleet_action_settin
 	delete tool;
 }
 
+/** Sends one policy definition, used by both the editor and the policy rows. */
+static void send_policy_action(player_t *player, uint8 policy_nr, const player_t::fleet_policy_t &policy, const vehicle_desc_t *target)
+{
+	fleet_action_settings_t settings;
+	settings.target = target;
+	snprintf(settings.extra, lengthof(settings.extra),
+		"%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",
+		policy_nr, policy.mode, policy.least_busy_depot, policy.prefer_new_stock,
+		policy.retirement_type_months_enabled, policy.retirement_type_months,
+		policy.service_maintenance, policy.service_overhaul, policy.service_any,
+		policy.condition_availability, policy.availability_threshold,
+		policy.condition_mileage, policy.mileage_threshold, policy.condition_any,
+		policy.retirement_action, policy.overhaul_option, policy.automatic_confirmed);
+	send_fleet_action(player, 11, settings);
+}
+
 fleet_policy_advice_t::fleet_policy_advice_t(const char *text, const fleet_plan_draft_t &draft) :
 	news_window(text, env_t::default_window_title_color), draft(draft)
 {
 	set_table_layout(1, 0);
-	bt_review.init(button_t::roundbox, translator::translate("Review plan"));
-	bt_review.add_listener(this);
-	add_component(&bt_review);
+	if (!draft.convoys.empty())
+	{
+		bt_review.init(button_t::roundbox, "Review plan");
+		bt_review.add_listener(this);
+		add_component(&bt_review);
+	}
 	reset_min_windowsize();
 }
 
@@ -676,7 +723,7 @@ static fleet_plan_draft_t evaluate_policy(player_t *player, const player_t::flee
 				continue;
 			}
 			bool type_group = true;
-			if (policy.retirement_type_months_enabled  &&  policy.retirement_type_months > 0)
+			if (policy.retirement_type_months_enabled)
 			{
 				const sint32 retire = v->get_desc()->get_retire_year_month();
 				type_group = retire > 0  &&  retire - month <= policy.retirement_type_months;
@@ -1626,9 +1673,21 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 		policy_mode_labels[i].init(SYSCOL_TEXT);
 		policy_mode_labels[i].set_fixed_width(80);
 		policies_table.add_component(&policy_mode_labels[i]);
-		policy_config[i].init(button_t::roundbox, translator::translate("Configure"));
-		policy_config[i].add_listener(this);
-		policies_table.add_component(&policy_config[i]);
+		if (i < toggled_policy_count)
+		{
+			policy_toggle[i].init(button_t::square_automatic, i == 0 ? "Run automatically" : "Buy new first");
+			policy_toggle[i].set_tooltip(i == 0
+				? "Set the home depot of a due Consist to the depot on its line with the shortest maintenance queue."
+				: "Buy new vehicles first. Clear this box to use matching depot stock first.");
+			policy_toggle[i].add_listener(this);
+			policies_table.add_component(&policy_toggle[i]);
+		}
+		else
+		{
+			policy_config[i].init(button_t::roundbox, "Configure");
+			policy_config[i].add_listener(this);
+			policies_table.add_component(&policy_config[i]);
+		}
 	}
 	page_policies.add_component(&policies_table);
 	page_policies.new_component<gui_divider_t>();
@@ -2642,9 +2701,25 @@ void fleet_management_frame_t::fill_policies()
 	static const char *const modes[] = { "Off", "Advise", "Draft", "Automatic" };
 	for (uint8 i = 0; i < player_t::fleet_policy_count  &&  i < player->get_fleet_policies().get_count(); i++)
 	{
-		const uint8 mode = player->get_fleet_policies()[i].mode;
-		policy_mode_labels[i].init(mode == 0 ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
-		policy_mode_labels[i].buf().printf("%s", translator::translate(modes[mode < 4 ? mode : 0]));
+		const player_t::fleet_policy_t &policy = player->get_fleet_policies()[i];
+		const uint8 mode = policy.mode;
+		if (i < toggled_policy_count)
+		{
+			const bool active = mode != player_t::fleet_policy_t::mode_off
+				&&  (i == 0 ? policy.least_busy_depot != 0 : policy.prefer_new_stock != 0);
+			policy_toggle[i].pressed = active;
+			// Stock first is the default replacement behaviour, so it is not
+			// shown as an inactive mode.
+			policy_mode_labels[i].init((i == 1 || active) ? SYSCOL_TEXT : SYSCOL_TEXT_INACTIVE);
+			policy_mode_labels[i].buf().append(translator::translate(i == 0
+				? (active ? "Automatic" : "Off")
+				: (active ? "New first" : "Stock first")));
+		}
+		else
+		{
+			policy_mode_labels[i].init(mode == 0 ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
+			policy_mode_labels[i].buf().printf("%s", translator::translate(modes[mode < 4 ? mode : 0]));
+		}
 		policy_mode_labels[i].update();
 	}
 	for (const player_t::policy_log_t &entry : player->get_policy_log())
@@ -2768,7 +2843,31 @@ bool fleet_management_frame_t::action_triggered(gui_action_creator_t *component,
 		}
 		return true;
 	}
-	for (uint8 i = 0; i < player_t::fleet_policy_count; i++)
+	for (uint8 i = 0; i < toggled_policy_count; i++)
+	{
+		if (component == &policy_toggle[i])
+		{
+			if (i >= player->get_fleet_policies().get_count())
+			{
+				return true;
+			}
+			player_t::fleet_policy_t policy = player->get_fleet_policies()[i];
+			const bool active = policy_toggle[i].pressed;
+			policy.mode = active ? player_t::fleet_policy_t::mode_automatic : player_t::fleet_policy_t::mode_off;
+			if (i == 0)
+			{
+				policy.least_busy_depot = active ? 1 : 0;
+			}
+			else
+			{
+				policy.prefer_new_stock = active ? 1 : 0;
+			}
+			policy.automatic_confirmed = active ? 1 : 0;
+			send_policy_action(player, i, policy, NULL);
+			return true;
+		}
+	}
+	for (uint8 i = toggled_policy_count; i < player_t::fleet_policy_count; i++)
 	{
 		if (component == &policy_config[i])
 		{
@@ -2857,15 +2956,29 @@ void fleet_management_frame_t::rdwr(loadsave_t *file)
 fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const vehicle_desc_t *source, uint16 line_id) :
 	gui_frame_t(translator::translate("Consist plan"), player), player(player)
 {
-	set_table_layout(2, 0);
-	add_component(&lb_flow);
-	add_component(&lb_flow_warning);
+	set_table_layout(1, 0);
+
+	// The flow summary and the flow warning share one row above the lists.
+	gui_aligned_container_t *flow_row = add_table(2, 1);
+	flow_row->add_component(&lb_flow);
+	flow_row->add_component(&lb_flow_warning);
+	end_table();
+
+	// The two lists share the space that the window has above the fixed
+	// controls. fleet_plan_lists_t accepts any height, so the extra height of a
+	// resized window goes to the lists rather than to the controls below them.
+	fleet_plan_lists_t *lists = new_component<fleet_plan_lists_t>();
+	lists->set_table_layout(2, 1);
+	lists->set_margin(scr_size(0, 0), scr_size(0, 0));
+	lists->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
 	step_list.set_skin_type(gui_scrolled_list_t::listskin);
+	step_list.set_maximize(true);
 	step_list.add_listener(this);
-	add_component(&step_list);
+	lists->add_component(&step_list);
 	row_list.set_skin_type(gui_scrolled_list_t::listskin);
+	row_list.set_maximize(true);
 	row_list.add_listener(this);
-	add_component(&row_list);
+	lists->add_component(&row_list);
 
 	gui_aligned_container_t *step_options = add_table(2, 1);
 	step_options->new_component<gui_label_t>(translator::translate("Source line"));
@@ -2999,7 +3112,14 @@ fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const vehicle_desc_t *s
 	selected_step = 0;
 	rebuild_lists();
 	update_step_fields();
+	set_resizemode(diagonal_resize);
 	reset_min_windowsize();
+	const scr_size min_size = get_min_windowsize();
+	// Open wide enough for both lists and the step options, and tall enough to
+	// show several rows in each list.
+	set_windowsize(scr_size(
+		min(display_get_width() - 40, max(min_size.w, (scr_coord_val)1100)),
+		min(display_get_height() - 100, max(min_size.h, (scr_coord_val)600))));
 }
 
 fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const fleet_plan_draft_t &draft) :
@@ -3416,170 +3536,584 @@ bool fleet_plan_frame_t::action_triggered(gui_action_creator_t *component, value
 }
 
 fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr) :
-	gui_frame_t(translator::translate("Edit fleet policy"), player), player(player), policy_nr(policy_nr)
+	gui_frame_t(translator::translate("Edit fleet policy"), player),
+	player(player), policy_nr(policy_nr),
+	description_text(&description_buf), summary_text(&summary_buf), mode_hint_text(&mode_hint_buf)
 {
-	set_table_layout(2, 0);
-	for (uint8 i = 0; i < player_t::fleet_policy_count; i++)
-	{
-		cb_policy.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(
-			translator::translate(player_t::fleet_policy_names[i]), SYSCOL_TEXT);
-	}
-	cb_policy.set_selection(policy_nr);
-	static const char *const modes[] = { "Off", "Advise", "Draft", "Automatic" };
-	for (uint8 i = 0; i < 4; i++)
-	{
-		cb_mode.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(modes[i]), SYSCOL_TEXT);
-	}
-	add_fleet_type_options(cb_target, NULL, target_types);
+	set_table_layout(1, 0);
 
-	gui_aligned_container_t *rows = add_table(2, 1);
-	rows->new_component<gui_label_t>(translator::translate("Policy"));
-	rows->add_component(&cb_policy);
-	rows->new_component<gui_label_t>(translator::translate("Mode"));
-	rows->add_component(&cb_mode);
-	rows->new_component<gui_label_t>(translator::translate("Replacement type"));
-	rows->add_component(&cb_target);
-	rows->new_component<gui_label_t>(translator::translate("Least-busy depot"));
-	rows->add_component(&bt_least_busy);
-	rows->new_component<gui_label_t>(translator::translate("Prefer new stock"));
-	rows->add_component(&bt_prefer_new);
-	rows->new_component<gui_label_t>(translator::translate("Type retirement within months"));
-	rows->add_component(&bt_type_months);
-	rows->add_component(&ni_type_months);
-	rows->new_component<gui_label_t>(translator::translate("Maintenance due"));
-	rows->add_component(&bt_maintenance);
-	rows->new_component<gui_label_t>(translator::translate("Overhaul due"));
-	rows->add_component(&bt_overhaul);
-	rows->new_component<gui_label_t>(translator::translate("Any of the service conditions"));
-	rows->add_component(&bt_any_service);
-	rows->new_component<gui_label_t>(translator::translate("Availability below percent"));
-	rows->add_component(&bt_availability);
-	rows->add_component(&ni_availability);
-	rows->new_component<gui_label_t>(translator::translate("Mileage above km"));
-	rows->add_component(&bt_mileage);
-	rows->add_component(&ni_mileage);
-	rows->new_component<gui_label_t>(translator::translate("Any of the condition checks"));
-	rows->add_component(&bt_any_condition);
-	end_table();
+	// All controls are created here. Each policy adds only the controls that
+	// its rule uses to the window below.
+	bt_type_months.init(button_t::square_automatic, "Type is near its retirement date");
+	bt_type_months.set_tooltip("Uses the retirement date stored in the vehicle type.");
+	bt_maintenance.init(button_t::square_automatic, "Routine maintenance due");
+	bt_maintenance.set_tooltip("Matches a vehicle that is due for routine maintenance.");
+	bt_overhaul.init(button_t::square_automatic, "Overhaul due");
+	bt_overhaul.set_tooltip("Matches a vehicle that is due for an overhaul.");
+	bt_availability.init(button_t::square_automatic, "Availability below");
+	bt_availability.set_tooltip("Matches a vehicle whose current availability is below the percentage shown.");
+	bt_mileage.init(button_t::square_automatic, "Mileage above");
+	bt_mileage.set_tooltip("Matches a vehicle whose total distance since new is above the figure shown.");
+	bt_apply_automatic.init(button_t::square_automatic, "Apply this rule automatically");
+	bt_apply_automatic.set_tooltip("The policy will change the world during the simulation without asking.");
+	bt_confirm_automatic.init(button_t::square_automatic, "I understand that Automatic mode changes the world without asking");
+	bt_confirm_automatic.set_tooltip("Automatic policies act during the simulation; tick this box to confirm that you want that.");
+	bt_preview.init(button_t::roundbox, "Preview now");
+	bt_preview.set_tooltip("Evaluate the current settings against the world and show the matching Consists. Nothing is changed.");
+	bt_save.init(button_t::roundbox, "Save");
+	bt_save.set_tooltip("Save this policy. The change is sent to every player in the game.");
+	bt_cancel.init(button_t::roundbox, "Cancel");
+	bt_cancel.set_tooltip("Close this window without saving the policy.");
 
-	bt_least_busy.init(button_t::square_automatic, "");
-	bt_prefer_new.init(button_t::square_automatic, "");
-	bt_type_months.init(button_t::square_automatic, "");
-	bt_maintenance.init(button_t::square_automatic, "");
-	bt_overhaul.init(button_t::square_automatic, "");
-	bt_any_service.init(button_t::square_automatic, "");
-	bt_availability.init(button_t::square_automatic, "");
-	bt_mileage.init(button_t::square_automatic, "");
-	bt_any_condition.init(button_t::square_automatic, "");
 	ni_type_months.init(0, 0, 2400, gui_numberinput_t::PLAIN, false, 6, true);
 	ni_availability.init(0, 0, 100, gui_numberinput_t::PLAIN, false, 3, true);
 	ni_mileage.init(0, 0, 2000000, gui_numberinput_t::PLAIN, false, 8, true);
 
-	add_component(&lb_rule);
-	bt_confirm_automatic.init(button_t::square_automatic, translator::translate("Confirm automatic mode"));
-	bt_confirm_automatic.set_tooltip(translator::translate("Opt in before the policy may change the world automatically"));
-	add_component(&bt_confirm_automatic);
-	bt_run_now.init(button_t::roundbox, translator::translate("Run now"));
-	bt_run_now.set_tooltip(translator::translate("Evaluate this policy and show its advice or draft plan"));
-	bt_run_now.add_listener(this);
-	add_component(&bt_run_now);
-	gui_aligned_container_t *buttons = add_table(3, 1);
-	bt_apply.init(button_t::roundbox, translator::translate("Apply"));
-	bt_apply.add_listener(this);
-	buttons->add_component(&bt_apply);
-	bt_cancel.init(button_t::roundbox, translator::translate("Cancel"));
+	static const char *const modes[] = { "Off", "Advise", "Draft", "Automatic" };
+	for (const char *const mode : modes)
+	{
+		cb_mode.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(mode), SYSCOL_TEXT);
+	}
+	cb_mode.set_width_fixed(true);
+	cb_mode.set_size(scr_size(fleet_combo_width(modes, lengthof(modes), 180), D_EDIT_HEIGHT));
+
+	static const char *const retirement_actions[] = {
+		"Replace the Consist's vehicles",
+		"Send the Consist to a depot and stop it loading"
+	};
+	for (const char *const action : retirement_actions)
+	{
+		cb_retirement_action.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(action), SYSCOL_TEXT);
+	}
+	cb_retirement_action.set_width_fixed(true);
+	cb_retirement_action.set_size(scr_size(
+		fleet_combo_width(retirement_actions, lengthof(retirement_actions), 390), D_EDIT_HEIGHT));
+
+	static const char *const match_options[] = { "Any one condition", "All conditions" };
+	for (const char *const option : match_options)
+	{
+		cb_service_match.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
+		cb_condition_match.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
+	}
+	cb_service_match.set_width_fixed(true);
+	cb_service_match.set_size(scr_size(
+		fleet_combo_width(match_options, lengthof(match_options), 160), D_EDIT_HEIGHT));
+	cb_condition_match.set_width_fixed(true);
+	cb_condition_match.set_size(scr_size(
+		fleet_combo_width(match_options, lengthof(match_options), 160), D_EDIT_HEIGHT));
+
+	static const char *const overhaul_options[] = {
+		"Always overhaul",
+		"Upgrade in place if available",
+		"Replace if the overhaul costs more than the vehicle's value",
+		"Choose the cheapest option"
+	};
+	for (const char *const option : overhaul_options)
+	{
+		cb_overhaul_option.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
+	}
+	cb_overhaul_option.set_width_fixed(true);
+	cb_overhaul_option.set_size(scr_size(
+		fleet_combo_width(overhaul_options, lengthof(overhaul_options), 430), D_EDIT_HEIGHT));
+
+	const player_t::fleet_policy_t &saved_policy = player->get_fleet_policies()[policy_nr];
+	add_fleet_type_options(cb_target, NULL, target_types, true, saved_policy.target_type_name, "No type selected");
+	scr_coord_val target_width = 280;
+	for (const vehicle_desc_t *desc : target_types)
+	{
+		target_width = max(target_width,
+			(scr_coord_val)proportional_string_width(translator::translate(desc->get_name())) + 2 * D_ARROW_LEFT_WIDTH + 4 * D_H_SPACE);
+	}
+	cb_target.set_width_fixed(true);
+	cb_target.set_size(scr_size(target_width, D_EDIT_HEIGHT));
+
+	// Header: the policy's name and a plain-language statement of its rule.
+	new_component<gui_label_t>(player_t::fleet_policy_names[policy_nr], SYSCOL_TEXT_TITLE);
+	switch (policy_nr)
+	{
+	case 2:
+		description_buf.append(translator::translate(
+			"Finds Consists that contain a vehicle meeting every enabled condition group.\n"
+			"Within a group, choose whether one condition or all conditions must match.\n"
+			"Availability is the vehicle's condition percentage; mileage is its total\n"
+			"distance since new. The action applies to the whole Consist."));
+		break;
+	case 3:
+		description_buf.append(translator::translate(
+			"When a vehicle is due for an overhaul, the policy can set a replacement\n"
+			"or in-place upgrade recipe for its Consist. The recipe is applied when\n"
+			"the vehicle next enters a depot."));
+		break;
+	}
+	description_text.recalc_size();
+	add_component(&description_text);
+	new_component<gui_divider_t>();
+
+	// Policy-specific settings.
+	switch (policy_nr)
+	{
+	case 2:
+	{
+		new_component<gui_label_t>("Type age");
+		gui_aligned_container_t *type_row = add_table(3, 1);
+		bt_type_months.add_listener(this);
+		type_row->add_component(&bt_type_months);
+		type_row->add_component(&ni_type_months);
+		type_row->new_component<gui_label_t>("months before the retirement date");
+		end_table();
+
+		new_component<gui_label_t>("Service due");
+		bt_maintenance.add_listener(this);
+		add_component(&bt_maintenance);
+		bt_overhaul.add_listener(this);
+		add_component(&bt_overhaul);
+		service_match_row = add_table(2, 1);
+		service_match_row->new_component<gui_label_t>("Service due: match");
+		cb_service_match.add_listener(this);
+		service_match_row->add_component(&cb_service_match);
+		end_table();
+
+		new_component<gui_label_t>("Vehicle condition");
+		gui_aligned_container_t *availability_row = add_table(3, 1);
+		bt_availability.add_listener(this);
+		availability_row->add_component(&bt_availability);
+		availability_row->add_component(&ni_availability);
+		availability_row->new_component<gui_label_t>("% availability");
+		end_table();
+		gui_aligned_container_t *mileage_row = add_table(3, 1);
+		bt_mileage.add_listener(this);
+		mileage_row->add_component(&bt_mileage);
+		mileage_row->add_component(&ni_mileage);
+		mileage_row->new_component<gui_label_t>("km since new");
+		end_table();
+		condition_match_row = add_table(2, 1);
+		condition_match_row->new_component<gui_label_t>("Vehicle condition: match");
+		cb_condition_match.add_listener(this);
+		condition_match_row->add_component(&cb_condition_match);
+		end_table();
+
+		new_component<gui_label_t>("Action for a matching Consist", SYSCOL_TEXT_TITLE);
+		cb_retirement_action.add_listener(this);
+		add_component(&cb_retirement_action);
+		replacement_row = add_table(2, 1);
+		replacement_row->new_component<gui_label_t>("Replacement vehicle type");
+		cb_target.add_listener(this);
+		replacement_row->add_component(&cb_target);
+		end_table();
+
+		gui_aligned_container_t *mode_row = add_table(2, 1);
+		mode_row->new_component<gui_label_t>("Mode");
+		cb_mode.add_listener(this);
+		mode_row->add_component(&cb_mode);
+		end_table();
+		automatic_row = add_table(1, 1);
+		bt_confirm_automatic.add_listener(this);
+		automatic_row->add_component(&bt_confirm_automatic);
+		end_table();
+		break;
+	}
+	case 3:
+		new_component<gui_label_t>("When a vehicle is due for an overhaul", SYSCOL_TEXT_TITLE);
+		cb_overhaul_option.add_listener(this);
+		add_component(&cb_overhaul_option);
+		replacement_row = add_table(2, 1);
+		replacement_row->new_component<gui_label_t>("Replacement vehicle type");
+		cb_target.add_listener(this);
+		replacement_row->add_component(&cb_target);
+		end_table();
+		bt_apply_automatic.add_listener(this);
+		add_component(&bt_apply_automatic);
+		break;
+	}
+
+	add_component(&mode_hint_text);
+
+	// The live summary restates the rule with the current values filled in.
+	new_component<gui_label_t>("Policy summary", SYSCOL_TEXT_TITLE);
+	gui_aligned_container_t *summary_box = add_table(1, 0);
+	summary_box->set_table_frame(true, true);
+	summary_box->set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_H_SPACE, D_V_SPACE));
+	summary_box->add_component(&summary_text);
+	end_table();
+
+	gui_aligned_container_t *buttons = add_table(policy_nr == 2 ? 3 : 2, 1);
+	if (policy_nr == 2)
+	{
+		bt_preview.add_listener(this);
+		buttons->add_component(&bt_preview);
+	}
+	bt_save.add_listener(this);
+	buttons->add_component(&bt_save);
 	bt_cancel.add_listener(this);
 	buttons->add_component(&bt_cancel);
 	end_table();
 
-	cb_policy.add_listener(this);
-	cb_mode.add_listener(this);
-	cb_target.add_listener(this);
-	bt_least_busy.add_listener(this);
-	bt_prefer_new.add_listener(this);
-	bt_type_months.add_listener(this);
-	bt_maintenance.add_listener(this);
-	bt_overhaul.add_listener(this);
-	bt_any_service.add_listener(this);
-	bt_availability.add_listener(this);
-	bt_mileage.add_listener(this);
-	bt_any_condition.add_listener(this);
-
-	update_fields();
+	load_policy();
+	refresh_ui();
 	reset_min_windowsize();
 }
 
-void fleet_policy_frame_t::update_fields()
+void fleet_policy_frame_t::load_policy()
 {
 	const player_t::fleet_policy_t &policy = player->get_fleet_policies()[policy_nr];
-	cb_mode.set_selection(policy.mode);
-	bt_least_busy.pressed = policy.least_busy_depot != 0;
-	bt_prefer_new.pressed = policy.prefer_new_stock != 0;
-	bt_type_months.pressed = policy.retirement_type_months_enabled != 0;
-	ni_type_months.set_value(policy.retirement_type_months);
-	bt_maintenance.pressed = policy.service_maintenance != 0;
-	bt_overhaul.pressed = policy.service_overhaul != 0;
-	bt_any_service.pressed = policy.service_any != 0;
-	bt_availability.pressed = policy.condition_availability != 0;
-	ni_availability.set_value(policy.availability_threshold);
-	bt_mileage.pressed = policy.condition_mileage != 0;
-	ni_mileage.set_value(policy.mileage_threshold);
-	bt_any_condition.pressed = policy.condition_any != 0;
-	bt_confirm_automatic.pressed = policy.automatic_confirmed != 0;
+	switch (policy_nr)
+	{
+	case 2:
+	{
+		const uint8 mode = policy.mode <= (uint8)player_t::fleet_policy_t::mode_automatic
+			? policy.mode : (uint8)player_t::fleet_policy_t::mode_off;
+		cb_mode.set_selection(mode);
+		bt_type_months.pressed = policy.retirement_type_months_enabled != 0;
+		ni_type_months.set_value(policy.retirement_type_months);
+		bt_maintenance.pressed = policy.service_maintenance != 0;
+		bt_overhaul.pressed = policy.service_overhaul != 0;
+		cb_service_match.set_selection(policy.service_any ? 0 : 1);
+		bt_availability.pressed = policy.condition_availability != 0;
+		ni_availability.set_value(policy.availability_threshold);
+		bt_mileage.pressed = policy.condition_mileage != 0;
+		ni_mileage.set_value(policy.mileage_threshold);
+		cb_condition_match.set_selection(policy.condition_any ? 0 : 1);
+		cb_retirement_action.set_selection(policy.retirement_action == player_t::fleet_policy_t::action_replace ? 0 : 1);
+		bt_confirm_automatic.pressed = policy.automatic_confirmed != 0;
+		break;
+	}
+	case 3:
+	{
+		const uint8 option = policy.overhaul_option <= (uint8)player_t::fleet_policy_t::overhaul_best_value
+			? policy.overhaul_option : (uint8)player_t::fleet_policy_t::overhaul_prefer;
+		cb_overhaul_option.set_selection(option);
+		bt_apply_automatic.pressed = policy.mode == player_t::fleet_policy_t::mode_automatic;
+		break;
+	}
+	}
 	for (uint32 i = 0; i < target_types.get_count(); i++)
 	{
 		if (policy.target_type_name[0] != 0  &&  strcmp(target_types[i]->get_name(), policy.target_type_name) == 0)
 		{
 			cb_target.set_selection(i + 1);
+			break;
 		}
 	}
+}
 
-	cbuffer_t rule;
-	rule.printf(translator::translate("%s: %s"), translator::translate(player_t::fleet_policy_names[policy_nr]),
-		translator::translate(policy.mode == player_t::fleet_policy_t::mode_automatic ? "Automatic" :
-			policy.mode == player_t::fleet_policy_t::mode_draft ? "Draft" :
-			policy.mode == player_t::fleet_policy_t::mode_advise ? "Advise" : "Off"));
-	if (bt_type_months.pressed)
+uint8 fleet_policy_frame_t::selected_mode()
+{
+	switch (policy_nr)
 	{
-		rule.printf(translator::translate("; type retires within %u months"), ni_type_months.get_value());
-	}
-	if (bt_maintenance.pressed  ||  bt_overhaul.pressed)
+	case 3:
+		return bt_apply_automatic.pressed ? player_t::fleet_policy_t::mode_automatic : player_t::fleet_policy_t::mode_off;
+	case 2:
+	default:
 	{
-		rule.append(bt_any_service.pressed ? translator::translate("; any of maintenance or overhaul due")
-			: translator::translate("; maintenance and overhaul both due"));
+		const int selection = cb_mode.get_selection();
+		return selection >= 0  &&  selection <= (int)player_t::fleet_policy_t::mode_automatic
+			? (uint8)selection : (uint8)player_t::fleet_policy_t::mode_off;
 	}
-	if (bt_availability.pressed  ||  bt_mileage.pressed)
+	}
+}
+
+uint8 fleet_policy_frame_t::selected_retirement_action()
+{
+	return cb_retirement_action.get_selection() == 1
+		? player_t::fleet_policy_t::action_retire : player_t::fleet_policy_t::action_replace;
+}
+
+uint8 fleet_policy_frame_t::selected_overhaul_option()
+{
+	const int selection = cb_overhaul_option.get_selection();
+	return selection >= 0  &&  selection <= (int)player_t::fleet_policy_t::overhaul_best_value
+		? (uint8)selection : (uint8)player_t::fleet_policy_t::overhaul_prefer;
+}
+
+bool fleet_policy_frame_t::has_condition()
+{
+	return bt_type_months.pressed  ||  bt_maintenance.pressed  ||  bt_overhaul.pressed
+		||  bt_availability.pressed  ||  bt_mileage.pressed;
+}
+
+bool fleet_policy_frame_t::needs_replacement_type()
+{
+	if (policy_nr == 2)
 	{
-		rule.append(bt_any_condition.pressed ? translator::translate("; any of the condition checks")
-			: translator::translate("; all of the condition checks"));
+		return selected_retirement_action() == player_t::fleet_policy_t::action_replace;
 	}
-	lb_rule.buf().append(rule);
-	lb_rule.update();
+	if (policy_nr == 3)
+	{
+		const uint8 option = selected_overhaul_option();
+		return option == player_t::fleet_policy_t::overhaul_replace_if_costly
+			||  option == player_t::fleet_policy_t::overhaul_best_value;
+	}
+	return false;
+}
+
+void fleet_policy_frame_t::collect_policy(player_t::fleet_policy_t &policy)
+{
+	policy.mode = selected_mode();
+	switch (policy_nr)
+	{
+	case 2:
+		policy.retirement_type_months_enabled = bt_type_months.pressed;
+		policy.retirement_type_months = ni_type_months.get_value();
+		policy.service_maintenance = bt_maintenance.pressed;
+		policy.service_overhaul = bt_overhaul.pressed;
+		policy.service_any = cb_service_match.get_selection() == 0;
+		policy.condition_availability = bt_availability.pressed;
+		policy.availability_threshold = ni_availability.get_value();
+		policy.condition_mileage = bt_mileage.pressed;
+		policy.mileage_threshold = ni_mileage.get_value();
+		policy.condition_any = cb_condition_match.get_selection() == 0;
+		policy.retirement_action = selected_retirement_action();
+		policy.automatic_confirmed = bt_confirm_automatic.pressed;
+		break;
+	case 3:
+		policy.overhaul_option = selected_overhaul_option();
+		policy.automatic_confirmed = bt_apply_automatic.pressed;
+		break;
+	}
+
+	if (needs_replacement_type())
+	{
+		const int target = cb_target.get_selection();
+		if (target > 0  &&  target <= (int)target_types.get_count())
+		{
+			strncpy(policy.target_type_name, target_types[target - 1]->get_name(), lengthof(policy.target_type_name) - 1);
+			policy.target_type_name[lengthof(policy.target_type_name) - 1] = 0;
+		}
+	}
+}
+
+bool fleet_policy_frame_t::set_row_visible(gui_aligned_container_t *row, bool visible)
+{
+	if (row != NULL  &&  row->is_visible() != visible)
+	{
+		row->set_visible(visible);
+		return true;
+	}
+	return false;
+}
+
+void fleet_policy_frame_t::refresh_ui()
+{
+	if (policy_nr == 2)
+	{
+		set_row_visible(replacement_row, selected_retirement_action() == player_t::fleet_policy_t::action_replace);
+		set_row_visible(automatic_row, selected_mode() == player_t::fleet_policy_t::mode_automatic);
+		set_row_visible(service_match_row, bt_maintenance.pressed  &&  bt_overhaul.pressed);
+		set_row_visible(condition_match_row, bt_availability.pressed  &&  bt_mileage.pressed);
+	}
+	else if (policy_nr == 3)
+	{
+		const uint8 option = selected_overhaul_option();
+		set_row_visible(replacement_row, option == player_t::fleet_policy_t::overhaul_replace_if_costly
+			||  option == player_t::fleet_policy_t::overhaul_best_value);
+	}
+	update_summary();
+	reset_min_windowsize();
+}
+
+void fleet_policy_frame_t::update_summary()
+{
+	summary_buf.clear();
+	mode_hint_buf.clear();
+
+	switch (policy_nr)
+	{
+	case 2:
+	{
+		if (!has_condition())
+		{
+			summary_buf.append(translator::translate(
+				"No condition is enabled. Enable at least one condition before\n"
+				"saving this policy.\n"));
+		}
+		else
+		{
+			summary_buf.append(translator::translate("A Consist is affected when one of its vehicles matches:\n"));
+			if (bt_type_months.pressed)
+			{
+				summary_buf.printf(translator::translate("  - the type is within %u months of its retirement date\n"),
+					ni_type_months.get_value());
+			}
+			if (bt_maintenance.pressed  ||  bt_overhaul.pressed)
+			{
+				if (bt_maintenance.pressed  &&  bt_overhaul.pressed)
+				{
+					summary_buf.append(cb_service_match.get_selection() == 0
+						? translator::translate("  - routine maintenance or an overhaul is due\n")
+						: translator::translate("  - routine maintenance and an overhaul are both due\n"));
+				}
+				else
+				{
+					summary_buf.append(bt_maintenance.pressed
+						? translator::translate("  - routine maintenance is due\n")
+						: translator::translate("  - an overhaul is due\n"));
+				}
+			}
+			if (bt_availability.pressed  &&  bt_mileage.pressed)
+			{
+				if (cb_condition_match.get_selection() == 0)
+				{
+					summary_buf.printf(translator::translate("  - availability is below %u%% or mileage is above %u km\n"),
+						ni_availability.get_value(), ni_mileage.get_value());
+				}
+				else
+				{
+					summary_buf.printf(translator::translate("  - availability is below %u%% and mileage is above %u km\n"),
+						ni_availability.get_value(), ni_mileage.get_value());
+				}
+			}
+			else if (bt_availability.pressed)
+			{
+				summary_buf.printf(translator::translate("  - availability is below %u%%\n"), ni_availability.get_value());
+			}
+			else if (bt_mileage.pressed)
+			{
+				summary_buf.printf(translator::translate("  - mileage is above %u km\n"), ni_mileage.get_value());
+			}
+		}
+
+		if (selected_retirement_action() == player_t::fleet_policy_t::action_replace)
+		{
+			const int target = cb_target.get_selection();
+			if (target > 0  &&  target <= (int)target_types.get_count())
+			{
+				summary_buf.printf(translator::translate(
+					"Action: replace the Consist's vehicles with %s when it next\n"
+					"enters a depot for maintenance.\n"),
+					translator::translate(target_types[target - 1]->get_name()));
+			}
+			else
+			{
+				summary_buf.append(translator::translate(
+					"Action: choose a replacement vehicle type before saving.\n"));
+			}
+		}
+		else
+		{
+			summary_buf.append(translator::translate(
+				"Action: send the Consist to a depot and stop it loading so that\n"
+				"its vehicles can be retired, scrapped or sold.\n"));
+		}
+
+		switch (selected_mode())
+		{
+		case player_t::fleet_policy_t::mode_advise:
+			mode_hint_buf.append(translator::translate(
+				"Advise: Preview now reports the matching Consists. Nothing changes\n"
+				"until you act on the report."));
+			break;
+		case player_t::fleet_policy_t::mode_draft:
+			mode_hint_buf.append(translator::translate(
+				"Draft: Preview now opens a plan of the matching Consists. Nothing\n"
+				"changes until you confirm the plan."));
+			break;
+		case player_t::fleet_policy_t::mode_automatic:
+			mode_hint_buf.append(translator::translate(
+				"Automatic: the policy acts during the simulation without asking.\n"
+				"Tick the confirmation below."));
+			break;
+		default:
+			mode_hint_buf.append(translator::translate("Off: the policy does nothing."));
+			break;
+		}
+		break;
+	}
+
+	case 3:
+	{
+		if (!bt_apply_automatic.pressed)
+		{
+			summary_buf.append(translator::translate("The policy is off. No recipe will be set.\n"));
+			mode_hint_buf.append(translator::translate("The rule is off."));
+		}
+		else
+		{
+			mode_hint_buf.append(translator::translate("The rule runs automatically during the simulation."));
+		}
+
+		switch (selected_overhaul_option())
+		{
+		case player_t::fleet_policy_t::overhaul_upgrade:
+			summary_buf.append(translator::translate(
+				"When a vehicle is due for an overhaul, it is upgraded in place if\n"
+				"its type has an upgrade. Otherwise it is overhauled normally."));
+			break;
+		case player_t::fleet_policy_t::overhaul_replace_if_costly:
+		{
+			const int target = cb_target.get_selection();
+			if (target > 0  &&  target <= (int)target_types.get_count())
+			{
+				summary_buf.printf(translator::translate(
+					"When a vehicle is due for an overhaul, its overhaul cost is compared\n"
+					"with its value. If the overhaul costs more, a replacement recipe for\n"
+					"%s is set.\n"),
+					translator::translate(target_types[target - 1]->get_name()));
+			}
+			else
+			{
+				summary_buf.append(translator::translate(
+					"When a vehicle is due for an overhaul, its overhaul cost is compared\n"
+					"with its value. Choose a replacement vehicle type before saving."));
+			}
+			break;
+		}
+		case player_t::fleet_policy_t::overhaul_best_value:
+		{
+			const int target = cb_target.get_selection();
+			if (target > 0  &&  target <= (int)target_types.get_count())
+			{
+				summary_buf.printf(translator::translate(
+					"When a vehicle is due for an overhaul, the overhaul cost, upgrade\n"
+					"price and replacement cost for %s are compared. The cheapest\n"
+					"recipe is set; if overhauling is cheapest, no recipe is set.\n"),
+					translator::translate(target_types[target - 1]->get_name()));
+			}
+			else
+			{
+				summary_buf.append(translator::translate(
+					"When a vehicle is due for an overhaul, the overhaul cost, upgrade\n"
+					"price and replacement cost are compared. Choose a replacement\n"
+					"vehicle type before saving."));
+			}
+			break;
+		}
+		default:
+			summary_buf.append(translator::translate(
+				"When a vehicle is due for an overhaul, it is overhauled normally.\n"
+				"No upgrade or replacement recipe is set."));
+			break;
+		}
+		break;
+	}
+	}
+
+	summary_text.recalc_size();
+	mode_hint_text.recalc_size();
+}
+
+void fleet_policy_frame_t::show_warning(const char *text)
+{
+	create_win(new fleet_policy_warning_t(text), w_info, magic_none);
 }
 
 void fleet_policy_frame_t::evaluate()
 {
-	// Advice and Draft are UI-only. The plan is evaluated from the current
-	// world state on this client and changes nothing until the player
-	// confirms the plan through the tool command.
-	player_t::fleet_policy_t preview = player->get_fleet_policies()[policy_nr];
-	preview.mode = cb_mode.get_selection();
-	preview.retirement_type_months_enabled = bt_type_months.pressed;
-	preview.retirement_type_months = ni_type_months.get_value();
-	preview.service_maintenance = bt_maintenance.pressed;
-	preview.service_overhaul = bt_overhaul.pressed;
-	preview.service_any = bt_any_service.pressed;
-	preview.condition_availability = bt_availability.pressed;
-	preview.availability_threshold = ni_availability.get_value();
-	preview.condition_mileage = bt_mileage.pressed;
-	preview.mileage_threshold = ni_mileage.get_value();
-	preview.condition_any = bt_any_condition.pressed;
-	const int target = cb_target.get_selection();
-	if (target > 0  &&  target <= (int)target_types.get_count())
+	if (policy_nr != 2)
 	{
-		strncpy(preview.target_type_name, target_types[target - 1]->get_name(), lengthof(preview.target_type_name) - 1);
-		preview.target_type_name[lengthof(preview.target_type_name) - 1] = 0;
+		return;
 	}
+	if (!has_condition())
+	{
+		show_warning("Choose at least one condition before previewing this policy.");
+		return;
+	}
+	if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  cb_target.get_selection() <= 0)
+	{
+		show_warning("Choose a replacement vehicle type before previewing this policy.");
+		return;
+	}
+	player_t::fleet_policy_t preview = player->get_fleet_policies()[policy_nr];
+	collect_policy(preview);
 	const fleet_plan_draft_t draft = evaluate_policy(player, preview, policy_nr);
 	if (draft.convoys.empty())
 	{
@@ -3602,22 +4136,36 @@ void fleet_policy_frame_t::evaluate()
 
 void fleet_policy_frame_t::apply()
 {
-	// Every change goes through the tool command; the window never changes
-	// saved player state directly, so every peer applies the same values.
+	if (policy_nr == 2)
+	{
+		if (!has_condition())
+		{
+			show_warning("Choose at least one condition before saving this policy.");
+			return;
+		}
+		if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  cb_target.get_selection() <= 0)
+		{
+			show_warning("Choose a replacement vehicle type before saving this policy.");
+			return;
+		}
+		if (selected_mode() == player_t::fleet_policy_t::mode_automatic  &&  !bt_confirm_automatic.pressed)
+		{
+			show_warning("Automatic mode changes the world without asking. Tick the confirmation box, or choose another mode.");
+			return;
+		}
+	}
+	if (policy_nr == 3  &&  needs_replacement_type()  &&  cb_target.get_selection() <= 0)
+	{
+		show_warning("Choose a replacement vehicle type before saving this policy.");
+		return;
+	}
+
+	player_t::fleet_policy_t edited = player->get_fleet_policies()[policy_nr];
+	collect_policy(edited);
+
 	const int target = cb_target.get_selection();
-	fleet_action_settings_t settings;
-	settings.target = target > 0 && target <= (int)target_types.get_count() ? target_types[target - 1] : NULL;
-	snprintf(settings.extra, lengthof(settings.extra),
-		"%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",
-		policy_nr, cb_mode.get_selection(), bt_least_busy.pressed, bt_prefer_new.pressed,
-		bt_type_months.pressed, ni_type_months.get_value(),
-		bt_maintenance.pressed, bt_overhaul.pressed, bt_any_service.pressed,
-		bt_availability.pressed, ni_availability.get_value(),
-		bt_mileage.pressed, ni_mileage.get_value(), bt_any_condition.pressed,
-		player->get_fleet_policies()[policy_nr].retirement_action,
-		player->get_fleet_policies()[policy_nr].overhaul_option,
-		bt_confirm_automatic.pressed);
-	send_fleet_action(player, 11, settings);
+	send_policy_action(player, policy_nr, edited,
+		target > 0  &&  target <= (int)target_types.get_count() ? target_types[target - 1] : NULL);
 	destroy_win(this);
 }
 
@@ -3628,22 +4176,25 @@ bool fleet_policy_frame_t::action_triggered(gui_action_creator_t *component, val
 		destroy_win(this);
 		return true;
 	}
-	if (component == &bt_apply)
+	if (component == &bt_save)
 	{
 		apply();
 		return true;
 	}
-	if (component == &bt_run_now)
+	if (component == &bt_preview)
 	{
 		evaluate();
 		return true;
 	}
-	if (component == &cb_policy)
+	if (component == &bt_type_months  ||  component == &bt_maintenance  ||  component == &bt_overhaul
+		||  component == &bt_availability  ||  component == &bt_mileage
+		||  component == &bt_apply_automatic  ||  component == &bt_confirm_automatic
+		||  component == &cb_mode  ||  component == &cb_target
+		||  component == &cb_retirement_action  ||  component == &cb_overhaul_option
+		||  component == &cb_service_match  ||  component == &cb_condition_match)
 	{
-		policy_nr = cb_policy.get_selection() < player_t::fleet_policy_count ? (uint8)cb_policy.get_selection() : 0;
-		update_fields();
+		refresh_ui();
 		return true;
 	}
-	update_fields();
-	return true;
+	return false;
 }
