@@ -218,6 +218,8 @@ public:
 	static const skin_desc_t *tooltip_way_powerline;
 	static const skin_desc_t *tooltip_length;
 	static const skin_desc_t *tooltip_height;
+	static const skin_desc_t *tooltip_subsea_allowed;
+	static const skin_desc_t *tooltip_subsea_prohibited;
 	/// @}
 
 

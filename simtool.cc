@@ -4135,7 +4135,32 @@ void tool_build_tunnel_t::build_tooltip(tooltip_t &tooltip, const player_t *play
 		tooltip_add_way_type_line(tooltip, desc->get_waytype());
 		tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Cost"), tunnel_price, translator::translate("/ km"));
 	}
-	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_base_maintenance() * MAINTENANCE_MILLI_SCALE, infrastructure), translator::translate("/ km / month"));
+	const sint64 base_maintenance = tooltip_adjusted_maintenance(welt, desc->get_base_maintenance() * MAINTENANCE_MILLI_SCALE, infrastructure);
+	const bool has_subsea_maintenance = desc->get_subsea_allowed() && desc->get_subsea_maintenance() != 0;
+	const bool has_subwaterline_maintenance = desc->get_subwaterline_allowed() && desc->get_subwaterline_maintenance() != 0;
+	if(  has_subsea_maintenance  ||  has_subwaterline_maintenance  ) {
+		tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), base_maintenance, translator::translate("/ km / month")).indent = 1;
+		sint64 total_maintenance = base_maintenance;
+		if(  has_subsea_maintenance  ) {
+			const sint64 subsea_maintenance = tooltip_adjusted_maintenance(welt, desc->get_subsea_maintenance() * MAINTENANCE_MILLI_SCALE, infrastructure);
+			tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, translator::translate("Subsea maintenance"), subsea_maintenance, translator::translate("/ km / month")).indent = 1;
+			total_maintenance += subsea_maintenance;
+		}
+		if(  has_subwaterline_maintenance  ) {
+			const sint64 subwaterline_maintenance = tooltip_adjusted_maintenance(welt, desc->get_subwaterline_maintenance() * MAINTENANCE_MILLI_SCALE, infrastructure);
+			tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, translator::translate("Below-waterline maintenance"), subwaterline_maintenance, translator::translate("/ km / month")).indent = 1;
+			total_maintenance += subwaterline_maintenance;
+		}
+		const char *total_label = has_subsea_maintenance
+			? (has_subwaterline_maintenance
+				? translator::translate("Total if built under the sea and below the waterline")
+				: translator::translate("Total if built under the sea"))
+			: translator::translate("Total if built below the waterline");
+		tooltip.add_money(TOOLTIP_SYMBOL_TOTAL, total_label, total_maintenance, translator::translate("/ km / month")).total = true;
+	}
+	else {
+		tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), base_maintenance, translator::translate("/ km / month"));
+	}
 
 	if(  desc->get_waytype() != powerline_wt  ) {
 		tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_SPEED, translator::translate("Speed"), desc->get_topspeed(), translator::translate("km/h"));
@@ -4143,6 +4168,12 @@ void tool_build_tunnel_t::build_tooltip(tooltip_t &tooltip, const player_t *play
 	}
 	if(  desc->get_is_half_height()  ) {
 		tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Half Height"));
+	}
+	if(  desc->get_subsea_allowed()  ) {
+		tooltip.add(TOOLTIP_SYMBOL_SUBSEA_ALLOWED, translator::translate("Subsea construction permitted"));
+	}
+	else {
+		tooltip.add(TOOLTIP_SYMBOL_SUBSEA_PROHIBITED, translator::translate("Subsea construction prohibited"));
 	}
 	tooltip_add_restrictions(tooltip, desc->get_way_constraints(), desc->get_wtyp());
 }
@@ -4454,6 +4485,17 @@ void tool_build_tunnel_t::mark_tiles(  player_t *player, const koord3d &start, c
 		drag_tip.add_money(TOOLTIP_SYMBOL_LAND, translator::translate("Land"), breakdown.land, NULL).indent = 1;
 		drag_tip.add_money(TOOLTIP_SYMBOL_TREES, translator::translate("Trees"), breakdown.trees, NULL).indent = 1;
 		drag_tip.add_money(TOOLTIP_SYMBOL_TOTAL, translator::translate("Total"), breakdown.total, NULL).total = true;
+		sint64 maintenance_milli = 0;
+		for(uint32 i = 0; i < bauigel.get_count(); i++) {
+			const koord3d pos = bauigel.get_route()[i];
+			const grund_t *gr = welt->lookup(pos);
+			const tunnel_t *existing_tunnel = gr ? gr->find<tunnel_t>() : NULL;
+			if(existing_tunnel && existing_tunnel->get_desc() == desc) {
+				continue;
+			}
+			maintenance_milli += tunnel_builder_t::get_total_maintenance(pos, desc);
+		}
+		drag_tip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, translator::translate("Total maintenance"), tooltip_adjusted_maintenance(welt, maintenance_milli, infrastructure), translator::translate("/ month"));
 		win_set_static_tooltip(drag_tip);
 
 		// make dummy route from bauigel

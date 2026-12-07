@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07)
 ---
 # GUI
 
@@ -642,7 +642,26 @@ The labels are the `simuconf.tab` key names.
   `total = true`: the bridge tooltip shows `Bridge cost` and `Way cost` per
   tile; the tunnel tooltip shows `Tunnel cost` and `Way cost` per kilometre,
   with the way's per-tile price converted using
-  `settings_t::get_meters_per_tile()`.
+  `settings_t::get_meters_per_tile()`. The bridge tooltip's maintenance line is
+  the bridge structure's own per-tile maintenance. A way on the bridge books its
+  own maintenance separately; the bridge tooltip does not add it to that line.
+  The tunnel tooltip also adds one capability line for subsea construction (a
+  tunnel length built beneath the sea): `Subsea construction permitted` with
+  `TOOLTIP_SYMBOL_SUBSEA_ALLOWED` when `tunnel_desc_t::get_subsea_allowed()` is
+  true, or `Subsea construction prohibited` with
+  `TOOLTIP_SYMBOL_SUBSEA_PROHIBITED` otherwise. When
+  `tunnel_desc_t::get_subsea_allowed()` is true and
+  `tunnel_desc_t::get_subsea_maintenance()` is nonzero, the base maintenance
+  line and an indented `Subsea maintenance` line become the components of a
+  maintenance group. A nonzero `tunnel_desc_t::get_subwaterline_maintenance()`
+  adds an indented `Below-waterline maintenance` component to the same group.
+  The group ends in a total line with `total = true` whose label states the
+  condition under which the total applies: `Total if built under the sea`,
+  `Total if built below the waterline`, or `Total if built under the sea and
+  below the waterline`. A tunnel that is not under the sea pays only the base
+  `Maintenance` line. Each line in the group is stated per kilometre and per
+  month, and the group uses the same component/total layout as the capital
+  costs.
   `bridge_builder_t::get_way_desc` uses the supplied way unless it cannot be
   laid on a bridge, then the bridge descriptor's own way, then
   `way_builder_t::weg_search` with the bridge's top speed.
@@ -745,7 +764,12 @@ The labels are the `simuconf.tab` key names.
   price across the bridge length and shows `Bridge cost`, `Way cost` and `Total`
   as indented components. The `Way` and `Way cost` lines use the waytype glyph.
   When the way descriptor is unresolved it adds the
-  `Way: <way type>` fallback line described above.
+  `Way: <way type>` fallback line described above. The tunnel drag estimate adds
+  a `Total maintenance` line after its capital `Total`. The line is the sum of
+  `tunnel_builder_t::get_total_maintenance()` over the tunnel route tiles,
+  excluding tiles that already carry a tunnel of the same descriptor, so it
+  states the tunnel's total monthly maintenance, including any subsea additions
+  and any additions for tunnel tiles below the waterline.
 - Building staff tooltips use `tooltip_add_staff_breakdown` (simtool.cc). It
   adds a plain `Staff` title line, one indented `add_money` line per staff type
   using the short `Staff type N` name and headcount, then that type's monthly
@@ -764,15 +788,20 @@ The labels are the `simuconf.tab` key names.
   `TooltipTotal`, `TooltipDistance`, `TooltipWayRoad`, `TooltipWayTrack`,
   `TooltipWayNarrowgauge`, `TooltipWayTram`, `TooltipWayMonorail`,
   `TooltipWayMaglev`, `TooltipWayWater`, `TooltipWayAir`,
-  `TooltipWayPowerline`, `TooltipLength` and `TooltipHeight`. The shipped
+  `TooltipWayPowerline`, `TooltipLength`, `TooltipHeight`,
+  `TooltipSubseaAllowed` and `TooltipSubseaProhibited`. The shipped
   theme sources map them to cells of `tooltip-symbols.png`, except
   `oldrailway`, which uses its own sepia palette in `tooltip-symbols.png`
   and `tooltip-symbols-large.png`. The sheet has 64-pixel cells in four
   columns; the cell addresses are the same in both files
   (`tooltip-symbols.*` in the common themes and `tooltip-symbols-large.*` in
   the large old railway theme). `tooltip-symbols.0.0` to
-  `tooltip-symbols.2.2` hold the original symbols and
-  `tooltip-symbols.3.0` to `tooltip-symbols.5.2` hold the way and size symbols. `tooltip_way_symbol` (gui/tooltip.cc) maps `road_wt`,
+  `tooltip-symbols.2.2` hold the original symbols,
+  `tooltip-symbols.3.0` to `tooltip-symbols.5.2` hold the way and size symbols.
+  `tooltip-symbols.6.0` holds the symbol for permitted subsea construction, a
+  side profile of choppy water, and `tooltip-symbols.6.1` holds the symbol for
+  prohibited subsea construction, the same water with a red cross through it.
+  `tooltip_way_symbol` (gui/tooltip.cc) maps `road_wt`,
   `track_wt`, `narrowgauge_wt`, `tram_wt`, `monorail_wt`, `maglev_wt`,
   `water_wt`, `air_wt` and `powerline_wt` to the road, railway, narrow-gauge
   railway, tram line, monorail, maglev, canal, runway and powerline glyphs;

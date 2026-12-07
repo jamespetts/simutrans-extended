@@ -69,6 +69,8 @@ static image_id get_symbol_image(tooltip_symbol_t symbol)
 		case TOOLTIP_SYMBOL_WAY_POWERLINE: desc = skinverwaltung_t::tooltip_way_powerline; break;
 		case TOOLTIP_SYMBOL_LENGTH:       desc = skinverwaltung_t::tooltip_length; break;
 		case TOOLTIP_SYMBOL_HEIGHT:       desc = skinverwaltung_t::tooltip_height; break;
+		case TOOLTIP_SYMBOL_SUBSEA_ALLOWED:    desc = skinverwaltung_t::tooltip_subsea_allowed; break;
+		case TOOLTIP_SYMBOL_SUBSEA_PROHIBITED: desc = skinverwaltung_t::tooltip_subsea_prohibited; break;
 		default: break;
 	}
 	return desc != NULL ? desc->get_image_id(0) : IMG_EMPTY;

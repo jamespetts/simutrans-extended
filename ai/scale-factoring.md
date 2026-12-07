@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29)
+verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29); subsea maintenance tooltip lines (2026-12-07)
 ---
 # Scale factoring (months and tiles)
 
@@ -94,7 +94,10 @@ base price. The tunnel build tooltip (`tool_build_tunnel_t::get_tooltip` in
 the sub-maintenance after `calc_adjusted_monthly_figure`, through the same
 function, so the tooltip uses the same series without the per-tile distance
 scaling that construction applies [CODE bauer/tunnelbauer.h, bauer/tunnelbauer.cc,
-simtool.cc].
+simtool.cc]. The structured `tool_build_tunnel_t::build_tooltip` uses the same
+per-kilometre conversion for its `Subsea maintenance` line, and the tunnel drag
+estimate sums `tunnel_builder_t::get_total_maintenance()` over the route;
+[gui](gui.md#tooltips) describes the tooltip layout.
 
 `karte_t::set_scale` (simworld.cc) passes `settings_t::get_meters_per_tile()` to every such
 table, including `pier_builder_t::set_scale`, which iterates the private

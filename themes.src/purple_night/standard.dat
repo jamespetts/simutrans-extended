@@ -420,6 +420,16 @@ Obj=menu
 name=TooltipHeight
 copyright=Simutrans-Extended
 Image[0]=> tooltip-symbols.5.2
+-------
+Obj=menu
+name=TooltipSubseaAllowed
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.6.0
+-------
+Obj=menu
+name=TooltipSubseaProhibited
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.6.1
 
 -------
 

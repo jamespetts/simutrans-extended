@@ -130,6 +130,8 @@ const skin_desc_t* skinverwaltung_t::tooltip_way_air    = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_way_powerline = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_length     = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_height     = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_subsea_allowed = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_subsea_prohibited = NULL;
 
 // cursors
 const skin_desc_t* skinverwaltung_t::cursor_general     = NULL; // new cursors
@@ -256,6 +258,8 @@ static special_obj_tpl<skin_desc_t> const menu_objekte[] = {
 	{ &skinverwaltung_t::tooltip_way_powerline, "TooltipWayPowerline" },
 	{ &skinverwaltung_t::tooltip_length,     "TooltipLength"    },
 	{ &skinverwaltung_t::tooltip_height,     "TooltipHeight"    },
+	{ &skinverwaltung_t::tooltip_subsea_allowed,    "TooltipSubseaAllowed"    },
+	{ &skinverwaltung_t::tooltip_subsea_prohibited, "TooltipSubseaProhibited" },
 
 	{ &skinverwaltung_t::layover,            "Layover"        },
 	{ &skinverwaltung_t::refuel,             "Refuel"         },
