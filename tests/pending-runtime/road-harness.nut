@@ -130,6 +130,18 @@ local fixture = {
 	fast_arrival = -1,
 	// stop-release and terminal-turnover
 	holder_cleared = false,
+	// stop-wait
+	stop_wait_holder_seen = false,
+	stop_wait_holder_gone = false,
+	stop_wait_follower_seen = false,
+	stop_wait_terminal = null,
+	// reverse-stop-wait
+	reverse_wait_holder_reversing = false,
+	reverse_wait_follower_started = false,
+	reverse_wait_follower_entered = false,
+	reverse_wait_follower_seen = false,
+	reverse_wait_stop = null,
+	reverse_wait_end = null,
 	// through-choose-sign
 	through_stopped = {},
 	through_loading = {},
@@ -2055,11 +2067,297 @@ function observe_stop_release()
 }
 
 
-// A through stop whose schedule entry reverses. The vehicle must keep its
-// stand while it is still on the stop tile, including through the reversal
-// wait, and must then leave the stop in the opposite direction. The
-// westbound variant approaches the stop heading west, where the vehicle stops
-// at the middle of the halt tile rather than at its end.
+// A holder loads at a through stop and a second convoy scheduled to stop at
+// the same stop follows it. The stop has one stand for this direction, so the
+// follower must wait on the tile before the stop until the holder leaves and
+// then pull into the released stand. It must not enter the stop tile while the
+// holder holds the stand and stop in the travel lane beside it.
+function setup_stop_wait(pl)
+{
+	local westbound = case_name == "stop-wait-westbound"
+	// The westbound variant starts at the road end and runs back to the first
+	// tile, so that the holder stops at the middle of the halt tile rather than
+	// at its end, and gives the terminal the dead-end tile at the far end.
+	local depot_pos = westbound ? ROAD_END : DEPOT_POS
+	local terminal_pos = westbound ? DEPOT_POS : ROAD_END
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	if (!check(road != null, "no flat road is available"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, DEPOT_POS, ROAD_END, road, true), "build the straight road"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, STOP_POS), "build the through stop"))
+	{
+		return false
+	}
+	if (!check(build_terminal(pl, terminal_pos), "build the terminal at the road end"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_depot(pl, depot_pos, depot_desc_for(wt_road)), "build the road depot"))
+	{
+		return false
+	}
+	fixture.depot = depot_x(depot_pos.x, depot_pos.y, depot_pos.z)
+	if (!check(fixture.depot != null, "the road depot was not found after building"))
+	{
+		return false
+	}
+	local desc = road_vehicle_desc()
+	if (!check(desc != null, "no road vehicle is available"))
+	{
+		return false
+	}
+	// Both convoys wait for a full load, which never arrives in the empty
+	// fixture world. The holder therefore keeps the stand for the maximum wait,
+	// and the follower reaches the stop while the stand is still held.
+	local holder = make_convoy(pl, desc,
+		[make_entry_wait(STOP_POS, 211, 100, 8), make_entry(terminal_pos, 212, 0)], "stop holder")
+	local follower = make_convoy(pl, desc,
+		[make_entry_wait(STOP_POS, 213, 100, 8), make_entry(terminal_pos, 214, 0)], "stop follower")
+	if (holder == null || follower == null)
+	{
+		return false
+	}
+	fixture.convoys = [holder, follower]
+	fixture.stop_wait_terminal = terminal_pos
+	// Start both in the same step. The holder leaves the depot first and takes
+	// the stand; the follower is close behind it.
+	if (!check_tool(fixture.depot.start_convoy(pl, holder), "start the stop holder"))
+	{
+		return false
+	}
+	if (!check_tool(fixture.depot.start_convoy(pl, follower), "start the stop follower"))
+	{
+		return false
+	}
+	fixture.started = [true, true]
+	return true
+}
+
+
+function observe_stop_wait()
+{
+	local holder = fixture.convoys[0]
+	local follower = fixture.convoys[1]
+	local a = front_slot(holder)
+	local b = front_slot(follower)
+	if (a == null || b == null)
+	{
+		return
+	}
+	if (!fixture.stop_wait_holder_seen)
+	{
+		if (same_pos(a.pos, STOP_POS) && holder.is_loading() && a.stand_mask != 0)
+		{
+			fixture.stop_wait_holder_seen = true
+			print("RUNTIME CASE " + case_name + ": holder is loading at the stand at "
+				+ pos_text(STOP_POS) + " (stand mask " + a.stand_mask + ")")
+		}
+		return
+	}
+	if (!fixture.stop_wait_holder_gone)
+	{
+		if (same_pos(b.pos, STOP_POS))
+		{
+			print("RUNTIME CASE " + case_name + ": follower entered the stop tile while the holder held the stand"
+				+ " (stand mask " + b.stand_mask + ", loading " + follower.is_loading() + ")")
+			fail("the follower entered the stop tile while the holder held the stand")
+			return
+		}
+		if (!same_pos(a.pos, STOP_POS) && !holder.is_loading())
+		{
+			fixture.stop_wait_holder_gone = true
+			print("RUNTIME CASE " + case_name + ": holder left the stop; waiting for the follower to take the stand")
+		}
+		return
+	}
+	if (same_pos(b.pos, STOP_POS) && follower.is_loading() && b.stand_mask != 0)
+	{
+		if (!fixture.stop_wait_follower_seen)
+		{
+			fixture.stop_wait_follower_seen = true
+			print("RUNTIME CASE " + case_name + ": follower is loading at the released stand at "
+				+ pos_text(STOP_POS) + " (stand mask " + b.stand_mask + ")")
+		}
+	}
+	if (fixture.stop_wait_follower_seen && same_pos(b.pos, fixture.stop_wait_terminal))
+	{
+		print("RUNTIME CASE " + case_name + ": follower reached "
+			+ pos_text(fixture.stop_wait_terminal) + " after using the stand")
+		pass()
+	}
+}
+
+
+// A holder loads at a through stop whose schedule entry reverses, and a second
+// convoy scheduled to stop at the same stop follows it. While the holder is
+// loading, the follower must wait on the tile before the stop. Once the holder
+// has reversed, it stands on the other side of the road, so the follower must
+// enter the stop and load while the holder is still on the stop tile; it must
+// not wait until the holder has left the tile in the opposite direction.
+function setup_reverse_stop_wait(pl)
+{
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	if (!check(road != null, "no flat road is available"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, DEPOT_POS, ROAD_END, road, true), "build the straight road"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, STOP_POS), "build the reversing stop"))
+	{
+		return false
+	}
+	if (!check(build_terminal(pl, ROAD_END), "build the terminal at the road end"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_depot(pl, DEPOT_POS, depot_desc_for(wt_road)), "build the road depot"))
+	{
+		return false
+	}
+	fixture.depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
+	if (!check(fixture.depot != null, "the road depot was not found after building"))
+	{
+		return false
+	}
+	local desc = road_vehicle_desc()
+	if (!check(desc != null, "no road vehicle is available"))
+	{
+		return false
+	}
+	fixture.reverse_wait_stop = STOP_POS
+	fixture.reverse_wait_end = ROAD_END
+	// The holder reverses at the stop and returns to the depot, so its next
+	// schedule entry is the depot. The follower is created and started once the
+	// holder is standing at the stop in its arrival direction, so that it
+	// reaches the stop while the holder is still there and the two do not
+	// compete for the depot exit.
+	local stop_entry = make_entry_wait(STOP_POS, 311, 100, 9)
+	stop_entry.reverse = 1
+	local holder = make_convoy(pl, desc,
+		[stop_entry, make_entry(DEPOT_POS, 312, 0)], "reversing holder")
+	if (holder == null)
+	{
+		return false
+	}
+	fixture.convoys = [holder]
+	if (!check_tool(fixture.depot.start_convoy(pl, holder), "start the reversing holder"))
+	{
+		return false
+	}
+	fixture.started = [true]
+	return true
+}
+
+
+function observe_reverse_stop_wait()
+{
+	local holder = fixture.convoys[0]
+	local a = front_slot(holder)
+	if (a == null)
+	{
+		if ((fixture.observations % 200) == 0)
+		{
+			print("RUNTIME CASE " + case_name + ": holder has no front slot")
+		}
+		return
+	}
+	if ((fixture.observations % 200) == 0)
+	{
+		print("RUNTIME CASE " + case_name + ": holder at " + pos_text(a.pos) + " state "
+			+ holder.get_state() + " loading " + holder.is_loading() + " stand " + a.stand_mask)
+	}
+	if (!fixture.reverse_wait_follower_started)
+	{
+		// Start the follower as soon as the holder is standing at the stop in
+		// its arrival direction, so that the follower reaches the stop before
+		// the holder reverses.
+		if (same_pos(a.pos, fixture.reverse_wait_stop) && a.stand_mask != 0
+			&& holder.get_state() != CONVOI_STATE_REVERSING)
+		{
+			local desc = road_vehicle_desc()
+			local follower = make_convoy(player_x(0), desc,
+				[make_entry_wait(fixture.reverse_wait_stop, 314, 100, 8), make_entry(fixture.reverse_wait_end, 315, 0)],
+				"reversing follower")
+			if (follower == null)
+			{
+				return
+			}
+			print("RUNTIME CASE " + case_name + ": holder is at the stop in its arrival direction; starting the follower")
+			fixture.convoys.append(follower)
+			if (!check_tool(fixture.depot.start_convoy(player_x(0), follower), "start the reversing follower"))
+			{
+				return
+			}
+			fixture.reverse_wait_follower_started = true
+		}
+		return
+	}
+	local follower = fixture.convoys[1]
+	local b = front_slot(follower)
+	if (b == null)
+	{
+		return
+	}
+	if ((fixture.observations % 200) == 0)
+	{
+		print("RUNTIME CASE " + case_name + ": holder at " + pos_text(a.pos) + " state "
+			+ holder.get_state() + " loading " + holder.is_loading() + " stand " + a.stand_mask
+			+ "; follower at " + pos_text(b.pos) + " state " + follower.get_state()
+			+ " loading " + follower.is_loading() + " stand " + b.stand_mask)
+	}
+	if (!fixture.reverse_wait_holder_reversing
+		&& same_pos(a.pos, fixture.reverse_wait_stop) && holder.get_state() != CONVOI_STATE_REVERSING
+		&& same_pos(b.pos, fixture.reverse_wait_stop))
+	{
+		fail("the follower entered the stop tile before the holder reversed")
+		return
+	}
+	if (same_pos(a.pos, fixture.reverse_wait_stop) && holder.get_state() == CONVOI_STATE_REVERSING)
+	{
+		if (!fixture.reverse_wait_holder_reversing)
+		{
+			fixture.reverse_wait_holder_reversing = true
+			print("RUNTIME CASE " + case_name + ": holder is reversing at the stop")
+		}
+	}
+	if (fixture.reverse_wait_holder_reversing
+		&& same_pos(a.pos, fixture.reverse_wait_stop) && same_pos(b.pos, fixture.reverse_wait_stop))
+	{
+		if (b.stand_mask == 0)
+		{
+			fail("the follower entered the stop while the holder was reversing but holds no stand")
+			return
+		}
+		fixture.reverse_wait_follower_entered = true
+		if (follower.is_loading() && !fixture.reverse_wait_follower_seen)
+		{
+			fixture.reverse_wait_follower_seen = true
+			print("RUNTIME CASE " + case_name + ": follower is loading at the stop while the holder is still on it"
+				+ " (stand mask " + b.stand_mask + ")")
+		}
+	}
+	if (!fixture.reverse_wait_follower_entered && same_pos(b.pos, fixture.reverse_wait_stop)
+		&& follower.is_loading() && b.stand_mask != 0)
+	{
+		fail("the follower loaded at the stop only after the holder had left it")
+		return
+	}
+	if (fixture.reverse_wait_follower_entered && same_pos(b.pos, fixture.reverse_wait_end))
+	{
+		print("RUNTIME CASE " + case_name + ": follower reached " + pos_text(fixture.reverse_wait_end))
+		pass()
+	}
+}
+
+
 function setup_reverse_through(pl)
 {
 	local westbound = case_name == "reverse-through-westbound"
@@ -2705,6 +3003,14 @@ function setup()
 	{
 		return setup_stop_release(pl)
 	}
+	if (case_name == "stop-wait" || case_name == "stop-wait-westbound")
+	{
+		return setup_stop_wait(pl)
+	}
+	if (case_name == "reverse-stop-wait")
+	{
+		return setup_reverse_stop_wait(pl)
+	}
 	if (case_name == "reverse-through" || case_name == "reverse-through-westbound")
 	{
 		return setup_reverse_through(pl)
@@ -2788,6 +3094,14 @@ function observe()
 	else if (case_name == "stop-release")
 	{
 		observe_stop_release()
+	}
+	else if (case_name == "stop-wait" || case_name == "stop-wait-westbound")
+	{
+		observe_stop_wait()
+	}
+	else if (case_name == "reverse-stop-wait")
+	{
+		observe_reverse_stop_wait()
 	}
 	else if (case_name == "reverse-through" || case_name == "reverse-through-westbound")
 	{

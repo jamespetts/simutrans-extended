@@ -6915,7 +6915,11 @@ DBG_MESSAGE("haltestelle_t::reserve_position()","failed for gr=%i,%i, cnv=%d",gr
  * A through stop offers one stand on each side of the road, so exactly one
  * bit is offered to a vehicle: bit 0 for traffic travelling north or east and
  * bit 1 for traffic travelling south or west. A terminal offers all four,
- * because its road has a single direction of travel.
+ * because its road has a single direction of travel. The occupancy scan below
+ * maps a vehicle on a through stop to the side for its current direction: a
+ * vehicle that reverses at the stop keeps the stand mask of its arrival
+ * direction but stands on the other side, so it frees the arrival stand while
+ * it remains on the tile.
  * @author THLeaderH
  */
 uint8 haltestelle_t::get_empty_lane(const grund_t *gr, convoihandle_t cnv) const {
@@ -6947,27 +6951,51 @@ uint8 haltestelle_t::get_empty_lane(const grund_t *gr, convoihandle_t cnv) const
 			// A stand is taken while a vehicle occupies that lateral position
 			// even without a reservation, for example while it is still moving
 			// through the tile. A vehicle loading at a stand occupies the
-			// stand it recorded.
+			// stand it recorded. On a through stop the stand indices are the
+			// two sides of the road, so a vehicle occupies the side for its
+			// current direction: a convoy that reverses at the stop keeps the
+			// stand mask of its arrival direction but then stands on the other
+			// side, while a convoy that has not reversed matches its mask.
 			for(uint8 h=0; h<gr->get_top(); h++) {
 				if(  road_vehicle_t* rv = obj_cast<road_vehicle_t> (gr->obj_bei(h))  ) {
 					if (cnv.is_bound() && rv->get_convoi() == cnv.get_rep()) {
 						// The reserving vehicle itself is not an obstruction.
 						continue;
 					}
-					const uint8 stand = rv->get_stand_mask();
+					const bool overtaking = rv->get_convoi() != NULL && rv->get_convoi()->is_overtaking();
 					uint8 lateral = 0;
-					if (stand != 0) {
-						for (uint8 s = 0; s < 4; s++) {
-							if ((stand & (1 << s)) != 0) { lateral = s; break; }
+					if (i.stands >= 4) {
+						// A terminal's stand indices are lateral positions.
+						const uint8 stand = rv->get_stand_mask();
+						if (stand != 0) {
+							for (uint8 s = 0; s < 4; s++) {
+								if ((stand & (1 << s)) != 0) { lateral = s; break; }
+							}
+						}
+						else if (overtaking) {
+							lateral = 2;
 						}
 					}
-					else if (rv->get_convoi() != NULL && rv->get_convoi()->is_overtaking()) {
+					else if (overtaking) {
 						lateral = 2;
+					}
+					else {
+						lateral = (rv->get_direction() & (ribi_t::north | ribi_t::east)) ? 0 : 1;
 					}
 					empty &= ~(1 << lateral);
 				}
 				else if(  private_car_t* pc = obj_cast<private_car_t> (gr->obj_bei(h))  ) {
-					empty &= ~(1 << (pc->is_overtaking() ? 2 : 0));
+					const bool overtaking = pc->is_overtaking();
+					if (i.stands >= 4) {
+						empty &= ~(1 << (overtaking ? 2 : 0));
+					}
+					else if (overtaking) {
+						empty &= ~(1 << 2);
+					}
+					else {
+						const uint8 side = (pc->get_direction() & (ribi_t::north | ribi_t::east)) ? 0 : 1;
+						empty &= ~(1 << side);
+					}
 				}
 			}
 			return empty;

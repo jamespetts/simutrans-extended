@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709)
+verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07)
 ---
 # Road vehicle operations
 
@@ -252,11 +252,16 @@ holding the vehicles at the other stands behind it.
 
 When a vehicle reaches a halt with a reserved stand, it enters the pulled-over state and
 loads or unloads at that stand, except at terminal stand 0, which is the normal travel
-position. Traffic in position 0 passes. When no stand is free, the vehicle waits in position 0
-in the first implementation; it blocks the lane, but the stop is already at capacity. Pulling
-waiting vehicles over is a later extension because it requires a rule that prevents a waiting
-vehicle from loading before it has a stand; that rule would otherwise require changes in
-`convoi_t::hat_gehalten` or `convoi_t::laden`.
+position. Traffic in position 0 passes. A road convoy must be able to reserve a stand before it
+enters the last tile of its route to a halt: `road_vehicle_t::can_enter_tile` calls
+`haltestelle_t::is_reservable` for that tile and refuses entry while
+`haltestelle_t::get_empty_lane` offers no stand to the vehicle. The vehicle therefore waits on
+the tile before the halt and enters, reserving the stand, when one is released; it does not
+enter the halt tile and stop in the travel lane beside the vehicle that holds the stand.
+`haltestelle_t::get_empty_lane` maps a vehicle on a through stop to the stand for its current
+direction, so a convoy that reverses at the stop frees the stand of its arrival direction while
+it remains on the tile. Pulling a waiting vehicle over beside the lane on the halt tile is a
+later extension, because such a vehicle must not load before it holds a stand.
 
 ### Terminal detection
 

@@ -1952,6 +1952,23 @@ bool road_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 			return false;
 		}
 
+		// A road convoy loads at the halt where its route ends, so it needs a
+		// stop stand there. A stand places the vehicle at its stand's lateral
+		// position; a convoy that enters without one stops in the travel lane
+		// at the tile end, beside the vehicle that holds the stand. Wait on the
+		// tile before the halt until a stand that this direction and lateral
+		// position may use is free; enter_tile() reserves the stand when the
+		// convoy enters.
+		if (route_index == r.get_count() - 1u && target_gr->is_halt())
+		{
+			const halthandle_t halt = target_gr->get_halt();
+			if (halt.is_bound() && !halt->is_reservable(target_gr, cnv->self))
+			{
+				restart_speed = 0;
+				return false;
+			}
+		}
+
 		const koord3d pos_next2 = route_index < r.get_count() - 1u ? r.at(route_index + 1u) : pos_next;
 		// We have to calculate offset.
 		uint32 offset = 0;
