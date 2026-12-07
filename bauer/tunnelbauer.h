@@ -48,6 +48,17 @@ public:
 
 	static const char *build( player_t *player, koord pos, const tunnel_desc_t *desc, bool full_tunnel, overtaking_mode_t overtaking_mode, const way_desc_t *way_desc = NULL  );
 
+	/**
+	 * Returns the way that would be laid in a tunnel from the supplied selection.
+	 *
+	 * @param desc the tunnel description.
+	 * @param way_desc the way selected for the tunnel, or NULL if none is selected.
+	 * @return the selected way, the last way built of the tunnel's way type in
+	 *         single-player games, or a way matching the tunnel's limits; NULL
+	 *         if no way is available.
+	 */
+	static const way_desc_t *get_way_desc(const tunnel_desc_t *desc, const way_desc_t *way_desc);
+
 	static const char *remove(player_t *player, koord3d pos, waytype_t wegtyp, bool all);
 
 	static sint64 get_total_cost( koord3d pos, const tunnel_desc_t *desc);

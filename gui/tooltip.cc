@@ -58,9 +58,38 @@ static image_id get_symbol_image(tooltip_symbol_t symbol)
 			return skinverwaltung_t::alerts != NULL ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY;
 		case TOOLTIP_SYMBOL_STAFF:        desc = skinverwaltung_t::staff_cost; break;
 		case TOOLTIP_SYMBOL_TOTAL:        desc = skinverwaltung_t::tooltip_total != NULL ? skinverwaltung_t::tooltip_total : skinverwaltung_t::tooltip_cost; break;
+		case TOOLTIP_SYMBOL_WAY_ROAD:     desc = skinverwaltung_t::tooltip_way_road; break;
+		case TOOLTIP_SYMBOL_WAY_TRACK:    desc = skinverwaltung_t::tooltip_way_track; break;
+		case TOOLTIP_SYMBOL_WAY_NARROWGAUGE: desc = skinverwaltung_t::tooltip_way_narrowgauge; break;
+		case TOOLTIP_SYMBOL_WAY_TRAM:     desc = skinverwaltung_t::tooltip_way_tram; break;
+		case TOOLTIP_SYMBOL_WAY_MONORAIL: desc = skinverwaltung_t::tooltip_way_monorail; break;
+		case TOOLTIP_SYMBOL_WAY_MAGLEV:   desc = skinverwaltung_t::tooltip_way_maglev; break;
+		case TOOLTIP_SYMBOL_WAY_WATER:    desc = skinverwaltung_t::tooltip_way_water; break;
+		case TOOLTIP_SYMBOL_WAY_AIR:      desc = skinverwaltung_t::tooltip_way_air; break;
+		case TOOLTIP_SYMBOL_WAY_POWERLINE: desc = skinverwaltung_t::tooltip_way_powerline; break;
+		case TOOLTIP_SYMBOL_LENGTH:       desc = skinverwaltung_t::tooltip_length; break;
+		case TOOLTIP_SYMBOL_HEIGHT:       desc = skinverwaltung_t::tooltip_height; break;
 		default: break;
 	}
 	return desc != NULL ? desc->get_image_id(0) : IMG_EMPTY;
+}
+
+
+tooltip_symbol_t tooltip_way_symbol(waytype_t wt)
+{
+	switch(wt)
+	{
+		case road_wt:         return TOOLTIP_SYMBOL_WAY_ROAD;
+		case track_wt:        return TOOLTIP_SYMBOL_WAY_TRACK;
+		case narrowgauge_wt:  return TOOLTIP_SYMBOL_WAY_NARROWGAUGE;
+		case tram_wt:         return TOOLTIP_SYMBOL_WAY_TRAM;
+		case monorail_wt:     return TOOLTIP_SYMBOL_WAY_MONORAIL;
+		case maglev_wt:       return TOOLTIP_SYMBOL_WAY_MAGLEV;
+		case water_wt:        return TOOLTIP_SYMBOL_WAY_WATER;
+		case air_wt:          return TOOLTIP_SYMBOL_WAY_AIR;
+		case powerline_wt:    return TOOLTIP_SYMBOL_WAY_POWERLINE;
+		default:              return TOOLTIP_SYMBOL_NONE;
+	}
 }
 
 

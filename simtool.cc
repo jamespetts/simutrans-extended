@@ -3030,6 +3030,35 @@ static void tooltip_add_restrictions(tooltip_t &tooltip, const way_constraints_o
 }
 
 
+/**
+ * Adds a fallback "Way: <way type>" line when no way descriptor could be
+ * resolved.
+ */
+static void tooltip_add_way_type_line(tooltip_t &tooltip, waytype_t wt)
+{
+	const char *name = NULL;
+	switch(wt)
+	{
+		case road_wt:         name = translator::translate("Road"); break;
+		case track_wt:        name = translator::translate("Track"); break;
+		case narrowgauge_wt:  name = translator::translate("Narrow gauge track"); break;
+		case tram_wt:         name = translator::translate("Tram"); break;
+		case monorail_wt:     name = translator::translate("Monorail"); break;
+		case maglev_wt:       name = translator::translate("Maglev"); break;
+		case water_wt:        name = translator::translate("Canal"); break;
+		case air_wt:          name = translator::translate("Runway"); break;
+		case powerline_wt:    name = translator::translate("Powerlines"); break;
+		default: break;
+	}
+	if(name != NULL)
+	{
+		cbuffer_t text;
+		text.printf("%s: %s", translator::translate("Way"), name);
+		tooltip.add(tooltip_way_symbol(wt), text.get_str());
+	}
+}
+
+
 /// Descriptor values of 999 or more are shown as Unlimited.
 #define TOOLTIP_UNLIMITED_VALUE 999
 
@@ -3065,7 +3094,8 @@ void tool_build_way_t::build_tooltip(tooltip_t &tooltip, const player_t *player)
 	const sint64 tile_maint = desc->get_maintenance_milli();
 	const sint64 km_maint = (tile_maint * 1000ll) / welt->get_settings().get_meters_per_tile();
 
-	tooltip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Way cost"), km_price, translator::translate("/ km")).indent = 1;
+	const tooltip_symbol_t way_symbol = tooltip_way_symbol(desc->is_tram() ? tram_wt : desc->get_wtyp());
+	tooltip.add_money(way_symbol, translator::translate("Way cost"), km_price, translator::translate("/ km")).indent = 1;
 	tooltip.add_money(TOOLTIP_SYMBOL_FORGE, translator::translate("Forge cost (standard)"), km_forge_cost, translator::translate("/ km")).indent = 1;
 	tooltip.add_money(TOOLTIP_SYMBOL_TOTAL, translator::translate("Total"), km_price + km_forge_cost, translator::translate("/ km")).total = true;
 
@@ -3422,7 +3452,7 @@ void tool_build_way_t::mark_tiles(  player_t *player, const koord3d &start, cons
 		cbuffer_t length;
 		length.printf(translator::translate("%.2f km (%u tiles)"), (double)distance / 1000.0, bauigel.get_count());
 		drag_tip.add(TOOLTIP_SYMBOL_DISTANCE, length.get_str());
-		drag_tip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Way cost"), breakdown.way, NULL).indent = 1;
+		drag_tip.add_money(tooltip_way_symbol(desc->is_tram() ? tram_wt : desc->get_wtyp()), translator::translate("Way cost"), breakdown.way, NULL).indent = 1;
 		drag_tip.add_money(TOOLTIP_SYMBOL_FORGE, translator::translate("Forge cost"), breakdown.forge, NULL).indent = 1;
 		drag_tip.add_money(TOOLTIP_SYMBOL_LAND, translator::translate("Land"), breakdown.land, NULL).indent = 1;
 		drag_tip.add_money(TOOLTIP_SYMBOL_TREES, translator::translate("Trees"), breakdown.trees, NULL).indent = 1;
@@ -3592,7 +3622,22 @@ void tool_build_bridge_t::build_tooltip(tooltip_t &tooltip, const player_t *play
 	}
 
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
-	tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Cost"), desc->get_value(), translator::translate("per tile"));
+	const sint64 bridge_price = desc->get_value();
+	const way_desc_t *way_desc = bridge_builder_t::get_way_desc(desc, tool_build_way_t::defaults[desc->get_waytype() & 63]);
+	if(  way_desc != NULL  ) {
+		cbuffer_t way_name;
+		way_name.printf("%s: %s", translator::translate("Way"), translator::translate(way_desc->get_name()));
+		const tooltip_symbol_t way_symbol = tooltip_way_symbol(way_desc->is_tram() ? tram_wt : way_desc->get_wtyp());
+		tooltip.add(way_symbol, way_name.get_str());
+		const sint64 way_price = way_desc->get_value();
+		tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Bridge cost"), bridge_price, translator::translate("per tile")).indent = 1;
+		tooltip.add_money(way_symbol, translator::translate("Way cost"), way_price, translator::translate("per tile")).indent = 1;
+		tooltip.add_money(TOOLTIP_SYMBOL_TOTAL, translator::translate("Total"), bridge_price + way_price, translator::translate("per tile")).total = true;
+	}
+	else {
+		tooltip_add_way_type_line(tooltip, desc->get_waytype());
+		tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Cost"), bridge_price, translator::translate("per tile"));
+	}
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_maintenance_milli(), infrastructure), translator::translate("per tile / month"));
 
 	if(  desc->get_waytype() != powerline_wt  ) {
@@ -3600,10 +3645,10 @@ void tool_build_bridge_t::build_tooltip(tooltip_t &tooltip, const player_t *play
 		tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_WEIGHT, translator::translate("Max. weight"), desc->get_max_weight(), translator::translate("t"));
 	}
 	if(  desc->get_max_length() > 0  ) {
-		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Max. length"), desc->get_max_length(), translator::translate("tiles"));
+		tooltip.add_value(TOOLTIP_SYMBOL_LENGTH, translator::translate("Max. length"), desc->get_max_length(), translator::translate("tiles"));
 	}
 	if(  desc->get_max_height() > 0  ) {
-		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Max. height"), desc->get_max_height(), translator::translate("tiles"));
+		tooltip.add_value(TOOLTIP_SYMBOL_HEIGHT, translator::translate("Max. height"), desc->get_max_height(), translator::translate("tiles"));
 	}
 	tooltip_add_restrictions(tooltip, desc->get_way_constraints(), desc->get_wtyp());
 }
@@ -3666,12 +3711,7 @@ const char *tool_build_bridge_t::do_work( player_t *player, const koord3d &start
 		koord3d end2 = bridge_builder_t::find_end_pos(player, start, zv, desc, error, bridge_height, false, koord_distance(start, end), is_ctrl_pressed(), is_shift_pressed());
 		assert(end2 == end); (void)end2;
 
-		if (way_desc == NULL || (way_desc->get_styp() == type_elevated  &&  way_desc->get_wtyp() != air_wt))
-		{
-			// Cannot build an elevated way on top of a bridge
-			way_desc = desc->get_way_desc();
-		}
-		bridge_builder_t::build_bridge( player, start, end, zv, bridge_height, desc, way_desc ? way_desc : way_builder_t::weg_search(desc->get_waytype(), desc->get_topspeed(), welt->get_timeline_year_month(), type_flat), overtaking_mode);
+		bridge_builder_t::build_bridge( player, start, end, zv, bridge_height, desc, bridge_builder_t::get_way_desc(desc, way_desc), overtaking_mode);
 		return NULL; // all checks are performed before building.
 	}
 }
@@ -3707,6 +3747,7 @@ void tool_build_bridge_t::mark_tiles(  player_t *player, const koord3d &start, c
 	const ribi_t::ribi ribi_mark = ribi_type(end-start);
 	const koord zv(ribi_mark);
 	const bridge_desc_t *desc = bridge_builder_t::get_desc(default_param);
+	const way_desc_t *bridge_way = bridge_builder_t::get_way_desc(desc, tool_build_way_t::defaults[desc->get_waytype() & 63]);
 	const char *error;
 	sint8 bridge_height;
 	koord3d end2 = bridge_builder_t::find_end_pos(player, start, zv, desc, error, bridge_height, false, koord_distance(start, end), is_ctrl_pressed(), is_shift_pressed());
@@ -3791,6 +3832,9 @@ void tool_build_bridge_t::mark_tiles(  player_t *player, const koord3d &start, c
 		pos = pos + zv;
 	}
 	bridge_cost += desc->get_value() * koord_distance(start, pos);
+	if(  bridge_way != NULL  ) {
+		way_cost = bridge_way->get_value() * koord_distance(start, pos);
+	}
 	// end
 	gr = welt->lookup(end);
 
@@ -3813,11 +3857,15 @@ void tool_build_bridge_t::mark_tiles(  player_t *player, const koord3d &start, c
 		marked.insert( way );
 		way->mark_image_dirty( way->get_image(), 0 );
 		bridge_cost += desc->get_value();
+		if(  bridge_way != NULL  ) {
+			way_cost += bridge_way->get_value();
+		}
 	}
 	else {
 		if (desc->get_waytype() == powerline_wt  ? !gr->find<leitung_t>() : !gr->hat_weg(desc->get_waytype())) {
-			const way_desc_t *way_desc = way_builder_t::weg_search(desc->get_waytype(), desc->get_topspeed(), desc->get_max_weight(), welt->get_timeline_year_month(), type_flat, desc->get_wear_capacity());
-			way_cost += way_desc->get_value();
+			if(  bridge_way != NULL  ) {
+				way_cost += bridge_way->get_value();
+			}
 		}
 	}
 	// eventually we have to remove trees on end tile
@@ -3842,9 +3890,18 @@ void tool_build_bridge_t::mark_tiles(  player_t *player, const koord3d &start, c
 	cbuffer_t length;
 	length.printf(translator::translate("%.2f km (%u tiles)"), (double)((koord_distance(start, pos) + 1) * welt->get_settings().get_meters_per_tile()) / 1000.0, koord_distance(start, pos) + 1);
 	drag_tip.add(TOOLTIP_SYMBOL_DISTANCE, length.get_str());
-	drag_tip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Bridge"), bridge_cost, NULL).indent = 1;
-	if(  way_cost != 0  ) {
-		drag_tip.add_money(TOOLTIP_SYMBOL_COST, translator::translate("Way"), way_cost, NULL).indent = 1;
+	const tooltip_symbol_t drag_way_symbol = bridge_way != NULL ? tooltip_way_symbol(bridge_way->is_tram() ? tram_wt : bridge_way->get_wtyp()) : TOOLTIP_SYMBOL_NONE;
+	if(  bridge_way != NULL  ) {
+		cbuffer_t way_name;
+		way_name.printf("%s: %s", translator::translate("Way"), translator::translate(bridge_way->get_name()));
+		drag_tip.add(drag_way_symbol, way_name.get_str());
+	}
+	else {
+		tooltip_add_way_type_line(drag_tip, desc->get_waytype());
+	}
+	drag_tip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Bridge cost"), bridge_cost, NULL).indent = 1;
+	if(  bridge_way != NULL  ) {
+		drag_tip.add_money(drag_way_symbol, translator::translate("Way cost"), way_cost, NULL).indent = 1;
 	}
 	drag_tip.add_money(TOOLTIP_SYMBOL_TREES, translator::translate("Trees"), tree_cost, NULL).indent = 1;
 	if(  object_cost != 0  ) {
@@ -4062,7 +4119,22 @@ void tool_build_tunnel_t::build_tooltip(tooltip_t &tooltip, const player_t *play
 	}
 
 	tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate(desc->get_name())).title = true;
-	tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Cost"), desc->get_base_price(), translator::translate("/ km"));
+	const sint64 tunnel_price = desc->get_base_price();
+	const way_desc_t *way_desc = tunnel_builder_t::get_way_desc(desc, tool_build_way_t::defaults[desc->get_waytype() & 63]);
+	if(  way_desc != NULL  ) {
+		cbuffer_t way_name;
+		way_name.printf("%s: %s", translator::translate("Way"), translator::translate(way_desc->get_name()));
+		const tooltip_symbol_t way_symbol = tooltip_way_symbol(way_desc->is_tram() ? tram_wt : way_desc->get_wtyp());
+		tooltip.add(way_symbol, way_name.get_str());
+		const sint64 way_price = (way_desc->get_value() * 1000ll) / welt->get_settings().get_meters_per_tile();
+		tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Tunnel cost"), tunnel_price, translator::translate("/ km")).indent = 1;
+		tooltip.add_money(way_symbol, translator::translate("Way cost"), way_price, translator::translate("/ km")).indent = 1;
+		tooltip.add_money(TOOLTIP_SYMBOL_TOTAL, translator::translate("Total"), tunnel_price + way_price, translator::translate("/ km")).total = true;
+	}
+	else {
+		tooltip_add_way_type_line(tooltip, desc->get_waytype());
+		tooltip.add_money(TOOLTIP_SYMBOL_STRUCTURES, translator::translate("Cost"), tunnel_price, translator::translate("/ km"));
+	}
 	tooltip.add_money(TOOLTIP_SYMBOL_MAINTENANCE, tooltip_maintenance_label(), tooltip_adjusted_maintenance(welt, desc->get_base_maintenance() * MAINTENANCE_MILLI_SCALE, infrastructure), translator::translate("/ km / month"));
 
 	if(  desc->get_waytype() != powerline_wt  ) {
@@ -4282,6 +4354,7 @@ const char *tool_build_tunnel_t::do_work( player_t *player, const koord3d &start
 	}
 	else {
 		// Build tunnels
+		const tunnel_desc_t *desc = tunnel_builder_t::get_desc(default_param);
 		way_builder_t bauigel(player);
 		calc_route( bauigel, start, end );
 		if(!check_ventilation(bauigel)){
@@ -4289,7 +4362,7 @@ const char *tool_build_tunnel_t::do_work( player_t *player, const koord3d &start
 		}
 		welt->mute_sound(true);
 		bauigel.set_overtaking_mode(overtaking_mode);
-		bauigel.set_desc(way_desc);
+		bauigel.set_desc(tunnel_builder_t::get_way_desc(desc, way_desc));
 		bauigel.build();
 		welt->mute_sound(false);
 		welt->lookup_kartenboden(end.get_2d())->clear_flag(grund_t::marked);
@@ -6793,7 +6866,7 @@ void tool_build_pier_t::build_tooltip(tooltip_t &tooltip, const player_t *player
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_SPEED, translator::translate("Speed"), desc->get_topspeed(), translator::translate("km/h"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_WEIGHT, translator::translate("Axle load"), desc->get_max_axle_load(), translator::translate("t"));
 	if(  desc->get_max_altitude()  ) {
-		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Max. height above grade"), desc->get_max_altitude(), translator::translate("tiles"));
+		tooltip.add_value(TOOLTIP_SYMBOL_HEIGHT, translator::translate("Max. height above grade"), desc->get_max_altitude(), translator::translate("tiles"));
 	}
 	if(  desc->get_low_waydeck()  ) {
 		tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Through Truss"));
@@ -7018,7 +7091,7 @@ void tool_build_pier_auto_t::build_tooltip(tooltip_t &tooltip, const player_t *p
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_SPEED, translator::translate("Speed"), tdesc->get_topspeed(), translator::translate("km/h"));
 	tooltip_add_limited_value(tooltip, TOOLTIP_SYMBOL_WEIGHT, translator::translate("Axle load"), tdesc->get_max_axle_load(), translator::translate("t"));
 	if(  tdesc->get_max_altitude()  ) {
-		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Max. height above grade"), tdesc->get_max_altitude(), translator::translate("tiles"));
+		tooltip.add_value(TOOLTIP_SYMBOL_HEIGHT, translator::translate("Max. height above grade"), tdesc->get_max_altitude(), translator::translate("tiles"));
 	}
 	if(  tdesc->get_low_waydeck()  ) {
 		tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Through Truss"));

@@ -366,6 +366,62 @@ name=TooltipRestriction
 copyright=Simutrans-Extended
 Image[0]=> tooltip-symbols.2.2
 -------
+Obj=menu
+name=TooltipWayRoad
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.3.0
+-------
+Obj=menu
+name=TooltipWayTrack
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.3.1
+-------
+Obj=menu
+name=TooltipWayNarrowgauge
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.3.2
+-------
+Obj=menu
+name=TooltipWayTram
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.3.3
+-------
+Obj=menu
+name=TooltipWayMonorail
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.4.0
+-------
+Obj=menu
+name=TooltipWayMaglev
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.4.1
+-------
+Obj=menu
+name=TooltipWayWater
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.4.2
+-------
+Obj=menu
+name=TooltipWayAir
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.4.3
+-------
+Obj=menu
+name=TooltipWayPowerline
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.5.0
+-------
+Obj=menu
+name=TooltipLength
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.5.1
+-------
+Obj=menu
+name=TooltipHeight
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.5.2
+
+-------
 
 -------
 Obj=menu

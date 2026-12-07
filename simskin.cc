@@ -119,6 +119,17 @@ const skin_desc_t* skinverwaltung_t::tooltip_structures = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_restriction = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_distance   = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_total      = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_road   = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_track  = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_narrowgauge = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_tram   = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_monorail = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_maglev = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_water  = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_air    = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_way_powerline = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_length     = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_height     = NULL;
 
 // cursors
 const skin_desc_t* skinverwaltung_t::cursor_general     = NULL; // new cursors
@@ -234,6 +245,17 @@ static special_obj_tpl<skin_desc_t> const menu_objekte[] = {
 	{ &skinverwaltung_t::tooltip_restriction, "TooltipRestriction" },
 	{ &skinverwaltung_t::tooltip_distance,   "TooltipDistance"  },
 	{ &skinverwaltung_t::tooltip_total,      "TooltipTotal"     },
+	{ &skinverwaltung_t::tooltip_way_road,   "TooltipWayRoad"   },
+	{ &skinverwaltung_t::tooltip_way_track,  "TooltipWayTrack"  },
+	{ &skinverwaltung_t::tooltip_way_narrowgauge, "TooltipWayNarrowgauge" },
+	{ &skinverwaltung_t::tooltip_way_tram,   "TooltipWayTram"   },
+	{ &skinverwaltung_t::tooltip_way_monorail, "TooltipWayMonorail" },
+	{ &skinverwaltung_t::tooltip_way_maglev, "TooltipWayMaglev" },
+	{ &skinverwaltung_t::tooltip_way_water,  "TooltipWayWater"  },
+	{ &skinverwaltung_t::tooltip_way_air,    "TooltipWayAir"    },
+	{ &skinverwaltung_t::tooltip_way_powerline, "TooltipWayPowerline" },
+	{ &skinverwaltung_t::tooltip_length,     "TooltipLength"    },
+	{ &skinverwaltung_t::tooltip_height,     "TooltipHeight"    },
 
 	{ &skinverwaltung_t::layover,            "Layover"        },
 	{ &skinverwaltung_t::refuel,             "Refuel"         },

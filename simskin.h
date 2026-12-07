@@ -207,6 +207,17 @@ public:
 	static const skin_desc_t *tooltip_restriction;
 	static const skin_desc_t *tooltip_distance;
 	static const skin_desc_t *tooltip_total;
+	static const skin_desc_t *tooltip_way_road;
+	static const skin_desc_t *tooltip_way_track;
+	static const skin_desc_t *tooltip_way_narrowgauge;
+	static const skin_desc_t *tooltip_way_tram;
+	static const skin_desc_t *tooltip_way_monorail;
+	static const skin_desc_t *tooltip_way_maglev;
+	static const skin_desc_t *tooltip_way_water;
+	static const skin_desc_t *tooltip_way_air;
+	static const skin_desc_t *tooltip_way_powerline;
+	static const skin_desc_t *tooltip_length;
+	static const skin_desc_t *tooltip_height;
 	/// @}
 
 

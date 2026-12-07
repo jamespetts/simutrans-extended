@@ -100,6 +100,17 @@ public:
 	static void build_bridge(player_t *player, const koord3d start, const koord3d end, koord zv, sint8 bridge_height, const bridge_desc_t *desc, const way_desc_t *way_desc) {  build_bridge(player,start,end,zv,bridge_height,desc,way_desc,twoway_mode); }
 
 	/**
+	 * Returns the way that would be laid on a bridge from the supplied selection.
+	 *
+	 * @param desc the bridge description.
+	 * @param way_desc the way selected for the bridge, or NULL if none is selected.
+	 * @return a usable way: the selected way when it can be laid on a bridge,
+	 *         otherwise the bridge's own way, otherwise a way matching the
+	 *         bridge's top speed; NULL if no way is available.
+	 */
+	static const way_desc_t *get_way_desc(const bridge_desc_t *desc, const way_desc_t *way_desc);
+
+	/**
 	 * Registers a new bridge type and adds it to the list of build tools.
 	 *
 	 * @param desc Description of the bridge to register.

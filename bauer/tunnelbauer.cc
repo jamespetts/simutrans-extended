@@ -308,6 +308,28 @@ koord3d tunnel_builder_t::find_end_pos(player_t *player, koord3d pos, koord zv, 
 }
 
 
+const way_desc_t *tunnel_builder_t::get_way_desc(const tunnel_desc_t *desc, const way_desc_t *way_desc)
+{
+	// The way descriptors stored in old tunnel descriptors are not used: they were
+	// not encoded reliably and can be garbled.
+	if (!env_t::networkmode && way_desc == NULL)
+	{
+		// The last selected way will not have been set if this is not in network mode.
+		way_desc = tool_build_way_t::defaults[desc->get_waytype() & 63];
+	}
+	if (way_desc == NULL || way_desc->get_styp() != type_flat)
+	{
+		way_desc = way_builder_t::weg_search(desc->get_waytype(), desc->get_topspeed(), desc->get_max_axle_load(), welt->get_timeline_year_month(), type_flat, desc->get_wear_capacity());
+	}
+	if (way_desc == NULL)
+	{
+		// Match the fallback in way_builder_t::build_tunnel_tile().
+		way_desc = way_builder_t::weg_search(desc->get_waytype(), desc->get_topspeed(), 0, type_flat);
+	}
+	return way_desc;
+}
+
+
 const char *tunnel_builder_t::build( player_t *player, koord pos, const tunnel_desc_t *desc, bool full_tunnel, overtaking_mode_t overtaking_mode, const way_desc_t *way_desc)
 {
 	assert( desc );
@@ -437,30 +459,10 @@ bool tunnel_builder_t::build_tunnel(player_t *player, koord3d start, koord3d end
 	ribi_t::ribi ribi = 0;
 	koord3d pos = start;
 	sint64 cost = 0;
-	waytype_t waytyp = desc->get_waytype();
 
 	DBG_MESSAGE("tunnel_builder_t::build()","build from (%d,%d,%d) to (%d,%d,%d) ", pos.x, pos.y, pos.z, end.x, end.y, end.z );
 
-	// now we search for a matching way for the tunnel's top speed
-	// The tunnel ways are no longer properly encoded, with the result that way_desc is garbled
-	// when fetched here and crashes the game. Since tunnel ways are deprecated in Extended,
-	// and this bug is likely to be hard to fix, disalbe this for time time being.
-	//@jamespetts January 2017
-	/*if(way_desc == NULL)
-	{
-		way_desc = desc->get_way_desc();
-	}*/
-
-	if (!env_t::networkmode && way_desc == NULL)
-	{
-		// The last selected way will not have been set if this is not in network mode.
-		way_desc = tool_build_way_t::defaults[waytyp & 63];
-	}
-
-	if(way_desc == NULL || way_desc->get_styp() != type_flat)
-	{
-		way_desc = way_builder_t::weg_search(waytyp, desc->get_topspeed(), desc->get_max_axle_load(), welt->get_timeline_year_month(), type_flat, desc->get_wear_capacity());
-	}
+	way_desc = get_way_desc(desc, way_desc);
 
 	build_tunnel_portal(player, pos, zv, desc, way_desc, cost, start != end, overtaking_mode, true);
 

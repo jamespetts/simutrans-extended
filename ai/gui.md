@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07)
 ---
 # GUI
 
@@ -628,8 +628,38 @@ The labels are the `simuconf.tab` key names.
   `tool_build_wayobj_t`, `tool_build_station_t`, `tool_build_depot_t`,
   `tool_build_pier_t`, `tool_build_pier_auto_t`, `tool_build_roadsign_t`,
   `tool_signalbox_t` and `tool_headquarter_t` override it with their own cost,
-  maintenance and capability lines. `tool_build_pier_auto_t` is the elevated
-  support tool; its tooltip adds the phrase "elevated support" to the pier name.
+  maintenance and capability lines. `tool_build_bridge_t::build_tooltip` and
+  `tool_build_tunnel_t::build_tooltip` also describe the way that the structure
+  will carry. Each resolves the way with `bridge_builder_t::get_way_desc` or
+  `tunnel_builder_t::get_way_desc`, passing
+  `tool_build_way_t::defaults[desc->get_waytype() & 63]`, where `desc` is the
+  tool's `bridge_desc_t` or `tunnel_desc_t`, and adds a `Way: <name>` line whose
+  symbol is selected by `tooltip_way_symbol` from `way_desc_t::get_wtyp()`, with
+  `way_desc_t::is_tram()` selecting the tram line glyph. The `Way cost` line
+  repeats that symbol; `Bridge cost` and `Tunnel cost` use the structures symbol,
+  and `Total` uses the total symbol.
+  The cost lines are indented as components and end in a `Total` line with
+  `total = true`: the bridge tooltip shows `Bridge cost` and `Way cost` per
+  tile; the tunnel tooltip shows `Tunnel cost` and `Way cost` per kilometre,
+  with the way's per-tile price converted using
+  `settings_t::get_meters_per_tile()`.
+  `bridge_builder_t::get_way_desc` uses the supplied way unless it cannot be
+  laid on a bridge, then the bridge descriptor's own way, then
+  `way_builder_t::weg_search` with the bridge's top speed.
+  `tunnel_builder_t::get_way_desc` uses the supplied way, the last way built of
+  the tunnel's way type in single-player games, or `way_builder_t::weg_search`
+  with the tunnel's speed, axle load and wear capacity. If those limits exclude
+  every way, it repeats the search with the tunnel's top speed and no time or
+  limit filter, matching the fallback in `way_builder_t::build_tunnel_tile()`.
+  It does not read `tunnel_desc_t::get_way_desc()`, because the way descriptor
+  stored in a tunnel descriptor is not encoded reliably and can be garbled.
+  If no specific way is resolved, `tooltip_add_way_type_line` (simtool.cc) adds
+  a `Way: <way type>` line using the waytype name and glyph.
+  `tool_build_bridge_t::do_work` and `tool_build_tunnel_t::do_work` resolve the
+  way through the same functions on their two-click paths before building, so
+  each tooltip names the way that path will use. `tool_build_pier_auto_t` is
+  the elevated support tool; its tooltip adds the phrase "elevated support" to
+  the pier name.
 - `tooltip_t` (gui/tooltip.h) holds ordered `tooltip_line_t` values. Each line has a
   `tooltip_symbol_t`, an optional custom `image_id` and translated text. Helpers:
   `add`, `add_icon`, `add_value` and `add_money`. `add_money` takes the amount in
@@ -664,6 +694,11 @@ The labels are the `simuconf.tab` key names.
   route); the static tooltip follows the mouse. `win_display_flush` (gui/simwin.cc)
   draws `tooltip_t::draw` output inside its existing clip; the delayed form also
   follows the delay and duration rules.
+- `Max. length` and `Max. height` use `TOOLTIP_SYMBOL_LENGTH` and
+  `TOOLTIP_SYMBOL_HEIGHT`: a horizontal or vertical ruler with outward
+  arrowheads at both ends. The height symbol also marks
+  `Max. height above grade` in `tool_build_pier_t::build_tooltip` and
+  `tool_build_pier_auto_t::build_tooltip`.
 - Speed and weight lines show `Unlimited` when the descriptor value is 999 or more.
   `tooltip_add_limited_value` (simtool.cc) applies this rule to way, bridge, tunnel,
   way object, pier, elevated support and road sign tooltips.
@@ -705,6 +740,12 @@ The labels are the `simuconf.tab` key names.
   by the affordability check in `tool_build_way_t::do_work`. The bridge, tunnel, way
   object and road sign drag estimates use the same bubble; the bridge and road sign
   estimates build their own component lists because they do not use `calc_costs`.
+  The bridge drag estimate resolves the way with
+  `bridge_builder_t::get_way_desc`, adds a `Way: <name>` line, includes the way
+  price across the bridge length and shows `Bridge cost`, `Way cost` and `Total`
+  as indented components. The `Way` and `Way cost` lines use the waytype glyph.
+  When the way descriptor is unresolved it adds the
+  `Way: <way type>` fallback line described above.
 - Building staff tooltips use `tooltip_add_staff_breakdown` (simtool.cc). It
   adds a plain `Staff` title line, one indented `add_money` line per staff type
   using the short `Staff type N` name and headcount, then that type's monthly
@@ -717,15 +758,27 @@ The labels are the `simuconf.tab` key names.
   resolves to `skinverwaltung_t::staff_cost`, the theme key `StaffCost`; a theme
   without that image shows a text-only line.
 - The line symbols that have dedicated theme images are theme `menu` images
-  registered in `simskin.cc` as `TooltipCost`, `TooltipForge`,
+  registered in `simskin.cc`: `TooltipCost`, `TooltipForge`,
   `TooltipMaintenance`, `TooltipSpeed`, `TooltipWeight`, `TooltipDurability`,
   `TooltipLand`, `TooltipTrees`, `TooltipStructures`, `TooltipRestriction`,
-  `TooltipTotal` and `TooltipDistance`. Each theme source directory that has a
-  skin `.dat` file contains `tooltip-symbols.png`, and that `.dat` maps the
-  eleven names other than `TooltipDistance`, namely `TooltipCost`,
-  `TooltipForge`, `TooltipMaintenance`, `TooltipSpeed`, `TooltipWeight`,
-  `TooltipDurability`, `TooltipTrees`, `TooltipStructures`,
-  `TooltipRestriction`, `TooltipTotal` and `TooltipLand`, to cells of the sheet.
+  `TooltipTotal`, `TooltipDistance`, `TooltipWayRoad`, `TooltipWayTrack`,
+  `TooltipWayNarrowgauge`, `TooltipWayTram`, `TooltipWayMonorail`,
+  `TooltipWayMaglev`, `TooltipWayWater`, `TooltipWayAir`,
+  `TooltipWayPowerline`, `TooltipLength` and `TooltipHeight`. The shipped
+  theme sources map them to cells of `tooltip-symbols.png`, except
+  `oldrailway`, which uses its own sepia palette in `tooltip-symbols.png`
+  and `tooltip-symbols-large.png`. The sheet has 64-pixel cells in four
+  columns; the cell addresses are the same in both files
+  (`tooltip-symbols.*` in the common themes and `tooltip-symbols-large.*` in
+  the large old railway theme). `tooltip-symbols.0.0` to
+  `tooltip-symbols.2.2` hold the original symbols and
+  `tooltip-symbols.3.0` to `tooltip-symbols.5.2` hold the way and size symbols. `tooltip_way_symbol` (gui/tooltip.cc) maps `road_wt`,
+  `track_wt`, `narrowgauge_wt`, `tram_wt`, `monorail_wt`, `maglev_wt`,
+  `water_wt`, `air_wt` and `powerline_wt` to the road, railway, narrow-gauge
+  railway, tram line, monorail, maglev, canal, runway and powerline glyphs;
+  any other way type uses `TOOLTIP_SYMBOL_NONE`. Every `Way cost` line in the
+  way, bridge and tunnel tooltips and drag estimates uses the glyph of the way
+  whose cost it shows; the forge cost line keeps `TooltipForge`.
   `StaffCost` is a separate `menu` image in `symbols.png` (cell `symbols.7.7`
   in the shipped theme sources), not in `tooltip-symbols.png`.
   The cost symbol is a gold coin with a low-contrast cent sign. The restriction
@@ -736,7 +789,9 @@ The labels are the `simuconf.tab` key names.
   `skinverwaltung_t::intown`, `TooltipTotal` to
   `skinverwaltung_t::tooltip_cost` and `TooltipRestriction` to cell 2 of
   `skinverwaltung_t::alerts`; a theme that defines none of the images shows no
-  symbol for that line. The time, passenger, mail, goods and power symbols use
+  symbol for that line. A theme that does not define a `TooltipWay*`,
+  `TooltipLength` or `TooltipHeight` image shows that line without a symbol.
+  The time, passenger, mail, goods and power symbols use
   `skinverwaltung_t::service_frequency`, `skinverwaltung_t::passengers`,
   `skinverwaltung_t::mail`, `skinverwaltung_t::goods` and
   `skinverwaltung_t::electricity` respectively.

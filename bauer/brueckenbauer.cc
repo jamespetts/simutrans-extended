@@ -843,6 +843,19 @@ DBG_MESSAGE("bridge_builder_t::build()", "end not ok");
 }
 
 
+const way_desc_t *bridge_builder_t::get_way_desc(const bridge_desc_t *desc, const way_desc_t *way_desc)
+{
+	if(  way_desc == NULL  ||  (way_desc->get_styp() == type_elevated  &&  way_desc->get_wtyp() != air_wt)  ) {
+		// An elevated way cannot be laid on top of a bridge; air ways are the exception.
+		way_desc = desc->get_way_desc();
+	}
+	if(  way_desc == NULL  ) {
+		way_desc = way_builder_t::weg_search(desc->get_waytype(), desc->get_topspeed(), welt->get_timeline_year_month(), type_flat);
+	}
+	return way_desc;
+}
+
+
 void bridge_builder_t::build_bridge(player_t *player, const koord3d start, const koord3d end, koord zv, sint8 bridge_height, const bridge_desc_t *desc, const way_desc_t *way_desc, overtaking_mode_t overtaking_mode)
 {
 	ribi_t::ribi ribi = ribi_type(zv);
