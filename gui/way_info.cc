@@ -764,7 +764,7 @@ way_info_t::way_info_t(const grund_t* gr_) :
 	cont_reserved_convoy.add_table(3,0)->set_spacing(scr_size(D_H_SPACE,1));
 	{
 		reserving_vehicle_button.init(button_t::posbutton, NULL);
-		reserving_vehicle_button.set_tooltip("goto_vehicle");
+		reserving_vehicle_button.set_tooltip(translator::translate("goto_vehicle"));
 		reserving_vehicle_button.add_listener(this);
 		cont_reserved_convoy.add_component(&reserving_vehicle_button);
 		cont_reserved_convoy.add_component(&lb_reserved_convoy);
