@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree)
 ---
 # GUI
 
@@ -557,6 +557,17 @@ elapsed. The tab has an **Overhaul grouping percentage** number input and Apply
 button that commit `TOOL_CHANGE_LINE` command `'O'`; the value is
 `simline_t::overhaul_grouping_percentage`. The input and button are disabled in
 simplified maintenance mode.
+
+`schedule_list_gui_t::update_fleet_tab` and
+`schedule_list_gui_t::update_depots_tab` rebuild their tabs' dynamic rows while
+the tab is open, after `gui_tab_panel_t::set_size` has sized the tab. A
+component that a rebuild adds keeps its constructed position at the container
+origin until `gui_aligned_container_t::set_size` places it, and
+`gui_scrollpane_t` calls that function only when the pane's own size is set. A
+rebuild therefore ends by passing the tab's scroll pane (`scroll_fleet` or
+`scroll_depots`) to `relayout_scrollpane`, which applies the pane's current
+size twice: the first call lays the rebuilt components out, and the second call
+recomputes the scrollbar visibility from the content's new size.
 
 ## Schedule range-stop markers
 

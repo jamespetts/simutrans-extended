@@ -2109,6 +2109,22 @@ void schedule_list_gui_t::set_depots_tab_enabled(bool enabled)
 }
 
 
+// gui_scrollpane_t lays its content out only when its own size is set. A tab
+// whose content is rebuilt after gui_tab_panel_t::set_size has sized it
+// therefore keeps the new components at the container origin, and they draw on
+// top of one another until something else resizes the pane. Applying the
+// current size again lays the rebuilt content out. The second call recomputes
+// the scrollbar visibility from the content's new size.
+static void relayout_scrollpane(gui_scrollpane_t &pane)
+{
+	if (pane.get_size().w > 0)
+	{
+		pane.set_size(pane.get_size());
+		pane.set_size(pane.get_size());
+	}
+}
+
+
 static const char *depot_consist_state_text(const convoi_t *cnv)
 {
 	switch (cnv->get_state())
@@ -2199,6 +2215,7 @@ void schedule_list_gui_t::update_depots_tab(bool update_controls)
 	{
 		gui_label_t *note = cont_depot_list.new_component<gui_label_t>("This line's schedule has no depots.");
 		note->set_color(SYSCOL_TEXT_INACTIVE);
+		relayout_scrollpane(scroll_depots);
 		return;
 	}
 
@@ -2361,6 +2378,8 @@ void schedule_list_gui_t::update_depots_tab(bool update_controls)
 			note->set_color(SYSCOL_TEXT_INACTIVE);
 		}
 	}
+
+	relayout_scrollpane(scroll_depots);
 }
 
 
@@ -2956,6 +2975,8 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 	fleet_cell_change.update();
 
 	update_fleet_overhaul_view();
+
+	relayout_scrollpane(scroll_fleet);
 }
 
 
