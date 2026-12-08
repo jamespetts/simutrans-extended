@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: partial — industry-generation rework rows re-audited against ex-15 @ 39db47c223 plus working tree and master @ 5ff46acbe4 (2026-12-08); forum-derived rows unchecked
+verified: ex-15 @ e3f3ea0858 (2026-12-08 crash-bug triage); master rows @ 5ff46acbe4; forum-derived rows unchecked
 ---
 # Known bugs (open only)
 
@@ -72,19 +72,19 @@ Rank on discovery; re-rank on triage.
   defects; the booked fuel charge itself uses the correct mode and reference law.
   [CODE ex-15 @ 95dcd9caa5 plus working tree, found 2026-12-05].
 
-### Await gaps around map operations — priority 2
+### Await gaps around map operations on master — priority 2
 
-- `karte_t::enlarge_map`'s live path (gui/enlarge_map_frame_t.cc) disables interrupts and awaits
-  the path explorer, but does NOT await the convoy or passenger/mail threads before reallocating
-  and swapping `plan`/`grid_hgts`/`water_hgts`; convoy workers started at the end of the previous
-  step are awaited only at the start of the next step — overlap is not excluded by the code
-  [CODE master @ 78a4bb3b9; found in the 2026-09-07 threading mutation inventory].
-- `karte_t::update_map` performs no awaits at all (live caller: a tool in simtool.cc); it only
-  recalculates images and no concurrent writer of the same image fields was found, but this was
-  not exhaustively proven [CODE master @ 78a4bb3b9].
-- Unconfirmed whether either gap has ever bitten. Enlarge-map is UI-disabled in network mode, so
-  network exposure would need a future non-UI code path
-  (→ [sync-and-determinism](sync-and-determinism.md)); single-player exposure is a
+- `karte_t::enlarge_map` (live caller: `enlarge_map_frame_t` in gui/enlarge_map_frame_t.cc)
+  disables interrupts and awaits the path explorer, but does not await the convoy or
+  passenger/mail threads before reallocating and swapping `plan`/`grid_hgts`/`water_hgts`;
+  convoy workers started at the end of the previous step are awaited only at the start of the
+  next step, so overlap is not excluded by the code [CODE master @ 5ff46acbe4].
+- `karte_t::update_map` performs no awaits (live caller: `tool_rotate90_t::init` in simtool.cc,
+  after `karte_t::rotate90` has already awaited all threads); it recalculates images and no
+  concurrent writer of the same image fields was found, but this is not exhaustively proven
+  [CODE master @ 5ff46acbe4].
+- Enlarge-map is UI-disabled in network mode, so network exposure would need a future non-UI code
+  path (→ [sync-and-determinism](sync-and-determinism.md)); single-player exposure is a
   crash/corruption risk. Re-rank 1 if triage shows a sync-critical or live crash path.
 
 ### `recheck_road_connexions` flag is written but never read — priority 3
@@ -107,15 +107,15 @@ Rank on discovery; re-rank on triage.
   whether the flag and its rdwr should be removed as dead code. Any rdwr removal is
   version-conditional — see [savegame-versioning](savegame-versioning.md).
 
-### threads = 1 crashes multi-threaded builds (divide by zero) — priority 2
+### threads = 1 crashes multi-threaded builds on master (divide by zero) — priority 2
 
-- With simuconf `threads = 1` on a MULTI_THREAD build, `karte_t::get_parallel_operations()`
-  (simworld.cc) returns `env_t::num_threads - 1` = 0 (on a network server, load forces
-  `parallel_operations` to 0, so the num_threads-derived value is used), but `init_threads()`
-  still creates workers. `step_passengers_and_mail_threaded` divides `next_step_passenger` by
-  `get_parallel_operations()` [CODE ex-15 @ 23271d64e].
+- On master, with simuconf `threads = 1` on a MULTI_THREAD build,
+  `karte_t::get_parallel_operations()` (simworld.cc) returns `env_t::num_threads - 1` = 0 (on a
+  network server, load sets `parallel_operations` to 0, so the num_threads-derived value is
+  used), but `init_threads()` still creates workers. `step_passengers_and_mail_threaded` divides
+  `next_step_passenger` by `get_parallel_operations()` [CODE master @ 5ff46acbe4].
 - The passenger-generation division runs every step, so a worker reaching it crashes with
-  0xC0000094 (integer divide by zero). Reproduce on the current build to confirm the failing line.
+  0xC0000094 (integer divide by zero).
 - Ranked 2 rather than the scale default of 1 for crashes: the trigger requires the non-default
   `threads = 1` setting on a multi-threaded build (default 4; non-MT builds force 1 but take the
   `#ifndef MULTI_THREAD` path and are unaffected). Re-rank to 1 if threads=1 on MT builds is
@@ -255,14 +255,14 @@ Rank on discovery; re-rank on triage.
 
 ### `float32e8_t` numeric edge cases — priority 3
 
-- **Negative shift in `exp2()`.** `float32e8_t::exp2()` (utils/float32e8_t.cc) logs an error
-  when `e > EXPONENT_BITS` (10) but continues, then computes
+- **Negative shift in `exp2()` on master.** `float32e8_t::exp2()` (utils/float32e8_t.cc) logs
+  an error when `e > EXPONENT_BITS` (10) but continues, then computes
   `sint16 e1 = e > 0 ? m >> (32 - e) : 0`. For `33 <= e <= 1023` the shift count is negative,
   which is undefined behaviour; for `11 <= e <= 32` the shift is defined but outside the
   documented input range. `exp2()` is reached through `float32e8_t::pow` from `signed_power` in
   `convoy_t::calc_max_physical_speed`; the argument is `expo * log2(base)`, and normal convoy
   values keep it below about 25, so no trigger has been demonstrated. Latent undefined behaviour
-  in a hot physics path [CODE ex-15 @ 1ddc256].
+  in a hot physics path [CODE master @ 5ff46acbe4].
 - **Non-canonical zero from `operator /`.** When the numerator's mantissa is zero and the
   divisor's is not, `operator /` takes the normal path and returns a value with `m == 0` but an
   arbitrary exponent and sign. `is_zero()` still reports zero, but `operator ==` compares `m`,
@@ -285,7 +285,7 @@ confirms they affect current builds in live games.
 
 | Forum report | Last active | Notes |
 |---|---|---|
-| Route unreservation reads beyond the way list on master (not a forum report: code triage) | — | detailed entry above; an unsigned empty-slice underflow followed by signed `min` narrowing produces an unbounded worker range when the way count is not greater than `karte_t::get_parallel_operations()` |
+| Route unreservation reads beyond the way list on master (not a forum report: code triage) | — | `unreserve_route_threaded` (simworld.cc) computes `weg_t::get_all_ways_count() - 1` before checking for an empty list, and its per-worker end is `min((thread_number + 1) * fraction - 1, max_count)`; when the way count is not greater than `karte_t::get_parallel_operations()`, `fraction` is 0 and the subtraction underflows. `min` narrows the unsigned value to `int`, so the bound becomes `UINT32_MAX`; `convoi_t::unreserve_route_range` (simconvoi.cc) then indexes `weg_t::get_alle_wege()` through that end without bounding it by the live vector size. |
 | First-join desync then clean rejoin (not a forum report: investigation 2026-09-30; see also 22203 below) | — | detailed investigation → [bug-first-join-desync](bug-first-join-desync.md); isolated to single-convoy speed divergence 3 frames after unpause; cause not yet isolated |
 | ["Lost synchronisation with server" report thread](https://forum.simutrans.com/index.php/topic,20355.0.html) | 2024 | sticky umbrella thread for desync reports; triage individual cases |
 | ["Wrong theme loaded" crash on start](https://forum.simutrans.com/index.php/topic,24061.0.html) | 2026 | startup crash; candidate 0 if reproducible on current builds; see also 21907 |
@@ -319,12 +319,12 @@ confirms they affect current builds in live games.
 | Forum report | Last active | Notes |
 |---|---|---|
 | Scripted vehicle descriptor names are invalid on ex-15 (not a forum report: runtime-test triage) | — | [EXECUTION-VERIFIED:2026-11-13] Immediately after loading an otherwise no-tool scripted probe, every sampled entry from `vehicle_desc_x.get_available_vehicles(wt_rail)` returned the same invalid, non-UTF-8 byte sequence from `get_name()`, despite different descriptor power and length values; `is_equal` still distinguished descriptor pointers. The cause is unresolved. Script-side vehicle-name comparisons and diagnostics are unreliable; direct C++ descriptor-name use was not shown to be affected. |
-| Newly created convoys can read an uninitialised arrival time (not a forum report: code inspection 2026-11-13) | — | On ex-15, `convoi_t::init()` does not initialise `convoi_t::arrival_time`; `convoi_t::check_departure()` and the `EDIT_SCHEDULE` path read that member, so a newly created convoy that reaches either path before `laden()` assigns it has undefined behaviour [CODE ex-15 @ 684d570f9] |
+| Newly created convoys can read an uninitialised arrival time on master (not a forum report: code inspection 2026-11-13) | — | `convoi_t::init()` does not initialise `convoi_t::arrival_time`; `convoi_t::check_departure()` and the `EDIT_SCHEDULE` path read that member, so a newly created convoy that reaches either path before `laden()` assigns it has undefined behaviour [CODE master @ 5ff46acbe4] |
 | `meters_per_tile` changes do not invalidate saved route data (not a forum report: code inspection 2026-11-11) | — | detailed entry above; load-time simuconf override leaves the path explorer tables at the old scale; the settings-window "Simuconf.tab" reset also skips `karte_t::set_scale()` and can reset the scale to the `settings_t` default (250 m/tile); possible remedy is to disallow changing the scale for an existing world |
 | Service-frequency cache keys keep only the low 8 bits of the halt ID on master (not a forum report: code inspection) | — | detailed entry above; colliding destination IDs produce incorrect waiting-time fallbacks and query-order-dependent route results |
 | Halt connexions skipped on load when goods categories change on master (not a forum report: code inspection 2026-09-30) | — | detailed entry above; load corruption when pakset categories change; symmetric, not a join vector |
-| threads = 1 crashes multi-threaded builds (divide by zero) (not a forum report: found during determinism triage 2026-09-13) | — | detailed entry above; both branches; non-default config only |
-| Industry density cap fails open when actual exceeds target on master (not a forum report: code inspection 2026-12-08) | — | master only (fixed on ex-15): unsigned subtraction `get_target_industry_density() - get_actual_industry_density()` wraps in `factory_builder_t::increase_industry_density`, so `do_not_add_beyond_target_density` stops bounding; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
+| threads = 1 crashes multi-threaded builds on master (divide by zero) (not a forum report: found during determinism triage 2026-09-13) | — | detailed entry above; master only; non-default config only |
+| Industry density cap fails open when actual exceeds target on master (not a forum report: code inspection 2026-12-08) | — | master only: unsigned subtraction `get_target_industry_density() - get_actual_industry_density()` wraps in `factory_builder_t::increase_industry_density`, so `do_not_add_beyond_target_density` stops bounding; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
 | [Bug with replacing signals](https://forum.simutrans.com/index.php/topic,23958.0.html) | 2026 | |
 | [48,000 jobs and no production](https://forum.simutrans.com/index.php/topic,23771.0.html) | 2026 | industry simulation |
 | ["Passengers intended for a building that has been deleted" warning](https://forum.simutrans.com/index.php/topic,23862.0.html) | 2026 | |
@@ -380,7 +380,8 @@ confirms they affect current builds in live games.
 
 | Forum report | Last active | Notes |
 |---|---|---|
-| `float32e8_t` numeric edge cases (not a forum report: code inspection 2026-11-24) | — | detailed entry above; negative shift in `exp2()` for exponents 33..1023, non-canonical zero from `operator /`, and exponent narrowing with corrupt saved exponents; no demonstrated trigger with valid pak/save values |
+| `float32e8_t` numeric edge cases (not a forum report: code inspection 2026-11-24) | — | detailed entry above; negative shift in `exp2()` on master, non-canonical zero from `operator /`, and exponent narrowing with corrupt saved exponents; no demonstrated trigger with valid pak/save values |
+| Full Squirrel suite stops at `test_depot_build_invalid_on_depot` (not a forum report: test run 2026-12-08) | — | `tests/tests/test_depot.nut` builds one road depot at (4,2), then expects the second build on the same tile to return `"Cannot built depot here!"`; the [Headquarters depot allowance](ex-15/headquarters-depot-allowance.md) rejects the second build with the depot-limit message instead. The test needs enough allowance or an assertion that accepts either rejection message. |
 | Toolbar scroll arrows are not clickable (not a forum report: third-party usability transcript) | — | `gui/tool_selector.cc`: `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`, `arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img`; `tool_selector_t::infowin_event` handles dragging and icon hits only, so a click on an arrow activates the icon under it, and wheel events are not handled. Workaround: drag the toolbar. Proposed change and context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ 97029f453] |
 | Settings dialogue labels are raw configuration keys (not a forum report: third-party usability transcript) | — | `gui/settings_stats.h`: `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR` call `gui_label_t::set_text_pointer`, which does not translate; many keys (e.g. `frames_per_second`, `max_route_steps`) have no entry in `simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so they are displayed verbatim. `gui_numberinput_t::draw` adds only a numeric-range tooltip. Display/localisation only. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ 97029f453] |
 | Depot auto-continuous-removal preview may use the wrong last-vehicle length (not a forum report: code inspection 2026-11-09) | — | gui/components/gui_convoy_assembler.cc, update_vehicle_info_text(): when the auto-removed block reaches the end of the consist, `new_last_veh_length` is taken from `count-2` (or `count-1`) rather than from the vehicle before the block, so the automatic end margin in the preview is wrong; the code carries a TODO for this case. Display-only. [CODE master @ 48b0fbf4a] |

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 7655609c9; ex-15 path-explorer rows @ 6447a1d2e (2026-11-07); ex-15 comfort wait read @ c1e914343 plus working tree (2026-11-09); ex-15 reservation-index changes @ 23271d64e and working-tree route-unreserve removal (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25); ex-15 path-explorer limit snapshot plus working tree (2026-12-02); ex-15 sum_weight atomic plus working tree (2026-12-08)
+verified: master @ 5ff46acbe4; ex-15 @ e3f3ea0858 (2026-12-08)
 ---
 # Threading
 
@@ -32,12 +32,14 @@ never duplicated here. Platform/build topics → [build-and-toolchain](build-and
 3. Main-thread code that modifies data a running worker reads must await that worker first
    (`await_convoy_threads` / `await_private_car_threads` / `await_path_explorer` /
    `await_passengers_and_mail_threads`). `karte_t::await_all_threads()` is the full stop used
-   before saving (`karte_t::save`) and map rotation (`karte_t::rotate90`); world teardown goes
-   through `destroy_threads()` directly. Existing precedents: way/signal modification (weg.cc, roadsign.cc,
+   before saving (`karte_t::save`), map rotation (`karte_t::rotate90`) and, on ex-15, map
+   enlargement (`karte_t::enlarge_map`); world teardown goes through `destroy_threads()`
+   directly. Existing precedents: way/signal modification (weg.cc, roadsign.cc,
    `grund_t::weg_entfernen`), halt/depot/tool changes visible to the path explorer (simhalt.cc,
-   simdepot.cc, simtool.cc), GUI reads of route data (gui/settings_stats.cc), and centrally for
-   convoy lifetime: `convoi_t::destroy()` and the `convoi_t(player_t*)` constructor (quickstone
-   table reallocation + `convoi_array` mutation). Exception: while a convoy or private-car window
+   simdepot.cc, simtool.cc), GUI reads of route data (gui/settings_stats.cc), image recalculation
+   (`karte_t::update_map`, ex-15), and centrally for convoy lifetime: `convoi_t::destroy()` and
+   the `convoi_t(player_t*)` constructor (quickstone table reallocation + `convoi_array`
+   mutation). Exception: while a convoy or private-car window
    is open, vehicle hops and object deletions in `sync_step` do not need this await for tile
    object lists — the map-reader protection below makes those reads safe. Structural changes to
    ways, signs, depots, halts and tiles still always require the await.
@@ -381,10 +383,10 @@ the inventory) [CODE master @ 79e91affc].
 - Barrier-wait multiplicity ("having two/three of these is intentional") must balance exactly
   across all participants; nothing documents the accounting; fragility evidenced by the deadlock
   family above.
-- Await gaps around map operations (→ [known-bugs](known-bugs.md) P2): `karte_t::enlarge_map`'s
-  live path awaits the path explorer but NOT the convoy/passenger threads before reallocating
-  and swapping the plan arrays; `karte_t::update_map` performs no awaits at all
-  [CODE master @ 78a4bb3b9].
+- Await gaps around map operations on master (→ [known-bugs](known-bugs.md) P2):
+  `karte_t::enlarge_map`'s live path awaits the path explorer but not the convoy/passenger
+  threads before reallocating and swapping the plan arrays; `karte_t::update_map` performs no
+  awaits [CODE master @ 5ff46acbe4].
 - `stadt_t::private_car_route_finding_in_progress` is written by workers without a mutex,
   persisted, and has no reader — dead state [CODE master @ 78a4bb3b9].
 - Comfort routing's stop waiting-count read (`haltestelle_t::get_wait_comfort` ->
