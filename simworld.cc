@@ -2983,6 +2983,11 @@ void karte_t::init_height_to_climate()
 
 void karte_t::enlarge_map(settings_t const* sets, sint8 const* const h_field)
 {
+	// Convoy, passenger/mail and private-car workers may be reading the plan
+	// arrays, halts or route data that this operation reallocates. Park every
+	// worker before any map storage is touched.
+	await_all_threads();
+
 	uint32 ms_t = dr_time();
 	sint16 new_size_x = sets->get_size_x();
 	sint16 new_size_y = sets->get_size_y();
@@ -11122,6 +11127,18 @@ void karte_t::update_map_intern(sint16 x_min, sint16 x_max, sint16 y_min, sint16
 // recalcs all ground tiles on the map
 void karte_t::update_map()
 {
+	// calc_image() reads neighbouring tiles while the simulation workers run.
+	// Park them first. await_private_car_threads() is used rather than
+	// suspend_private_car_threads(): the latter waits for every queued city,
+	// which would hang on the load path, where the queue has just been restored
+	// and no worker has been started yet.
+	await_convoy_threads();
+	await_path_explorer();
+	await_passengers_and_mail_threads();
+#ifdef MULTI_THREAD
+	await_private_car_threads();
+#endif
+
 	DBG_MESSAGE( "karte_t::update_map()", "" );
 	world_xy_loop(&karte_t::update_map_intern, SYNCX_FLAG);
 	set_dirty();
