@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); functional-incompleteness status label (2026-12-08 working tree)
 ---
 # ex-15: depot consist formation
 
@@ -24,7 +24,8 @@ decision or further investigation.
 
 The per-vehicle depot maintenance queue, the Depot Consist Order on a depot entry, Decomposition,
 the Original Convoy arrangement, the New Convoy arrangement, the Target Fleet Size and the Fleet tab
-are implemented on ex-15 [CODE]. The replacement integration remains [PROPOSED]. The New Convoy
+are implemented on ex-15 [CODE]. The feature is functionally incomplete: the replacement
+integration remains [PROPOSED]. The New Convoy
 arrangement has no runtime test yet because the rail fixture has only one powered vehicle; a
 two-locomotive fixture is the next test addition.
 

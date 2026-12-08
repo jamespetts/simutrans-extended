@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05)
+verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05); whole-consist estimate functional-incompleteness label (2026-12-08 working tree)
 ---
 # Fuel consumption model
 
@@ -309,7 +309,7 @@ The charge per booking is the duty for the active mode's engine type and the veh
 - `gui/components/gui_convoy_assembler.cc` uses the reference figure for the per-mode fuel rate and cost columns, adds the duty component to the fuel cost column, and shows the duty component in its own row or column.
 - `gui/convoi_detail_t.cc` uses the reference figure for the vehicle line and both fuel cost calculations, and shows the duty component in the `SPEC_FUEL_DUTY` row. The vehicle line shows the mode's unit (`Wh/km`, `mL/km`, `g/km` or `units/km`).
 
-**Remaining work.** The convoy assembler and the consist details window still quote one vehicle's reference figure; a whole-consist estimate is not implemented. The task is recorded with its acceptance conditions in [project-roadmap](../project-roadmap.md#whole-consist-fuel-estimate-in-the-vehicle-windows). The charge itself uses the whole consist and is not affected.
+**Remaining work — functionally incomplete.** The convoy assembler and the consist details window still quote one vehicle's reference figure; a whole-consist estimate is not implemented. The task is recorded with its acceptance conditions in [project-roadmap](../project-roadmap.md#whole-consist-fuel-estimate-in-the-vehicle-windows). The charge itself uses the whole consist and is not affected.
 
 The UI exposure of every fuel model input and cost layer, including the Fuel Duty curves and
 per-kilometre duty rows, is registered in [fuel UI exposure](fuel-ui-exposure.md).

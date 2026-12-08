@@ -20,6 +20,7 @@
 
 #include "components/gui_scrollpane.h"
 #include "components/gui_schedule_item.h"
+#include "components/gui_line_lettercode.h"
 
 #include "../convoihandle_t.h"
 #include "../linehandle_t.h"
@@ -73,6 +74,18 @@ public:
 
 
 /**
+ * One stop's referring-schedule marker data. The first referring object supplies
+ * the line plate or colour shown in the row; the tooltip lists every reference.
+ */
+struct schedule_reference_summary_t
+{
+	cbuffer_t tooltip;
+	uint16 count = 0;
+	linehandle_t first_line;
+	convoihandle_t first_convoy;
+};
+
+/**
  * One entry in the list of schedule entries.
  */
 class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_creator_t, public action_listener_t
@@ -85,6 +98,10 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	uint number;
 	player_t* player;
 	gui_image_t img_hourglass, img_nc_alert, img_layover, img_refuel, img_ignore_choose;
+	gui_aligned_container_t referring_marker;
+	gui_line_lettercode_t referring_plate;
+	gui_label_buf_t lb_referring_more;
+	cbuffer_t referring_tooltip;
 	gui_label_buf_t stop;
 	gui_label_buf_t lb_reverse, lb_distance, lb_pos, lb_speed_limit;
 	gui_schedule_entry_number_t entry_no;
@@ -105,6 +122,7 @@ public:
 	void set_speed_limit(uint32 speed);
 	void set_line_style(uint8 s);
 	void set_active(bool yesno);
+	void set_referring(const schedule_reference_summary_t &summary);
 
 	/**
 	 * Sets the range-stop marker of this row. A forced range stop (the entry
@@ -205,6 +223,11 @@ private:
 
 	uint8 line_color_index = 254;
 
+	// Referring-schedule summaries keyed by the target entry's stable id, so a
+	// row rebuild after an edit can reapply them without rescanning the world.
+	vector_tpl<uint16> referring_ids;
+	vector_tpl<schedule_reference_summary_t> referring_summaries;
+
 	// Inputs of the automatic range-stop calculation. The range values are in
 	// kilometres; the remaining range is the range left at
 	// range_stop_start_index, travelling in the direction given by
@@ -226,6 +249,7 @@ private:
 	 * full range shows only the forced markers.
 	 */
 	void update_range_stop_markers();
+	void apply_referring_summaries();
 
 public:
 	schedule_t* schedule;
@@ -252,6 +276,8 @@ public:
 	}
 
 	void set_line_color_index(uint8 idx = 254) { line_color_index = idx; }
+
+	void set_referring_summaries(const vector_tpl<schedule_reference_summary_t> &summaries, const schedule_t *target);
 
 	void highlight_schedule( schedule_t *markschedule, bool marking );
 
@@ -454,6 +480,10 @@ protected:
 	 * range.
 	 */
 	void update_range_stop_note();
+	void update_referring_markers();
+	// Fills one summary per entry of this schedule for the live line or convoy
+	// schedules whose couple or uncouple target names that entry.
+	void collect_referring_schedules(vector_tpl<schedule_reference_summary_t> &summaries) const;
 
 	inline void set_min_range(uint16 range) { stats->range_limit = range; };
 

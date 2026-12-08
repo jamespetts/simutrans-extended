@@ -1,14 +1,14 @@
 ---
 status: draft
-verified: ex-15 @ edd49a130
+verified: ex-15 @ edd49a130; in-engine AI replacement direction recorded 2026-12-08
 ---
-# Bot and AI automation API
+# MCP/LLM company controller and bot API
 
 **Covers:** proposed `api/` module; `network/` command framework; `simtool.*` and `simdepot.*`
 actions; `player/ai*.cc` planners; `bauer/wegbauer.*`; `dataobj/route.*`; `finder/`;
 `script/` read model; `gui/minimap.cc` as a map-rendering reference.
 
-Read when planning an external AI/bot interface, assessing whether an AI can build new
+Read when planning an external AI/bot interface, assessing whether an LLM controller can build new
 infrastructure or only maintain existing infrastructure, adding query or planning functions to
 the Squirrel API, or automating a company in a network game.
 
@@ -17,7 +17,20 @@ are `[UNVERIFIED]` and are not implemented.
 
 ## Purpose and target
 
-The target is a bot that controls one company: it observes that company and the world, decides
+The existing in-engine AI players are not a viable basis for a computer-controlled company in
+Simutrans-Extended and are to be removed. The replacement is an external interface, exposed
+through the Model Context Protocol (MCP), that lets a large language model (LLM) control a
+company [USER-DIRECTION:2026-12-08]. It has two intended roles:
+
+- **Competitor**: the controller owns and runs a company as an ordinary player.
+- **Deputy manager**: the controller acts with authority delegated by a human player inside
+  that player's company. The human player remains the owner and must be able to revoke the
+  authority.
+
+This replacement is not a 15.x beta target. The design and staged route below remain the
+reference.
+
+The target is an LLM-backed controller that observes one company and the world, decides
 what to build or change, and issues the corresponding game commands. The intended deployment is
 a **bot as a client**: a headless client that joins an existing server as an ordinary client and
 acts through the same network command path as a human player. This requires no server change and
@@ -106,14 +119,17 @@ The engine already contains the planners needed for new construction:
 
 - `way_builder_t::calc_route`, `calc_route(start_list, end_list)`, `get_route`, `calc_costs`,
   `build`, `init_builder(waytype, way_desc, tunnel_desc, bridge_desc)` and `set_maximum`. The
-  built-in AI uses this planner for road and rail (`player/ai.cc`, `player/ai_goods.cc`).
+  in-engine AI players use this planner for road and rail (`player/ai.cc`, `player/ai_goods.cc`),
+  but the planner is engine code and is not part of the AI player decision layer.
   `build()` mutates the world directly; on a client it must not be used, because the change
   would not be synchronised. Planning is read-only; construction goes through `tool_t`.
-- `placefinder_t::find_place` and the AI helpers `ai_t::find_place`, `find_shore`,
-  `find_harbour`, `create_simple_road_transport`, `ai_passenger_t::build_airport`,
-  `cover_city_with_bus_route` and `walk_city`.
-- `route_t::calc_route` for checking existing connectivity and travel time; the built-in AI uses
-  it before building.
+- `placefinder_t::find_place` is engine code. The helpers in `player/ai*.cc`
+  (`ai_t::find_place`, `find_shore`, `find_harbour`, `create_simple_road_transport`,
+  `ai_passenger_t::build_airport`, `cover_city_with_bus_route` and `walk_city`) belong to the AI
+  player system that is to be removed. Any helper the interface needs must be moved to a neutral
+  module or reimplemented before that removal.
+- `route_t::calc_route` for checking existing connectivity and travel time; the in-engine AI
+  players use it before building, but `route_t` itself is engine code.
 
 The Squirrel API exposes only `way_planner_x::set_build_types` and `is_allowed_step`, plus a
 binary heap. It does not expose the planner itself. The single most useful addition is a
@@ -130,8 +146,8 @@ Proposed planning API: [UNVERIFIED]
   capacity.
 - `terrain_summary(bbox, cell_size)` or `render_map(bbox, scale, layers)` returning a coarse
   terrain/land-use grid or an image. MCP can return image content; a map with cities, industries,
-  existing lines, proposed routes and a coordinate grid gives the AI global context that entity
-  lists cannot.
+  existing lines, proposed routes and a coordinate grid gives the LLM controller global context
+  that entity lists cannot.
 - `demand_summary(bbox or nodes)` returning city population/growth, attractions, industry
   production/consumption, existing line capacity/load and unmet-demand proxies.
 
@@ -146,7 +162,7 @@ The resulting new-build workflow: [UNVERIFIED]
 7. Buy and assemble vehicles, create the line and schedule, assign convoys.
 8. Observe load, revenue, cost and journey time; adjust or withdraw.
 
-The AI makes the strategic choices; the engine computes geometry and cost. The AI does not draw
+The LLM makes the strategic choices; the engine computes geometry and cost. The LLM does not draw
 the alignment itself, which is the correct division of labour.
 
 ## What remains hard
@@ -155,8 +171,13 @@ the alignment itself, which is the correct division of labour.
   origin-destination matrix. New-line profitability remains uncertain; historical line P&L,
   waiting passengers and capacity utilisation are proxies. Expect experimentation and some
   loss-making lines. [UNVERIFIED]
+- **Finance and borrowing.** A competitor controller needs the player finance actions,
+  including loans, bonds and equity, under the same Credit Rating and Term-Debt Limit rules
+  ([cost-of-capital](cost-of-capital.md)). Deputy-manager authority must cover or exclude
+  those actions explicitly. The bot API does not yet expose them. [UNVERIFIED]
 - **Signalling and capacity.** `way_builder` plans alignment, not block signalling. Extended's
-  signalling is essential for rail capacity, and the built-in AI does not place signals. Start
+  signalling is essential for rail capacity, and the existing AI players do not place signals.
+  The replacement controller must therefore supply a signalling policy. Start
   with roads/buses or single-track one-train rail, or add a signalling policy to a composite
   rail-build intent. [UNVERIFIED]
 - **Construction execution.** A planned route containing bridges and tunnels cannot be built by
@@ -177,7 +198,7 @@ the alignment itself, which is the correct division of labour.
 
 - **Maintenance and optimisation** need only entity-level data: line/convoy P&L, capacity, load,
   waiting passengers, vehicle age and replacement, stop/depot data and company finances. This is
-  the low-risk first product and where an AI can add value quickly.
+  the low-risk first product and where an LLM controller can add value quickly.
 - **Local extensions** (a stop on an existing route, a depot, a short siding) add site finding.
 - **New corridors** add route planning and connectivity, and are feasible once the planners are
   exposed.
@@ -199,9 +220,16 @@ the alignment itself, which is the correct division of labour.
 6. Server-hosted multi-tenant API: tokens, isolation, rate limits, audit and pause handling.
    [UNVERIFIED]
 
+None of these stages is a 15.x beta target.
+
 ## Open questions
 
-- Does the Squirrel `ai` host mode work in a headless client? It has never been wired.
+- The Squirrel `ai` host mode is part of the in-engine AI player system to be removed. Should it
+  be deleted with that system, or reused for the MCP controller?
+- Which helpers currently in `player/ai*.cc` must be preserved or moved before the AI player
+  classes are removed?
+- How does a human player grant, scope and revoke deputy-manager authority over their company?
+  Does the deputy manager use the player's company password, or a separate scoped token?
 - Which Extended accessors are missing from the Squirrel API? A field-level gap analysis against
   the GUI is needed.
 - Is `way_builder_t::calc_route` deterministic and RNG-neutral for every bautyp used by the bot?
@@ -221,4 +249,6 @@ Code facts verified against ex-15 @ edd49a130: `network/network_cmd_ingame.*`,
 `player/ai*.cc`, `bauer/wegbauer.*`, `dataobj/route.h`, `finder/placefinder.h`,
 `script/api/api_pathfinding.cc`, `script/export_objs.cc`, `CMakeLists.txt`,
 `scripts/run-smoke-tests.sh` and `scripts/run-join-sync-test.sh`. Deployment choices, planning
-functions and staged work are design proposals, not implemented behaviour.
+functions and staged work are design proposals, not implemented behaviour. The removal of the
+in-engine AI players and the MCP/LLM replacement are user direction
+[USER-DIRECTION:2026-12-08], not implemented.

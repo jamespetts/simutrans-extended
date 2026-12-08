@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile, approach link and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); design revised 2026-11-07; discharge, Multi-Owner Access and paired runtime 2026-11-13; intended loose-stock treatment and general signalling API 2026-11-14; shared-contact coupling package defined 2026-11-15; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and the release suppression scripted); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay and facing case); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, cargo continuity, through-wagon model, flash-load credit, optional slots and loaded/empty rules); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ b53e370911 (2026-11-20, no-prediction economics subdocument link); ex-15 @ b53e370911 (2026-11-21, passenger and goods systems subdocument link); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger division and loose-stock rule with runtime cases)
+verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile, approach link and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); design revised 2026-11-07; discharge, Multi-Owner Access and paired runtime 2026-11-13; intended loose-stock treatment and general signalling API 2026-11-14; shared-contact coupling package defined 2026-11-15; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and the release suppression scripted); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay and facing case); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, cargo continuity, through-wagon model, flash-load credit, optional slots and loaded/empty rules); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ b53e370911 (2026-11-20, no-prediction economics subdocument link); ex-15 @ b53e370911 (2026-11-21, passenger and goods systems subdocument link); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger division and loose-stock rule with runtime cases); Multi-Owner diagnostic clarification and passenger load-time grouping design-choice classification (2026-12-08 working tree)
 ---
 # ex-15: consist re-combination design and work programme
 
@@ -212,11 +212,11 @@ use the ways owned by the owner of `L`: `owner(L)->allows_access_to(owner(v)->ge
 the first powered vehicle changes, not on every tile. `vehicle_t::check_access` continues to check
 the way owner's permission for the leading vehicle's owner on each tile. `paired_exchange_solver_t`
 enforces the rule while it searches, and `convoi_t::match_consist_order`, including the branch that
-handles optional slots, applies it to the final consist before accepting it. A denied assembly is
-reported through the ordinary consist-order failure warning. The schedule pre-check that inspects
-every convoy that could serve the counterpart line and every pool vehicle that could be taken,
-collects their owners and reports a missing permission by naming both players is not implemented;
-the runtime check is on the actual final consist.
+handles optional slots, applies it to the final consist before accepting it. The rule itself is
+enforced at assembly. A denied assembly is reported through the ordinary consist-order failure
+warning. The schedule pre-check that inspects every convoy that could serve the counterpart line
+and every pool vehicle that could be taken, collects their owners and reports a missing permission
+by naming both players is not implemented; the runtime check is on the actual final consist.
 
 ### Path exploration
 
@@ -384,8 +384,10 @@ the realised scripted cases and their assertions are in the same doc.
 
 - **Instance identity and cargo continuity** — the two-system design resolves the passenger/goods
   split, the committed formation and the loose-stock treatment
-  ([passenger-and-goods-systems](recombination-design/passenger-and-goods-systems.md)). Remaining:
-  passenger loading grouping under capacity pressure and the other open questions in
+  ([passenger-and-goods-systems](recombination-design/passenger-and-goods-systems.md)). The chosen
+  model redistributes passengers after the division rather than grouping them at loading; passenger
+  loading grouping under capacity pressure is a design question within that model, not an
+  implementation gap. The other open questions are in
   [cargo-continuity](recombination-design/cargo-continuity.md). Any persistent marking would engage
   the savegame/network rules before implementation.
 - **Paired exchange:** the runtime validation, failure reporting, atomic commit, once-only stop record

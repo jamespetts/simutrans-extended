@@ -41,7 +41,7 @@
 #include "components/gui_waytype_image_box.h"
 #include "minimap.h"
 #include "consist_order_gui.h"
-#include "convoy_item.h""
+#include "convoy_item.h"
 
 static karte_ptr_t welt;
 
@@ -130,6 +130,7 @@ void gui_schedule_couple_order_t::draw(scr_coord offset)
 
 
 gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uint n, bool air_wt, uint8 line_color_index) :
+	referring_plate(0),
 	entry_no(n, pl->get_player_nr(), 0), wpbox(0,0,e.pos) // <-- mod here for EX15
 {
 	player = pl;
@@ -208,7 +209,12 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 		lb_reverse.update();
 		add_component(&lb_reverse); // 5-6
 
-		new_component<gui_empty_t>(); // 5-7
+		referring_marker.set_table_layout(2,1);
+		referring_marker.set_spacing(scr_size(1,0));
+		referring_marker.add_component(&referring_plate);
+		referring_marker.add_component(&lb_referring_more);
+		referring_marker.set_visible(false);
+		add_component(&referring_marker); // 5-7
 	}
 	end_table();
 
@@ -346,6 +352,46 @@ void gui_schedule_entry_t::update_range_stop_marker()
 	img_refuel.set_visible(range_stop_forced || range_stop_automatic);
 }
 
+
+void gui_schedule_entry_t::set_referring(const schedule_reference_summary_t &summary)
+{
+	referring_tooltip.clear();
+	if (summary.count == 0) {
+		referring_marker.set_visible(false);
+		return;
+	}
+
+	referring_tooltip.append(summary.tooltip);
+	if (summary.first_line.is_bound()) {
+		const PIXVAL color = summary.first_line->get_line_color_index() == 255
+			? color_idx_to_rgb(summary.first_line->get_owner()->get_player_color1() + 4)
+			: summary.first_line->get_line_color();
+		referring_plate.set_base_color(color);
+		referring_plate.set_line(summary.first_line);
+	}
+	else if (summary.first_convoy.is_bound()) {
+		referring_plate.set_base_color(color_idx_to_rgb(summary.first_convoy->get_owner()->get_player_color1() + 4));
+		referring_plate.clear_text();
+		referring_plate.set_style(simline_t::no_letter_code);
+		referring_plate.init_size(LINESPACE);
+	}
+	else {
+		referring_marker.set_visible(false);
+		return;
+	}
+
+	if (summary.count > 1) {
+		lb_referring_more.buf().printf("+%u", summary.count - 1);
+		lb_referring_more.update();
+		lb_referring_more.set_visible(true);
+	}
+	else {
+		lb_referring_more.set_visible(false);
+	}
+	referring_marker.set_visible(true);
+	referring_marker.set_size(referring_marker.get_min_size());
+}
+
 void gui_schedule_entry_t::set_distance(koord3d next_pos, uint32 distance_to_next_halt, uint16 range_limit)
 {
 	// uint32 distance_to_next_pos;
@@ -392,6 +438,9 @@ void gui_schedule_entry_t::draw(scr_coord offset)
 		display_blend_wh_rgb(pos.x+offset.x, pos.y+offset.y-1, size.w, L_ENTRY_NO_HEIGHT+2, SYSCOL_LIST_BACKGROUND_SELECTED_F, 75);
 	}
 	gui_aligned_container_t::draw(offset);
+	if (referring_marker.is_visible() && referring_marker.getroffen(get_mouse_pos() - offset - pos)) {
+		win_set_tooltip(offset + pos + referring_marker.get_pos() + referring_marker.get_size() - scr_coord(2,2), referring_tooltip, this);
+	}
 }
 
 bool gui_schedule_entry_t::infowin_event(const event_t *ev)
@@ -665,6 +714,7 @@ void schedule_gui_stats_t::update_schedule()
 					entries[schedule->entries.get_count()-1]->set_line_style(gui_colored_route_bar_t::line_style::dashed);
 				}
 			}
+			apply_referring_summaries();
 			entries[schedule->get_current_stop()]->set_active(true);
 		}
 		if (last_schedule) {
@@ -676,6 +726,42 @@ void schedule_gui_stats_t::update_schedule()
 	}
 	highlight_schedule(schedule, true);
 }
+
+void schedule_gui_stats_t::set_referring_summaries(const vector_tpl<schedule_reference_summary_t> &summaries, const schedule_t *target)
+{
+	referring_ids.clear();
+	referring_summaries.clear();
+	if (target == NULL) {
+		return;
+	}
+	for (uint i = 0; i < summaries.get_count() && i < target->entries.get_count(); i++) {
+		if (summaries[i].count > 0) {
+			referring_ids.append(target->entries[i].unique_entry_id);
+			referring_summaries.append(summaries[i]);
+		}
+	}
+	apply_referring_summaries();
+}
+
+
+void schedule_gui_stats_t::apply_referring_summaries()
+{
+	for (uint i = 0; i < entries.get_count() && i < schedule->entries.get_count(); i++) {
+		const uint16 unique_id = schedule->entries[i].unique_entry_id;
+		bool found = false;
+		for (uint j = 0; j < referring_ids.get_count(); j++) {
+			if (referring_ids[j] == unique_id) {
+				entries[i]->set_referring(referring_summaries[j]);
+				found = true;
+				break;
+			}
+		}
+		if (!found) {
+			entries[i]->set_referring(schedule_reference_summary_t());
+		}
+	}
+}
+
 
 void schedule_gui_stats_t::update_range_stop_markers()
 {
@@ -897,6 +983,134 @@ void schedule_gui_t::update_range_stop_note()
 	lb_min_range.set_tooltip(NULL);
 }
 
+
+void schedule_gui_t::collect_referring_schedules(vector_tpl<schedule_reference_summary_t> &summaries) const
+{
+	summaries.clear();
+	if (!old_schedule || !player) {
+		return;
+	}
+	summaries.resize(old_schedule->get_count());
+
+	const bool target_is_convoy = cnv.is_bound();
+	const linehandle_t target_line = get_line();
+	const uint16 target_id = target_is_convoy ? cnv.get_id() : target_line.get_id();
+	if (target_id == 0) {
+		return;
+	}
+
+	for (uint8 pn = 0; pn < MAX_PLAYER_COUNT; pn++) {
+		const player_t *const p = welt->get_player(pn);
+		if (p == NULL) {
+			continue;
+		}
+
+		for (uint8 pass = 0; pass < 2; pass++) {
+			const uint32 object_count = pass == 0
+				? p->simlinemgmt.get_all_lines().get_count()
+				: welt->convoys().get_count();
+
+			for (uint32 i = 0; i < object_count; i++) {
+				schedule_t *referring_schedule;
+				const char *object_name;
+				bool is_convoy;
+				linehandle_t referring_line;
+				convoihandle_t referring_convoy;
+
+				if (pass == 0) {
+					referring_line = p->simlinemgmt.get_all_lines()[i];
+					if (!referring_line.is_bound()) {
+						continue;
+					}
+					if (!target_is_convoy && referring_line.get_id() == target_id) {
+						continue;
+					}
+					referring_schedule = referring_line->get_schedule();
+					object_name = referring_line->get_name();
+					is_convoy = false;
+				}
+				else {
+					referring_convoy = welt->convoys()[i];
+					if (!referring_convoy.is_bound() || referring_convoy->get_owner() != p) {
+						continue;
+					}
+					// A convoy on a line carries a copy of the line's schedule.
+					// The line is marked once; marking every copy would repeat
+					// the same reference for every convoy on the line.
+					if (referring_convoy->get_line().is_bound()) {
+						continue;
+					}
+					if (target_is_convoy && referring_convoy.get_id() == target_id) {
+						continue;
+					}
+					referring_schedule = referring_convoy->get_schedule();
+					object_name = referring_convoy->get_name();
+					is_convoy = true;
+				}
+
+				if (referring_schedule == NULL) {
+					continue;
+				}
+
+				for (uint32 j = 0; j < referring_schedule->entries.get_count(); j++) {
+					const schedule_entry_t &entry = referring_schedule->entries[j];
+					const bool couple = entry.is_flag_set(schedule_entry_t::couple)
+						&& entry.is_flag_set(schedule_entry_t::couple_target_is_line_or_cnv) == target_is_convoy
+						&& entry.target_id_couple == target_id;
+					const bool uncouple = entry.is_flag_set(schedule_entry_t::uncouple)
+						&& entry.is_flag_set(schedule_entry_t::uncouple_target_is_line_or_cnv) == target_is_convoy
+						&& entry.target_id_uncouple == target_id;
+					if (!couple && !uncouple) {
+						continue;
+					}
+
+					const uint16 target_unique_id = couple
+						? entry.target_unique_entry_couple
+						: entry.target_unique_entry_uncouple;
+					const uint8 target_entry = old_schedule->get_entry_from_unique_id(target_unique_id);
+					if (target_entry == 255) {
+						// The referenced entry no longer exists, so there is no
+						// row to carry a marker. The runtime reports the broken
+						// target where the order is evaluated.
+						continue;
+					}
+
+					schedule_reference_summary_t &summary = summaries[target_entry];
+					if (summary.count == 0) {
+						if (is_convoy) {
+							summary.first_convoy = referring_convoy;
+						}
+						else {
+							summary.first_line = referring_line;
+						}
+					}
+					summary.count++;
+
+					summary.tooltip.printf("%s %s (%s)\n",
+						translator::translate(is_convoy ? "Convoy" : "Line"),
+						object_name,
+						p->get_name());
+					summary.tooltip.append("  ");
+					summary.tooltip.append(translator::translate("from entry"));
+					summary.tooltip.printf(" %u (", j + 1);
+					schedule_t::gimme_short_stop_name(summary.tooltip, welt, p, referring_schedule, j, 30);
+					summary.tooltip.append("): ");
+					summary.tooltip.append(translator::translate(couple ? "Couple target" : "Uncouple target"));
+					summary.tooltip.append("\n");
+				}
+			}
+		}
+	}
+}
+
+
+void schedule_gui_t::update_referring_markers()
+{
+	vector_tpl<schedule_reference_summary_t> summaries;
+	collect_referring_schedules(summaries);
+	stats->set_referring_summaries(summaries, old_schedule);
+}
+
 // Initializations that are not required when executing the revert schedule are performed here.
 void schedule_gui_t::init_components()
 {
@@ -970,6 +1184,7 @@ void schedule_gui_t::build_table()
 	stats->range_limit = min_range;
 	stats->update_schedule();
 	stats->add_listener(this);
+	update_referring_markers();
 
 	set_table_layout(1,0);
 	set_margin(scr_size(0,D_V_SPACE), scr_size(D_H_SPACE,0));

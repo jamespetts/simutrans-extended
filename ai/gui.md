@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree); prices window Recent and All time spans before the game start (2026-12-08 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree); prices window Recent and All time spans before the game start (2026-12-08 working tree); inline schedule referring markers (2026-12-08 working tree)
 ---
 # GUI
 
@@ -604,6 +604,19 @@ in place of the range label, with a tooltip explaining why. A line whose consist
 have different minimum ranges displays "(advisory)" beside the range label and a
 tooltip stating that the markers use the most restrictive consist. Forced
 markers remain visible in both views.
+
+## Schedule referring list
+
+`schedule_gui_t::collect_referring_schedules()` scans every player's line schedules and every
+lineless convoy schedule for a couple or uncouple target whose line or convoy id is the edited
+object. A convoy on a line is skipped because it carries a copy of the line's schedule; the line
+is marked once. Each referenced schedule-entry row gets a `gui_schedule_entry_t::set_referring()`
+marker built from the first referring object: `gui_line_lettercode_t referring_plate` shows that
+line's plate and colour, or the owner's player colour for a lineless convoy. A `+N` badge follows
+when more than one schedule targets the same entry. Hovering the marker sets a tooltip with every
+referring line or convoy, its owner, the referring entry and stop, and the couple/uncouple type.
+The scan runs when the editor is built. It does not change simulation state, saved state or the
+network.
 
 ## Replacement timing
 

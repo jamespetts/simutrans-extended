@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07)
+verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07); planned-feature cross-reference and motorway lane-model clarification (2026-12-08 working tree)
 ---
 # Road vehicle operations
 
@@ -17,9 +17,10 @@ gaps.
 The first two work packages below (road space and queueing, and stop stands with terminal
 capacity) are implemented on ex-15. Queueing covers straight road tiles and road junctions
 (a road tile with three or four arms), with an exit-clearance rule for junction entry. The
-motorway lane package and pulled-over waiting remain planned. The player-visible intent is also
-described in [project-roadmap](project-roadmap.md#road-stop-improvements); [ex-15](ex-15.md)
-records non-blocking road vehicles as deferred to after 15.x.
+motorway lane package and pulled-over waiting remain planned. The player-visible intent for the
+stop work is described in [project-roadmap](project-roadmap.md#road-stop-improvements); the
+motorway lane choice is a separate package and is not part of that item. [ex-15](ex-15.md)
+records the motorway lane choice and pulled-over waiting parts as deferred to after 15.x.
 
 ## Terms
 
@@ -275,13 +276,16 @@ record the count on `haltestelle_t::tile_t`. No pakset change is needed.
 ### Motorway lanes
 
 The design generalises the existing two lanes per direction by giving each lane two lateral
-positions. On a one-way road, positions 0 and 1 are the traffic lane's normal and lateral
-positions and positions 2 and 3 are the passing lane's normal and lateral positions, giving
-four lanes in each direction. On a two-way road, a vehicle uses positions 0 and 1 for the
-traffic lane and its pulled-over position; positions 2 and 3 belong to the passing lane.
-This phase also needs a lane-choice rule for vehicles on a one-way multi-lane road. The
-current code uses `tiles_overtaking`, `lane_affinity` and `next_lane` for the two-lane case;
-extending that logic is a separate work package.
+positions: the normal position and the pulled-over position. On a one-way road, positions 0
+and 1 are the traffic lane's normal and pulled-over positions and positions 2 and 3 are the
+passing lane's normal and pulled-over positions. On a two-way road, a vehicle uses positions
+0 and 1 for the traffic lane and its pulled-over position; positions 2 and 3 belong to the
+passing lane. This phase also needs a lane-choice rule for vehicles on a one-way multi-lane
+road. The current code uses `tiles_overtaking`, `lane_affinity` and `next_lane` for the
+two-lane case; extending that logic is a separate work package. The current engine has one
+traffic lane and one passing lane per direction. A two-way road with two lanes in each
+direction fits that model; three or four lanes in one direction do not. The pakset also has no
+3- or 4-lane motorway object graphics yet [RECOLLECTION:2026-12-08 user statement].
 
 ## Work packages and ordering
 
@@ -397,8 +401,8 @@ The implemented cases and results are in
   A private car without a stored route to its destination (the fallback direction choice in
   `private_car_t::hop_check`) has no route data to query, and the lookup would add a cost at
   every junction entry. The design is not chosen.
-- Is this work to be brought into ex-15 now, given that [ex-15](ex-15.md) records
-  non-blocking road vehicles as deferred to after 15.x?
+- Should the motorway lane choice and pulled-over waiting work be brought into ex-15 now,
+  given that [ex-15](ex-15.md) records those parts as deferred to after 15.x?
 - Should pulled-over waiting be added for a vehicle that finds no free stand, instead of the
   current wait in the travel lane?
 - Is the four-lane motorway generalisation in the current scope, or a later package?

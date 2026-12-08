@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 684d570f9 (implementation, GUI and explorer tests) plus working-tree recombination runtime (2026-11-13); routing-search engine @ a203862c1 (2026-11-07); Y-division design revised 2026-11-07; discharge boundary and paired runtime 2026-11-13; through-wagon model 2026-11-17; loose-stock recipient at pickup @ b501f13f3 (2026-11-15); paired reload fixture @ fa85a59b8 (2026-11-14); ex-15 @ 9d2b75ecea (2026-11-20, runtime through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and goods continuity resolved by the two-system design); co-requirement status (2026-12-01 working tree)
+verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 684d570f9 (implementation, GUI and explorer tests) plus working-tree recombination runtime (2026-11-13); routing-search engine @ a203862c1 (2026-11-07); Y-division design revised 2026-11-07; discharge boundary and paired runtime 2026-11-13; through-wagon model 2026-11-17; loose-stock recipient at pickup @ b501f13f3 (2026-11-15); paired reload fixture @ fa85a59b8 (2026-11-14); ex-15 @ 9d2b75ecea (2026-11-20, runtime through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and goods continuity resolved by the two-system design); co-requirement status (2026-12-01 working tree); on-demand schedule referring list (2026-12-08 working tree)
 ---
 # ex-15: through-journey path-explorer traversal
 
@@ -72,8 +72,9 @@ superseded parts must not be reintroduced:
   are stored on `schedule_t::orders`, keyed by `unique_entry_id`, one per entry
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg202940.html].
 - A whole-schedule "list of schedules referring to this one" was proposed early but doubted on the
-  forum and is absent from the final data list; it does not exist in code. This plan therefore
-  assumes no such list.
+  forum and is absent from the final data list; it is not stored in code. The schedule editor now
+  computes such a list on demand for display (`schedule_gui_t::collect_referring_schedules`), so
+  this plan still assumes no stored list.
 - An alternative connection-based model was raised in the dedicated path-explorer thread: compute
   each coupling as a connection with its own transfer time, require uncoupling to precede coupling
   at a stop, and feed per-connection times into the matrix search

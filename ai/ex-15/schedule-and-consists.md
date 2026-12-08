@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree)
+verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -33,7 +33,8 @@ explorer's treatment of consist orders.
   discharge_payload, set_down_only, pick_up_only.
 - Storage model: consist orders live on `schedule_t::orders` (inthashtable keyed by
   `unique_entry_id`), one per entry; entries are copied by value and heavyweight orders are kept
-  apart. There is no whole-schedule list of referring schedules.
+  apart. There is no stored whole-schedule list of referring schedules; the schedule editor computes
+  one on demand with `schedule_gui_t::collect_referring_schedules`.
 - Savegame/network: all new entry/order data gated on extended ≥ 15 (`schedule_t::rdwr`,
   `consist_order_t::rdwr`, `haltestelle_t::rdwr` laid_over list, `convoi_t::rdwr`
   conditions_bitfield). Network path = schedule string serialisation
@@ -197,8 +198,11 @@ explorer's treatment of consist orders.
   non-TPO mail keep the through-wagon model. Directly
   transferred vehicles keep their load, and per-vehicle through records supply the fare history.
   See [passenger-and-goods-systems](recombination-design/passenger-and-goods-systems.md) and
-  [cargo-continuity](recombination-design/cargo-continuity.md). Passenger load-time portion grouping
-  and portion-class boarding rules remain open.
+  [cargo-continuity](recombination-design/cargo-continuity.md). The chosen design does not group
+  passengers at loading time: passengers are loaded without reference to the committed portion
+  and are moved to a serving portion by the post-division redistribution, up to capacity, with
+  the remainder discharged. Portion-class boarding rules follow from that design choice rather
+  than from load-time grouping.
 
 ## Coupling and consist-order details
 
@@ -222,7 +226,9 @@ explorer's treatment of consist orders.
   assembly fails like any other unmatched order. A target that is stationary when the convoy is at a
   choose signal is tested by the resolvability pre-check, which holds the convoy and reports the
   reason instead of routing it to the target. Detection of wait cycles longer than a direct pair is
-  absent.
+  absent: a cycle such as A waiting for B, B for C and C for A jams because
+  `AWAITING_RECOMBINATION` has no timeout and no graph check. A direct pair resolves because either
+  convoy's step re-resolves and executes the exchange.
 - **Consist orders** — data model: `consist_order_t` (end-state for one entry, keyed by
   unique_entry_id; exactly one order per entry
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg202940.html]) →
@@ -339,8 +345,12 @@ explorer's treatment of consist orders.
 
 ## Core 15.x work status
 
-The through-journey path-explorer traversal and the choose-signal call-on are implemented. Wait-cycle
-detection longer than a direct pair and the whole-schedule referring list remain absent.
+The through-journey path-explorer traversal, the choose-signal call-on and the whole-schedule
+referring list are implemented. Wait-cycle detection longer than a direct pair remains absent,
+so the recombination feature is functionally incomplete in that respect. Passenger load-time
+grouping and portion-class boarding rules are design choices: the implemented model redistributes
+passengers after the division rather than grouping them at loading. The tighter reversal-facility
+and division-identity models are open design questions rather than missing runtime behaviour.
 
 - **Through-journey path-explorer traversal — IMPLEMENTED.** The connexion-rebuild generation
   reads couple/uncouple targets and records through connexions as direct candidates whose time is
@@ -386,7 +396,17 @@ detection longer than a direct pair and the whole-schedule referring list remain
   lists and the remaining gaps (including the unscripted holder-to-mover transfer) are in
   [scripting-and-tests/consist-recombination](../scripting-and-tests/consist-recombination.md).
   SHUNTING is a timed pause, not a movement.
-- **Whole-schedule referring list — ABSENT.** Warn players editing a schedule others point to.
+- **Whole-schedule referring list — IMPLEMENTED.** Each schedule-entry row that another live
+  schedule targets carries a small line plate next to the stop name. A line uses its own line
+  plate and colour; a lineless convoy uses its owner's player colour. When more than one
+  schedule targets the same entry, a `+N` badge follows the first plate. Hovering the marker
+  lists every reference: the referring line or convoy, its owner, the referring entry and stop,
+  and whether it is a couple or uncouple target. The scan covers every player's line schedules
+  and every lineless convoy schedule; a convoy on a line is represented by its line, so the
+  line's copy of the schedule is not marked once per convoy. The list is built when the editor
+  opens, is read-only, and adds no saved state or network command. Condition-trigger and
+  loose-vehicle recipient references remain covered by `schedule_t::sweep_references()` on
+  deletion, not by this marker.
 
 ## Coupling semantics and reliability gaps
 
@@ -465,12 +485,15 @@ unbound/stale handles regardless.
   vehicles only, with the warning). Unrelated to re-combination, which never changes liveries.
 - Split composition: SETTLED — two end-state orders, one per portion (see
   [recombination-design](recombination-design.md)). Instance identity at a division remains open
-  (same doc).
+  (same doc). The current runtime keeps the original convoy for the retained portion and creates a
+  new convoy for the split-off portion; which portion should keep the original identity is the open
+  design question.
 - Reversal facility: the runtime turns a bidirectional vehicle during the shunt at the coupling
   stop and charges the existing unit or turntable reversal time. A future model could
   allow a vehicle to be turned only where the stop has a reversal facility such as a turntable.
   Whether to simulate to that level of operational granularity is open
-  [RECOLLECTION:2026-11-16 user statement].
+  [RECOLLECTION:2026-11-16 user statement]. This is a design question, not a missing runtime
+  behaviour: the current code already turns the vehicle and charges the reversal time.
 - Depot AWAITING_TRIGGER transitions (before-wait → ENTERING_DEPOT, no-flag → LEAVING_DEPOT):
   naming suggests inverted ordering; intended semantics unresolved — left open deliberately
   [RECOLLECTION:2026-09-07].

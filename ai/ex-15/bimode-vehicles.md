@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree; convoi detail active-mode status and engine functional-completeness classification, 2026-12-08 working tree)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -330,8 +330,9 @@ calibration_speed=225, 160, 200
 - `gui/vehiclelist_frame.cc`, `gui/consist_order_gui.cc` and `dataobj/consist_order_t.cc`
   match a descriptor against any of its modes. An engine-type filter matches any declared
   mode; power, range and fuel filters match when any mode is inside the requested range.
-  `gui/vehicle_detail.cc` and `gui/convoi_detail_t.cc` still show the primary mode; an
-  active-mode row for a running consist is outstanding.
+  `gui/vehicle_detail.cc` shows the descriptor's primary mode because it has no consist
+  context. `gui/convoi_detail_t.cc` shows the consist's active mode in the specification,
+  fuel and comparison rows, and rebuilds the specification when the active mode changes.
 - `depot_t::is_suitable_for` continues to compare the depot's traction-type mask with
   `vehicle_desc_t::get_traction_type()`, now the OR of the powered modes, so a multi-mode
   vehicle is available in a depot that supports any one of its modes.
@@ -367,7 +368,9 @@ The diesel modes are unconstrained.
 ## Verification
 
 - The descriptor, reader/writer, runtime, depot specification and the four pakset objects
-  are implemented in the working tree.
+  are implemented in the working tree. The engine behaviour is functionally complete; the
+  remaining work recorded in this section is test execution and the Class 93/99 pakset
+  objects.
 - The compiled test pak contains 19 extended-version-15 vehicle nodes: the Class 73, the
   Class 74, six Class 800 motor cars, the Class 801 MiddleComposite and the ten
   single-mode Class 801 cars with mode-specific constraints. The reader loaded the nine

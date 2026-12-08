@@ -1,12 +1,16 @@
 ---
 status: reviewed
-verified: ex-15 @ 95dcd9caa5 plus working-tree one-force fuel/physics status and revision 34 (2026-12-04)
+verified: ex-15 @ 1b6d1cfead plus working tree (2026-12-08 planned-feature status audit, 16.x release markers, status classification, AI replacement direction, public-player 16.x marker and road-stop status separation)
 ---
 
 # Introduciton
 This is a list of planned features. It is taken from a forum post here: https://forum.simutrans.com/index.php/topic,8172.0.html . 
 Those features that are implemented or planned for what is at the time of writing the next major release (version 15.0) are marked <15>.
 The list is kept up to date against master only (intentionally): items marked <15> may already be implemented on the ex-15 branch, but are not implemented on master. [RECOLLECTION:2026-09-06]
+
+Feature headings carry a release marker where a release is assigned. <15> means planned for version 15.0. <16+> means designated for version 16.x or later and out of scope for 15.x. An unmarked heading has no assigned release.
+
+Status statements use three terms. **Implemented** means the planned behaviour is present in the checked-out code. **Complete apart from tests** means the functional behaviour is present but verification, calibration or pakset content is outstanding. **Functionally incomplete** means at least one planned behaviour is absent.
 
 Projects marked with [*B] are projects that are balance critical (i.e., those that must be completed before paksets will properly balance, and are therefore considered a priority). Projects marked with [*S] were thought at the time of writing the original list on the forum to be simple enough for a relatively inexperienced programmer.
 
@@ -74,10 +78,14 @@ service. The pakset object needs an ordered list of traction modes, each with it
 performance, range, fuel rate and mode-specific way constraints, and the consist needs to
 select a mode in priority order (electric, then battery, then the remaining modes). The
 depot specification must show every mode without widening the window or adding an unwanted
-scrollbar. The descriptor, extended versions 15 and 16, runtime selection, per-mode
-replenishment counters, the `recharge_from_electrified_way` flag, depot specification and
-the Class 73/74/800/801 objects are implemented. The Class 93/99 pakset objects and a
-moving-convoy runtime test remain. Design and current status:
+scrollbar.
+
+Complete apart from tests and pakset content. The descriptor, extended versions 15 and 16,
+runtime selection, per-mode replenishment counters, the `recharge_from_electrified_way`
+flag, depot specification and the Class 73/74/800/801 objects are implemented. A
+moving-convoy runtime test has been run. The Class 93/99 pakset objects remain, and the
+per-mode recharge test, the save-and-reload check, the determinism run and the depot
+layout check remain to be run. Design and current status:
 [bimode-vehicles](ex-15/bimode-vehicles.md).
 
 ## Vehicle replacer enhancements <15>
@@ -90,18 +98,19 @@ Secondly, replacing can cause too much disruption to people's networks as lots o
 
 Thirdly, a small change: all convoys with the same vehicles as each other in any order need to be treated as the same, rather than requiring, as now, that the vehicles be in the same order. Finally, there is demand for a feature that allows replacing of all convoys on a line without regard to their composition.
 
-Implemented on ex-15 in part: replacing all convoys on a line regardless of composition, and
-replacement timed on a maintenance or overhaul visit, are implemented. Stored-vehicle pooling
-across depots, order-insensitive matching and replacement triggered by a replenishment stop
-remain; every replacement still requires a depot visit. See
-[ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md#vehicle-replacer-enhancements--mixed).
+Functionally incomplete. Implemented on ex-15: replacing all convoys on a line regardless of
+composition, and replacement timed on a maintenance or overhaul visit. Not implemented:
+stored-vehicle pooling across depots, order-insensitive matching and replacement triggered
+by a replenishment stop. Every replacement still requires a depot visit. See
+[ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md#vehicle-replacer-enhancements--functionally-incomplete).
 
 ## Interaction between replacer and overhauls <15>
 
 If vehicle overhauls are implemented, it will often be the case that it is most economical for a player to replace vehicles just as they become due for overhaul, rather than either overhaul them or replace them sooner. A simple way of doing this would be to have a new replacer option, "replace instead of overhaul", which would mark the vehicles for replacing, but only actually replace them when they were due for overhaul. Careful consideration would have to be given as to how to deal with trains, where one would not necessarily want to replace the entire convoy just because one of the carriages needed an overhaul (and were replacing just one vehicle might not work because of coupling constraints). Various options (such as: replace when any one vehicle requires an overhaul, replace when all vehicles require overhauls and defer overhauls, or replace when the locomotive requires an overhaul) is the only satisfactory way of which I have yet thought of dealing with this, but suggestions are welcome.
 
-Implemented on ex-15 through `replace_data_t::on_maintenance` and `on_overhaul`; integration with
-Depot Consist Orders remains planned. See [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
+Functionally incomplete: `replace_data_t::on_maintenance` and `on_overhaul` are implemented;
+integration with Depot Consist Orders remains planned. See
+[ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
 
 ## Second-hand market in vehicles
 
@@ -109,7 +118,7 @@ Players should be able to buy and sell vehicles from each other. At its simplest
 
 Implemented on ex-15; see the [second-hand vehicle market](ex-15/economy-and-vehicles.md#second-hand-vehicle-market--implemented) registry section.
 
-## Towns generated to serve industries [*B]
+## Towns generated to serve industries [*B] <16+>
 
 Currently, industries require passengers to work in them, or else they will cease to function, but there is no way of making sure that, in early eras when transporting lower class workers to farms from their homes by horse would have been uneconomic, industries are in walking distance of a town. It is not practical to secure this result by using the industry's maximum distance to its consumers, as this would result in that distance being too short in many cases.
 
@@ -119,7 +128,7 @@ Careful thought will need to be given to how this interacts with the planned imp
 
 Consideration will have to be given to how town naming should work when automatically generating towns in online games. Currently, town names are generated using the asynchronous random number generator, as using the synchronous random number generator causes loss of synchronisation between server and client when the server and client have different language files. Ideally, the name should be set by the server and propagated to clients, but I am currently unsure how well that this will work with existing code structures.
 
-## Interpolated way gradients
+## Interpolated way gradients <16+>
 
 Currently, gradients for the purpose of physics calculations can only be determined on the basis of the two possible non-flat gradients displayed. This makes it difficult to calibrate gradients, and, in particular, difficult for players to plan for smooth gradients.
 
@@ -133,8 +142,13 @@ A. Carlotti has proposed an improved system for gradients here, the substance of
 
 ## Cost of capital
 
-Long-term financing for human players is implemented in ex-15: bank loans and bonds, a Credit
-Rating, a Term-Debt Limit, an Asset Ledger, a Tax Written-Down Pool and
+Functionally complete for human players. AI borrowing is not a 15.x beta target. The existing
+in-engine AI players are not suitable and are to be removed; the planned replacement is an
+external MCP/LLM interface that can operate a competitor company or act as a deputy manager
+([bot-api](bot-api.md)).
+
+Long-term financing for human players is implemented in ex-15: bank loans and bonds, a
+Credit Rating, a Term-Debt Limit, an Asset Ledger, a Tax Written-Down Pool and
 [equity finance](cost-of-capital/equity-finance.md) with a dividend instruction, a market
 rating and a shared market appetite. The model is described in
 [cost-of-capital](cost-of-capital.md); the Financing window is opened from the finance
@@ -142,13 +156,22 @@ window.
 
 Outstanding:
 
-- AI borrowing is not implemented, because the current AI players are not suitable for
-  Extended.
+- AI borrowing is not implemented. It is not designed against the existing AI players, which are
+  to be removed; the replacement interface is not a 15.x beta target.
 - Starting money is retained; a pakset may reduce it so that borrowing carries more of the
   initial capital cost.
 - The calibration values are placeholders in code and are documented in
   `simutrans/config/simuconf.tab`; the pak128.Britain-Ex pakset sets only the dividend policy
   bounds.
+
+
+## Replace the in-engine AI players with an MCP/LLM company controller
+
+The in-engine AI players are not viable for Simutrans-Extended and are to be removed. The
+replacement is an external interface, exposed through the Model Context Protocol (MCP), that
+lets a large language model operate a competitor company or act as a deputy manager for a
+human player. This is not a 15.x beta target, and no release is assigned. Design and staged
+route: [bot-api](bot-api.md).
 
 
 ## Waiting time limits and stop facilities
@@ -161,19 +184,33 @@ Further, stop extension buildings (e.g.  hotels, tea rooms, etc.) ought to be ab
 
 Stop comfort as part of comfort influenced routing (time-based comfortable and tolerable waiting times, with hard limits): → [comfort-routing](path-explorer-optimisation/comfort-routing.md).
 
+Functionally incomplete. Implemented on ex-15: passengers give up after a halt's maximum
+tolerable wait, and the route search charges waiting comfort, through comfort routing. Not
+implemented: per-stop and per-extension maximum waiting times by category, differentiated
+waiting limits for mail and goods, and revenue from waiting in stop extensions. See
+[comfort-routing](path-explorer-optimisation/comfort-routing.md).
+
 ## Comfort influenced routing and fares without comfort or speed weighting <15>
 
 Vehicle, stop and walking comfort should affect both passengers' route choice and their journey time tolerance; fares should be per unit of distance (with class multipliers), with the speed bonus and the comfort weighting of revenue removed; and the private car alternative should have a comfort rating from the car type chosen for the journey [RECOLLECTION:2026-11-05]. Design, decisions, implementation status and open questions: [comfort-routing](path-explorer-optimisation/comfort-routing.md).
 
-Implemented on ex-15; see [comfort-routing](path-explorer-optimisation/comfort-routing.md).
+Functionally incomplete. The core routing, fare and private-car changes are implemented on
+ex-15; the remaining tasks are listed in
+[comfort-routing](path-explorer-optimisation/comfort-routing.md).
 
-## Public player finances and taxation [*S]
+## Public player finances and taxation [*S] <16+>
 
 It would rather add to the game if the public player had a limited budget and a means of raising finances. The best way of doing this is to apply the same credit limit (but not insolvency) rules to the public player as to other players, but allow it to raise money by taxation. Taxation would (1) take a certain proportion of players' profits (discussion is welcome on how exactly "profit" should be measured here); and (2) reduce the growth of all cities on the map proportionate to the rate of taxation levied.
 
 The GUI should be fairly simple: there will need to be a new "tax" graph in the finance window showing (for private players) taxes paid and (for the public player) the tax revenues. There will also need to be somewhere to set the taxes: the player window would be the sensible place. The public player should be able to set the rate, and other players see the rate, but not set it.
 
-## Town growth based on local transport
+Designated for 16.x or later. Taxation is already implemented on ex-15: corporation tax and
+fuel duty are paid to the public player through `player_t::book_tax`, and the finance window
+shows corporation tax and fuel duty. The public player's own finances are not implemented: a
+limited budget and credit limit, a tax rate that the public player sets, a public-player tax
+graph, and the effect of taxation on city growth.
+
+## Town growth based on local transport <16+>
 
 Currently, towns grow based, in part, on the overall number of goods, mail and passengers transported in that town in proportion to that town's demand, as well as the proportion of electricity supplied to that demanded. The actual pattern of growth within a town is based on fixed rules.
 
@@ -183,7 +220,7 @@ To do this, it be necessary to use the success percentages of passengers/mail/go
 
 Different sorts of buildings should care about different statistics: residential buildings should principally respond to commuting success rates, as people tend to follow jobs, but also to a lesser extent to non-commuting success rates, as how easy that it is to access leisure (etc.) facilities is of importance to people. Industrial city buildings should respond mainly to the extent to which local industries (that is, actual industries that accept goods other than those which consume but do not produce, which should be deemed commercial, not industrial city buildings) are well supplied, and should prefer to grow near actual industries, but should also respond to a lesser extent to commuting success rates, as it is important that there are enough people to fill the jobs (this should be secondary, as people come to the jobs rather than industry to the people). Commercial city buildings should respond principally to the success rates of non-commuting trips ending in commercial buildings, as commerce needs customers, but should also respond, to a lesser extent, to commuting success rates and the success rates of local end-consumer industries (presumed to be shops) in receiving goods, to ensure that they are well supplied.
 
-## Conurbations and districts
+## Conurbations and districts <16+>
 
 At present, towns can grow to overlap each other as in reality, but the two towns retain their equal status as towns, which can cause anomalies in determining which town any given building is in.
 
@@ -197,7 +234,7 @@ This may not directly affect town growth if implemented after the local town gro
 
 Neroden had proposed something similar a few years ago involving the larger town completely subsuming the smaller town and removing the town hall, but that would be difficult to achieve technically, since pointers to the original town which would, on deletion, become invalid, would be strewn around the code and hard to unpick. In any event, I believe that the idea of having conurbations with separate districts is more realistic (and will also give more variety to local stop names).
 
-## Park and ride and car parking
+## Park and ride and car parking <16+>
 
 Currently, passengers can use private cars to make complete, but not partial journeys, and, whilst private cars are affected by congestion, there is no attempt to simulate another important economic limitation on private car use, scarcity of parking spaces.
 
@@ -219,7 +256,13 @@ Currently, the only way of ascertaining whether it is possible to upgrade a vehi
 
 It would be helpful if there were a system of notifying a player more easily when an upgrade is available: see the feature suggestion here.
 
-## Portals/overseas destinations
+Functionally incomplete. Implemented on ex-15: the convoy detail window marks a vehicle
+whose upgrade is available, the vehicle list can filter to vehicle types with an available
+upgrade, and the `auto_upgrade_index` pakset key applies an automatic upgrade at the first
+overhaul after the target becomes available. Not implemented: a separate notification
+message. See [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md).
+
+## Portals/overseas destinations <16+>
 
 Currently, players can only transport passengers, mail and goods within the map boundary. Even on extremely large maps, the distances achievable are nowhere near the distances common in international/intercontinental shipping and aviation, which renders of little or no use the vehicles and infrastructure dedicated to such forms of transport. It is not practicable within the computational resources that exist to-day or that will exist in the foreseeable future to expand the maximum map size by orders of magnitude whilst retaining the current level of detail of simulation.
 
@@ -227,7 +270,7 @@ A worthwhile way around this would be to create portals to international destina
 
 Portals would act as if they were a special sort of stop. The convoys would behave as if they were a stop by stopping at them, loading and unloading at them with their normal loading time, then moving to the next point on their schedule. However, the financial consequences of using a portal would be importantly different to those of using a normal stop. The revenue would be based on the notional distance from the portal tile to the distant destination plus the actual distance travelled based on the time that the convoy would take to complete the remainder of the route at its maximum speed (taking into account its current load, and perhaps with a limit on the speed of supersonic aircraft if the portal tile is on land rather than sea to reflect the fact that aircraft are only generally permitted to travel at supersonic speeds over the sea). A sum would be charged to represent the notional per kilometre cost of travelling that distance and also the notional fixed cost that would have been incurred had the vehicle been in use for the notional part of the journey. Further, a discount would be applied to the revenue to reflect the fact that it was earned more quickly than it would have been had the player had to wait for the convoy to complete its full trip to the notional destination (for example, if the trip to the portal takes 1/10th of the total time that would be taken from the ultimate origin through the portal to the notional destination, the revenue would be reduced by a factor of 10 to take account of the fact that the player can earn the revenue 10 times more quickly, and therefore 10 times more often).  The passengers/mail/goods loaded at a portal, when being unloaded at the subsequent stop, would also have the adjustments to the revenue, as would the vehicle's running costs when unloading at the first post-portal stop.
 
-## Request stops for road vehicles and trams
+## Request stops for road vehicles and trams <16+>
 
 Currently, all vehicles stop at every stop in their schedule even if there is nothing waiting for them there and nothing on board that needs to alight there.
 
@@ -241,6 +284,13 @@ It would be sensible to have road vehicles stopping at through road stops to pul
 
 As to dead-end road stops, it would be useful to allow these to have more capacity than they have at present: at the minimum, they should accommodate two vehicles (one in each "direction") at once, both able to enter and leave independently of each other, but, using similar graphical offsets as for pulling over, one might even consider allowing them to accommodate four road vehicles simultaneously. This would more accurately simulate 'bus terminals and loading bays in reality, and reduce the amount of space that players need to take with road stops in crowded towns. Design and code assessment: [road-vehicle-operations](road-vehicle-operations.md).
 
+Implemented on ex-15, apart from one residual from the original request: queueing behind
+other road vehicles on straight road tiles and junctions, four-stand stop allocation including
+terminal capacity, and a loading vehicle pulling over into its stand. A vehicle waiting
+because no stand is free still waits in the travel lane rather than pulling over. The
+motorway lane-choice work is a separate package tracked in
+[road-vehicle-operations](road-vehicle-operations.md) and is not part of this roadmap item.
+
 ## Better indication of which vehicle has problems finding a depot [*S]
 
 At present, when a vehicle cannot for some reason find a depot, no indication is given as to which vehicle is having the difficulty. It would be most helpful if such an indication were to be given to assist players in locating problems.
@@ -251,7 +301,13 @@ See here for discussion of this feature.
 
 At present, when replacing a signal or road sign, it is necessary to delete it and then add another. It might be easier if it were possible to replace a signal or road sign in a single step, by CTRL+clicking on the old sign/signal with the tool for the new signal selected: this should work in the same way as if the player had first bulldozed and then added the new sign/signal except that it should check the cost of both first and only demolish/remove if the player can afford both steps combined.
 
-## Varying price of goods transport/goods classes
+Functionally incomplete. Implemented on ex-15: the signal build tool replaces an existing
+signal through its "replace other signals" option, which is on by default, and the cost
+estimate for a dragged signal run includes the existing signal's value; shift-click deletes
+the existing signal before placing the new one. Not implemented: the combined affordability
+check before removal described here.
+
+## Varying price of goods transport/goods classes <16+>
 
 Currently, it is possible to change the price of transport for passengers and mail, but not goods. Goods have different categories attracting different prices (e.g., hauling a tonne of coal 1km earns much less revenue than hauling a tonne of canned food 1km), but there is no way for a player to charge a higher or lower price for transporting goods. This is because in large part there is no current means of simulating any adverse consequence for a player charging a high price, so that, given a choice, players would always charge the highest possible price for hauling goods, and there would be no reason to do anything else.
 
@@ -263,13 +319,13 @@ One way of implementing this in the pakset would be to increase more the prices 
 
 Unresolved issues so far are what to do with the price of goods destined for power stations and consumers with a 0 visitor demand (e.g. gasworks and dairies) that are assumed to distribute the products themselves. This feature has been discussed in more detail here.
 
-## Journey time tolerances for goods
+## Journey time tolerances for goods <16+>
 
 Currently, passengers, but not mail or goods, have a journey time tolerance. This makes sense for goods such as coal, tinned food or hardware, but less sense for goods such as milk, meat or newspapers where time is of the essence.
 
 It might be useful to have a journey time tolerance for goods, but careful thought would have to be given to this to make sure that industry chains did not spawn (at least, with any regularity) whose distance from each other were such that, given the technological limitations of the age, it would be entirely impossible to transport anything among them within the journey time tolerance of the goods in question.  This is not an easy problem to solve, as the journey time achievable in any given era from any given point to any other given point is extremely difficult to calculate (consider the slowing effect that locks have on canals, for instance, or that players may need to route railways or roads around hills if they cannot afford a tunnel).
 
-## Private vans
+## Private vans <16+>
 
 Currently, while passengers can get to their destination in some cases by private car, industrial products can only ever reach their destination by player transport. This is not entirely realistic, as many industries had/have their own road transport capability.
 
@@ -313,7 +369,7 @@ questions are in [gui/usability-considerations](gui/usability-considerations.md)
 
 This is a set of accessibility and first-run improvements. It does not change the simulation.
 
-## Fractional power and tractive effort values[*S]
+## Fractional power and tractive effort values [*S] <16+>
 
 Currently, it is only possible to specify power and tractive effort in units of kilowatts or kilonewtons. This is problematic for very low powered vehicles (e.g., bicycles, horses), as it is not possible to set realistic values for power. Internally, the physics engine can cope with fractional values of power and tractive effort, and it is possible to work around this to some extent for power by using "gear", but this is not effective for tractive effort.
 
@@ -321,7 +377,7 @@ It would thus be useful to be able to specify power and tractive effort as decim
 
 ## Whole-consist fuel estimate in the vehicle windows
 
-The work-based fuel charge (the one-force, one-work charge described in
+Functionally incomplete. The work-based fuel charge (the one-force, one-work charge described in
 [ex-15/fuel-consumption-model](ex-15/fuel-consumption-model.md)) is implemented, including the
 per-mode fuel mass and the time-based auxiliary, but the convoy assembler and the consist details
 window still show one vehicle's `vehicle_desc_t::get_reference_fuel_per_km()` figure instead of an

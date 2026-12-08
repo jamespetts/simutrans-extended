@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor, policy row checkboxes and Consist plan relayout (2026-12-07)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor, policy row checkboxes and Consist plan relayout (2026-12-07); saved-plan functional-incompleteness label (2026-12-08 working tree)
 ---
 # ex-15: fleet management
 
@@ -18,7 +18,8 @@ occupancy bar. The Consist plan table holds ordered steps with one action per Co
 the depot flow between steps. The Policies tab toggles two policies with a checkbox control in their
 row and opens `fleet_policy_frame_t` for the two policies with further settings. The editor's
 Preview now control gives advice or places a draft plan into the table. `replace_frame_t` consumes a
-saved record and destroys itself. Plans are one-shot and are not saved; the replacement window is
+saved record and destroys itself. Plans are one-shot and are not saved, so this part of the
+feature is functionally incomplete; the replacement window is
 removed unconditionally.
 
 Read this before implementing the fleet management window, a fleet-wide substitution, a cascade,

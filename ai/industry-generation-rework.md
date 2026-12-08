@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d1c49a519 (base) / ex-15 @ 7f6176960 (rework); merge status and save conversion (2026-12-01 working tree)
+verified: ex-15 @ d1c49a519 (base) / ex-15 @ 7f6176960 (rework); merge status and save conversion (2026-12-01 working tree); 16.x designation for towns-generated-to-serve-industries (2026-12-08 working tree)
 ---
 # Industry generation: chain-complete (base) vs consumption-centric (rework)
 
@@ -100,7 +100,7 @@ The rework exists to serve these stated goals; they are the test it must be judg
 | Density ∝ population | Form conforms; the *basis* changed without pakset-side recalibration of `distribution_weight`, against the calibration doctrine |
 | Industries close when realistic | Neutral in code (closure thresholds unchanged), but a better-balanced closed economy accumulates fewer unproductive months, so fewer closures. The feature meant to restore churn is ports/import-export, which is unscheduled |
 | Consumer generation eventually moves to town growth | Tension: the rework entrenches substantial consumer machinery in `factory_builder_t` against a request that it be temporary. The `density_options` seam makes the eventual cut local, and the `FILL_*` servo modes are exactly the future factory-builder role |
-| Balance-critical prerequisite "Towns generated to serve industries" ([project-roadmap](project-roadmap.md)) | **Worsens exposure**: free producers plus map-wide placement generate more rural upstream industry, while the feature that would give those industries a workforce is unimplemented |
+| Balance-critical prerequisite "Towns generated to serve industries" ([project-roadmap](project-roadmap.md)) | **Worsens exposure**: free producers plus map-wide placement generate more rural upstream industry, while the feature that would give those industries a workforce is unimplemented and is designated for 16.x or later |
 
 ## Fitness as a base for planned future features
 
@@ -125,7 +125,7 @@ What is thrown away when town growth lands: `recalc_idp` and the consumer-basis 
 - Should the basis change be accompanied by pakset-side recalibration of `distribution_weight`, and how are pakset authors told the weights' meaning changed?
 - Savegame basis: bump `EX_SAVE_MINOR` now and again when town growth lands, or make the persisted representation survive the second change (basis tag, or derive at load and persist nothing)?
 - Should the durable upstream-balancing half be split from the consumer half that town growth will displace?
-- Sequencing against 15.x cost balancing (the rework changes industry count, mix and distribution, hence freight/mail/passenger volumes and therefore every calibration baseline) and against "Towns generated to serve industries [\*B]".
+- Sequencing against 15.x cost balancing (the rework changes industry count, mix and distribution, hence freight/mail/passenger volumes and therefore every calibration baseline) and against "Towns generated to serve industries [\*B]" (designated for 16.x or later).
 - Interim acceptance of reduced industry churn until ports exist; and whether the density-setting semantics change and the on-load consumer infill warrant a player-facing note rather than a silent change in ongoing games.
 
 ## Open questions
