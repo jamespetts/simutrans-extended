@@ -167,6 +167,9 @@ const float32e8_t float32e8_t::exp2() const
 	if (e > EXPONENT_BITS)
 	{
 		dbg->error(" float32e8_t::exp2()", "Illegal argument of exp2(%.9G): must be between about %d and %d.", to_double(), MIN_EXPONENT, MAX_EXPONENT);
+		// The result would exceed the representable exponent range. Return
+		// zero rather than shifting by a negative count below.
+		return zero;
 	}
 	sint16 e1 = e > 0 ? m >> (32 - e) : 0;
 	e1 = ms ? - 1 - e1 : e1;
