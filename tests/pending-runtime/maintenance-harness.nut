@@ -139,6 +139,11 @@ local REPLACE_CASE = ("maintenance_replace_case" in getroottable()) && ::mainten
 // It covers the road fixture's manual withdrawal and the start that clears the
 // withdrawal.
 local WITHDRAW_CLEAN_CASE = ("maintenance_withdraw_clean_case" in getroottable()) && ::maintenance_withdraw_clean_case
+// The overhaul and manual-withdraw cases assert the depot alerts that
+// depot_t::convoi_arrived() and depot_t::hold_convoy() post. Those messages name
+// the depot, so the harness prints this fixture's depot identity for
+// scripts/run-pending-runtime-tests.sh to match against the logged message text.
+local ALERT_CASE = OVERHAUL_CASE || MANUAL_WITHDRAW_CASE
 // The service-frequency case runs the same line and depot fixture for two
 // laps and checks that leaving the depot for maintenance does not discard the
 // line's measured round-trip samples.
@@ -549,6 +554,11 @@ function setup()
 	local depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
 	if (!check(depot.is_valid(), "the depot at " + DEPOT_POS + " is not valid after building it")) { return false }
 	fixture.depot = depot
+
+	if (ALERT_CASE)
+	{
+		print("RUNTIME CASE " + case_name + ": depot identity is " + depot.get_name())
+	}
 
 	if (MIRROR_CASE)
 	{

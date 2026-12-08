@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex)
 ---
 # Scripting & tests
 
@@ -107,7 +107,16 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   within a bound that allows the per-kilometre running costs booked on the final approach
   and the one-currency-unit rounding of the script cash interface. The case reports its
   result when the overhaul state is entered and does not wait for the
-  overhaul duration [EXECUTION-VERIFIED:2026-11-24]. The `depot-order` case
+  overhaul duration [EXECUTION-VERIFIED:2026-11-24]. The case also asserts the
+  overhaul alert: the runner requires a logged `message_t::add_msg()` line
+  containing `overhauled at <depot>, costing `, where `<depot>` is the fixture
+  depot identity that `maintenance-harness.nut` prints during setup, and requires
+  that no logged message reports a Consist entering a depot. The alert read
+  `Consist (1) GWR railmotor 0-4-0T has had one vehicle overhauled at land stop 1
+  Depot, costing 333.96¢.` and the case's independent cash measure of the same
+  visit was 33,396 Simucents, which is the amount that the message states
+  [EXECUTION-VERIFIED:2026-12-08, Optimised debug x64,
+  pak128.Britain-Ex]. The `depot-order` case
   authors a three-slot Depot Consist Order, observes the original Convoy
   decompose to its Lead Vehicle, and asserts that Depot Assembly re-forms the
   three-vehicle Consist in the order's vehicle order before the Convoy leaves.
@@ -147,7 +156,13 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `convoy_x.toggle_withdraw()`, asserts that the Convoy is held in `INITIAL` and
   stays in the depot's convoy list, then starts it from the depot and asserts that
   the start clears `convoi_t::withdraw` and `convoi_t::no_load`
-  [EXECUTION-VERIFIED:2026-12-01]. The
+  [EXECUTION-VERIFIED:2026-12-01]. The case also asserts the withdrawal alert: the
+  runner requires a logged `message_t::add_msg()` line containing `withdrawn from
+  service at <depot>.` for the fixture depot identity, and no logged message
+  reporting a Consist entering a depot. The run logs one such alert, for the hold
+  that ends the depot visit. The state test in `depot_t::hold_convoy()` that keeps
+  one withdrawal to one message has no case coverage, because no case holds an
+  already-held Consist a second time [EXECUTION-VERIFIED:2026-12-08]. The
   `maintenance-withdraw` case withdraws a Convoy while it is in the maintenance
   queue and asserts that the Convoy is held in `INITIAL` and stays in the depot's
   convoy list after the depot visit ends; its wait uses the same limit for the
@@ -535,6 +550,12 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
 - Does the scenario VM's read path work headless? The VM executes, but this is not
   execution-verified.
 - Is the `ai` host mode usable as-is? It has no caller and may depend on scenario-only state.
+- Should a case cover the message suppression in `depot_t::hold_convoy()` for a Consist that is
+  already held and is held again? `depot_t::start_all_convoys()` calls `depot_t::start_convoi(cnv,
+  false)` for every Consist in the depot, and for a withdrawn Consist already in `convoi_t::INITIAL`
+  that reaches `depot_t::hold_convoy()` a second time. `simline_t::dispatch_held_convoy()` excludes a
+  Consist whose `convoi_t::withdraw` is set, so it is not the route. No current case presses the
+  depot window's start-all control on a withdrawn Consist.
 - Which remaining Extended fields need script interfaces? A full gap analysis against the GUI is
   still needed; schedule and consist-order coverage does not make the rest of the API complete.
 - Should `halt_x.add_cargo` expose `comfort_preference_percentage` for passenger and mail packets?

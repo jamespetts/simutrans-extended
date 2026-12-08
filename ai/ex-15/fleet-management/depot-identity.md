@@ -1,19 +1,20 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree (2026-12-02; cited code entities checked, no depot-identity code exists)
+verified: ex-15 @ e3990e001d plus working tree (2026-12-08; Depot-work messages section rechecked against simconvoi.cc and simdepot.cc; other sections as at ex-15 @ b88836780b)
 ---
 # Fleet management: depot identity
 
-Parent: [fleet management](../fleet-management.md). This document defines the depot naming change:
+Parent: [fleet management](../fleet-management.md). This document defines the depot naming scheme:
 every new depot receives its own generated name, the depot window shows the building type name above
-the depot's name, the depot arrival message names the depot, and the Depot stock button is disabled
+the depot's name, the two depot-work messages name the depot, and the Depot stock button is disabled
 when the depot has nothing to show. `[CODE]` is verified against the checked-out tree; `[PROPOSED]`
 is planned behaviour; `[OPEN]` is unresolved.
 
 `name_registry_t` and `create_unique_name()` are implemented in `simname.*` and owned by
 `karte_t::world_names`. New depots receive a generated name, and `depot_t::get_type_name()` supplies
-the building type name for the depot window heading. The arrival message names the depot. The Depot
-stock button is disabled when the depot has no loose vehicles, jobs, Consists or listings.
+the building type name for the depot window heading. The overhaul and withdrawal messages name the
+depot. The Depot stock button is disabled when the depot has no loose vehicles, jobs, Consists or
+listings.
 
 ## Current behaviour
 
@@ -110,19 +111,38 @@ that top margin rather than each taking their own. The minimum window size that
 `depot_frame_t::init()` calculates is not affected, because the label is narrower than the name
 input's current width.
 
-## Depot arrival message
+## Depot-work messages
 
-`convoi_t::ziel_erreicht()` posts the message `!1_DEPOT_REACHED` when a Consist arrives at a depot
-on its schedule [CODE `simconvoi.cc`]. The English value is `%s has entered a depot.` and the only
-argument is the Consist name, so the message does not say which depot was entered [CODE
-`simutrans/text/en.tab`].
+A scheduled depot visit generates no message: `convoi_t::ziel_erreicht()` calls
+`convoi_t::enter_depot()` directly [CODE `simconvoi.cc`]. Two depot events are reported, and each
+names the depot with `depot_t::get_name()`, which is the stored depot name or, when the stored value
+is `unnamed`, the translated building descriptor name:
 
-The message gains the depot identity as a second argument, for example
-`%s has entered %s.` with the Consist name and `dp->get_name()`. The value is a new source string;
-the `!1_DEPOT_REACHED` key is not reused, because a translation of that key has one placeholder.
-The new string is added to the English table and to the translator workflow in
-[translations](../../translations.md). The message keeps its `message_t::warnings` category, its
-player flag and its empty image [CODE].
+- **Major overhaul.** `depot_t::convoi_arrived()` posts one message per visit after its overhaul
+  loop, when that loop leaves `vehicles_to_overhaul` non-empty: `Consist %s has had %u vehicles
+  overhauled at %s, costing %s.` with the Consist name, the number of vehicles in the Overhaul group
+  (the set that one visit overhauls, which the grouping rule of
+  [depot maintenance](../depot-maintenance.md#overhauls-and-upgrades) can make larger than the set
+  that was individually due), the depot name, and the cost formatted by `money_to_string()`
+  (`utils/simstring.h`). The one-vehicle form is the separate key `Consist %s has had one vehicle
+  overhauled at %s, costing %s.`, as `gui/depot_frame.cc` pairs its month and flight-cycle counts. The
+  amount is the sum of `vehicle_t::get_overhaul_or_upgrade_cost()` over the group, read before each
+  `vehicle_t::overhaul()` call of the loop; `vehicle_t::overhaul()` books the value of that same
+  function, so the message states the charge. The message is skipped when
+  `depot_t::convoi_arrived()` runs with `loading` true [CODE `simdepot.cc`].
+- **Withdrawal.** `depot_t::hold_convoy()` posts `Consist %s has been withdrawn from service at %s.`
+  with the Consist name and the depot name when the Consist has `convoi_t::withdraw` or
+  `convoi_t::withdrawal_pending` set and its state on entry to the function is not
+  `convoi_t::INITIAL`. The flag test excludes the reasons for which `depot_t::hold_convoy()` is
+  called that are not a withdrawal: a visit whose `schedule_entry_t::store` flag is set,
+  `depot_t::hold_original_convoy()`, which leaves a Consist in the depot while
+  `depot_t::try_form_new_convoy()` builds another Consist from the Depot Vehicle Pool, and a hold that
+  only reflects the line's Target Fleet Size. The state test keeps one withdrawal to one message,
+  because a player who starts a withdrawn Consist that is already held re-holds it without generating
+  another message [CODE `simdepot.cc`].
+
+Both messages use the `message_t::warnings` category, the Consist owner's `PLAYER_FLAG` and
+`IMG_EMPTY`.
 
 ## Depot stock button
 

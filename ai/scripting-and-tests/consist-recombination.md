@@ -1,12 +1,14 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); earlier cases as cited
+verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); earlier cases as cited
 ---
 # Consist recombination scripting and tests
 
 **Covers:** `tests/pending-runtime/` (`harness.nut`, `pair-harness.nut`, `choose-harness.nut`,
-`pickup-harness.nut`, `ownership-harness.nut`, `cases/`, `pair-cases/`, `choose-cases/`,
-`pickup-cases/`, `ownership-cases/` and the reload scenarios),
+`pickup-harness.nut`, `ownership-harness.nut`, `road-harness.nut`, `maintenance-harness.nut`,
+`replenishment-harness.nut`, `cases/`, `pair-cases/`, `choose-cases/`, `pickup-cases/`,
+`ownership-cases/`, `road-cases/`, `maintenance-cases/`, `replenishment-cases/` and the reload
+scenarios),
 `scripts/run-pending-runtime-tests.sh`, `scripts/run-pending-runtime-reload-tests.sh` and
 `scripts/run-pending-runtime-reload-tests.ps1`. Parent:
 [scripting-and-tests](../scripting-and-tests.md). Feature and runtime:
@@ -448,15 +450,28 @@ process, scenario directory, log and watchdog; up to `PENDING_RUNTIME_JOBS` case
 (default: the processor count, capped at 8). A script error, a process exit before a marker, no
 output progress for the stall timeout, the overall timeout and a crash all fail the case. The runner
 selects `harness.nut` for `cases/`, `pair-harness.nut` for `pair-cases/`, `choose-harness.nut` for
-`choose-cases/`, `pickup-harness.nut` for `pickup-cases/` and `ownership-harness.nut` for
-`ownership-cases/`.
+`choose-cases/`, `pickup-harness.nut` for `pickup-cases/`, `ownership-harness.nut` for
+`ownership-cases/`, `road-harness.nut` for `road-cases/`, `maintenance-harness.nut` for
+`maintenance-cases/` and `replenishment-harness.nut` for `replenishment-cases/`.
 
 The default engine debug level is 1, which keeps the script's `print` output and the engine's error
-lines but suppresses the per-step warning log. The three cases that assert an in-game warning
-message (`target-unreachable`, `unresolvable-order` and `pair-unresolvable`) use level 3, because
-`message_t::add_message` logs the message text through `DBG_MESSAGE`, which is emitted only at
-`LEVEL_MSG`. Each harness prints `RUNTIME CASE <case>: heartbeat step <n>` every 200 observation
-steps, so the stall watchdog does not depend on engine per-step logging.
+lines but suppresses the per-step warning log. The cases that assert an in-game message
+(`target-unreachable`, `unresolvable-order`, `pair-unresolvable`, `maintenance-overhaul` and
+`manual-withdraw`) use level 3, because `message_t::add_message` logs the message text through
+`DBG_MESSAGE`, which is emitted only at `LEVEL_MSG`. `DBG_MESSAGE` is compiled in only when the
+configuration defines `MSG_LEVEL=3` or `DEBUG=3`: `Debug|x64` and `Optimised debug|x64` do,
+`Release|x64` and `Profile|x64` define `NDEBUG` instead and log nothing at any runtime level [CODE
+`Simutrans-Extended.vcxproj`, `simdebug.h`]. Each harness prints `RUNTIME CASE <case>: heartbeat step
+<n>` every 200 observation steps, so the stall watchdog does not depend on engine per-step logging.
+
+`maintenance-overhaul` and `manual-withdraw` assert the depot alerts specified in
+[fleet management: depot identity](../ex-15/fleet-management/depot-identity.md#depot-work-messages).
+An alert names the depot, so `maintenance-harness.nut` prints the fixture depot's identity during
+`setup()` as `RUNTIME CASE <case>: depot identity is <name>`, and the runner functions
+`depot_identity_of`, `overhaul_alert_found` and `withdrawal_alert_found` assemble the expected text
+from that value. The overhaul case requires a logged message containing `overhauled at <name>,
+costing `; the manual-withdraw case requires `withdrawn from service at <name>.`; each requires that
+no logged message reports a Consist entering a depot.
 
 Environment: `PENDING_RUNTIME_GROUPS`, `PENDING_RUNTIME_CASES`, `PENDING_RUNTIME_JOBS`,
 `PENDING_RUNTIME_FAST_FORWARD`, `PENDING_RUNTIME_DEBUG`, `PENDING_RUNTIME_LIST`,
@@ -464,8 +479,9 @@ Environment: `PENDING_RUNTIME_GROUPS`, `PENDING_RUNTIME_CASES`, `PENDING_RUNTIME
 `PENDING_RUNTIME_BINARY` and `PENDING_RUNTIME_OBJECTS`. `PENDING_RUNTIME_CASES` is a space-separated
 subset of case names and overrides `PENDING_RUNTIME_GROUPS`; the runner rejects a name that is not a
 committed case. `PENDING_RUNTIME_GROUPS` is a space-separated subset of `division`, `pair`, `choose`,
-`pickup` and `ownership`; the groups map to `cases/`, `pair-cases/`, `choose-cases/`,
-`pickup-cases/` and `ownership-cases/`.
+`pickup`, `ownership`, `road`, `maintenance` and `replenishment`; the groups map to `cases/`,
+`pair-cases/`, `choose-cases/`, `pickup-cases/`, `ownership-cases/`, `road-cases/`,
+`maintenance-cases/` and `replenishment-cases/`.
 `PENDING_RUNTIME_LIST=1` prints the selected cases and exits. `PENDING_RUNTIME_FAST_FORWARD=0` runs
 at wall-clock speed; the default is 1. `PENDING_RUNTIME_DEBUG` sets the engine level for the cases
 that do not require level 3; the default is 1. The slow `pickup-cases/` cases (`cargo-through` and the

@@ -3838,16 +3838,10 @@ void convoi_t::ziel_erreicht()
 	// double-check for right depot type based on first vehicle
 	if(dp && dp->is_suitable_for(v) ) {
 		// ok, we are entering a depot
-
-		// Provide the message since we got here "on schedule".
-		cbuffer_t buf;
-
-		if ((!replace || !replace->get_autostart()) && owner->check_solvency() != player_t::in_liquidation)
-		{
-			buf.printf( translator::translate("%s has entered %s."), get_name(), dp->get_name() );
-			welt->get_message()->add_message(buf, v->get_pos().get_2d(),message_t::warnings, PLAYER_FLAG|get_owner()->get_player_nr(), IMG_EMPTY);
-		}
-
+		// No arrival message: a scheduled depot visit is routine. The depot
+		// work that a visit leads to reports itself when it changes the
+		// economics of the Consist; see depot_t::convoi_arrived() and
+		// depot_t::hold_convoy().
 		enter_depot(dp, schedule->get_current_entry().minimum_loading);
 	}
 	else {

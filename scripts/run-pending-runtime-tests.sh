@@ -51,7 +51,7 @@
 #                                  machine allows, 0 for wall-clock speed
 #                                  (default 1)
 #   PENDING_RUNTIME_DEBUG          engine -debug level (default 1). The three
-#                                  cases that assert an in-game warning message
+#                                  cases that assert an in-game message
 #                                  always use level 3, because those messages
 #                                  are logged only at that level.
 #   PENDING_RUNTIME_TIMEOUT        overall timeout per case, seconds (default 300)
@@ -261,14 +261,44 @@ else
 	fast_forward_text="off"
 fi
 
-# The in-game warning messages asserted by these cases are logged only at
-# LEVEL_MSG (engine -debug 3), so they cannot use the default level.
+# The in-game warning and depot alert messages asserted by these cases are logged
+# only at LEVEL_MSG (engine -debug 3), so they cannot use the default level.
 warning_case_level()
 {
 	case "$1" in
-		target-unreachable|unresolvable-order|pair-unresolvable) echo 3 ;;
+		target-unreachable|unresolvable-order|pair-unresolvable|maintenance-overhaul|manual-withdraw) echo 3 ;;
 		*) echo "$debug_level" ;;
 	esac
+}
+
+# The depot identity that maintenance-harness.nut prints for the alert cases. The
+# alert messages name the depot, so the expected text is built from this value.
+depot_identity_of()
+{
+	sed -n 's/.*: depot identity is //p' "$1" | head -n 1 | tr -d '\r'
+}
+
+# depot_t::convoi_arrived() posts one overhaul alert per visit that overhauls
+# vehicles, naming the depot and stating the charge. A depot visit of its own
+# posts nothing, so no message may report the entry.
+overhaul_alert_found()
+{
+	local depot_name
+	depot_name=$(depot_identity_of "$1")
+	[ -n "$depot_name" ] || return 1
+	grep -qF "overhauled at $depot_name, costing " "$1" || return 1
+	! grep -qF "has entered" "$1"
+}
+
+# depot_t::hold_convoy() posts one withdrawal alert, naming the depot, when a
+# withdrawn Consist is held there. A depot visit of its own posts nothing.
+withdrawal_alert_found()
+{
+	local depot_name
+	depot_name=$(depot_identity_of "$1")
+	[ -n "$depot_name" ] || return 1
+	grep -qF "withdrawn from service at $depot_name." "$1" || return 1
+	! grep -qF "has entered" "$1"
 }
 
 case_scenario()
@@ -462,6 +492,14 @@ do
 			elif [ "$case_name" = "pair-unresolvable" ] && ! grep -qF "no arrangement of the two consists and the stop's loose vehicles satisfies both consist orders" "$log_file"
 			then
 				echo "Case $case_name: FAILED (missing unsatisfiable-pair warning)"
+				finish_case "$case_name" 1
+			elif [ "$case_name" = "maintenance-overhaul" ] && ! overhaul_alert_found "$log_file"
+			then
+				echo "Case $case_name: FAILED (missing overhaul alert naming the depot and its cost, or a depot-entry message was posted)"
+				finish_case "$case_name" 1
+			elif [ "$case_name" = "manual-withdraw" ] && ! withdrawal_alert_found "$log_file"
+			then
+				echo "Case $case_name: FAILED (missing withdrawal alert naming the depot, or a depot-entry message was posted)"
 				finish_case "$case_name" 1
 			else
 				finish_case "$case_name" 0

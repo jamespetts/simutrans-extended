@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 42524aebf0 (2026-12-01 working tree, Target Fleet Size dispatch, withdrawal and manual-start semantics; other sections not rechecked); whole-Consist disposal open question (2026-12-01 working tree)
+verified: ex-15 @ 42524aebf0 (2026-12-01 working tree, Target Fleet Size dispatch, withdrawal and manual-start semantics; other sections not rechecked); whole-Consist disposal open question (2026-12-01 working tree); withdrawal alert message @ e3990e001d plus working tree (2026-12-08)
 ---
 # Depot consist formation: fleet size and withdrawal
 
@@ -109,6 +109,12 @@ target with the Deployed count, so a manual withdrawal holds the Convoy even on 
 below its target or has no target [CODE `simdepot.cc`]. How a held Consist should be sold,
 scrapped or replaced is an open question in
 [decisions and plan](decisions-and-plan.md#open-questions).
+
+Both kinds of withdrawal are reported: `depot_t::hold_convoy()` posts one message naming the Consist
+and the depot when a withdrawal takes effect. The conditions that distinguish a withdrawal from the
+other reasons for which a Consist is held are in
+[fleet management: depot identity](../fleet-management/depot-identity.md#depot-work-messages) [CODE
+`simdepot.cc`].
 
 #### Choosing which Convoy to withdraw
 

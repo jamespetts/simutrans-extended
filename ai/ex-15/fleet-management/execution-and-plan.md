@@ -51,8 +51,8 @@ until the next action.
 ## Phasing
 
 1. **Depot identity.** The shared name creation helper and name registry, the generated depot name,
-   the depot window type heading, the depot arrival message and the Depot stock button state. This
-   is independent of the rest and can be implemented first.
+   the depot window type heading, the overhaul and withdrawal messages and the Depot stock button
+   state. This is independent of the rest and can be implemented first.
 2. **Consist List and Vehicle catalogue renames.** The `cl_title` and `vh_title` values and the
    `convoi.txt` help file. Text only.
 3. **Fleet inventory, Fleet tab and job type.** The read-only type list, the Fleet Status model,

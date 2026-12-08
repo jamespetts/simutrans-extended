@@ -4610,7 +4610,7 @@ bool vehicle_t::overhaul(convoi_t *context)
 	}
 
 	const vehicle_desc_t* upgrade = get_auto_upgrade();
-	const sint64 overhaul_cost = upgrade ? (sint64)upgrade->get_upgrade_price() : get_overhaul_cost();
+	const sint64 overhaul_cost = get_overhaul_or_upgrade_cost();
 
 	if (!owner || !owner->get_finance()->can_afford(overhaul_cost))
 	{

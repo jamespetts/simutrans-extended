@@ -1016,6 +1016,7 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		}
 	}
 
+	sint64 overhaul_cost = 0;
 	for (uint32 i = vehicles_to_overhaul.get_count(); i-- != 0;)
 	{
 		vehicle_t *v = vehicles_to_overhaul[i];
@@ -1025,6 +1026,10 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		const sint64 overhaul_duration = v->get_overhaul_duration();
 		const sint64 replenishment_duration = v->get_replenishment_duration();
 		v->set_depot_job_duration(overhaul_duration > replenishment_duration ? overhaul_duration : replenishment_duration);
+		// Read the charge before overhaul() runs: overhaul() raises the vehicle
+		// to the next point of its cost curve, and the amount it books is the
+		// one before that step.
+		const sint64 charge = v->get_overhaul_or_upgrade_cost();
 		if (!v->overhaul(acnv.get_rep()))
 		{
 			// The owner could no longer afford the overhaul. Leave the
@@ -1032,6 +1037,32 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 			vehicles_to_maintain.append(v);
 			vehicles_to_overhaul.remove_at(i);
 		}
+		else
+		{
+			overhaul_cost += charge;
+		}
+	}
+
+	if (!loading  &&  !vehicles_to_overhaul.empty()  &&  acnv->get_owner() != NULL)
+	{
+		// A major overhaul is a large one-off charge and keeps the Consist off
+		// the network for the duration of the work, so it is reported. Every
+		// vehicle overhauled by this visit is covered by the one message.
+		const uint32 overhauled = vehicles_to_overhaul.get_count();
+		char price[128];
+		money_to_string(price, (double)overhaul_cost / 100.0);
+		cbuffer_t buf;
+		if (overhauled < 2)
+		{
+			buf.printf(translator::translate("Consist %s has had one vehicle overhauled at %s, costing %s."),
+				acnv->get_name(), get_name(), price);
+		}
+		else
+		{
+			buf.printf(translator::translate("Consist %s has had %u vehicles overhauled at %s, costing %s."),
+				acnv->get_name(), overhauled, get_name(), price);
+		}
+		welt->get_message()->add_message(buf, get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | acnv->get_owner()->get_player_nr(), IMG_EMPTY);
 	}
 
 	for (auto veh : vehicles_to_maintain)
@@ -1796,12 +1827,26 @@ void depot_t::hold_convoy(convoihandle_t cnv)
 	{
 		return;
 	}
+	// A Consist whose state is already INITIAL is already held in this depot, so
+	// holding it again is not a new withdrawal. Of the two flags, only
+	// convoi_t::withdraw and convoi_t::withdrawal_pending record a withdrawal;
+	// a hold caused by a Depot Consist Order, or by the line already having its
+	// Target Fleet Size, sets neither.
+	const bool withdrawn = cnv->get_withdraw()  ||  cnv->is_withdrawal_pending();
+	const bool already_held = cnv->get_state() == convoi_t::INITIAL;
 	cnv->advance_past_current_depot_entry();
 	cnv->set_state(convoi_t::INITIAL);
 	under_maintenance.remove(cnv);
 	clear_convoy_maintenance_jobs(cnv);
 	awaiting_assembly.remove(cnv);
 	cnv->set_wait_lock(0);
+
+	if (withdrawn  &&  !already_held  &&  cnv->get_owner() != NULL)
+	{
+		cbuffer_t buf;
+		buf.printf(translator::translate("Consist %s has been withdrawn from service at %s."), cnv->get_name(), get_name());
+		welt->get_message()->add_message(buf, get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | cnv->get_owner()->get_player_nr(), IMG_EMPTY);
+	}
 }
 
 bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
