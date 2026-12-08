@@ -2362,11 +2362,18 @@ vehicle_t::direction_degrees vehicle_t::get_direction_degrees(ribi_t::dir direct
 void vehicle_t::make_smoke() const
 {
 	const vehicle_desc_t::engine_t active_mode = cnv != NULL ? cnv->get_traction_mode() : desc->get_engine_type();
-	// does it smoke at all? A traction mode that does not burn fuel in the
-	// vehicle (electric, battery, fuel cell, hydrogen or sail) produces no
-	// exhaust, whatever smoke image the descriptor declares for its
-	// combustion modes.
-	if (!vehicle_desc_t::produces_exhaust(active_mode))
+	// does it smoke at all? Two per-vehicle tests, because one vehicle's
+	// traction can differ from the rest of the consist even though the
+	// consist runs one active traction mode. First, the active mode must be
+	// a traction type that burns fuel in the vehicle: electric, battery,
+	// fuel cell, hydrogen and sail produce no exhaust, whatever smoke image
+	// the descriptor declares for its combustion modes. Second, this
+	// vehicle must itself drive in the active mode: a vehicle with no
+	// powered mode of that traction type contributes no tractive effort and
+	// books no fuel, so it emits no smoke even when the rest of the consist
+	// runs on a combustion traction type.
+	if (!vehicle_desc_t::produces_exhaust(active_mode)
+		|| !desc->is_consumable_traction_mode(desc->get_mode_index(active_mode)))
 	{
 		return;
 	}

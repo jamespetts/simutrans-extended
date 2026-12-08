@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -212,10 +212,16 @@ calibration_speed=225, 160, 200
   route feasibility and `is_using_electric_power()` for speed limits and tolls; each call
   site is audited because the current code uses `convoi_t::is_electric` for both
   questions.
-- `vehicle_t::make_smoke` calls `vehicle_desc_t::produces_exhaust()` on the active
-  Traction Mode and suppresses the descriptor's smoke for every Traction Type that does
-  not burn fuel in the vehicle: electric, battery, fuel cell, hydrogen and sail. Steam
-  emits the descriptor's smoke continuously while the vehicle is moving; diesel, bio,
+- `vehicle_t::make_smoke` suppresses the descriptor's smoke by two per-vehicle
+  tests evaluated against the consist's active Traction Mode.
+  `vehicle_desc_t::produces_exhaust()` returns false for every Traction Type that
+  does not burn fuel in the vehicle: electric, battery, fuel cell, hydrogen and sail.
+  The descriptor's `vehicle_desc_t::get_mode_index()` returns 0xFF for an active
+  Traction Type the vehicle does not declare, and `vehicle_desc_t::is_consumable_traction_mode()`
+  returns false for 0xFF and for a declared mode whose power is zero; such a vehicle
+  contributes no tractive effort, books no fuel and emits no smoke, however the rest
+  of the consist runs. Steam emits the descriptor's smoke
+  continuously while the vehicle is moving; diesel, bio,
   petrol and turbine emit it only while the vehicle is accelerating. Smoke also requires
   `convoi_t::has_moved_since_smoke()`, so a vehicle held stationary emits none. The
   acceleration test is `convoi_t::is_accelerating()`, which reports whether

@@ -123,10 +123,13 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 
 - `vehicle_t::make_smoke()` adds an exhaust cloud (`wolke_t`) only when
   `vehicle_desc_t::get_smoke()` returns non-null, `convoi_t::has_moved_since_smoke()`
-  is true, and the vehicle's [Active Traction
-  Mode](ex-15/bimode-vehicles.md#terms) burns fuel in the vehicle
-  (`vehicle_desc_t::produces_exhaust()`). Electric, battery, fuel-cell, hydrogen and sail
-  traction produce no exhaust.
+  is true, and the vehicle itself drives the Consist in its [Active Traction
+  Mode](ex-15/bimode-vehicles.md#terms) with a Traction Type that burns fuel in the
+  vehicle. `vehicle_desc_t::produces_exhaust()` rejects electric, battery, fuel-cell,
+  hydrogen and sail traction. `vehicle_desc_t::is_consumable_traction_mode()` applied
+  to the vehicle descriptor's mode index for the active Traction Type rejects a vehicle
+  that has no powered mode of that Traction Type: such a vehicle contributes no
+  tractive effort, books no fuel and emits no smoke.
 - A steam engine emits smoke continuously while the Consist is moving. Diesel, petrol,
   bio and turbine traction emit smoke only while the Consist is accelerating:
   `convoi_t::calc_acceleration()` records whether its movement update increased the speed
