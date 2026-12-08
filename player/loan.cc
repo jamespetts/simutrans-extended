@@ -48,6 +48,28 @@ dividend_policy_t dividend_policy_for_preset(uint8 preset)
 }
 
 
+void clamp_dividend_policy(dividend_policy_t &policy,
+	uint8 minimum_payout_percent, uint8 maximum_reserve_floor_months)
+{
+	if (policy.payout_target_percent < minimum_payout_percent)
+	{
+		policy.payout_target_percent = minimum_payout_percent;
+	}
+	if (policy.payout_target_percent > 150)
+	{
+		policy.payout_target_percent = 150;
+	}
+	if (policy.reserve_floor_months > maximum_reserve_floor_months)
+	{
+		policy.reserve_floor_months = maximum_reserve_floor_months;
+	}
+	if (policy.shortfall_rule > EQUITY_SHORTFALL_CUT_FIRST)
+	{
+		policy.shortfall_rule = EQUITY_SHORTFALL_DRAW_RESERVE;
+	}
+}
+
+
 sint32 loan_term_months(loan_term_t term)
 {
 	switch (term)

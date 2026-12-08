@@ -69,6 +69,17 @@ dividend_policy_t dividend_policy_for_preset(uint8 preset);
 
 
 /**
+ * Restricts a dividend policy to the configured payout-target and reserve-floor
+ * bounds.
+ * @param policy the policy to restrict in place
+ * @param minimum_payout_percent the lowest permitted payout target
+ * @param maximum_reserve_floor_months the highest permitted reserve floor
+ */
+void clamp_dividend_policy(dividend_policy_t &policy,
+	uint8 minimum_payout_percent, uint8 maximum_reserve_floor_months);
+
+
+/**
  * The available terms. The numeric value indexes the term-offset table in the
  * settings, so the order must not change.
  */

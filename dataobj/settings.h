@@ -705,6 +705,12 @@ public:
 	sint16 statutory_dividend_cap_percent;
 	/// Last calendar year to which the statutory dividend cap applies.
 	sint16 statutory_dividend_cap_end_year;
+	/// Lowest payout target a company may set, in per cent of the capital-weighted
+	/// average required yield on outside capital. Zero permits a policy that
+	/// targets no ordinary dividend.
+	uint8 minimum_dividend_payout_percent;
+	/// Highest reserve floor a company may set, in months of monthly loan interest.
+	uint8 maximum_dividend_reserve_floor_months;
 
 	// Round-trip efficiency of battery and fuel-cell traction, as a pakset
 	// authoring aid for deriving each mode's fuel_per_kwh. The engine does not
@@ -1339,6 +1345,8 @@ public:
 	uint8 get_market_appetite_min_companies() const { return market_appetite_min_companies; }
 	sint16 get_statutory_dividend_cap_percent() const { return statutory_dividend_cap_percent; }
 	sint16 get_statutory_dividend_cap_end_year() const { return statutory_dividend_cap_end_year; }
+	uint8 get_minimum_dividend_payout_percent() const { return minimum_dividend_payout_percent; }
+	uint8 get_maximum_dividend_reserve_floor_months() const { return maximum_dividend_reserve_floor_months; }
 
 	uint32 get_unit_reverse_time() const { return unit_reverse_time; }
 	uint32 get_hauled_reverse_time() const { return hauled_reverse_time; }

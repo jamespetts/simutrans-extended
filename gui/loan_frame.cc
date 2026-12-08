@@ -333,13 +333,13 @@ loan_frame_t::loan_frame_t(player_t *player) :
 
 	equity_page.add_table(4, 2);
 	{
-		equity_page.new_component<gui_label_t>("Payout target (%)")->set_tooltip(translator::translate("The annual dividend as a percentage of the weighted required yield on outside capital. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall."));
-		payout_input.init(100, 0, 150, gui_numberinput_t::PLAIN, false, 4, true);
+		equity_page.new_component<gui_label_t>("Payout target (%)")->set_tooltip(translator::translate("The annual dividend as a percentage of the weighted required yield on outside capital, within the minimum and maximum set by the game. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall."));
+		payout_input.init(100, welt->get_settings().get_minimum_dividend_payout_percent(), 150, gui_numberinput_t::PLAIN, false, 4, true);
 		payout_input.add_listener(this);
 		equity_page.add_component(&payout_input);
 
-		equity_page.new_component<gui_label_t>("Reserve floor")->set_tooltip(translator::translate("Months of monthly loan interest kept as cash before a dividend. A higher floor protects the company but reduces dividends in lean months."));
-		reserve_input.init(6, 0, 24, gui_numberinput_t::PLAIN, false, 3, true);
+		equity_page.new_component<gui_label_t>("Reserve floor")->set_tooltip(translator::translate("Months of monthly loan interest kept as cash before a dividend, within the maximum set by the game. A higher floor protects the company but reduces dividends in lean months."));
+		reserve_input.init(6, 0, welt->get_settings().get_maximum_dividend_reserve_floor_months(), gui_numberinput_t::PLAIN, false, 3, true);
 		reserve_input.add_listener(this);
 		equity_page.add_component(&reserve_input);
 
@@ -808,9 +808,13 @@ void loan_frame_t::update_policy_buttons()
 {
 	const dividend_policy_t policy = displayed_policy;
 	const bool has_outside_capital = get_finance()->get_outside_equity() > 0;
+	const settings_t &settings = welt->get_settings();
 	for (uint8 i = 0; i < 3; i++)
 	{
-		const dividend_policy_t preset = dividend_policy_for_preset(i);
+		dividend_policy_t preset = dividend_policy_for_preset(i);
+		clamp_dividend_policy(preset,
+			settings.get_minimum_dividend_payout_percent(),
+			settings.get_maximum_dividend_reserve_floor_months());
 		policy_buttons[i].pressed = policy.payout_target_percent == preset.payout_target_percent
 			&& policy.reserve_floor_months == preset.reserve_floor_months
 			&& policy.shortfall_rule == preset.shortfall_rule;
@@ -1096,7 +1100,11 @@ bool loan_frame_t::action_triggered(gui_action_creator_t *comp, value_t)
 	{
 		if (comp == &policy_buttons[i])
 		{
-			const dividend_policy_t preset = dividend_policy_for_preset(i);
+			dividend_policy_t preset = dividend_policy_for_preset(i);
+			const settings_t &settings = welt->get_settings();
+			clamp_dividend_policy(preset,
+				settings.get_minimum_dividend_payout_percent(),
+				settings.get_maximum_dividend_reserve_floor_months());
 			displayed_policy = preset;
 			policy_change_pending = true;
 			payout_input.set_value(preset.payout_target_percent);

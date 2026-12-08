@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree 2026-12-02
+verified: ex-15 working tree 2026-12-08
 ---
 # Equity finance
 
@@ -96,10 +96,19 @@ back capital ends that issue's dividend permanently.
 `dividend_policy_t` holds `payout_target_percent`, `reserve_floor_months` and
 `shortfall_rule`. The Growth, Balanced and Income presets defined by
 `dividend_policy_for_preset` set 60/12/cut, 100/6/draw and 120/3/draw
-respectively. `finance_t::set_dividend_policy` accepts any combination with a
-payout target from 0 to 150, a reserve floor from 0 to 24 months and a shortfall
-rule of draw on reserve or cut first; any combination is therefore available
-alongside the presets. Growth retains the largest share of the required yield and cuts the
+respectively. `finance_t::set_dividend_policy` accepts a payout target from
+`settings_t::minimum_dividend_payout_percent` to 150, a reserve floor from 0 to
+`settings_t::maximum_dividend_reserve_floor_months` and a shortfall rule of draw
+on reserve or cut first. The minimum keeps the policy from targeting no
+dividend at all; a zero target would otherwise let a company use the capital
+without paying for it. The engine defaults for the minimum payout target and the
+maximum reserve floor are 35 per cent and 15 months, and a pakset sets its own
+values in `config/simuconf.tab`; a 35 per cent payout target corresponds to a
+35 per cent dividend payout ratio for a company that earns its required yield.
+`gui/loan_frame.cc` clamps the preset buttons to the bounds with
+`clamp_dividend_policy`; `finance_t::rdwr` clamps a policy loaded from a save;
+and `finance_t::set_dividend_policy` refuses a policy command outside them.
+Growth retains the largest share of the required yield and cuts the
 dividend first when profit falls, preserving cash for network investment. Balanced draws on
 its reserve to smooth a normal dividend. Income promises 120 per cent and draws on its small
 reserve to sustain the higher payment. The pakset repository document
@@ -184,6 +193,9 @@ the dividend instruction, the market rating and its inputs, the founding year,
 the expected-dividend and capital-by-year arrays, the world's market appetite
 and its five-year rings. An older save loads with no ordinary capital, the
 default instruction, a rating of 100, an appetite of 100 and empty rings.
+Extended save revision 36 adds `settings_t::minimum_dividend_payout_percent` and
+`settings_t::maximum_dividend_reserve_floor_months`; a save older than revision 36
+uses the values configured by the pakset and the user's settings file.
 `ATC_ORDINARY_DIVIDEND`, `ATC_EQUITY_ISSUE` and `ATC_EQUITY_BUYBACK` are appended
 to the common accounting history; a reader with fewer entries stores the
 surplus in a dummy variable. The `required yield` price series is persisted

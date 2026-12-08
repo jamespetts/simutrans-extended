@@ -308,9 +308,10 @@ adds, in `finance_t::rdwr`:
 - `credit_rating` and `credit_assessment_month`.
 
 `settings_t::rdwr` adds the capital-accounting, rating and lending settings under the same
-version gate. Defaults are assigned before the conditional block, so an older savegame loads
-with the values currently configured by the pakset and the user's settings file, and with
-zeroed pools.
+version gate. Extended save revision 36 adds `settings_t::minimum_dividend_payout_percent` and
+`settings_t::maximum_dividend_reserve_floor_months`; a save older than revision 36 uses the
+values configured by the pakset and the user's settings file. Defaults are assigned before each
+conditional block, so an older savegame loads with the configured values and with zeroed pools.
 
 An old savegame gets an empty Term Instrument list, an Asset Ledger from
 `initialise_legacy_asset_ledger`, a zero Tax Written-Down Pool, and a Credit Rating from the

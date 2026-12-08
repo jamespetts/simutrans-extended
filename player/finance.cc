@@ -103,6 +103,10 @@ finance_t::finance_t(player_t * _player, karte_t * _world) :
 	next_equity_id = 1;
 	retained_earnings = 0;
 	dividend_policy = dividend_policy_t();
+	const settings_t &settings = world->get_settings();
+	clamp_dividend_policy(dividend_policy,
+		settings.get_minimum_dividend_payout_percent(),
+		settings.get_maximum_dividend_reserve_floor_months());
 	market_rating = 100;
 	rating_return_input = 100;
 	rating_dividend_input = 100;
@@ -1202,9 +1206,14 @@ char const *finance_t::buy_back_equity(uint32 id)
 
 char const *finance_t::set_dividend_policy(uint8 payout_target, uint8 reserve_floor, uint8 shortfall_rule)
 {
-	if (payout_target > 150 || reserve_floor > 24 || shortfall_rule > EQUITY_SHORTFALL_CUT_FIRST)
+	const settings_t &settings = world->get_settings();
+	if (payout_target > 150
+		|| payout_target < settings.get_minimum_dividend_payout_percent()
+		|| reserve_floor > 24
+		|| reserve_floor > settings.get_maximum_dividend_reserve_floor_months()
+		|| shortfall_rule > EQUITY_SHORTFALL_CUT_FIRST)
 	{
-		return "The selected dividend policy is outside the permitted range.";
+		return translator::translate("The selected dividend policy is outside the permitted range.");
 	}
 	dividend_policy = dividend_policy_t(payout_target, reserve_floor, shortfall_rule);
 	return NULL;
@@ -1634,6 +1643,13 @@ void finance_t::rdwr(loadsave_t *file)
 			file->rdwr_long(next_equity_id);
 			file->rdwr_longlong(retained_earnings);
 			dividend_policy.rdwr(file);
+			if (file->is_loading())
+			{
+				const settings_t &settings = world->get_settings();
+				clamp_dividend_policy(dividend_policy,
+					settings.get_minimum_dividend_payout_percent(),
+					settings.get_maximum_dividend_reserve_floor_months());
+			}
 			file->rdwr_byte(market_rating);
 			file->rdwr_byte(rating_return_input);
 			file->rdwr_byte(rating_dividend_input);

@@ -147,7 +147,8 @@ Outstanding:
 - Starting money is retained; a pakset may reduce it so that borrowing carries more of the
   initial capital cost.
 - The calibration values are placeholders in code and are documented in
-  `simutrans/config/simuconf.tab`, but no pakset sets them yet.
+  `simutrans/config/simuconf.tab`; the pak128.Britain-Ex pakset sets only the dividend policy
+  bounds.
 
 
 ## Waiting time limits and stop facilities

@@ -939,6 +939,18 @@ overdraft_percent_above_base_rate = 2
 # operating transport companies needed before the appetite changes from 100.
 # "statutory_dividend_cap_percent" and "statutory_dividend_cap_end_year" set
 # an optional maximum annual dividend on issued capital; zero disables it.
+# "minimum_dividend_payout_percent" is the lowest payout target that a company
+# may set. The payout target is a percentage of the weighted required yield on
+# outside capital, that is, the capital-weighted average of the required yields
+# fixed at each issue, so a target of zero would let a company raise outside
+# capital without paying for it. For a company earning its required yield, the
+# payout target equals the dividend payout ratio. The default of 35 per cent is
+# below the long-run average UK dividend payout ratio of about 45-50 per cent,
+# which leaves room for a retention policy while requiring a dividend.
+# "maximum_dividend_reserve_floor_months" is the highest reserve floor that a
+# company may set. The reserve floor is a number of months of monthly loan
+# interest kept as cash before a dividend, so a high floor can suppress
+# dividends. The default of 15 months is above the 12-month Growth preset.
 #share_list_prior[0] = 1750,14
 #share_list_prior[1] = 1900,25
 #share_list_prior[2] = 2000,4
@@ -956,6 +968,8 @@ overdraft_percent_above_base_rate = 2
 #market_appetite_min_companies = 3
 #statutory_dividend_cap_percent = 0
 #statutory_dividend_cap_end_year = 0
+#minimum_dividend_payout_percent = 35
+#maximum_dividend_reserve_floor_months = 15
 
 # Insolvency settings
 #

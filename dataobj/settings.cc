@@ -500,6 +500,11 @@ settings_t::settings_t() :
 	market_appetite_min_companies = 3;
 	statutory_dividend_cap_percent = 0;
 	statutory_dividend_cap_end_year = 0;
+	// The minimum payout target keeps the policy from targeting no dividend.
+	// It sits below the long-run average UK dividend payout ratio so that a
+	// company can still choose a retention policy.
+	minimum_dividend_payout_percent = 35;
+	maximum_dividend_reserve_floor_months = 15;
 
 	// Round-trip efficiencies used to derive the electricity-based running cost of
 	// battery and fuel-cell traction (see config/fuel.tab).
@@ -2199,6 +2204,23 @@ void settings_t::rdwr(loadsave_t *file)
 			// defaults; an older savegame has no persisted values to override.
 		}
 
+		if (file->is_version_ex_atleast(15, 36))
+		{
+			file->rdwr_byte(minimum_dividend_payout_percent);
+			file->rdwr_byte(maximum_dividend_reserve_floor_months);
+			if (file->is_loading())
+			{
+				if (minimum_dividend_payout_percent > 150)
+				{
+					minimum_dividend_payout_percent = 150;
+				}
+				if (maximum_dividend_reserve_floor_months > 24)
+				{
+					maximum_dividend_reserve_floor_months = 24;
+				}
+			}
+		}
+
 		if (file->is_version_ex_atleast(15, 20))
 		{
 			file->rdwr_byte(citycar_fill_mode);
@@ -3301,6 +3323,10 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	market_appetite_min_companies = (uint8)contents.get_int("market_appetite_min_companies", market_appetite_min_companies);
 	statutory_dividend_cap_percent = (sint16)contents.get_int("statutory_dividend_cap_percent", statutory_dividend_cap_percent);
 	statutory_dividend_cap_end_year = (sint16)contents.get_int("statutory_dividend_cap_end_year", statutory_dividend_cap_end_year);
+	minimum_dividend_payout_percent = (uint8)clamp<sint32>(
+		contents.get_int("minimum_dividend_payout_percent", minimum_dividend_payout_percent), 0, 150);
+	maximum_dividend_reserve_floor_months = (uint8)clamp<sint32>(
+		contents.get_int("maximum_dividend_reserve_floor_months", maximum_dividend_reserve_floor_months), 0, 24);
 
 	// Reversing settings
 	// @author: jamespetts
