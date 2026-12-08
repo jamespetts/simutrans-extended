@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); prices window Recent and All time spans before the game start (2026-12-08 working tree)
 ---
 # Fuel UI exposure
 
@@ -151,8 +151,10 @@ consumption and regenerative braking.
   Waytype when its price and duty are zero throughout the displayed span. The **Select all**
   button applies to visible series only. Changing the Waytype or the Recent/All time period
   re-evaluates visibility and preserves a manually hidden series while it remains available.
-- The **Recent/All time** filter uses the displayed span, so a fuel that had a price or duty
-  only in older years remains available in the All time view.
+- The **Recent/All time** filter uses the years that the view displays. Recent covers the
+  `YEARS_DISPLAYED` years ending with the current year; All time covers the fuel section from its
+  earliest defined year to the current year. A fuel that had a price or duty only in earlier years
+  therefore appears in either view that includes those years.
 - A game with no Fuel Duty history shows **No fuel duty history is available for this game.**
   and no Waytype buttons. This covers both a pakset with no duty series and a save written
   before Extended save revision 31.

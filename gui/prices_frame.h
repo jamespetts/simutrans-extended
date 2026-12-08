@@ -58,7 +58,7 @@ private:
 		const char* name;         // translation key (static literal or name_buf)
 		char name_buf[64];        // storage for composed names (staff types)
 		char desc_key[48];        // storage for the staff-type description translation key
-		uint8 color_idx;
+		PIXVAL color;
 		gui_chart_t* chart;
 		uint32 curve_id;
 		uint32 ghost_curve_id;    // fuel section: pale curve for the net fuel price alone
@@ -78,6 +78,7 @@ private:
 		bool present;
 		uint8 first_series;
 		uint8 series_count;
+		sint32 first_year;        // earliest year defined by any series in this section, or 0
 		int curve_type;
 		int precision;
 		gui_aligned_container_t page;         // table tab page: head + scrolled grid
@@ -101,6 +102,7 @@ private:
 			present(false),
 			first_series(0),
 			series_count(0),
+			first_year(0),
 			curve_type(gui_chart_t::STANDARD),
 			precision(0),
 			scrolly(&cont, false, true),
@@ -125,8 +127,6 @@ private:
 		gui_table_cell_buf_t* value;  // current value cell
 		gui_table_cell_buf_t* duty;   // fuel rows: the duty included in value; otherwise NULL
 	};
-
-	static const uint8 series_colors[10];
 
 	vector_tpl<series_t> series;
 	section_t sections[MAX_KINDS];
@@ -203,9 +203,16 @@ private:
 	sint64 effective_fuel_duty(sint32 monthyear, uint8 engine_type, uint8 waytype) const;
 
 	// Number of years between two displayed rows: 1 for the recent view, or a
-	// larger step that decimates the whole-game span down to ~YEARS_DISPLAYED
+	// larger step that decimates the section's whole span down to ~YEARS_DISPLAYED
 	// points for the all-time view.
-	sint32 year_step() const;
+	sint32 year_step(const section_t& s) const;
+
+	// Year shown in row j: the recent view counts back from the current year; the
+	// all-time view stops at the section's earliest defined year.
+	sint32 display_row_year(const section_t& s, uint8 j) const;
+
+	// First year defined by a series, or 0 when the pakset defines none.
+	sint32 series_first_year(const series_t& s) const;
 
 	// Snap the window to the active view's content (tall narrow tables of varying
 	// width, short wide graphs); called on tab switches and once on the first draw.

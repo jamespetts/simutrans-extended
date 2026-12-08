@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree); prices window Recent and All time spans before the game start (2026-12-08 working tree)
 ---
 # GUI
 
@@ -882,7 +882,7 @@ The labels are the `simuconf.tab` key names.
 
 ## Prices and rates window
 
-`prices_frame_t` (gui/prices_frame.*) shows the recorded history of price indices, interest and
+`prices_frame_t` (gui/prices_frame.*) shows the history of price indices, interest and
 tax rates, fuel costs, fuel duty and staff wages. Two top-level tabs, **Tables** and **Graphs**, each have
 one sub-tab per group of series: Price indices, Interest and tax rates, Fuel prices and Staff
 wages. A group with no defined series has no sub-tab. The active sub-tab is shared between the
@@ -963,8 +963,11 @@ The Graphs tab shows the same series as chart curves; its toggle buttons call
 `gui_chart_t::show_curve` and `gui_chart_t::hide_curve` through
 `prices_frame_t::action_triggered`. Table and graph visibility are independent. The chart
 drawing itself is described under [Charts](#charts). The Recent and All time buttons select the
-most recent `YEARS_DISPLAYED` years or the whole history since the game start, sampled to about
-`YEARS_DISPLAYED` points.
+`YEARS_DISPLAYED` years ending with the current year, or the whole history from the section's
+earliest defined year sampled to about `YEARS_DISPLAYED` points. Both views take their values from
+the pakset's price, fuel and staff series; where a series starts after the first displayed year,
+its earliest value applies. The price indices are percentages of the game's first year in both
+views.
 
 ## Financing window
 

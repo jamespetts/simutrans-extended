@@ -1251,6 +1251,11 @@ public:
 	static bool is_price_type_defined(uint8 pt) { return pt < MAX_PRICE_TYPE && prices[pt].get_count() > 0; }
 	static bool is_fuel_cost_defined(uint8 engine_type) { return engine_type < vehicle_desc_t::MAX_TRACTION_TYPE && fuel[engine_type].get_count() > 0; }
 
+	// First year of a series, or 0 when the pakset defines no series.
+	static sint32 get_price_first_year(uint8 pt) { return pt < MAX_PRICE_TYPE && prices[pt].get_count() > 0 ? (sint32)(prices[pt][0].year / 12) : 0; }
+	static sint32 get_fuel_first_year(uint8 engine_type) { return engine_type < vehicle_desc_t::MAX_TRACTION_TYPE && fuel[engine_type].get_count() > 0 ? (sint32)(fuel[engine_type][0].year / 12) : 0; }
+	static sint32 get_staff_first_year(uint8 staff_type) { const staff_cost_map& series = salaries.get(staff_type); return series.get_count() > 0 ? (sint32)(series[0].year / 12) : 0; }
+
 	// The declared mass density of an engine type's fuel, in grammes per litre.
 	// Zero means the pakset declares none.
 	static uint32 get_fuel_density(uint8 engine_type) { return engine_type < vehicle_desc_t::MAX_TRACTION_TYPE ? fuel_density[engine_type] : 0; }

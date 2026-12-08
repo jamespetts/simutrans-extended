@@ -3,7 +3,7 @@
 <h1><strong>Prices and Rates</strong></h1>
 
 <p>
-<strong>Prices and Rates</strong> shows how prices, interest rates, fuel costs, fuel duty and wages develop over the course of the game. The values are those defined by the pakset's price and fuel files as they are applied in the simulation.
+<strong>Prices and Rates</strong> shows how prices, interest rates, fuel costs, fuel duty and wages develop over the course of the game. The values are those defined by the pakset's price, fuel and staff files as they are applied in the simulation.
 </p>
 <p>
 Click the <em>Prices and rates</em> button in the <a href="finances.txt">Finances</a> window to open this window.
@@ -12,10 +12,10 @@ Click the <em>Prices and rates</em> button in the <a href="finances.txt">Finance
 When the <a href="new_world.txt">timeline</a> is disabled, prices, fuel costs and wages stay fixed, so the window shows a single table of current values in place of the history. No inflation is applied without the timeline, so values stay at their base level. Interest and tax rates are not shown in this view, because the rate series cannot be read without the timeline. Enabling the timeline shows those rates and the history of every value.
 </p>
 <p>
-With the timeline enabled, the <em>Tables</em> tab lists values for the last 26 game years, newest first: one row per year, one column per series. The <em>Graphs</em> tab shows the same data as charts; click the coloured buttons below each chart heading to show or hide individual curves. The selected series group stays active when you switch between the two tabs.
+With the timeline enabled, the <em>Tables</em> tab lists values for the 26 years ending with the current year, newest first: one row per year, one column per series. The rows continue back before the first year of the game; for those earlier years the table shows the earliest value that the pakset's series defines. The <em>Graphs</em> tab shows the same data as charts; click the coloured buttons below each chart heading to show or hide individual curves. The selected series group stays active when you switch between the two tabs.
 </p>
 <p>
-In the timeline-enabled view, <em>Recent</em> shows the last few years and <em>All time</em> shows the whole history since the game began: the years are then sampled every so many years (more widely the longer the game runs) so the number of rows stays roughly the same as the recent view. In the All time view, the price indices are indexed so the game's first year reads 100%.
+In the timeline-enabled view, <em>Recent</em> covers those 26 years and <em>All time</em> shows the whole history from the earliest year that the pakset defines for the group: the years are then sampled every so many years (more widely the longer the game runs) so the number of rows stays roughly the same as the recent view. In the All time view, the price indices still use the game's first year as 100%.
 </p>
 <p>
 <em>Price indices</em> show the inflation factor applied to each type of price, as a percentage of its value in the first year of the game (100% = unchanged). The types are: General, Passenger fares, Mail rates, Goods rates, Vehicle purchase, Vehicle maintenance, Buildings, Infrastructure, City land and Country land.

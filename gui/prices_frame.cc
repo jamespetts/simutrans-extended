@@ -18,20 +18,14 @@
 #include "../utils/simstring.h"
 
 
-// Distinct fixed colours cycled over the series of each chart.
-const uint8 prices_frame_t::series_colors[10] =
+// The line colour palette holds MAX_LINE_COLOR_PALETTE distinct colours. Stepping
+// through it 17 entries at a time (17 shares no factor with the palette size)
+// makes consecutive series take colours from different parts of the palette, and
+// uses every palette colour before any colour repeats.
+static PIXVAL series_color(uint16 index)
 {
-	COL_DARK_RED,
-	COL_DODGER_BLUE,
-	COL_DARK_GREEN,
-	COL_ORANGE,
-	COL_PURPLE,
-	COL_DARK_TURQUOISE,
-	COL_BROWN,
-	COL_MAGENTA,
-	COL_DARK_YELLOW,
-	COL_DARK_SLATEBLUE
-};
+	return line_color_idx_to_rgb((uint8)((index * 17) % MAX_LINE_COLOR_PALETTE));
+}
 
 
 static const char* const section_title[4] =
@@ -136,12 +130,12 @@ prices_frame_t::prices_frame_t() :
 	sub_tabs_table.add_listener(this);
 	sub_tabs_charts.add_listener(this);
 
-	// Period selector: the most recent years, or the whole history since the game
-	// start (mutually exclusive, like a radio pair).
+	// Period selector: the most recent years, or the whole history available in
+	// the pakset series (mutually exclusive, like a radio pair).
 	bt_recent.init(button_t::roundbox_state, "Recent");
 	bt_all_time.init(button_t::roundbox_state, "All time");
 	bt_recent.set_tooltip("Show only the most recent years.");
-	bt_all_time.set_tooltip("Show the whole history since the game began, sampled every few years.");
+	bt_all_time.set_tooltip("Show the whole history, sampled every few years.");
 	bt_recent.add_listener(this);
 	bt_all_time.add_listener(this);
 	bt_recent.pressed = true;
@@ -243,13 +237,11 @@ sint64 prices_frame_t::effective_fuel_duty(sint32 monthyear, uint8 engine_type, 
 
 bool prices_frame_t::fuel_series_in_use(uint8 engine_type, uint8 waytype) const
 {
-	const sint32 current_year = welt->get_timeline_year_month() / 12;
 	const sint32 current_monthyear = welt->get_timeline_year_month();
 	const sint32 start_year = welt->get_settings().get_starting_year();
 	const sint32 start_monthyear = (sint32)start_year * 12 + (sint32)welt->get_settings().get_starting_month();
-	const sint32 step = year_step();
 	for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
-		const sint32 row_year = max(start_year, current_year - (sint32)j * step);
+		const sint32 row_year = display_row_year(sections[sk_fuel], j);
 		const sint32 monthyear = (j == 0) ? current_monthyear : (row_year == start_year ? start_monthyear : row_year * 12 + 11);
 		if (effective_fuel_cost(monthyear, engine_type) != 0
 			|| effective_fuel_duty(monthyear, engine_type, waytype) != 0) {
@@ -314,18 +306,60 @@ void prices_frame_t::build_fuel_waytype_buttons(gui_aligned_container_t* row, ve
 }
 
 
-sint32 prices_frame_t::year_step() const
+sint32 prices_frame_t::year_step(const section_t& s) const
 {
 	if (!bt_all_time.pressed) {
 		return 1;
 	}
-	// Whole history: decimate the span from the game start to now so that about
-	// YEARS_DISPLAYED points are shown (rows are current_year, current_year-step,
-	// ...; the tail is clipped to the start year by the caller).
+	// Whole history: decimate the span from the section's earliest defined year to
+	// the current year so that about YEARS_DISPLAYED points are shown.
 	const sint32 current_year = welt->get_timeline_year_month() / 12;
-	const sint32 start_year = welt->get_settings().get_starting_year();
-	const sint32 span = max(0, current_year - start_year);
+	const sint32 first_year = s.first_year > 0
+		? min(s.first_year, current_year)
+		: welt->get_settings().get_starting_year();
+	const sint32 span = max(0, current_year - first_year);
 	return max(1, (span + YEARS_DISPLAYED - 2) / (YEARS_DISPLAYED - 1));
+}
+
+
+sint32 prices_frame_t::display_row_year(const section_t& s, uint8 j) const
+{
+	const sint32 current_year = welt->get_timeline_year_month() / 12;
+	const sint32 row_year = current_year - (sint32)j * year_step(s);
+	if (!bt_all_time.pressed) {
+		return row_year;
+	}
+	const sint32 first_year = s.first_year > 0
+		? min(s.first_year, current_year)
+		: welt->get_settings().get_starting_year();
+	return max(first_year, row_year);
+}
+
+
+sint32 prices_frame_t::series_first_year(const series_t& s) const
+{
+	switch (s.kind) {
+		case sk_index:
+			return karte_t::get_price_first_year(s.id);
+		case sk_rate:
+			if (s.id == rate_tax) {
+				return karte_t::get_price_first_year(price_type::corporation_tax);
+			}
+			if (s.id == rate_required_yield) {
+				return karte_t::get_price_first_year(price_type::required_yield);
+			}
+			return karte_t::get_price_first_year(price_type::base_rate);
+		case sk_fuel:
+			if ((s.id == vehicle_desc_t::battery || s.id == vehicle_desc_t::fuel_cell)
+				&& !karte_t::is_fuel_cost_defined(s.id)) {
+				return karte_t::get_fuel_first_year(vehicle_desc_t::electric);
+			}
+			return karte_t::get_fuel_first_year(s.id);
+		case sk_staff:
+			return karte_t::get_staff_first_year(s.id);
+		default:
+			return 0;
+	}
 }
 
 
@@ -405,7 +439,7 @@ void prices_frame_t::build_series()
 			s.kind = sk_index;
 			s.id = pt;
 			s.name = index_series_display_key(pt);
-			s.color_idx = series_colors[col++ % 10];
+			s.color = series_color(col++);
 		}
 	}
 
@@ -415,7 +449,7 @@ void prices_frame_t::build_series()
 			s.kind = sk_rate;
 			s.id = r;
 			s.name = rate_row_name[r];
-			s.color_idx = rate_row_color[r];
+			s.color = color_idx_to_rgb(rate_row_color[r]);
 		}
 	}
 	if (karte_t::is_price_type_defined(price_type::corporation_tax)) {
@@ -423,14 +457,14 @@ void prices_frame_t::build_series()
 		s.kind = sk_rate;
 		s.id = rate_tax;
 		s.name = rate_row_name[rate_tax];
-		s.color_idx = rate_row_color[rate_tax];
+		s.color = color_idx_to_rgb(rate_row_color[rate_tax]);
 	}
 	if (karte_t::is_price_type_defined(price_type::required_yield)) {
 		series_t& s = series[k++];
 		s.kind = sk_rate;
 		s.id = rate_required_yield;
 		s.name = rate_row_name[rate_required_yield];
-		s.color_idx = rate_row_color[rate_required_yield];
+		s.color = color_idx_to_rgb(rate_row_color[rate_required_yield]);
 	}
 
 	{
@@ -443,7 +477,7 @@ void prices_frame_t::build_series()
 			s.kind = sk_fuel;
 			s.id = et;
 			s.name = vehicle_desc_t::get_engine_type_string(et);
-			s.color_idx = series_colors[col++ % 10];
+			s.color = series_color(col++);
 		}
 	}
 
@@ -462,7 +496,7 @@ void prices_frame_t::build_series()
 			snprintf(s.name_buf, sizeof(s.name_buf), "Staff type %i", (sint32)st);
 			s.name = s.name_buf;
 			karte_t::get_staff_type_description_key((uint8)st, s.desc_key, sizeof(s.desc_key));
-			s.color_idx = series_colors[col++ % 10];
+			s.color = series_color(col++);
 		}
 	}
 
@@ -485,6 +519,19 @@ void prices_frame_t::build_series()
 		s.available = true;
 		for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
 			s.cells[j] = NULL;
+		}
+	}
+
+	// Earliest year defined by any series in each section, used as the start of
+	// that section's All time span.
+	for (uint8 k = 0; k < MAX_KINDS; k++) {
+		section_t& sec = sections[k];
+		sec.first_year = 0;
+		for (uint8 c = 0; c < sec.series_count; c++) {
+			const sint32 first = series_first_year(series[sec.first_series + c]);
+			if (first > 0 && (sec.first_year == 0 || first < sec.first_year)) {
+				sec.first_year = first;
+			}
 		}
 	}
 }
@@ -777,7 +824,7 @@ void prices_frame_t::build_toggles(section_t& s, bool chart)
 		series_t& ser = series[s.first_series + c];
 		button_t* b = row->new_component<button_t>();
 		b->init(button_t::box_state_automatic | button_t::flexible, ser.name);
-		b->background_color = color_idx_to_rgb(ser.color_idx);
+		b->background_color = ser.color;
 		b->pressed = true;
 		b->add_listener(this);
 		if (ser.kind == sk_staff && karte_t::get_staff_type_description(ser.id) != NULL) {
@@ -839,9 +886,9 @@ void prices_frame_t::build_chart(section_t& s, uint8 kind)
 	for (uint8 c = 0; c < s.series_count; c++) {
 		series_t& ser = series[s.first_series + c];
 		ser.chart = &s.chart;
-		ser.curve_id = s.chart.add_curve(color_idx_to_rgb(ser.color_idx), ser.chart_values, ser.chart_stride, 0, YEARS_DISPLAYED, s.curve_type, true, false, s.precision);
+		ser.curve_id = s.chart.add_curve(ser.color, ser.chart_values, ser.chart_stride, 0, YEARS_DISPLAYED, s.curve_type, true, false, s.precision);
 		if (ser.kind == sk_fuel && ser.ghost_chart_values != NULL) {
-			const PIXVAL ghost_color = display_blend_colors(color_idx_to_rgb(ser.color_idx), color_idx_to_rgb(COL_WHITE), 60);
+			const PIXVAL ghost_color = display_blend_colors(ser.color, color_idx_to_rgb(COL_WHITE), 60);
 			ser.ghost_curve_id = s.chart.add_curve(ghost_color, ser.ghost_chart_values, ser.chart_stride, 0, YEARS_DISPLAYED, s.curve_type, true, false, s.precision, NULL, gui_chart_t::none);
 			s.chart.set_band(ser.curve_id, ser.ghost_curve_id);
 		}
@@ -862,7 +909,6 @@ void prices_frame_t::update_values()
 	const sint32 start_monthyear = (sint32)welt->get_settings().get_starting_year() * 12 + (sint32)welt->get_settings().get_starting_month();
 	const sint32 start_year = welt->get_settings().get_starting_year();
 	const sint16 overdraft_margin = welt->get_settings().get_overdraft_percent_above_base_rate();
-	const sint32 step = year_step();
 
 	for (uint8 k = 0; k < MAX_KINDS; k++) {
 		section_t& s = sections[k];
@@ -870,11 +916,12 @@ void prices_frame_t::update_values()
 			continue;
 		}
 
+		const sint32 step = year_step(s);
 		s.chart.set_seed(current_year);
 		s.chart.set_x_axis_span(step);
 
 		for (uint8 j = 0; j < YEARS_DISPLAYED; j++) {
-			s.year_cells[j]->buf().printf("%i", (sint32)max(start_year, current_year - (sint32)j * step));
+			s.year_cells[j]->buf().printf("%i", (sint32)display_row_year(s, j));
 			s.year_cells[j]->update();
 		}
 
@@ -927,7 +974,7 @@ void prices_frame_t::update_values()
 			// Historical rows are valued at their December; the row representing the
 			// game's first year is valued exactly at the start month so it reads 100%
 			// rather than drifting with the interpolation across that first year.
-			const sint32 row_year = max(start_year, current_year - (sint32)j * step);
+			const sint32 row_year = display_row_year(sections[s.kind], j);
 			const sint32 monthyear = (j == 0) ? current_monthyear : (row_year == start_year ? start_monthyear : row_year * 12 + 11);
 			sint64 value = 0;
 
