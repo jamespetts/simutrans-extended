@@ -72,7 +72,8 @@ namespace
 	 * in N/(m/s)^2. The active coefficient is selected by the fuel model, not
 	 * by testing which descriptor field is non-zero. A water vehicle without
 	 * the water_resistance key uses its air_resistance, which is the pre-key
-	 * behaviour.
+	 * behaviour. For a displacement hull the mass is the live mass of the
+	 * whole vessel, not just the hull object: see adverse_summary_t.
 	 */
 	float32e8_t active_drag_coefficient(const vehicle_desc_t &desc, sint32 mass_kg)
 	{
@@ -111,6 +112,20 @@ namespace
 				return desc.get_air_resistance();
 		}
 	}
+
+	/**
+	 * Whether the vehicle's active drag coefficient is the water_resistance
+	 * of a displacement hull scaled by the vessel's mass. Only such a hull
+	 * defers its contribution to cf_all until its vessel group closes; a
+	 * hull whose fuel reference mass is zero uses its stored coefficient
+	 * unscaled and is aggregated immediately like every other vehicle.
+	 */
+	bool scales_drag_with_displacement(const vehicle_desc_t &desc)
+	{
+		return desc.get_fuel_model() == vehicle_desc_t::fuel_model_displacement_hull
+			&& !desc.get_water_resistance().is_zero()
+			&& desc.get_fuel_ref_weight_kg() > 0;
+	}
 }
 
 void adverse_summary_t::add_vehicle(const vehicle_t &v)
@@ -141,7 +156,28 @@ void adverse_summary_t::add_vehicle(const vehicle_t &v)
 void adverse_summary_t::add_vehicle(const vehicle_desc_t &b, bool is_leading, sint32 mass_kg)
 {
 	const float32e8_t drag = active_drag_coefficient(b, mass_kg);
-	cf_all += drag;
+	if (scales_drag_with_displacement(b))
+	{
+		// A displacement hull displaces the water for the whole vessel, so
+		// its drag scales with the live mass of the hull plus the vehicles
+		// coupled behind it (its holds), up to the next hull. The group is
+		// complete only at the next hull or the end of the consist, so the
+		// contribution to cf_all is deferred. cf_lead and cf_trailing_sum
+		// keep the single-vehicle value, which no water aggregation reads:
+		// finalize uses cf_all whenever a vehicle declares water_resistance.
+		if (has_pending_hull)
+		{
+			close_pending_hull();
+		}
+		has_pending_hull = true;
+		pending_hull_water = b.get_water_resistance();
+		pending_hull_ref_kg = (sint32)b.get_fuel_ref_weight_kg();
+	}
+	else
+	{
+		cf_all += drag;
+	}
+	pending_group_mass += mass_kg;
 	has_water_resistance = has_water_resistance || !b.get_water_resistance().is_zero();
 	fr_numerator += b.get_rolling_resistance() * mass_kg;
 	mass_sum += mass_kg;
@@ -208,16 +244,32 @@ void adverse_summary_t::add_vehicle(const vehicle_desc_t &b, bool is_leading, si
 
 }
 
+void adverse_summary_t::close_pending_hull()
+{
+	if (!has_pending_hull)
+	{
+		return;
+	}
+	cf_all += pending_hull_water * pow(pending_group_mass / float32e8_t(pending_hull_ref_kg),
+		float32e8_t((uint32)2, (uint32)3));
+	has_pending_hull = false;
+	pending_group_mass = float32e8_t::zero;
+}
+
 void adverse_summary_t::finalize(waytype_t waytype)
 {
+	// The last hull group of the consist extends to the end of the consist.
+	close_pending_hull();
+
 	fr = mass_sum.is_zero() ? float32e8_t::zero : fr_numerator / mass_sum;
 
 	switch (waytype)
 	{
 		case water_wt:
-			// Every hull contributes in full. A pak without the water_resistance
-			// key keeps the pre-key behaviour: the leading hull's air resistance,
-			// load-invariant.
+			// Every hull contributes in full at its vessel's displacement: the
+			// hull plus the vehicles coupled behind it up to the next hull.
+			// A pak without the water_resistance key keeps the pre-key
+			// behaviour: the leading hull's air resistance, load-invariant.
 			cf = has_water_resistance ? cf_all : cf_lead;
 			break;
 
@@ -685,7 +737,10 @@ void potential_convoy_t::update_adverse_summary(adverse_summary_t &adverse)
 {
 	adverse.clear();
 	uint32 count = vehicles.get_count();
-	for (uint32 i = count; i-- > 0; )
+	// Vehicles must be added in consist order, front first, so that the
+	// displacement grouping in adverse_summary_t attributes each hull the
+	// mass of the vehicles coupled behind it.
+	for (uint32 i = 0; i < count; i++)
 	{
 		// A potential consist has no live vehicle mass. Use the descriptor's
 		// tare weight, which is also the mass the depot previews show.

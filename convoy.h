@@ -177,17 +177,37 @@ struct adverse_summary_t
 	bool has_default_lead;		// the first vehicle is the provisional lead
 	bool has_water_resistance;	// at least one vehicle carries the water_resistance key
 
+	// Displacement grouping of the vehicles added so far. A displacement hull
+	// displaces the water for the whole vessel, so its drag scales with the
+	// live mass of the hull plus the vehicles coupled behind it, up to the
+	// next hull. That mass is not complete while the group is open, so the
+	// hull's contribution to cf_all is deferred until close_pending_hull().
+	// The grouping is only meaningful when the vehicles are added in consist
+	// order, front first, as convoi_t::update_adverse_summary and
+	// potential_convoy_t::update_adverse_summary do.
+	bool has_pending_hull;		// a mass-scaled displacement hull group is open
+	float32e8_t pending_hull_water;	// stored water_resistance of the open group's hull
+	sint32 pending_hull_ref_kg;		// fuel reference mass of the open group's hull
+	float32e8_t pending_group_mass;	// sum of the masses attributed to the open group, kg
+
 	inline void clear()
 	{
 		cf = fr = br = 0;
 		fr_numerator = mass_sum = cf_lead = cf_trailing_sum = cf_all = 0;
 		lead_desc = NULL;
 		has_lead = has_default_lead = has_water_resistance = false;
+		has_pending_hull = false;
+		pending_hull_water = pending_group_mass = 0;
+		pending_hull_ref_kg = 0;
 		max_speed = KMH_SPEED_UNLIMITED;
 	}
 
 	void add_vehicle(const vehicle_t &v);
 	void add_vehicle(const vehicle_desc_t &b, bool is_leading, sint32 mass_kg);
+	// Add the open hull group's deferred drag to cf_all and close the group.
+	// Called by add_vehicle when the next hull starts and by finalize at the
+	// end of the consist. Does nothing when no group is open.
+	void close_pending_hull();
 	// Resolve the accumulators into cf and fr for the consist's waytype.
 	void finalize(waytype_t waytype);
 };

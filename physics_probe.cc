@@ -149,6 +149,12 @@ static const probe_section_t king_edward_sections[] = {
 static const probe_section_t tug_sections[] = {
 	{"DieselTug", 1}, {"TugBargeBulk", 2}
 };
+static const probe_section_t hold_ship_sections[] = {
+	{"BlackwallFrigateHull", 1}, {"BlackwallFrigateAddBulk", 1}
+};
+static const probe_section_t hold_steamship_sections[] = {
+	{"BTCLordWarden", 1}, {"BTCLordWardenAddMail", 1}
+};
 static const probe_section_t a320_sections[] = {
 	{"airbus-a320", 1}
 };
@@ -166,6 +172,8 @@ static const probe_case_t probe_cases[] = {
 	{"tram", "Merryweather tram", tram_sections, 1, 30, 50, true, false},
 	{"water-hull", "MV Balmoral displacement hull", hull_sections, 1, 20, 0, false, false},
 	{"water-tug", "Diesel tug + two barges", tug_sections, 2, 12, 0, false, false},
+	{"water-hold-ship", "Blackwall Frigate hull + bulk hold", hold_ship_sections, 2, 12, 0, false, false},
+	{"water-hold-ferry", "BTC Lord Warden + mail hold", hold_steamship_sections, 2, 25, 0, false, false},
 	{"water-hovercraft", "AP1-88 non-displacement hull", hovercraft_sections, 1, 90, 0, false, false},
 	{"water-comet", "PS Comet", comet_sections, 1, 15, 0, false, false},
 	{"water-seiner", "Seine netter, steam", seiner_sections, 1, 25, 0, false, false},
@@ -405,10 +413,41 @@ static double consist_drag_coefficient(const probe_vehicle_t *vehicles, int coun
 			// load-invariant behaviour (charge-method.md section 3.5.6).
 			return vehicles[0].air_resistance;
 		}
+		// Vessel grouping (charge-method.md section 3.5.2): a displacement hull
+		// with a reference mass pays its coefficient at the live mass of the hull
+		// plus the vehicles coupled behind it, up to the next hull. The vehicles
+		// array is in consist order, index 0 at the front, matching the order
+		// adverse_summary_t::add_vehicle receives them.
 		double sum = 0;
+		double pending_mass = 0;
+		double pending_water = 0;
+		double pending_ref = 0;
+		bool pending_open = false;
 		for (int i = 0; i < count; i++)
 		{
-			sum += active_coefficient(vehicles[i], vehicles[i].mass_kg);
+			const probe_vehicle_t &v = vehicles[i];
+			const bool scaled_hull = v.fuel_model == vehicle_desc_t::fuel_model_displacement_hull
+				&& v.water_resistance > 0 && v.ref_mass_kg > 0;
+			if (scaled_hull)
+			{
+				if (pending_open)
+				{
+					sum += pending_water * pow(pending_mass / pending_ref, 2.0 / 3.0);
+					pending_mass = 0;
+				}
+				pending_open = true;
+				pending_water = v.water_resistance;
+				pending_ref = (double)v.ref_mass_kg;
+			}
+			else
+			{
+				sum += active_coefficient(v, v.mass_kg);
+			}
+			pending_mass += v.mass_kg;
+		}
+		if (pending_open)
+		{
+			sum += pending_water * pow(pending_mass / pending_ref, 2.0 / 3.0);
 		}
 		return sum;
 	}
@@ -1380,7 +1419,10 @@ static void run_scenario(karte_t *welt, const probe_case_t &c, bool loaded,
 			const double ratio = model_speed / design_speed;
 			char check[64];
 			snprintf(check, sizeof(check), "design_speed/%s", pv.desc->get_name());
-			char note[320];
+			// 448: the compatibility-fallback sentence below is 270 characters and the
+			// numeric prefix can exceed 70; the MSVC debug CRT asserts when snprintf
+			// truncates, so the buffer must be wider than the longest message.
+			char note[448];
 			snprintf(note, sizeof(note),
 				"coded %.1f km/h, model max %.1f km/h, model/coded %.3f. %s",
 				(double)coded_kmh, model_speed * 3.6, ratio,
