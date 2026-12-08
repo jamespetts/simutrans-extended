@@ -197,6 +197,10 @@ void convoi_t::init(player_t *player)
 	deferred_message = defer_none;
 	deferred_message_pos = koord3d::invalid;
 	go_on_ticks = WAIT_INFINITE;
+	// No stop has been reached yet. convoi_t::check_departure() and the
+	// storage-visit timer in convoi_t::start() read this member, so it must
+	// not start as garbage.
+	arrival_time = WAIT_INFINITE;
 
 	requested_change_lane = false;
 
