@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 7655609c9; ex-15 path-explorer rows @ 6447a1d2e (2026-11-07); ex-15 comfort wait read @ c1e914343 plus working tree (2026-11-09); ex-15 reservation-index changes @ 23271d64e and working-tree route-unreserve removal (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25); ex-15 path-explorer limit snapshot plus working tree (2026-12-02)
+verified: master @ 7655609c9; ex-15 path-explorer rows @ 6447a1d2e (2026-11-07); ex-15 comfort wait read @ c1e914343 plus working tree (2026-11-09); ex-15 reservation-index changes @ 23271d64e and working-tree route-unreserve removal (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25); ex-15 path-explorer limit snapshot plus working tree (2026-12-02); ex-15 sum_weight atomic plus working tree (2026-12-08)
 ---
 # Threading
 
@@ -278,9 +278,14 @@ The mechanism making this safe has three parts:
    tools), and the path explorer cannot read a deleted schedule or a convoy-list entry that
    the destruction removes. The `convoi_t(player_t*)` constructor calls
    `await_convoy_threads()` first.
-   `convoi_t::state`, `obj_t::flags`, `grund_t::flags`, `vehicle_base_t::disp_lane` and
-   `karte_t::path_explorer_working` are `std::atomic` because they are legitimately read by
-   workers while written by the main thread (single-writer each).
+   `convoi_t::state`, `obj_t::flags`, `grund_t::flags`, `vehicle_base_t::disp_lane`,
+   `vehicle_t::sum_weight` and `karte_t::path_explorer_working` are `std::atomic` because they
+   are legitimately read by workers while written by the main thread (single-writer each).
+   Convoy workers read `vehicle_t::sum_weight` through `convoi_t::update_weight_summary()` during
+   route finding. The main thread's `convoi_t::sync_step()` runs in the same window and charges the
+   [standing auxiliary](ex-15/standing-auxiliary.md): `vehicle_t::charge_standing_aux()` passes the
+   charge to `vehicle_t::add_fuel_remainder()`, which calls `vehicle_t::burn_fuel_mass()` to reduce
+   `vehicle_t::sum_weight`.
 
 What is NOT covered by this: value-level staleness of advisory reads is accepted (route finding may
 use a just-hopped vehicle's stale tile position); reservation-dependent *choose-signal* searches

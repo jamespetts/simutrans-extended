@@ -412,8 +412,13 @@ private:
 	 * For the more physical acceleration model friction is introduced
 	 * frictionforce = gamma*speed*weight
 	 * since the total weight is needed a lot of times, we save it
+	 *
+	 * Atomic: the worker threads that run convoi_t::threaded_step() read this
+	 * through convoi_t::update_weight_summary() during route finding, while
+	 * convoi_t::sync_step() on the main thread deducts the time-based fuel
+	 * charge and so reduces sum_weight.
 	 */
-	uint32 sum_weight;
+	std::atomic<uint32> sum_weight;
 
 	grund_t* hop_check() OVERRIDE;
 
