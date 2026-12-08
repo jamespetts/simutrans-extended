@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation)
+verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree)
 ---
 # ex-15 range stops and replenishment
 
@@ -89,6 +89,8 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - A depot is a replenishment point. A maintenance or overhaul visit lasts at
   least the limiting replenishment time; a storage visit restores the counters on
   departure; a conditional depot entry taken for range is a maintenance visit.
+  An ordinary scheduled depot entry also restores the counters when the next leg
+  exceeds the remaining range; it has no separate dwell.
 
 ### Facilities and failure
 
@@ -225,6 +227,16 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - That guard is not the automatic range-stop system. It does not read
   `km_since_last_replenish`, does not use the Expanded Sequence, and compares the
   full descriptor range with distance.
+- `convoi_t::go_to_depot()` tests depot reachability against
+  `convoi_t::get_min_remaining_range()`, using `convoi_t::has_limited_range()` to
+  distinguish an unlimited Convoy from one whose remaining range is zero. A
+  Consist whose range is exhausted cannot drive to a depot, so the function
+  reports failure and `convoi_t::emergency_go_to_depot()` teleports it. When the
+  current schedule entry is already a depot carrying the requested visit flag,
+  the function keeps that entry instead of inserting a duplicate.
+- `player_t::report_vehicle_problem()` derives the destination of an
+  `OUT_OF_RANGE` message from the schedule's current visit and compares its
+  distance with `convoi_t::get_min_remaining_range()`.
 - `vehicle_t::step_km()` increments `km_since_last_replenish[mode]` for the active mode
   when the mode is consumable, and `vehicle_t::get_km_since_last_replenish()` exposes
   the total over the modes with a range limit. `convoi_t::get_min_remaining_range()`
@@ -312,6 +324,12 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   unchanged and emits a `message_t::warnings` message naming the remaining range.
   Loading a save sets `convoi_t::arrival_time` to the load time, so a storage
   timer restarts after a reload; this delays rather than shortens the wait.
+- An ordinary scheduled depot entry has neither `store` nor
+  `maintain_or_overhaul`. `convoi_t::enter_depot()` calls
+  `convoi_t::complete_replenishment()` for such a visit when
+  `convoi_t::needs_replenishment_here()` is true. This is the runtime
+  counterpart of `schedule_t::is_replenishment_point()` counting every depot
+  entry, and it has no separate dwell.
 - A vehicle moved to the Depot Vehicle Pool without a maintenance job records
   its replenishment completion in `vehicle_t::depot_release_time`.
   `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()`

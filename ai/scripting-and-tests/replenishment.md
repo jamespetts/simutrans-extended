@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree, 2026-12-02 (conditional depot entries as replenishment points; schedule guard acceptance)
+verified: ex-15 @ b88836780b plus working tree, 2026-12-02 (conditional depot entries as replenishment points; schedule guard acceptance); plain scheduled depot visit coverage gap (2026-12-07 working tree)
 ---
 # Replenishment scripting and tests
 
@@ -99,9 +99,10 @@ window closes when the case ends; a POSIX `kill` alone does not close it.
 
 The fixture does not cover mixed-range consists, per-mode counters, the
 electrified-way recharge of battery and fuel cell modes, facility failure,
-out-of-range recovery, depot replenishment timing, the conditional depot
-replenishment decision, replacement on replenishment, save/reload or two-process
-determinism. Depot storage replenishment timing and the conditional depot
+out-of-range recovery, a plain scheduled depot visit, depot replenishment
+timing, the conditional depot replenishment decision, replacement on
+replenishment, save/reload or two-process determinism. Depot storage
+replenishment timing, the plain scheduled depot visit and the conditional depot
 replenishment decision are implemented but have no runtime case; replacement on
 replenishment has no trigger code yet.
 The remaining implementation work is listed in

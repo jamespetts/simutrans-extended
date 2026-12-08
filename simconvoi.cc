@@ -1678,12 +1678,14 @@ bool convoi_t::prepare_for_routing()
 			int count = 0;
 			const uint8 original_index = schedule->get_current_stop();
 			const grund_t* gr = welt->lookup(ziel);
-			const depot_t* depot = gr ? gr->get_depot() : NULL;
-			while (count < schedule->get_count() && !haltestelle_t::get_halt(ziel, owner).is_bound() && !depot)
+			bool is_depot = gr ? gr->get_depot() != NULL : false;
+			while (count < schedule->get_count() && !haltestelle_t::get_halt(ziel, owner).is_bound() && !is_depot)
 			{
 				// The next stop is a waypoint - advance
 				reverse_schedule ? schedule->advance_reverse() : schedule->advance();
 				ziel = schedule->get_current_entry().pos;
+				const grund_t* next_gr = welt->lookup(ziel);
+				is_depot = next_gr ? next_gr->get_depot() != NULL : false;
 				count++;
 			}
 			uint16 distance;
@@ -3540,6 +3542,17 @@ void convoi_t::enter_depot(depot_t *dep, uint16 flags)
 			// A conditionally skipped depot entry is only visited when maintenance is needed.
 			flags |= schedule_entry_t::maintain_or_overhaul;
 		}
+	}
+
+	// A depot entry is a replenishment point. A maintenance or overhaul visit
+	// restores range in vehicle_t::maintain() or vehicle_t::overhaul(); a
+	// storage visit restores it on departure in convoi_t::start(). A plain
+	// scheduled depot visit has neither path, so restore the range here when
+	// the next leg needs it.
+	if (!(flags & (schedule_entry_t::store | schedule_entry_t::maintain_or_overhaul))
+		&& needs_replenishment_here())
+	{
+		complete_replenishment();
 	}
 
 	if (flags & schedule_entry_t::store)
@@ -9034,8 +9047,15 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 
 	const koord3d forced_pos = forced_depot != NULL ? *forced_depot : koord3d::invalid;
 
-	const uint32 range = (uint32)get_min_range();
-	const uint32 distance_to_last_stop_km = ((front()->get_last_stop_pos() != koord3d::invalid && (!welt->lookup(front()->get_pos()) || !welt->lookup(front()->get_pos())->get_depot()) ? shortest_distance(front()->get_last_stop_pos().get_2d(), front()->get_pos().get_2d()) : 0) * welt->get_settings().get_meters_per_tile()) / 1000u;
+	// Reachability uses the remaining range, not the full descriptor range: a
+	// convoy whose ranged vehicles have exhausted their range cannot move to a
+	// depot even if the depot lies within the full range. has_limited_range()
+	// distinguishes that state from an unlimited convoy, whose remaining range
+	// is also reported as zero. The comparison is in metres so that a depot
+	// less than one kilometre away is not treated as reachable with no range.
+	const bool range_limited = has_limited_range();
+	const uint64 range_metres = range_limited ? (uint64)get_min_remaining_range() * 1000 : UINT64_MAX_VALUE;
+	const uint64 metres_per_tile = (uint64)welt->get_settings().get_meters_per_tile();
 	bool home_depot_valid = false;
 	if (use_home_depot) {
 		// Check for a valid home depot.  It is quite easy to get savegames with
@@ -9048,7 +9068,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 				home_depot_valid = test_depot->is_suitable_for(get_vehicle(0), traction_types);
 			}
 		}
-		if(range == 0 || ((shortest_distance(get_pos().get_2d(), get_home_depot().get_2d()) * (uint32)welt->get_settings().get_meters_per_tile()) / 1000) + distance_to_last_stop_km > range)
+		if ((uint64)shortest_distance(get_pos().get_2d(), get_home_depot().get_2d()) * metres_per_tile > range_metres)
 		{
 			home_depot_valid = false;
 		}
@@ -9070,6 +9090,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 	route_t route;
 	bool home_depot_found = false;
 	bool other_depot_found = false;
+	bool target_is_current_entry = false;
 
 	if (forced_pos != koord3d::invalid)
 	{
@@ -9101,15 +9122,18 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 	{
 		const uint8 schedule_count = schedule->get_count();
 		uint8 pos = schedule->get_current_stop();
-		for (uint8 step = 1; step < schedule_count; step++)
+		for (uint8 step = 0; step < schedule_count; step++)
 		{
-			if (reverse_schedule)
+			if (step > 0)
 			{
-				pos = (pos + schedule_count - 1) % schedule_count;
-			}
-			else
-			{
-				pos = (pos + 1) % schedule_count;
+				if (reverse_schedule)
+				{
+					pos = (pos + schedule_count - 1) % schedule_count;
+				}
+				else
+				{
+					pos = (pos + 1) % schedule_count;
+				}
 			}
 			const grund_t *gr = welt->lookup(schedule->entries[pos].pos);
 			if (!gr)
@@ -9121,7 +9145,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			{
 				continue;
 			}
-			if (range != 0 && ((shortest_distance(get_pos().get_2d(), schedule->entries[pos].pos.get_2d()) * (uint32)welt->get_settings().get_meters_per_tile()) / 1000) + distance_to_last_stop_km > range)
+			if ((uint64)shortest_distance(get_pos().get_2d(), schedule->entries[pos].pos.get_2d()) * metres_per_tile > range_metres)
 			{
 				continue;
 			}
@@ -9130,6 +9154,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			{
 				depot_pos = schedule->entries[pos].pos;
 				other_depot_found = true;
+				target_is_current_entry = pos == schedule->get_current_stop();
 				break;
 			}
 		}
@@ -9162,7 +9187,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			route.find_route(welt, get_vehicle(0)->get_pos(), &finder, speed_to_kmh(get_min_top_speed()), ribi_t::all, get_highest_axle_load(), get_tile_length(), get_weight_summary().weight / 1000, 0x7FFFFFFF, has_tall_vehicles());
 			if (!route.empty()) {
 				depot_pos = route.at(route.get_count() - 1);
-				if(range == 0 || ((shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * (uint32)welt->get_settings().get_meters_per_tile()) / 1000) + distance_to_last_stop_km <= range)
+				if ((uint64)shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * metres_per_tile <= range_metres)
 				{
 					other_depot_found = true;
 				}
@@ -9180,7 +9205,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		if(!route.empty())
 		{
 			depot_pos = route.at(route.get_count() - 1);
-			if(range == 0 || ((shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * (uint32)welt->get_settings().get_meters_per_tile()) / 1000) + distance_to_last_stop_km <= range)
+			if ((uint64)shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * metres_per_tile <= range_metres)
 			{
 				home_depot_found = true;
 			}
@@ -9215,34 +9240,77 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		}
 		else
 		{
-			schedule_t* sch = schedule->copy();
-			uint16 flags = schedule_entry_t::delete_entry;
-			if(maintain)
+			const uint16 visit_flag = maintain
+				? (uint16)schedule_entry_t::maintain_or_overhaul
+				: (uint16)schedule_entry_t::store;
+			// A depot entry that is already the current entry and already
+			// carries the requested visit flag is the target. Inserting another
+			// entry would duplicate it; this happens when a Consist that is out
+			// of range or has no route is sent to the depot again on a later
+			// step while it is still heading for the entry inserted before.
+			const bool current_entry_is_target = target_is_current_entry
+				&& (schedule->get_current_entry().minimum_loading & visit_flag) != 0;
+			if (current_entry_is_target)
 			{
-				flags |= schedule_entry_t::maintain_or_overhaul;
+				const int current_state = get_state();
+				if (current_state == convoi_t::OUT_OF_RANGE
+					|| current_state == convoi_t::NO_ROUTE
+					|| current_state == convoi_t::NO_ROUTE_TOO_COMPLEX)
+				{
+					// Resume routing to the entry instead of remaining in the
+					// state whose recovery branch diverts to a depot every step.
+					set_state((uint16)convoi_t::ROUTING_1);
+					no_route_retry_count = 0;
+				}
+				transport_success = true;
 			}
 			else
 			{
-				// Being sent to the depot other than as a routine schedule call
-				// and other than for maintenance means that we need to store this
-				// in the depot.
-				flags |= schedule_entry_t::store;
+				schedule_t* sch = schedule->copy();
+				const uint16 flags = (uint16)(schedule_entry_t::delete_entry | visit_flag);
+				const int previous_state = get_state();
+				// The depot visit flags are stored in minimum_loading so that
+				// the inserted entry deletes itself and performs the requested
+				// visit on arrival.
+				if (!sch->insert(welt->lookup(depot_pos), flags))
+				{
+					// A failed insertion must not replace the existing schedule:
+					// advance_reverse() and set_schedule() below would install a
+					// copy without the depot and with a moved cursor.
+					delete sch;
+					transport_success = false;
+				}
+				else
+				{
+					// Insert will move the pointer past the inserted item; move back to it
+					sch->advance_reverse();
+					const bool schedule_setting_succeeded = set_schedule(sch);
+					if (schedule_setting_succeeded)
+					{
+						no_route_retry_count = 0;
+						if (previous_state != convoi_t::INITIAL
+							&& previous_state != convoi_t::EDIT_SCHEDULE
+							&& previous_state != convoi_t::OUT_OF_RANGE
+							&& previous_state != convoi_t::NO_ROUTE
+							&& previous_state != convoi_t::NO_ROUTE_TOO_COMPLEX
+							&& get_state() == convoi_t::EDIT_SCHEDULE)
+						{
+							// set_schedule() stops a running Convoy to edit its
+							// schedule. Sending a Convoy to a depot is not an edit:
+							// restore the state so that it runs to the new depot
+							// entry. A Consist that is out of range or has no route
+							// stays in EDIT_SCHEDULE so that the next step routes to
+							// the depot instead of diverting again on every step.
+							set_state((uint16)previous_state);
+						}
+					}
+					else
+					{
+						delete sch;
+					}
+					transport_success = schedule_setting_succeeded;
+				}
 			}
-			bool schedule_insertion_succeeded = sch->insert(welt->lookup(depot_pos), flags); // Set minimum loading to schedule_entry_t::delete_entry as a flag to signal that this entry should be deleted on arriving at the depot.
-			// Insert will move the pointer past the inserted item; move back to it
-			sch->advance_reverse();
-			// We still have to call set_schedule
-			const int previous_state = get_state();
-			bool schedule_setting_succeeded = set_schedule(sch);
-			if (schedule_setting_succeeded && previous_state != convoi_t::INITIAL
-				&& previous_state != convoi_t::EDIT_SCHEDULE && get_state() == convoi_t::EDIT_SCHEDULE)
-			{
-				// set_schedule() stops a running Convoy to edit its schedule.
-				// Saving and sending a Convoy to a depot is not an edit: restore
-				// the state so that it runs to the new depot entry.
-				set_state((uint16)previous_state);
-			}
-			transport_success = schedule_insertion_succeeded && schedule_setting_succeeded;
 		}
 	}
 
@@ -9810,6 +9878,18 @@ void convoi_t::calc_min_range()
 		}
 	}
 	min_range = min;
+}
+
+bool convoi_t::has_limited_range() const
+{
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		if (vehicle[i]->has_limited_range())
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 uint16 convoi_t::get_min_remaining_range() const

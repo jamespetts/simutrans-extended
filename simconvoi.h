@@ -1606,6 +1606,14 @@ public:
 	void set_min_range_for_testing(uint16 range) { min_range = range; }
 
 	/**
+	 * True when at least one of the convoy's vehicles has a limited consumable
+	 * traction range. This distinguishes an unlimited convoy, whose
+	 * get_min_remaining_range() is zero, from a limited convoy whose remaining
+	 * range has fallen to zero.
+	 */
+	bool has_limited_range() const;
+
+	/**
 	 * Smallest combined remaining range among the convoy's vehicles with a
 	 * limited consumable traction range, in kilometres, saturating at zero.
 	 * Returns zero when no vehicle has a limited range.

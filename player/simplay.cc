@@ -1648,9 +1648,8 @@ void player_t::report_vehicle_problem(convoihandle_t cnv,const koord3d position)
 
 		case convoi_t::OUT_OF_RANGE:
 			{
-				koord3d destination = position;
 				schedule_t* const sch = cnv->get_schedule();
-				if (sch == NULL)
+				if (sch == NULL || sch->empty())
 				{
 					// A convoy under construction in a depot has no schedule yet.
 					// It can still fail the traction-mode check before one is set.
@@ -1663,29 +1662,51 @@ void player_t::report_vehicle_problem(convoihandle_t cnv,const koord3d position)
 					}
 					break;
 				}
-				const uint8 entries = sch->get_count();
-				uint8 count = 0;
-				while(count <= entries && !haltestelle_t::get_halt(destination, this).is_bound() && (welt->lookup_kartenboden(destination.get_2d()) == NULL || !welt->lookup_kartenboden(destination.get_2d())->get_depot()))
+				// The destination is the next halt or depot from the schedule's
+				// current visit. The position supplied by the caller is not used:
+				// update_traction_mode() passes the Consist's own tile, and
+				// prepare_for_routing() passes the current entry, which may be a
+				// waypoint. Advancing the index cumulatively is required; resetting
+				// it to the current stop in each iteration would inspect the same
+				// waypoint repeatedly.
+				uint8 index = sch->get_current_stop();
+				bool rev = cnv->get_reverse_schedule();
+				koord3d destination = sch->entries[index].pos;
+				for (uint8 count = 0; count < sch->get_count(); count++)
 				{
-					// Make sure that we are not incorrectly calculating the distance to a waypoint.
-					bool rev = cnv->is_reversed();
-					uint8 index = sch->get_current_stop();
+					const halthandle_t candidate_halt = haltestelle_t::get_halt(destination, this);
+					const grund_t* candidate_ground = welt->lookup(destination);
+					if (candidate_halt.is_bound() || (candidate_ground != NULL && candidate_ground->get_depot() != NULL))
+					{
+						break;
+					}
 					sch->increment_index(&index, &rev);
-					destination = sch->entries.get_element(index).pos;
-					count++;
+					destination = sch->entries[index].pos;
 				}
-				const uint32 distance_from_last_stop_to_here_tiles = shortest_distance(cnv->get_pos().get_2d(), cnv->front()->get_last_stop_pos().get_2d());
-				const uint32 distance_tiles = distance_from_last_stop_to_here_tiles + (shortest_distance(cnv->get_pos().get_2d(), destination.get_2d()));
+				// Match convoi_t::prepare_for_routing(): the distance it checks
+				// is the leg from the last stop to the destination, so the message
+				// reports the same distance as the failed check.
+				const grund_t* const current_ground = welt->lookup(cnv->get_pos());
+				const uint32 distance_from_last_stop_to_here_tiles = (cnv->front()->get_last_stop_pos() != koord3d::invalid
+					&& (current_ground == NULL || current_ground->get_depot() == NULL))
+					? shortest_distance(cnv->get_pos().get_2d(), cnv->front()->get_last_stop_pos().get_2d())
+					: 0;
+				const uint32 distance_tiles = distance_from_last_stop_to_here_tiles + shortest_distance(cnv->get_pos().get_2d(), destination.get_2d());
 				const double distance = (double)(distance_tiles * (double)welt->get_settings().get_meters_per_tile()) / 1000.0;
-				const double excess = distance - (double)cnv->get_min_range();
-				DBG_MESSAGE("player_t::report_vehicle_problem","Vehicle %s cannot travel %.2fkm to (%i,%i) because it would exceed its range of %i by %.2fkm", cnv->get_name(), distance, position.x, position.y, cnv->get_min_range(), excess);
+				// The check that failed is the remaining-range check. The full
+				// descriptor range would make the excess negative whenever some
+				// range had already been used.
+				const uint16 remaining_range = cnv->get_min_remaining_range();
+				const double excess = distance - (double)remaining_range;
+				DBG_MESSAGE("player_t::report_vehicle_problem","Vehicle %s cannot travel %.2fkm to (%i,%i) because it would exceed its remaining range of %i by %.2fkm", cnv->get_name(), distance, destination.x, destination.y, remaining_range, excess);
 				if(this == welt->get_active_player())
 				{
 					cbuffer_t buf;
-					const halthandle_t destination_halt = haltestelle_t::get_halt(position, welt->get_active_player());
-					const bool destination_is_depot = welt->lookup(position) && welt->lookup(position)->get_depot();
-					const char* name = destination_is_depot ? translator::translate(welt->lookup(position)->get_depot()->get_name()) : destination_halt.is_bound() ? destination_halt->get_name() : translator::translate("unknown");
-					buf.printf( translator::translate("Vehicle %s cannot travel %.2fkm to %s because that would exceed its range of %ikm by %.2fkm"), cnv->get_name(), distance, name, cnv->get_min_range(), excess);
+					const halthandle_t destination_halt = haltestelle_t::get_halt(destination, welt->get_active_player());
+					const grund_t* destination_ground = welt->lookup(destination);
+					const bool destination_is_depot = destination_ground != NULL && destination_ground->get_depot() != NULL;
+					const char* name = destination_is_depot ? translator::translate(destination_ground->get_depot()->get_name()) : destination_halt.is_bound() ? destination_halt->get_name() : translator::translate("unknown");
+					buf.printf( translator::translate("Vehicle %s cannot travel %.2fkm to %s because that would exceed its range of %ikm by %.2fkm"), cnv->get_name(), distance, name, remaining_range, excess);
 					welt->get_message()->add_message( (const char *)buf, cnv->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | player_nr, cnv->front()->get_base_image());
 				}
 			}
