@@ -5231,22 +5231,22 @@ sint32 stadt_t::generate_private_cars(koord pos, uint32 journey_tenths_of_minute
 	for (sint32 i = 0; i < cars_to_create; i++)
 	{
 		const citycar_desc_t *type = car_type;
+		if (per_car && remaining <= 0)
+		{
+			break;
+		}
+		// Draw a fresh type for every car: a packet spawning several cars at
+		// the same point must not make them all identical. The car_type
+		// argument stays as the fallback for a packet whose class pool is
+		// empty. simrand() ordering is deterministic and every peer has the
+		// same city-car descriptors.
+		const citycar_desc_t *drawn = private_car_t::pick_citycar_desc(g_class);
+		if (drawn != NULL)
+		{
+			type = drawn;
+		}
 		if (per_car)
 		{
-			if (remaining <= 0)
-			{
-				break;
-			}
-			if (i > 0)
-			{
-				// Draw a type per car. simrand() ordering is deterministic and
-				// every peer has the same city-car descriptors.
-				type = private_car_t::pick_citycar_desc(g_class);
-				if (type == NULL)
-				{
-					type = car_type;
-				}
-			}
 			// Fill this car to its capacity, or with the passengers left when
 			// that is fewer. A car without capacity data carries one passenger.
 			remaining -= min((sint32)max(1u, (uint32)type->get_capacity()), remaining);

@@ -6776,7 +6776,9 @@ sint32 karte_t::generate_passengers_or_mail(const goods_desc_t * wtyp)
 	bool has_private_car = car_ownership_draw && !private_car_t::class_list_empty(g_class);
 
 	// Pick the car type once for the whole packet, and only when the packet
-	// actually has access to a private car. The draw happens before the mode
+	// actually has access to a private car. This type is the packet's
+	// representative car for journey comfort; each spawned car draws its own
+	// type in stadt_t::generate_private_cars. The draw happens before the mode
 	// choice and must not depend on its outcome, so every peer consumes the
 	// same random values.
 	const citycar_desc_t *packet_car_type = NULL;

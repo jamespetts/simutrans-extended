@@ -1,11 +1,11 @@
 ---
 status: draft
-verified: ex-15 @ b2bfc8d plus working-tree lateral rendering changes
+verified: ex-15 @ e3990e001d plus working-tree per-car city-car type draws
 ---
 # Private cars
 
 **Covers:** `descriptor/citycar_desc.*`, `vehicle/simroadtraffic.*` (`private_car_t`),
-`simworld.cc` (`karte_t::generate_passengers_and_mail`), `simcity.*`
+`simworld.cc` (`karte_t::generate_passengers_or_mail`), `simcity.*`
 (`stadt_t::generate_private_cars` and `stadt_t::calc_traffic_level`), `gui/obj_info.*`,
 `gui/components/gui_fixedwidth_textarea.*`, and the `citycar_level` setting in
 `dataobj/settings.*`.
@@ -20,7 +20,7 @@ formula, so the pakset-data questions below remain open.
 ## Terms
 
 - **Packet**: one group of `units_this_step` passengers generated together by
-  `karte_t::generate_passengers_and_mail`. The packet size is drawn with
+  `karte_t::generate_passengers_or_mail`. The packet size is drawn with
   `simrand(settings.get_passenger_routing_packet_size()) + 1`.
 - **Car occupancy**: the number of passengers represented by one visible private car.
   The current model uses an average occupancy scaling; the proposed model gives each car
@@ -28,11 +28,13 @@ formula, so the pakset-data questions below remain open.
 - **Carunit**: the vehicle-length unit returned by `vehicle_desc_t::get_length()`;
   `CARUNITS_PER_TILE` carunits make one tile.
 
-## Current generation
+## Car count and car type draws
 
-`karte_t::generate_passengers_and_mail` draws one packet size, then draws once whether the
+`karte_t::generate_passengers_or_mail` draws one packet size, then draws once whether the
 packet has access to a private car (`car_ownership_draw`). It draws one car type for the
-whole packet (`packet_car_type`) before the mode choice.
+whole packet (`packet_car_type`) before the fill-mode choice; that packet type is used for
+the packet's journey-comfort calculation (`settings_t::comfort_routing` in
+`simworld.cc`) and as the fallback when a per-car draw finds no car available.
 `stadt_t::generate_private_cars` converts the packet size into a number of cars:
 
 ```
@@ -43,13 +45,16 @@ number_of_trips = (number_of_passengers * traffic_level + round_up) / 1000
 values 0 to 16 onto 0 to 1000 in `stadt_t::calc_traffic_level`. At setting 11 the value is
 613, documented in the code as approximately 1.6 passengers per car. `round_up` is 900 with
 probability one half and 0 otherwise, making the conversion a stochastic rounding rather
-than a fixed occupancy. Every car created for the packet uses the same `packet_car_type`.
+than a fixed occupancy. In fill mode 0 this formula sets the car count; in fill mode 1 with
+capacity data in the class pool, the per-car fill described below sets it.
 
-The current design therefore produces groups of identical cars. A packet of 7 with
-`traffic_level == 613` creates 4 or 5 cars of the same type at the same origin tile in the
-same step; a packet of 1 creates 0 or 1 car. This is an occupancy scaling applied to an
-arbitrarily grouped packet, not an explicit occupancy model for each car. The ownership
-draw is also a property of the whole packet.
+`stadt_t::generate_private_cars` draws each spawned car's type independently from the
+era-filtered, distribution-weighted pool for the packet's wealth class
+(`private_car_t::pick_citycar_desc`) in both fill modes, so several cars created for one
+packet at one origin are a sequence of independent random draws, not identical cars.
+
+The ownership draw is a property of the whole packet, so a packet drives as one group or
+not at all.
 
 ## Proposed explicit occupancy
 
@@ -61,11 +66,9 @@ traffic volume.
 
 For a pakset that provides capacities, "literal capacity fill" needs a precise definition.
 Let `N` be the packet size, `P` the era-filtered pool for the packet's wealth class, and
-`C(T)` the capacity of car type `T`. The distinct rules are:
+`C(T)` the capacity of car type `T`. Each of the three rules draws every spawned car's type
+independently from `P`. The distinct rules are:
 
-- **Homogeneous fill.** Draw one type `T` for the packet and create
-  `ceil(N / C(T))` copies of `T`. This still produces identical cars and is not the
-  intended change.
 - **Per-car fill.** Set `remaining = N`. While `remaining > 0`, draw a type `T` from `P`,
   create one car of `T`, and set `remaining -= min(C(T), remaining)`. Each car is filled
   to capacity except possibly the last. This is the precise meaning of "spawn another
@@ -102,10 +105,13 @@ distribution, which is the intended behaviour.
 Add a `settings_t` field `citycar_fill_mode`, read from the simuconf key
 `citycar_fill_mode`:
 
-- `0` = traffic-level-constrained fill. This is the default and preserves current
-  behaviour: `traffic_level` controls the number of car trips.
+- `0` = traffic-level fill. This is the default: `traffic_level` controls the number of
+  car trips.
 - `1` = per-car fill. The car count is produced by the per-car loop above, and
   `traffic_level` does not control the number of cars.
+
+The mode selects the car-count rule only: each spawned car's type is drawn independently
+from the packet's class pool in both modes.
 
 The setting affects simulation, so it must be saved in the savegame and be
 server-authoritative in network games, like `traffic_level`. That requires a
@@ -166,16 +172,19 @@ corrupt in a saved translation file.
   city-car descriptor requires a new descriptor version and a pakset rebuild.
 - `citycar_fill_mode` is simulation-affecting settings data. It must be saved and loaded
   behind a new `EX_SAVE_MINOR` revision and be server-authoritative in network games.
-- Changing the private car type draw from one per packet to one per car changes the synced
-  random sequence. The draw order must be deterministic, and every peer must use the same
-  capacity data. The pakset checksum covers descriptor changes.
+- The private car type is now drawn once per packet for journey comfort and once per
+  spawned car in `stadt_t::generate_private_cars`, which changes the synced random sequence
+  relative to builds with a single per-packet draw for the spawned cars. All these draws go
+  through `simrand` under the `step_passengers_and_mail_mutex`, so their number and order
+  depend only on synced values and pakset data, and every peer must use the same capacity
+  data. The pakset checksum covers descriptor changes.
 - The occupancy calculation must use integers only.
 
 ## Open questions
 
-- Should `traffic_level` remain as the traffic-density control in traffic-level-constrained
-  mode only, and what should replace the occupancy adjustment in `calc_congestion` in
-  per-car mode?
+- Should `traffic_level` remain as the traffic-density control in traffic-level fill mode
+  only, and what should replace the occupancy adjustment in `calc_congestion` in per-car
+  mode?
 - Should private car ownership remain a packet-level draw or become a per-passenger draw?
 - Are city-car capacity and length acceptable pakset additions for Pak128.Britain-Ex and
   the other maintained paksets?
@@ -211,16 +220,18 @@ part of the savegame. `simutrans/config/simuconf.tab` documents both values.
 
 `stadt_t::generate_private_cars` takes the packet's passenger wealth class and
 returns the number of cars it created. The decision between the per-car fill and
-the historic formula is made from the wealth-class pool, not from the packet's
-drawn car type: `private_car_t::class_has_capacity` reports whether any
+the historic car-count formula is made from the wealth-class pool, not from the
+packet's drawn car type: `private_car_t::class_has_capacity` reports whether any
 era-filtered car with a non-zero draw weight in that pool defines a capacity. In
 mode 0, and in mode 1 when the pool has no capacity data at all, the historic
-formula is used unchanged and no extra random number is drawn. In mode 1 the
-loop keeps a `remaining` passenger count, creates a car of the packet's type for
-the first car, draws a type per further car with
-`private_car_t::pick_citycar_desc`, and subtracts `min(capacity, remaining)`. A
-descriptor with capacity zero in a mixed pool carries one passenger. The random
-draws therefore depend on the packet size and the drawn capacities, which are
+formula sets the car count. In mode 1 the loop keeps a `remaining` passenger
+count and subtracts `min(capacity, remaining)` per car. A descriptor with
+capacity zero in a mixed pool carries one passenger. Each spawned car, in both
+modes, draws its own type with `private_car_t::pick_citycar_desc`; a draw that
+finds no car available falls back to the packet's type, and the loop breaks
+before any draw once `remaining` reaches zero, so the number of draws always
+equals the number of cars attempted. Those draws therefore depend on the car
+count, plus in mode 1 on the packet size and the drawn capacities, which are
 pakset data covered by the pakset checksum.
 
 ### Congestion
