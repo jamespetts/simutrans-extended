@@ -49,6 +49,7 @@
 struct sound_info;
 class stadt_t;
 class fabrik_t;
+class factory_desc_t;
 class gebaeude_t;
 class zeiger_t;
 class grund_t;
@@ -2412,6 +2413,15 @@ public:
 
 	inline void decrease_actual_industry_density(uint32 value) { actual_industry_density -= value; }
 	inline void increase_actual_industry_density(uint32 value) { actual_industry_density += value; }
+
+	/**
+	 * Single definition of one factory type's contribution to the actual industry density.
+	 * A consumer-only factory that is not an electricity producer contributes
+	 * 100 / max(distribution weight, 1); anything else contributes nothing.
+	 * Every adjustment of actual_industry_density and every path that rebuilds it must
+	 * apply this rule, so the runtime-maintained value and the rebuilt value always agree.
+	 */
+	uint32 industry_density_contribution(const factory_desc_t* desc) const;
 
 	/**
 	 * Calls the work method of the tool.

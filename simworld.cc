@@ -1752,20 +1752,9 @@ DBG_DEBUG("karte_t::init()","built timeline");
 
 	// Set the actual industry density and industry density proportion
 	actual_industry_density = 0;
-	uint32 weight;
 	for(auto factory : fab_list)
 	{
-		const factory_desc_t* factory_type = factory->get_desc();
-		if(!factory_type->is_electricity_producer())
-		{
-			// Power stations are excluded from the target weight:
-			// a different system is used for them.
-			weight = factory_type->get_distribution_weight();
-			//actual_industry_density += (100 / weight);
-			if (factory_type->is_consumer_only()) {
-				actual_industry_density += (100 / weight);
-			}
-		}
+		actual_industry_density += industry_density_contribution(factory->get_desc());
 	}
 	dbg->message("karte_t::init()", "Total industry density: %ld ", actual_industry_density);
 	// The population is not counted at this point, so cannot set this here.
@@ -10420,6 +10409,17 @@ void karte_t::recalc_idp() {
 	DBG_MESSAGE("karte_t::load()::recalc_idp()", "industry density proportion recalculated to be: %ld", industry_density_proportion);
 }
 
+uint32 karte_t::industry_density_contribution(const factory_desc_t* desc) const
+{
+	// Power stations are excluded: a different system is used for them.
+	// A factory with products is not a consumer-only industry.
+	// The weight is clamped to prevent divisions by zero.
+	if (desc->is_electricity_producer() || !desc->is_consumer_only()) {
+		return 0;
+	}
+	return 100u / (uint32)max(desc->get_distribution_weight(), 1);
+}
+
 void karte_t::recalc_actual_density() {
 
 	DBG_MESSAGE("karte_t::recalc_actual_density()", "recalculating actual industry density");
@@ -10436,12 +10436,9 @@ void karte_t::recalc_actual_density() {
 			// Power stations are excluded from the target weight:
 			// a different system is used for them.
 			weight = max(factory_type->get_distribution_weight(), 1); // To prevent divisions by zero
-			//actual_industry_density += (100 / weight);
 			old_method_density += (100 / weight);
-			if (factory_type->is_consumer_only()) {
-				actual_industry_density += (100 / weight);
-			}
 		}
+		actual_industry_density += industry_density_contribution(factory_type);
 	}
 	DBG_MESSAGE("karte_t::recalc_actual_density()", "old-method industry density: %ld, new industry density: %ld", old_method_density, actual_industry_density);
 }
@@ -10734,20 +10731,9 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 		// @author: jamespetts
 		// Loading a game - must set this to zero here and recalculate.
 		actual_industry_density = 0;
-		uint32 weight;
 		for(auto factory : fab_list)
 		{
-			const factory_desc_t* factory_type = factory->get_desc();
-			if(!factory_type->is_electricity_producer())
-			{
-				// Power stations are excluded from the target weight:
-				// a different system is used for them.
-				weight = max(factory_type->get_distribution_weight(), 1); // To prevent divisions by zero
-				//actual_industry_density += (100 / weight);
-				if (factory_type->is_consumer_only()) {
-					actual_industry_density += (100 / weight);
-				}
-			}
+			actual_industry_density += industry_density_contribution(factory->get_desc());
 		}
 		industry_density_proportion = ((sint64)actual_industry_density * 10000ll) / finance_history_month[0][WORLD_CITIZENS];
 	}
@@ -10808,12 +10794,17 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 		else
 		{
 			file->rdwr_long(actual_industry_density);
-			DBG_MESSAGE("karte_t::load()", "actual industry density loaded: %ld", actual_industry_density);
+		}
+		DBG_MESSAGE("karte_t::load()", "actual industry density loaded: %ld", actual_industry_density);
+		if (!file->is_version_ex_atleast(15, 37))
+		{
+			// Saved by a build older than the single-definition actual industry density:
+			// the stored value can be on an old basis (all industries, or with electricity
+			// producers counted) or drifted, so rebuild it from the loaded factory list
+			// using the one definition. Saves from revision 37 onward hold the value the
+			// runtime adjust sites maintain under the same definition and are honoured.
 			recalc_actual_density();
-			DBG_MESSAGE("karte_t::load()", "FORCE RECALCED INDUSTRY DENSITY, NEW DENSITY: %ld", actual_industry_density);
-			if (file->get_extended_version() < 15) {
-				recalc_actual_density();
-			}
+			DBG_MESSAGE("karte_t::load()", "industry density rebuilt from the factory list: %ld", actual_industry_density);
 		}
 		if(  fab_list.empty() && file->is_version_less(111, 1)  ) {
 			// Correct some older saved games where the actual industry density was over-stated.

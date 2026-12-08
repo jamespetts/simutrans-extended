@@ -1085,10 +1085,7 @@ fabrik_t::~fabrik_t()
 
 		if (desc != NULL)
 		{
-			//welt->decrease_actual_industry_density(100 / desc->get_distribution_weight());
-			if (desc->is_consumer_only()) {
-				welt->decrease_actual_industry_density(100 / desc->get_distribution_weight());
-			}
+			welt->decrease_actual_industry_density(welt->industry_density_contribution(desc));
 		}
 
 		// Disconnect this factory from all chains.
@@ -1799,10 +1796,7 @@ DBG_DEBUG("fabrik_t::rdwr()","loading factory '%s'",s);
 
 	if(  file->is_version_less(110, 6) && file->get_extended_version() < 9  ) {
 		// Necessary to ensure that the industry density is correct after re-loading a game.
-		//welt->increase_actual_industry_density(100 / desc->get_distribution_weight());
-		if (desc->is_consumer_only()) {
-			welt->increase_actual_industry_density(100 / desc->get_distribution_weight());
-		}
+		welt->increase_actual_industry_density(welt->industry_density_contribution(desc));
 	}
 
 	if(  file->is_version_atleast(110, 5)  ) {
@@ -3263,7 +3257,7 @@ void fabrik_t::new_month()
 			// This factory has some upgrades; consider upgrading.
 			minivec_tpl<const factory_desc_t*> upgrade_list(upgrades_count);
 			const uint32 max_density = welt->get_target_industry_density() == 0 ? SINT32_MAX_VALUE : (welt->get_target_industry_density() * 150u) / 100u;
-			const uint32 adjusted_density = welt->get_actual_industry_density() - (100u / desc->get_distribution_weight());
+			const uint32 adjusted_density = welt->get_actual_industry_density() - welt->industry_density_contribution(desc);
 			for(sint32 i = 0; i < upgrades_count; i ++)
 			{
 				// Check whether any upgrades are suitable.
@@ -3329,12 +3323,8 @@ void fabrik_t::new_month()
 					const uint32 probability = 1 / ((100u - ((adjusted_density + average_density) / max_density)) * (uint32)list_count) / 100u;
 					const uint32 distribution_weight = simrand(probability, "void fabrik_t::new_month()");
 
-					const int old_distributionweight = desc->get_distribution_weight();
 					const factory_desc_t* new_type = upgrade_list[distribution_weight];
-					//welt->decrease_actual_industry_density(100 / old_distributionweight);
-					if (desc->is_consumer_only()) {
-						welt->decrease_actual_industry_density(100 /desc->get_distribution_weight());
-					}
+					welt->decrease_actual_industry_density(welt->industry_density_contribution(desc));
 					uint32 percentage = new_type->get_field_group() ? (new_type->get_field_group()->get_max_fields() * 100) / desc->get_field_group()->get_max_fields() : 0;
 					const uint16 adjusted_number_of_fields = percentage ? (fields.get_count() * percentage) / 100 : 0;
 					delete_all_fields();
@@ -3529,10 +3519,7 @@ void fabrik_t::new_month()
 						update_scaled_mail_demand();
 						update_prodfactor_pax();
 						update_prodfactor_mail();
-						//welt->increase_actual_industry_density(100 / new_type->get_distribution_weight());
-						if (new_type->is_consumer_only()) {
-							welt->increase_actual_industry_density(100 / new_type->get_distribution_weight());
-						}
+						welt->increase_actual_industry_density(welt->industry_density_contribution(new_type));
 						// Message to tell players about upgrade, preferably with city name
 						if(city) {
 							sprintf(buf, translator::translate("Industry: %s in %s has been upgraded to industry: %s."), translator::translate(old_name), city->get_name(), translator::translate(new_name));
