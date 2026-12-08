@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree; pakset `New` @ 2e423538d plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree; pakset `New` @ 2e423538d plus the working tree
 ---
 # Movement resistance: the cost, benefit and extent of the seven corrections
 
@@ -1245,7 +1245,9 @@ as a named model parameter so that movement and charge both read it.
 
 The water hull coefficient and the air cruise drag are not extra physics kept alongside the movement
 model. They are the movement's resistance law for those media. A displacement hull's movement
-resistance uses `water_resistance`, scaled by `(mass / reference mass)^(2/3)`; an aircraft uses
+resistance uses `water_resistance`, scaled by `(vessel displacement / reference mass)^(2/3)` — the
+vessel displacement being the live total weight of the hull plus every vehicle coupled behind it up to
+the next hull; an aircraft uses
 `air_resistance`, scaled linearly by live mass; a hovercraft uses `air_resistance`. The charge reads
 the same force, so the fuel follows the resistance the vehicle meets.
 
@@ -1347,8 +1349,9 @@ item 6 has no independent cost or benefit.
    1 per mille for every other waytype. Keep it in `weight_sin` and in `get_current_friction`, and
    include it in the charge and `get_reference_fuel_per_km` through `reference_resistance_force`.
 3. **Water.** A displacement hull uses `water_resistance`; a non-displacement hull and a hovercraft
-   use `air_resistance`; the consist sums every hull; the coefficient scales by
-   `(mass / reference mass)^(2/3)`. The charge reads the same force.
+   use `air_resistance`; the consist sums every hull; each hull's coefficient scales by
+   `(vessel displacement / reference mass)^(2/3)`, the vessel displacement being the hull plus the
+   vehicles coupled behind it up to the next hull. The charge reads the same force.
 4. **Air.** `air_resistance` is the quadratic coefficient, scaled linearly by live mass against the
    reference mass. Induced drag is outside the model.
 5. **Gradient.** Keep the ramp as a named game-geometry model parameter. Do not convert tile heights

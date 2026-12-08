@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Single source of truth for simulation data
 
@@ -74,7 +74,7 @@ their identity test. It lives in this document and is the first place a new quan
 | Live mass | `vehicle_t::sum_weight` through `get_total_weight()`; `weight_summary_t::weight` is a private cache | kg | movement, fuel, range | `mass` in `physics_probe.cc`: the summary mass equals the descriptor tare or loaded mass plus the fuel load, and the charge's work embeds that mass |
 | Vehicle rolling coefficient | `vehicle_desc_t::rolling_resistance`, mass-weighted into `adverse_summary_t::fr` | ten-thousandths | movement, fuel, GUI | `rolling_force`: `g × Σ(rolling_i × m_i) / Σm_i × weight_cos` equals `g × adverse.fr × weight_cos` |
 | Way base resistance | `get_friction_of_waytype`, in `vehicle_t::current_friction` and `weight_summary_t::weight_sin` | per mille (one part in a thousand) | movement, fuel, reference derivation, previews | `friction_sum`: `((Σ(mass × current_friction)) + 500) / 1000` equals `weight_sin`; the probe states that `current_friction` contains base + grade + curve |
-| Drag coefficient | one active coefficient per vehicle from `active_drag_coefficient`: `water_resistance` for a displacement hull, `air_resistance` otherwise; cached in `adverse_summary_t::cf` | hundredths of N/(m/s)²; `water_resistance` is a `uint32` | movement, fuel, braking | `drag_coefficient`: the design's per-vehicle coefficient and consist aggregation equal `adverse.cf` |
+| Drag coefficient | one active coefficient per vehicle from `active_drag_coefficient`: `water_resistance` for a displacement hull scaled by the vessel's displacement (the hull plus the vehicles coupled behind it up to the next hull, summed from `get_total_weight()`), `air_resistance` otherwise; cached in `adverse_summary_t::cf` | hundredths of N/(m/s)²; `water_resistance` is a `uint32` | movement, fuel, braking | `drag_coefficient`: the design's per-vehicle coefficient and consist aggregation equal `adverse.cf` |
 | Fuel mass | `vehicle_t::fuel_mass_kg[]` per mode, included in `sum_weight`; `vehicle_t::get_fuel_mass_kg()` | kg | movement, range | `mass`, `fuel_mass_sum` and `fuel_save_mass`: the fuel load is part of the live mass and survives save and reload |
 | Resistance force | `convoy_t::calc_resistance_force`, recorded in `convoi_t::fuel_step_t::resistance` | N | movement, fuel, braking | `force`: the force stored for the charge is the force the movement subtracts from traction |
 | Mechanical work | `convoi_t::fuel_step_t::work` | J | fuel | `work` and `charge_sum`: the charge equals specific consumption × work at its boundary + auxiliary × time |

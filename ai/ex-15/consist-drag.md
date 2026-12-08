@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree one-force engine, fuel mass and revision 34 (2026-12-04)
+verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08)
 ---
 # Consist drag
 
@@ -105,7 +105,15 @@ coefficient from `fuel_model`. The implemented rules are:
 
 - Land: `cf_lead + (trailing_drag_percent[waytype] / 100) * cf_trailing_sum`.
 - Water: `cf_all` when at least one vehicle declares `water_resistance`, so every hull contributes in
-  full; otherwise the leading hull's coefficient, unchanged.
+  full; otherwise the leading hull's coefficient, unchanged. In `cf_all` a displacement hull with a
+  positive reference mass contributes `water_resistance * (M / m_ref)^(2/3)`, where `M` is the
+  vessel's displacement: the live total weight of the hull plus every vehicle coupled behind it up to
+  the next hull. Cargo carried by the vehicles behind a hull therefore raises that hull's drag, and
+  in a tug-with-barges consist each barge hull scales by the live mass of that barge and its cargo.
+  The hull's vessel group is open while vehicles are being added: `add_vehicle` closes it at the next
+  hull, `finalize` closes it at the end of the consist, and vehicles coupled ahead of the first hull
+  fall into the first group. The caller must therefore add vehicles in consist order, front first,
+  which `convoi_t::update_adverse_summary` and `potential_convoy_t::update_adverse_summary` both do.
 - Air: `air_resistance * mass_sum / m_ref` when the leading descriptor has a reference mass, otherwise
   `air_resistance`.
 
@@ -174,6 +182,10 @@ drag values therefore changes both, and the recalibration must test both.
    front to the middle changes from its full value to `k` times it.
 6. A save written before the array existed loads the default array: 20 per cent for land waytypes and
    100 per cent for water and air.
+7. A hull with cargo-carrying vehicles coupled behind it pays `water_resistance * (M / m_ref)^(2/3)`
+   with `M` the live mass of the hull and those vehicles, so loading them raises the drag and the
+   work-based charge and lowers the maximum physical speed; a tug with loaded barges still scales each
+   barge by that barge's own displacement.
 
 ## 9. Open questions
 

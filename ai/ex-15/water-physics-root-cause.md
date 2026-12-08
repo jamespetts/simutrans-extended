@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus the working-tree one-force engine, water drag coefficient, output ratios, fuel mass and revision 34 (2026-12-04); pakset New @ 2e423538d plus the 2026-12-03 water re-audit applied in the working tree (36 PHYSICS comments); probe scripts under ai/temp/water-root-cause/ (scratch, not committed)
+verified: ex-15 @ 39db47c223 plus the working-tree one-force engine, water drag coefficient, vessel-grouped displacement scaling, output ratios, fuel mass and revision 34 (2026-12-08); pakset New @ 2e423538d plus the 2026-12-03 water re-audit applied in the working tree (36 PHYSICS comments); probe scripts under ai/temp/water-root-cause/ (scratch, not committed)
 ---
 # Water physics: the root cause of the ship speed failures
 
@@ -28,7 +28,9 @@ The documents this one builds on are [movement-resistance](movement-resistance.m
 
 The engine parts this study diagnoses are implemented in the checked-out tree:
 `vehicle_desc_t::water_resistance` (a `uint32` in hundredths, extended vehicle version 19) with the
-`(m / m_ref)^(2/3)` displacement scaling; the water propeller law `min(F_limit, P / v)` and the
+`(m / m_ref)^(2/3)` displacement scaling, where `m` is the live mass of the vessel: the hull plus
+every vehicle coupled behind it up to the next hull (section 9); the water propeller law
+`min(F_limit, P / v)` and the
 non-propeller constant-force law, selected by engine type; interpolated force accessors with no 1 kN
 floor; per-mode `power_output_ratio` and `force_output_ratio`; water aggregation that sums every
 hull's coefficient when `water_resistance` is present; `cf * v^2` in
@@ -655,7 +657,8 @@ the meaningless coefficients in section 5.3. They are out of scope for the hull 
 scope for the force curve and the charge.
 
 One finding does belong here. `fuel_model` now selects the drag coefficient and its mass scaling,
-not a speed exponent. `fuel_model = 2` (displacement hull) uses `water_resistance * (m/m_ref)^(2/3)`;
+not a speed exponent. `fuel_model = 2` (displacement hull) uses `water_resistance * (m/m_ref)^(2/3)`,
+where `m` is the vessel displacement defined in section 9;
 `fuel_model = 3` (non-displacement hull) uses `air_resistance` unscaled. Both charge work against
 quadratic drag, so both give fuel per kilometre proportional to `V^2` at a fixed mass, which is the
 hovercraft cruise relation. A hovercraft belongs on law 3, because its resistance is aerodynamic and
@@ -676,8 +679,10 @@ coefficient is
 cf_consist = sum_i k_hull * displacement_i^(2/3)
 ```
 
-and not `cf_lead`. For a `DieselTug` (40 t) with three loaded `TugBarge` hulls (27.5 t hull + 75 t
-cargo each, 307.5 t total):
+and not `cf_lead`. The engine attributes displacement to each hull in consist order: a hull displaces
+the live mass of itself plus every vehicle coupled behind it up to the next hull, so cargo carried by
+the vehicles coupled behind a hull raises that hull's drag and the work-based charge. For a
+`DieselTug` (40 t) with three loaded `TugBarge` hulls (27.5 t hull + 75 t cargo each, 307.5 t total):
 
 | Speed | Lead-only drag at `cf = 25` | Sum of hull drags at `k_hull = 4.94` |
 |---|---:|---:|

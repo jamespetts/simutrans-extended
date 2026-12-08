@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # The fuel charge method
 
@@ -138,8 +138,9 @@ law at the reference condition. No subsystem computes a second resistance.
 - **Way base.** The way base is additive to the vehicle coefficient and is present in the movement,
   the charge and the reference derivation. Its values are model parameters.
 - **Water.** A displacement hull uses `water_resistance`; a non-displacement hull and a hovercraft
-  use `air_resistance`; every hull contributes to the consist coefficient; the coefficient scales by
-  `(mass / reference mass)^(2/3)`.
+  use `air_resistance`; every hull contributes to the consist coefficient; each hull's coefficient
+  scales by `(vessel displacement / reference mass)^(2/3)`, the vessel being the hull plus the
+  vehicles coupled behind it up to the next hull (section 3.5.2).
 - **Air.** `air_resistance` is the active coefficient, scaled linearly by live mass against the
   reference mass. Induced drag is outside the design.
 - **Gradient.** The tile ramp and its 13-per-mille flat decay are named game-geometry model
@@ -169,6 +170,16 @@ For a consist of displacement hulls, `adverse.cf` is the sum of every hull's eff
 ```
 cf_consist = Σ_v stored_water_resistance_v × (m_v / m_ref_v)^(2/3)
 ```
+
+`m_v` is the vessel's displacement, not the hull object's own mass: the sum of
+`vehicle_t::get_total_weight()` over the hull and every vehicle coupled behind it up to the next
+hull. Cargo carried by the vehicles behind a hull therefore raises the hull's drag; a tug hauling
+barges scales each hull by the displacement of its own vessel. `adverse_summary_t::add_vehicle` opens
+a hull's group when the hull is added and `adverse_summary_t::finalize` closes the last one; the
+callers `convoi_t::update_adverse_summary` and `potential_convoy_t::update_adverse_summary` add
+vehicles in consist order, front first, so that the grouping follows the coupling order.
+A hull whose fuel reference mass is zero (`fuel_ref_weight` absent and the descriptor's
+`get_max_loading_weight()` zero) contributes the stored coefficient unscaled.
 
 A hovercraft or non-displacement hull contributes its `air_resistance` unscaled; a consist of one
 such craft is the single coefficient. A tug and its barges each contribute their own resistance; the

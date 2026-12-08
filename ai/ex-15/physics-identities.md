@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Physics identities
 
@@ -37,7 +37,7 @@ copy. The sources are:
 | Mass | `vehicle_t::sum_weight` through `get_total_weight()`, cached as `weight_summary_t::weight`; includes tare, cargo and fuel mass | movement, fuel, range |
 | Vehicle rolling coefficient | `vehicle_desc_t::rolling_resistance`, mass-weighted into `adverse_summary_t::fr` | movement, fuel |
 | Way base resistance | `get_friction_of_waytype`, carried in `vehicle_t::current_friction` and `weight_summary_t::weight_sin` | movement, fuel, reference derivation |
-| Drag coefficient | one active coefficient per vehicle from `active_drag_coefficient`: `water_resistance` for a displacement hull, `air_resistance` otherwise; `adverse_summary_t::cf` | movement, fuel |
+| Drag coefficient | one active coefficient per vehicle from `active_drag_coefficient`: `water_resistance` for a displacement hull, `air_resistance` otherwise; a hull's water scaling mass is its vessel's displacement, the hull plus the vehicles coupled behind it up to the next hull; `adverse_summary_t::cf` | movement, fuel |
 | Resistance force | `convoy_t::calc_resistance_force`, recorded in `convoi_t::fuel_step_t::resistance` | movement, fuel |
 | Mechanical work | `convoi_t::fuel_step_t::work` | fuel |
 | Specific fuel consumption | `vehicle_desc_t::get_specific_fuel_consumption`: `fuel_per_kwh` per engine or motor output kWh, or `fuel_per_km` through `reference_resistance_force` per rail kWh | fuel |
@@ -55,7 +55,9 @@ For every scenario in the matrix:
 1. **Mass identity.** The mass used by the movement force equals the mass used by the fuel charge,
    including payload and fuel, to the kilogramme.
 2. **Drag identity.** The drag coefficient used by the movement force equals the one used by the fuel
-   charge. A trailing vehicle contributes exactly once.
+   charge. A trailing vehicle contributes exactly once. A mass-scaled displacement hull contributes
+   once, at its vessel's displacement: the live mass of the hull plus the vehicles coupled behind it,
+   up to the next hull.
 3. **Rolling identity.** The rolling force uses the same vehicle rolling coefficient in the movement
    and the charge, and the same way base. `adverse.fr` is the mass-weighted mean of
    `vehicle_desc_t::rolling_resistance`; `weight_sin` carries `get_friction_of_waytype` together with
@@ -106,7 +108,7 @@ The scenario matrix:
 | Rail | `rail-class91` (Class 91 + 9 Mk4 + DVT, 225 km/h, 5 per mille), `rail-steam` (LMS Black Five + tender + 7 Mk1, 65 km/h, 5 per mille), `rail-emu` (Class 357 four-car, 120 km/h, 5 per mille), `rail-emu-car` (Class 357 driving car, 120 km/h, 5 per mille) |
 | Road | `road-artic` (Leyland DAF 95 + semi-trailer, 85 km/h, 50 per mille), `road-bus` (Routemaster, 45 km/h, 50 per mille) |
 | Tram | `tram` (Merryweather, 30 km/h, 50 per mille) |
-| Water | `water-hull` (MV Balmoral, 20 km/h), `water-tug` (diesel tug + 2 barges, 12 km/h), `water-hovercraft` (AP1-88, 90 km/h), `water-comet` (PS Comet, 15 km/h), `water-seiner` (Seine netter, 25 km/h), `water-king-edward` (TSS King Edward, 38 km/h) |
+| Water | `water-hull` (MV Balmoral, 20 km/h), `water-tug` (diesel tug + 2 barges, 12 km/h), `water-hold-ship` (Blackwall Frigate hull + bulk hold, 12 km/h), `water-hold-ferry` (BTC Lord Warden + mail hold, 25 km/h), `water-hovercraft` (AP1-88, 90 km/h), `water-comet` (PS Comet, 15 km/h), `water-seiner` (Seine netter, 25 km/h), `water-king-edward` (TSS King Edward, 38 km/h) |
 | Air | `air-a320` (Airbus A320, 828 km/h), `air-747` (Boeing 747-400, 907 km/h) |
 
 Each case runs empty and loaded, in the accelerating, cruising and braking phases, at the matrix

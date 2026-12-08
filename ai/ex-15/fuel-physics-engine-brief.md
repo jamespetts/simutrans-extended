@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Engine brief: coherent, reality-based fuel and physics
 
@@ -60,7 +60,7 @@ Each row names the code path, the required change and the test.
 | 5 | Braking ignores the drag | `convoy_t::calc_brake_distance`, `convoy.cc:282-297` | Include `adverse.cf × v²` in the brake force; the `Ff` term is commented out at line 294. The effect is small for rail at high speed (about 3 per cent of a 200 kN brake force at 225 km/h), larger for road, air and water. The present rail distances were tuned with the drag excluded; including it shortens them slightly and needs a small brake-force recalibration if the present distances are the anchor. | A ship's stopping distance shortens when the drag rises; the rail distance changes by the calculated amount. |
 | 6 | The movement mass is not the displacement | `vehicle_t::get_total_weight`, `weight_summary_t::weight` | Use one live mass that includes fuel and the loaded displacement; the pakset must store light displacement as `weight` and deadweight as payload. | The mass used by movement equals the mass used by the charge, including fuel. |
 | 7 | No waterline length | descriptor and `water_physics` | The Froude check needs a waterline length as a pakset data check. There is no simulation field for it and no runtime wave term. | `Fr = v / √(gL)` is computable for every water object from the data check. |
-| 8 | One global water coefficient | `vehicle_desc_t::air_resistance`, `adverse_summary_t::cf` | Add `water_resistance` per vehicle for a displacement hull; `air_resistance` is the active coefficient for a hovercraft and a non-displacement hull. One active coefficient per vehicle; makeobj rejects an object that sets both. Water sums every hull and scales each by `(mass / reference mass)^(2/3)`. | A tug with two barges sums three hull coefficients. |
+| 8 | One global water coefficient | `vehicle_desc_t::air_resistance`, `adverse_summary_t::cf` | Add `water_resistance` per vehicle for a displacement hull; `air_resistance` is the active coefficient for a hovercraft and a non-displacement hull. One active coefficient per vehicle; makeobj rejects an object that sets both. Water sums every hull and scales each by `(vessel displacement / reference mass)^(2/3)`, the vessel displacement being the hull plus the vehicles coupled behind it up to the next hull. | A tug with two barges sums three hull coefficients. |
 | 9 | Hovercraft use the wrong medium law | `simconvoi.cc:10691-10693` | A hovercraft is a non-displacement hull and uses `air_resistance` unscaled as its active coefficient. There is no separate air-cushion law. | A hovercraft's active coefficient is its `air_resistance`. |
 | 10 | Two resistance models | `convoi_t::get_fuel_medium_force` | Delete the water, air and land force laws; the charge reads the movement work. | The charge equals specific consumption x work + auxiliary. |
 | 11 | The charge method was a sentinel | `vehicle_t::calc_fuel_consumption` | One charge equation: the specific consumption is a measured `fuel_per_kwh` per engine or motor output kWh, or is derived from a measured `fuel_per_km` at the reference condition through the one force. The direct form divides the rail work by `gear * power_output_ratio`; the reference form is already at the rail boundary. There is no `legacy/work/medium` key and no `fuel_per_kwh = 1`. A loader compatibility path reads an old `fuel_per_kwh = 1` as the reference-burn form. | A water object charges the same with no `fuel_per_kwh`. |
@@ -107,7 +107,8 @@ each row needs.
    to metres or degrees.
 7. **Water resistance.** One active coefficient per vehicle: `water_resistance` for a displacement
    hull, `air_resistance` for a hovercraft and a non-displacement hull. Water sums every hull and
-   scales each by `(mass / reference mass)^(2/3)`.
+   scales each by `(vessel displacement / reference mass)^(2/3)`, the vessel displacement being the
+   hull plus the vehicles coupled behind it up to the next hull.
 8. **No temporary exception.** Water and air use their physical coefficient in the movement and the
    charge reads the same force.
 9. **The speed-dependent rolling term.** The pre-package charge's 0.06 newtons per tonne per metre per

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Fuel and physics completion: the hard requirement
 
@@ -57,14 +57,18 @@ The list below is the engine model the working tree implements. The governing sp
   condition. Every consumable fuel has a per-mode fuel-mass state.
 - **One drag.** One active quadratic coefficient per vehicle, selected by the fuel model:
   `air_resistance` on land, scaled linearly by live mass on air, `water_resistance` scaled by
-  `(mass / reference mass)^(2/3)` on a displacement hull, and `air_resistance` unscaled on a
+  `(vessel displacement / reference mass)^(2/3)` on a displacement hull — the vessel displacement
+  being the live total weight of the hull plus every vehicle coupled behind it up to the next hull —
+  and `air_resistance` unscaled on a
   non-displacement hull or hovercraft. Land aggregates `cf_lead + k × Σcf_trailing` with `k` from
   `settings_t::get_trailing_drag_percent`; water sums every hull; air is one aircraft.
 - **Separate rolling layers.** `vehicle_desc_t::rolling_resistance` is the vehicle's own coefficient
   and `get_friction_of_waytype` is the way's own coefficient. The two are additive: `adverse.fr`
   carries the mass-weighted vehicle coefficient and `weight_sin` carries the way base. The charge and
   `get_reference_fuel_per_km` read the one force, which includes both.
-- **Load scaling.** The water coefficient scales with `(mass / reference mass)^(2/3)`; an aircraft's
+- **Load scaling.** The water coefficient scales with `(vessel displacement / reference mass)^(2/3)`,
+  the vessel displacement being the hull plus the vehicles coupled behind it up to the next hull; an
+  aircraft's
   coefficient scales linearly with live mass against the reference mass; a land vehicle's coefficient
   is unscaled.
 - **One charge equation.** `fuel = specific consumption × positive work + auxiliary × time`. The

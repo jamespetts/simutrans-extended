@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Fuel charge corrections and open questions
 
@@ -55,7 +55,8 @@ The accumulator is signed and saturates at the minimum `sint32` value.
 
 - land: `air_resistance`;
 - air: `air_resistance × live mass / fuel_ref_weight`;
-- displacement hull: `water_resistance`, scaled by `(mass / reference mass)^(2/3)`, or
+- displacement hull: `water_resistance`, scaled by `(vessel displacement / reference mass)^(2/3)`,
+  the vessel being the hull plus the vehicles coupled behind it up to the next hull, or
   `air_resistance` when the vehicle has no water key;
 - non-displacement hull and hovercraft: `air_resistance`, unscaled.
 

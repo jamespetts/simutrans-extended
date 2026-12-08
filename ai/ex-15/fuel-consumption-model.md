@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree one-force engine, fuel mass and revision 34 (2026-12-04); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05)
+verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05)
 ---
 # Fuel consumption model
 
@@ -78,7 +78,7 @@ One quadratic coefficient is selected per vehicle by `vehicle_desc_t::get_fuel_m
 
 - `fuel_model_land`, `fuel_model_non_displacement_hull` and `fuel_model_lighter_than_air`: `air_resistance`, unscaled.
 - `fuel_model_aerodynamic`: `air_resistance * m / m_ref`, a linear mass approximation of the lift-dependent drag.
-- `fuel_model_displacement_hull`: `water_resistance * (m / m_ref)^(2/3)` when the pak declares `water_resistance`; otherwise the compatibility fallback `air_resistance`.
+- `fuel_model_displacement_hull`: `water_resistance * (m / m_ref)^(2/3)` when the pak declares `water_resistance`, where `m` is the vessel's displacement: the live total weight of the hull plus every vehicle coupled behind it up to the next hull; otherwise the compatibility fallback `air_resistance`.
 
 A water object that declares no `water_resistance` therefore keeps the pre-key behaviour. A pak that declares both `water_resistance` and a non-zero `air_resistance` is rejected by makeobj.
 
@@ -87,7 +87,7 @@ A water object that declares no `water_resistance` therefore keeps the pre-key b
 `adverse_summary_t::add_vehicle` accumulates every vehicle's active coefficient. `adverse_summary_t::finalize` then applies one rule per medium:
 
 - Land: `cf = cf_lead + (trailing_drag_percent / 100) * sum(cf_trailing)`. `settings_t::trailing_drag_percent[]` defaults to 20 per cent for rail, road, tram, monorail and narrow gauge; the keys are per waytype in `simuconf.tab` and the array is saved at Extended save revision 33.
-- Water: the sum of every hull's effective coefficient when at least one vehicle declares `water_resistance`; otherwise the leading hull's coefficient, unchanged. Every hull displaces water independently, so a barge train adds its hull drags in full.
+- Water: the sum of every hull's effective coefficient when at least one vehicle declares `water_resistance`; otherwise the leading hull's coefficient, unchanged. Every hull displaces water independently, so a barge train adds its hull drags in full, each hull scaled by its own vessel's displacement — the hull plus the vehicles coupled behind it up to the next hull. `adverse_summary_t::add_vehicle` groups the vehicles this way and `adverse_summary_t::finalize` closes the last group.
 - Air: one aircraft, with `cf = air_resistance * m / m_ref`.
 
 The same coefficient feeds acceleration, the maximum-physical-speed solve, `calc_acceleration`, `calc_max_weight` and `calc_min_braking_distance`, which includes `adverse.cf * v^2`. The charge reads the same force through `fuel_step_t`, so there is no second resistance value.

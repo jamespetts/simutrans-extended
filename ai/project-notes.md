@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree); headquarters depot allowance and revision 35 (2026-12-07 working tree); dividend policy bounds and revision 36 (2026-12-08 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree); headquarters depot allowance and revision 35 (2026-12-07 working tree); dividend policy bounds and revision 36 (2026-12-08 working tree); vessel-grouped displacement hull drag scaling (2026-12-08 working tree)
 ---
 # Project general notes
 
@@ -148,9 +148,10 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
 - (ex-15 working tree) `aux_fuel_per_hour` is a measured per-mode value, default 0, charged by
   `vehicle_t::charge_standing_aux` in every active service state except `INITIAL`, `EDIT_SCHEDULE`,
   `LAYOVER`, `MAINTENANCE` and `OVERHAUL`; the engine derives no default. [CODE 2026-12-04]
-- (ex-15 working tree) `fuel_model` selects the active drag coefficient: mass-scaled `water_resistance`
-  for a displacement hull, mass-scaled `air_resistance` for aerodynamic, and unscaled `air_resistance`
-  for land, hovercraft and lighter than air. `trailing_drag_percent[]` is saved at revision 33. [CODE 2026-12-04]
+- (ex-15 working tree) `fuel_model` selects the active drag coefficient: `water_resistance` scaled by
+  the vessel's displacement (the hull plus the vehicles coupled behind it up to the next hull) for a
+  displacement hull, mass-scaled `air_resistance` for aerodynamic, and unscaled `air_resistance`
+  for land, hovercraft and lighter than air. `trailing_drag_percent[]` is saved at revision 33. [CODE 2026-12-08]
 - (ex-15 working tree) Vehicle pak extended version 20 and `MAKEOBJ_VERSION` 60.27 add the per-mode
   output ratios, `water_resistance`, the two cruise-altitude keys and `ground_fuel_km`; see
   [data-and-pak](data-and-pak.md). [CODE 2026-12-04]

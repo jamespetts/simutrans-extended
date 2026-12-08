@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree one-force engine, fuel mass and revision 34 (2026-12-04)
+verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08)
 ---
 # One-force physics design
 
@@ -100,7 +100,9 @@ R = g x (fr_vehicle x m + base_way x m + grade x m + curve x m)
   - air: `air_resistance x (m / fuel_ref_weight)`, a linear mass approximation of the lift-dependent
     drag. The air re-audit uses the same linear mass model; a full induced-drag term is not part of
     this design.
-  - displacement hull: `water_resistance x (m / fuel_ref_weight)^(2/3)`.
+  - displacement hull: `water_resistance x (m / fuel_ref_weight)^(2/3)`, where `m` is the vessel's
+    displacement: the live total weight of the hull plus every vehicle coupled behind it up to the
+    next hull.
   - non-displacement hull and hovercraft: `air_resistance`, unscaled.
 - The consist aggregation is one rule per medium:
   - land: `cf_lead + k x sum(cf_trailing)`, with `k` per waytype (0.2 for rail and road, a stated

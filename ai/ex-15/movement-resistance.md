@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree
 ---
 # Movement resistance: the movement force and the fuel charge
 
@@ -75,11 +75,13 @@ charge away from it therefore both read the whole resistance the vehicle meets.
 ### 2.3 Water has a hull-resistance coefficient
 
 A displacement hull uses `vehicle_desc_t::water_resistance` as its quadratic coefficient, scaled by
-`(mass / reference mass)^(2/3)`. `adverse_summary_t::finalize` sums every hull's effective coefficient
-when the consist carries a `water_resistance` key, so a tug and its barges each contribute. A
-non-displacement hull and a hovercraft use `air_resistance`, unscaled. A water vehicle without the key
-keeps the pre-key behaviour: the leading hull's `air_resistance`, load-invariant. The charge reads the
-same coefficient through the one force.
+`(vessel displacement / reference mass)^(2/3)`. The vessel displacement is the live total weight of
+the hull plus every vehicle coupled behind it up to the next hull, so cargo carried by the vehicles
+coupled behind a hull raises that hull's drag. `adverse_summary_t::finalize` sums every hull's
+effective coefficient when the consist carries a `water_resistance` key, so a tug and its barges each
+contribute. A non-displacement hull and a hovercraft use `air_resistance`, unscaled. A water vehicle
+without the key keeps the pre-key behaviour: the leading hull's `air_resistance`, load-invariant. The
+charge reads the same coefficient through the one force.
 
 ### 2.4 Air uses the active air-resistance coefficient scaled by live mass
 
@@ -122,8 +124,9 @@ force now supplies the quantity, and the fuel force is deleted.
    road and 1 per mille for the other waytypes. It stays in `get_friction_of_waytype`, in `weight_sin`
    and in the charge.
 4. **Water hull law.** A displacement hull uses `water_resistance`; a hovercraft and a
-   non-displacement hull use `air_resistance`; every hull is summed; the coefficient scales by
-   `(mass / reference mass)^(2/3)`. The charge reads the same force.
+   non-displacement hull use `air_resistance`; every hull is summed; each hull's coefficient scales by
+   `(vessel displacement / reference mass)^(2/3)`, the vessel being the hull plus the vehicles coupled
+   behind it up to the next hull. The charge reads the same force.
 5. **Air drag.** `air_resistance` is the quadratic coefficient, scaled linearly by live mass against
    the reference mass. The charge reads the same force. A full induced-drag term is outside the model.
 6. **Drag aggregation.** Land uses the leading coefficient plus a per-waytype share of the trailing
