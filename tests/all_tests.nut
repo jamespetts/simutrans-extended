@@ -11,7 +11,7 @@
 include("tests/test_building")
 include("tests/test_climate")
 include("tests/test_depot")
-include("tests/test_equity_finance")
+include("test_equity_finance")
 include("tests/test_dir")
 include("tests/test_factory")
 include("tests/test_good")
