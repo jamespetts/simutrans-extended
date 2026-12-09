@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime (2026-12-08 working tree); truncation of over-long depot names (2026-12-09 working tree)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09)
 ---
 # Vehicles, consists & convoys
 
@@ -158,7 +158,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   buffer; `depot_t::~depot_t` removes the entry unless the name is `"unnamed"`
   or `welt->is_destroying()` is true; and `karte_t::destroy` clears the registry after all depots
   are gone. The registry is not saved: the load constructor calls `depot_t::rdwr` to read each name
-  and then adds it. [CODE ex-15 working tree 2026-12-08]
+  and then adds it. [CODE ex-15 @ 438a3ff298]
 - Suitability: `depot_t::is_suitable_for(vehicle, traction_types)` (checks same owner and
   waytype inside, plus suitable traction); `depot_t::find_depot(start, depot_type, player, next)`
   is a next/previous cycle finder used by depot-window navigation and `emergency_go_to_depot`,
