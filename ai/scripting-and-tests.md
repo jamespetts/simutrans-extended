@@ -310,11 +310,16 @@ described in the read/write split above. The injected packet is ordinary saved h
 - World: time, map size, season, players, attraction/label/convoy lists, monthly and yearly
   statistics (citizens, growth, towns, factories, convoys, city cars, passenger/mail/goods ratios
   and totals). The scenario host can also create and remove players through existing commands.
+  The scenario-only `world.quit_game()` sets `env_t::quit_simutrans` for automated test scenarios.
+  Industry density is exposed through `get_actual_industry_density`,
+  `get_target_industry_density`, `get_industry_density_proportion` and
+  `get_industry_density_contribution(desc)`.
 - City: name, position, bounds, growth, citizens, buildings, city cars, generated and transported
   passenger/mail, monthly and yearly history.
 - Factory: name, position, production, power, electric/passenger/mail boosts, passenger/mail
   statistics, tile list, halt list, transformer, field count, descriptor, goods
-  storage/received/consumed/in transit/delivered/produced.
+  storage/received/consumed/in transit/delivered/produced. Factory descriptors expose
+  `is_consumer_only` and `get_distribution_weight`; a factory instance exposes `get_desc()`.
 - Halt: name, owner, the full monthly financial-history series (visitors, commuters, waiting
   cargo units, happy, unhappy, no-route, too-slow and too-waiting passengers, convoys arrived,
   mail delivered, mail no-route, mail handling volume and goods handling volume) through named
@@ -442,6 +447,18 @@ importing Standard-only mechanics. Remaining work includes:
 
 - Tests are Squirrel scripts run through an in-game scenario (`tests/scenario.nut` and
   `tests/all_tests.nut`); they need a built binary and a pakset.
+- The scenario calls `world.quit_game()` after `run_all_tests()` in both `start` and
+  `resume_game`, so the game exits by itself when the suite finishes, whether it passed or
+  failed. `world.quit_game` is registered only for scenario scripts by
+  `export_world(vm, true)`; it sets `env_t::quit_simutrans` and does not itself save. The shell runner
+  `scripts/run-automated-tests.sh` checks `output.log` for `Tests completed successfully.` or
+  `TEST FAILED:` before it treats the process exit as a crash.
+- The `test_industry_density_contribution` case checks every factory descriptor's
+  `world.get_industry_density_contribution(desc)` against `1000 / max(distribution weight, 1)` for a
+  consumer-only, non-electricity type and zero otherwise, checks that
+  `world.get_actual_industry_density()` equals the sum over `factory_list_x()`, and builds and
+  removes a consumer-only factory to check the exact contribution delta. It also checks the target
+  formula when the map has citizens and a nonzero proportion.
 - The suite covers way, halt, factory, player, terraform, schedules and consist orders, and
   other subsystems; `tests/all_tests.nut` is the authority for the current test list. The test
   runner reports the first `TEST FAILED:` result and stops because subsequent tests would see the
@@ -549,12 +566,19 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
   callbacks rather than assuming a tool call advances all the way to a later stop.
   `scenario_t::step` queues `is_scenario_completed` for each player; explicitly select the player
   whose checks should run once.
+- Depot tests that build more than one depot for one player call
+  `build_headquarters_for_testing(pl, 1)` before the first depot, because the test pakset's
+  `depots_allowed_with_hq_level` table allows one depot at headquarters level 0. The helper builds
+  a level-1 headquarters and returns its position;
+  `remove_headquarters_for_testing(public_pl, pl, pos)` removes it during cleanup.
 
 ## Open questions
 
 - Does the scenario VM's read path work headless? The VM executes, but this is not
   execution-verified.
-- Is the `ai` host mode usable as-is? It has no caller and may depend on scenario-only state.
+- Does the player-scoped host mode work in a network client? The future Deputy Manager would reuse
+  it, but its tool-resumption path has not been exercised across two processes; the controller plan
+  makes this a Deputy Manager spike ([bot-api/plan](bot-api/plan.md)).
 - Should a case cover the message suppression in `depot_t::hold_convoy()` for a Consist that is
   already held and is held again? `depot_t::start_all_convoys()` calls `depot_t::start_convoi(cnv,
   false)` for every Consist in the depot, and for a withdrawn Consist already in `convoi_t::INITIAL`

@@ -2101,11 +2101,25 @@ void settings_t::rdwr(loadsave_t *file)
 		{
 			if (!env_t::server)
 			{
-				file->rdwr_long(industry_density_proportion_override);
+				if (file->is_loading()) {
+					file->rdwr_long(industry_density_proportion_override);
+					if (!file->is_version_ex_atleast(15, 38)) {
+						// Saves before Extended revision 38 store the override in
+						// the 100-based unit; convert it to the 1000-based unit.
+						const uint64 scaled = (uint64)industry_density_proportion_override * 10u;
+						industry_density_proportion_override = scaled > UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)scaled;
+					}
+				}
+				else {
+					// Saves targeting a revision older than Extended revision
+					// 38 store the override in the 100-based unit.
+					uint32 idpo = !file->is_version_ex_atleast(15, 38) ? industry_density_proportion_override / 10u : industry_density_proportion_override;
+					file->rdwr_long(idpo);
+				}
 			}
 			else
 			{
-				uint32 idpo = industry_density_proportion_override;
+				uint32 idpo = (!file->is_loading() && !file->is_version_ex_atleast(15, 38)) ? industry_density_proportion_override / 10u : industry_density_proportion_override;
 				file->rdwr_long(idpo); // Do not load this value if running a server - allow this to be an override whatever the general override settings.
 			}
 		}
@@ -3386,7 +3400,16 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 
 	tolerance_modifier_percentage = contents.get_int("tolerance_modifier_percentage", tolerance_modifier_percentage);
 
-	industry_density_proportion_override = contents.get_int("industry_density_proportion_override", industry_density_proportion_override);
+	{
+		// simuconf values are in the 100-based unit; convert to the 1000-based
+		// unit used since Extended save revision 38. An absent key (sentinel
+		// -1) leaves the existing member value unchanged.
+		const int configured_idpo = contents.get_int("industry_density_proportion_override", -1);
+		if (configured_idpo >= 0) {
+			const uint64 scaled = (uint64)(uint32)configured_idpo * 10u;
+			industry_density_proportion_override = scaled > UINT32_MAX_VALUE ? UINT32_MAX_VALUE : (uint32)scaled;
+		}
+	}
 
 	assume_everywhere_connected_by_road = (bool)(contents.get_int("assume_everywhere_connected_by_road", assume_everywhere_connected_by_road));
 

@@ -3257,7 +3257,8 @@ void fabrik_t::new_month()
 			// This factory has some upgrades; consider upgrading.
 			minivec_tpl<const factory_desc_t*> upgrade_list(upgrades_count);
 			const uint32 max_density = welt->get_target_industry_density() == 0 ? SINT32_MAX_VALUE : (welt->get_target_industry_density() * 150u) / 100u;
-			const uint32 adjusted_density = welt->get_actual_industry_density() - welt->industry_density_contribution(desc);
+			const uint32 old_contribution = welt->industry_density_contribution(desc);
+			const uint32 adjusted_density = welt->get_actual_industry_density() - old_contribution;
 			for(sint32 i = 0; i < upgrades_count; i ++)
 			{
 				// Check whether any upgrades are suitable.
@@ -3273,13 +3274,21 @@ void fabrik_t::new_month()
 				// in the .dat files for future compatibility.
 
 				const factory_desc_t* new_fab = desc->get_upgrades(i);
+				// An upgrade whose contribution is no greater than the current
+				// type's contribution does not increase consumer density, so
+				// the density cap must not block it: that cap limits growth
+				// beyond the target density, and such an upgrade removes
+				// consumer density or leaves it unchanged. This also covers
+				// candidates that are not consumer-only, whose contribution
+				// is zero by the definition in industry_density_contribution().
+				const uint32 new_contribution = new_fab ? welt->industry_density_contribution(new_fab) : 0;
 				if(new_fab != NULL && new_fab->is_electricity_producer() == desc->is_electricity_producer() &&
 				   new_fab->get_building()->get_x() == desc->get_building()->get_x() &&
 				   new_fab->get_building()->get_y() == desc->get_building()->get_y() &&
 				   new_fab->get_building()->get_size() == desc->get_building()->get_size() &&
 				   new_fab->get_building()->get_intro_year_month() <= timeline_month &&
 				   new_fab->get_building()->get_retire_year_month() >= timeline_month &&
-					(adjusted_density < (max_density + (100u / new_fab->get_distribution_weight())) || !desc->is_consumer_only()))
+					(new_contribution <= old_contribution || adjusted_density < (max_density + new_contribution) || !desc->is_consumer_only()))
 				{
 					upgrade_list.append_unique(new_fab);
 				}
@@ -3309,21 +3318,13 @@ void fabrik_t::new_month()
 				upgrade_chance_percent += (minimum_base_upgrade_chance_percent * 2);
 				upgrade_chance_percent /= 2;
 
-				const uint32 probability = simrand(101, "void fabrik_t::new_month()");
+				const uint32 probability = simrand(100, "void fabrik_t::new_month()");
 
 				if (upgrade_chance_percent > probability)
 				{
-					// Upgrade
-					uint32 total_density = 0;
-					FOR(minivec_tpl<const factory_desc_t*>, upgrade, upgrade_list)
-					{
-						total_density += (100u / upgrade->get_distribution_weight());
-					}
-					const uint32 average_density = total_density / list_count;
-					const uint32 probability = 1 / ((100u - ((adjusted_density + average_density) / max_density)) * (uint32)list_count) / 100u;
-					const uint32 distribution_weight = simrand(probability, "void fabrik_t::new_month()");
-
-					const factory_desc_t* new_type = upgrade_list[distribution_weight];
+					// Upgrade: choose one of the eligible types with equal
+					// probability.
+					const factory_desc_t* new_type = upgrade_list[simrand(list_count, "void fabrik_t::new_month()")];
 					welt->decrease_actual_industry_density(welt->industry_density_contribution(desc));
 					uint32 percentage = new_type->get_field_group() ? (new_type->get_field_group()->get_max_fields() * 100) / desc->get_field_group()->get_max_fields() : 0;
 					const uint16 adjusted_number_of_fields = percentage ? (fields.get_count() * percentage) / 100 : 0;

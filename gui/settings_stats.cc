@@ -282,7 +282,7 @@ void settings_extended_general_stats_t::init( settings_t *sets )
 
 	SEPERATOR;
 
-	INIT_NUM("industry_density_proportion_override", sets->get_industry_density_proportion_override(), 0, 65535, gui_numberinput_t::AUTOLINEAR, false);
+	INIT_NUM("industry_density_proportion_override", sets->get_industry_density_proportion_override(), 0, 655350, gui_numberinput_t::AUTOLINEAR, false);
 
 	SEPERATOR;
 

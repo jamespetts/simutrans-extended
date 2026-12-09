@@ -107,12 +107,14 @@ function is_tool_allowed(pl, tool_id, wt)
 function start()
 {
 	run_all_tests()
+	world.quit_game()
 }
 
 
 function resume_game()
 {
 	run_all_tests()
+	world.quit_game()
 }
 
 

@@ -63,6 +63,9 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
   policy command outside the bounds is refused by `finance_t::set_dividend_policy`; a loaded
   policy and the preset buttons are clamped to them.
   [equity finance](cost-of-capital/equity-finance.md) [CODE 2026-12-08]
+- (ex-15 working tree) Industry density unit is `1000 / max(distribution_weight, 1)` from Extended save
+  revision 38; a pre-38 save loads with proportion and override multiplied by 10 and actual density rebuilt;
+  a simuconf override is read in the legacy 100-based unit, converted on read. [industry](industry.md) [CODE 2026-12-09 working tree]
 - (ex-15 only) Policy amounts with no dedicated prices.tab series use `general`: the private car toll,
   the non-revenue component of player way tolls, and powerline revenue. Tolls apportioned from actual
   fare revenue are not indexed again. [CODE ex-15 plus working-tree toll and powerline indexing, 2026-11-29]

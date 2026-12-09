@@ -81,6 +81,7 @@ all_tests <- [
 // 	test_factory_build_with_fields,
 // 	test_factory_build_climate,
 // 	test_factory_link,
+	test_industry_density_contribution,
 	test_good_is_interchangeable,
 // 	test_good_speed_bonus,
 // 	test_halt_build_rail_single_tile,

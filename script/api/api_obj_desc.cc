@@ -772,6 +772,14 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 */
 	register_method(vm, &factory_desc_t::is_electricity_producer, "is_electricity_producer");
 	/**
+	 * @returns true if this factory type has no outputs
+	 */
+	register_method(vm, &factory_desc_t::is_consumer_only, "is_consumer_only");
+	/**
+	 * @returns the distribution weight used for construction and density accounting
+	 */
+	register_method(vm, &factory_desc_t::get_distribution_weight, "get_distribution_weight");
+	/**
 	 * Initial production of a factory is get_productivity_base() + rand( get_productivity_range() ).
 	 * @returns base production
 	 */

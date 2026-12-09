@@ -2410,6 +2410,7 @@ public:
 	// Getter/setter methods for maintaining the industry density
 	inline uint32 get_target_industry_density() const { return ((uint32)finance_history_month[0][WORLD_CITIZENS] * (sint64)industry_density_proportion) / 1000000ll; }
 	inline uint32 get_actual_industry_density() const { return actual_industry_density; }
+	inline uint32 get_industry_density_proportion() const { return industry_density_proportion; }
 
 	inline void decrease_actual_industry_density(uint32 value) { actual_industry_density -= value; }
 	inline void increase_actual_industry_density(uint32 value) { actual_industry_density += value; }
@@ -2417,7 +2418,7 @@ public:
 	/**
 	 * Single definition of one factory type's contribution to the actual industry density.
 	 * A consumer-only factory that is not an electricity producer contributes
-	 * 100 / max(distribution weight, 1); anything else contributes nothing.
+	 * 1000 / max(distribution weight, 1); anything else contributes nothing.
 	 * Every adjustment of actual_industry_density and every path that rebuilds it must
 	 * apply this rule, so the runtime-maintained value and the rebuilt value always agree.
 	 */

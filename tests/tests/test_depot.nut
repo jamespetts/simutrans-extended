@@ -157,6 +157,8 @@ function test_depot_build_invalid_on_stop()
 function test_depot_build_invalid_on_depot()
 {
 	local pl = player_x(0)
+	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local road_depot = get_depot_by_wt(wt_road)
 
 	local road_descs = way_desc_x.get_available_ways(wt_road, st_flat)
@@ -174,6 +176,7 @@ function test_depot_build_invalid_on_depot()
 
 	// clean up
 	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(4, 2, 0), coord3d(4, 4, 0), "" + wt_road), null)
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 
@@ -240,6 +243,7 @@ function test_depot_build_road()
 {
 	local pl = player_x(0)
 	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local default_depot = get_depot_by_wt(wt_road)
 	local way_desc = way_desc_x.get_available_ways(wt_road, st_flat)[0]
 
@@ -275,6 +279,7 @@ function test_depot_build_road()
 	ASSERT_EQUAL(command_x(tool_remove_way).work(public_pl, coord3d(4, 2, 0), coord3d(4, 4, 0), "" + wt_road), null)
 	ASSERT_EQUAL(command_x(tool_remove_way).work(public_pl, coord3d(3, 3, 0), coord3d(5, 3, 0), "" + wt_road), null)
 
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 
@@ -334,6 +339,7 @@ function test_depot_build_monorail()
 {
 	local pl = player_x(0)
 	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local default_depot = get_depot_by_wt(wt_monorail)
 	local way_desc = way_desc_x.get_available_ways(wt_monorail, st_flat)[0]
 	local elevated_monorail = way_desc_x.get_available_ways(wt_monorail, st_elevated)[0]
@@ -412,6 +418,7 @@ function test_depot_build_monorail()
 	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(3, 3, 0)), null)
 
 	// clean up
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 
@@ -420,6 +427,7 @@ function test_depot_build_tram()
 {
 	local pl = player_x(0)
 	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local default_depot = get_depot_by_wt(wt_tram)
 	local way_desc = way_desc_x.get_available_ways(wt_rail, st_tram)[0]
 
@@ -456,6 +464,7 @@ function test_depot_build_tram()
 	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(4, 2, 0), coord3d(4, 4, 0), "" + wt_rail), null)
 	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(3, 3, 0), coord3d(5, 3, 0), "" + wt_rail), null)
 
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 
@@ -500,6 +509,8 @@ function test_depot_build_sloped()
 function test_depot_build_on_tunnel_entrance()
 {
 	local pl = player_x(0)
+	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local rail_tunnel = tunnel_desc_x.get_available_tunnels(wt_rail)[0]
 	local raise = command_x(tool_raise_land)
 	local lower = command_x(tool_lower_land)
@@ -535,6 +546,7 @@ function test_depot_build_on_tunnel_entrance()
 	ASSERT_EQUAL(lower.work(pl, coord3d(5, 2, 0)), null)
 	ASSERT_EQUAL(lower.work(pl, coord3d(5, 3, 0)), null)
 
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 
@@ -542,6 +554,8 @@ function test_depot_build_on_tunnel_entrance()
 function test_depot_build_on_bridge_end()
 {
 	local pl = player_x(0)
+	local public_pl = player_x(1)
+	local hq_pos = build_headquarters_for_testing(pl, 1)
 	local rail_bridge = bridge_desc_x.get_available_bridges(wt_rail)[0]
 	local setslope = command_x(tool_setslope)
 
@@ -573,6 +587,7 @@ function test_depot_build_on_bridge_end()
 		ASSERT_EQUAL(setslope.work(pl, coord3d(5, 3, 0), "" + slope.flat), null)
 	}
 
+	remove_headquarters_for_testing(public_pl, pl, hq_pos)
 	RESET_ALL_PLAYER_FUNDS()
 }
 

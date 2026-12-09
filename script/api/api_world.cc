@@ -4,6 +4,7 @@
  */
 
 #include "api.h"
+#include "api_obj_desc_base.h"
 
 /** @file api_world.cc exports world-map functions. */
 
@@ -13,6 +14,8 @@
 #include "../api_function.h"
 #include "../../simworld.h"
 #include "../../simversion.h"
+#include "../../dataobj/environment.h"
+#include "../../descriptor/factory_desc.h"
 #include "../../player/simplay.h"
 #include "../../obj/gebaeude.h"
 #include "../../obj/label.h"
@@ -59,6 +62,18 @@ bool world_remove_player(karte_t *welt, player_t *player)
 	// now call - will not have immediate effect in network games
 	welt->call_change_player_tool(karte_t::delete_player, player->get_player_nr(), 0, true /*scripted*/);
 	return true;
+}
+
+
+void world_quit(karte_t*)
+{
+	env_t::quit_simutrans = true;
+}
+
+
+uint32 world_industry_density_contribution(karte_t* welt, const factory_desc_t* desc)
+{
+	return desc != NULL ? welt->industry_density_contribution(desc) : 0;
 }
 
 
@@ -234,6 +249,13 @@ void export_world(HSQUIRRELVM vm, bool scenario)
 		* @returns whether operation was successful
 		*/
 		STATIC register_method(vm, &world_create_player, "create_player", true);
+
+		/**
+		 * Quits the game. This is a scenario-only call for automated test
+		 * scenarios; it sets the normal shutdown flag and does not itself save.
+		 * @ingroup scen_only
+		 */
+		STATIC register_method(vm, &world_quit, "quit_game", true);
 	}
 	/**
 	 * Returns player number @p pl. If player does not exist, returns null.
@@ -403,6 +425,27 @@ void export_world(HSQUIRRELVM vm, bool scenario)
 	 * @typemask coord()
 	 */
 	STATIC register_function(vm, world_get_size, "get_size", 1, ".");
+	/**
+	 * Actual industry density: the sum of every factory's contribution.
+	 * @returns density units
+	 */
+	STATIC register_method(vm, &karte_t::get_actual_industry_density, "get_actual_industry_density");
+	/**
+	 * Target industry density derived from the population and the proportion.
+	 * @returns density units
+	 */
+	STATIC register_method(vm, &karte_t::get_target_industry_density, "get_target_industry_density");
+	/**
+	 * Density units per million citizens.
+	 * @returns industry density proportion
+	 */
+	STATIC register_method(vm, &karte_t::get_industry_density_proportion, "get_industry_density_proportion");
+	/**
+	 * Contribution of one factory type to the actual industry density.
+	 * @param desc factory descriptor
+	 * @returns density units
+	 */
+	STATIC register_method(vm, &world_industry_density_contribution, "get_industry_density_contribution", true);
 
 	end_class(vm);
 

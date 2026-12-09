@@ -5319,7 +5319,7 @@ void karte_t::new_month()
 	while(actual_industry_density < target_industry_density && count < 4)
 	{
 		// Only add up to four chains per month, and randomise (with a minimum of 8% distribution_weight to ensure that any industry deficiency is, on average, remedied in about a year).
-		const uint32 percentage = max((((target_industry_density - actual_industry_density) * 100u) / target_industry_density), 8u);
+		const uint32 percentage = max((uint32)(((uint64)(target_industry_density - actual_industry_density) * 100u) / target_industry_density), 8u);
 		const uint32 distribution_weight = simrand(100u, "void karte_t::new_month()");
 		if(distribution_weight < percentage)
 		{
@@ -9024,24 +9024,28 @@ DBG_MESSAGE("karte_t::save(loadsave_t *file)", "saved messages");
 	{
 		file->rdwr_short(base_pathing_counter);
 	}
+	// Saves targeting a revision older than Extended revision 38 store the
+	// industry density values in the 100-based unit; convert on writing
+	// through local variables so the in-memory values are unchanged.
+	const bool saving_before_revision_38 = !file->is_version_ex_atleast(15, 38);
 	if(file->get_extended_version() >= 7 && file->get_extended_version() < 9 && file->is_version_less(110, 6)) {
-		double old_proportion = (double)industry_density_proportion / 10000.0;
+		double old_proportion = (double)(saving_before_revision_38 ? industry_density_proportion / 10u : industry_density_proportion) / 10000.0;
 		file->rdwr_double(old_proportion);
-		industry_density_proportion = old_proportion * 10000.0;
 	}
 	else if(file->get_extended_version() >= 9 && file->is_version_atleast(110, 6) && file->get_extended_version() < 11)
 	{
 		// Versions before 10.16 used an excessively low (and therefore inaccurate) integer for the industry density proportion.
 		// Detect this by checking whether the highest bit is set (it will not be naturally, so will only be set if this is
 		// 10.16 or higher, and not 11.0 and later, where we can assume that the numbers are correct and can be dealt with simply).
-		uint32 idp = industry_density_proportion;
+		uint32 idp = saving_before_revision_38 ? industry_density_proportion / 10u : industry_density_proportion;
 
 		idp |= 0x8000;
 		file->rdwr_long(idp);
 	}
 	else if(file->get_extended_version() >= 11)
 	{
-		file->rdwr_long(industry_density_proportion);
+		uint32 idp = saving_before_revision_38 ? industry_density_proportion / 10u : industry_density_proportion;
+		file->rdwr_long(idp);
 	}
 
 	if(  file->get_extended_version() >=9 && file->is_version_atleast(110, 0)  ) {
@@ -9084,13 +9088,13 @@ DBG_MESSAGE("karte_t::save(loadsave_t *file)", "saved messages");
 		file->rdwr_long(max_road_check_depth);
 		if(file->get_extended_version() < 10)
 		{
-			double old_density = actual_industry_density / 100.0;
+			double old_density = (double)(saving_before_revision_38 ? actual_industry_density / 10u : actual_industry_density) / 100.0;
 			file->rdwr_double(old_density);
-			actual_industry_density = old_density * 100;
 		}
 		else
 		{
-			file->rdwr_long(actual_industry_density);
+			uint32 aid = saving_before_revision_38 ? actual_industry_density / 10u : actual_industry_density;
+			file->rdwr_long(aid);
 		}
 	}
 
@@ -10346,9 +10350,13 @@ void karte_t::recalc_idp() {
 			// Power stations are excluded from the target weight:
 			// a different system is used for them.
 			weight = max(factory_type->get_distribution_weight(), 1); // To prevent divisions by zero
-			old_density += (100 / weight);
+			// The all-industry total is retained only for the load-time
+			// recalculation of pre-rework saves; it uses the same unit
+			// as industry_density_contribution() so that the ratio in
+			// the difference calculation below keeps its meaning.
+			old_density += (1000 / weight);
 			if (factory_type->is_consumer_only()) {
-				consumer_density += (100 / weight);
+				consumer_density += industry_density_contribution(factory_type);
 				for (uint32 i = 0; i < factory->get_input().get_count(); i++) {
 					if (factory->get_input().get_count() > 0) {
 						goods_list.append_unique(factory->get_input()[i].get_typ());
@@ -10425,7 +10433,7 @@ uint32 karte_t::industry_density_contribution(const factory_desc_t* desc) const
 	if (desc->is_electricity_producer() || !desc->is_consumer_only()) {
 		return 0;
 	}
-	return 100u / (uint32)max(desc->get_distribution_weight(), 1);
+	return 1000u / (uint32)max(desc->get_distribution_weight(), 1);
 }
 
 void karte_t::recalc_actual_density() {
@@ -10433,22 +10441,11 @@ void karte_t::recalc_actual_density() {
 	DBG_MESSAGE("karte_t::recalc_actual_density()", "recalculating actual industry density");
 
 	actual_industry_density = 0;
-	uint32 old_method_density = 0;
-	uint32 weight;
 
 	FOR(vector_tpl<fabrik_t*>, factory, fab_list)
 	{
-		const factory_desc_t* factory_type = factory->get_desc();
-		if (!factory_type->is_electricity_producer())
-		{
-			// Power stations are excluded from the target weight:
-			// a different system is used for them.
-			weight = max(factory_type->get_distribution_weight(), 1); // To prevent divisions by zero
-			old_method_density += (100 / weight);
-		}
-		actual_industry_density += industry_density_contribution(factory_type);
+		actual_industry_density += industry_density_contribution(factory->get_desc());
 	}
-	DBG_MESSAGE("karte_t::recalc_actual_density()", "old-method industry density: %ld, new industry density: %ld", old_method_density, actual_industry_density);
 }
 
 void karte_t::load(loadsave_t *file)
@@ -10702,15 +10699,25 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 		file->rdwr_double(old_proportion);
 		industry_density_proportion = old_proportion * 10000.0;
 		DBG_MESSAGE("karte_t::load()", "old industry density proportion loaded: %ld", industry_density_proportion);
-		//industry_density_proportion = industry_density_proportion / 10;
+		// Saves before Extended revision 38 store the proportion in the
+		// 100-based unit; convert it to the 1000-based unit before
+		// recalc_idp() clamps it against the recomputed target.
+		if (!file->is_version_ex_atleast(15, 38)) {
+			industry_density_proportion *= 10u;
+		}
 		recalc_idp();
 	}
 	else if( file->get_extended_version() >= 9 && file->is_version_atleast(110, 6) ) {
 		if(file->get_extended_version() > 15 || (file->get_extended_version() == 15 && file->get_extended_revision() >= 1))
 		{
 			// Saves written by the consumption-centric industry generation rework (revision 1+):
-			// the stored proportion is already on the consumer-only basis, so no conversion is needed.
+			// the stored proportion is already on the consumer-only basis, so no basis conversion is needed.
 			file->rdwr_long(industry_density_proportion);
+			if (!file->is_version_ex_atleast(15, 38)) {
+				// Saves before Extended revision 38 store the proportion
+				// in the 100-based unit; convert it to the 1000-based unit.
+				industry_density_proportion *= 10u;
+			}
 			DBG_MESSAGE("karte_t::load()", "industry density proportion loaded : % ld", industry_density_proportion);
 
 		}
@@ -10719,6 +10726,12 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 			// counts all industries, so convert it to the consumer-only basis.
 			file->rdwr_long(industry_density_proportion);
 			DBG_MESSAGE("karte_t::load()", "old industry density proportion loaded: %ld", industry_density_proportion);
+			// Saves before Extended revision 38 store the proportion in the
+			// 100-based unit; convert it to the 1000-based unit before
+			// recalc_idp() clamps it against the recomputed target.
+			if (!file->is_version_ex_atleast(15, 38)) {
+				industry_density_proportion *= 10u;
+			}
 			recalc_idp();
 		}
 		else
@@ -10730,6 +10743,12 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 			idp = (idp & 0x8000) != 0 ? idp & 0x7FFF : idp * 150;
 			industry_density_proportion = idp;
 			DBG_MESSAGE("karte_t::load()", "older industry density proportion loaded: %ld", industry_density_proportion);
+			// Saves before Extended revision 38 store the proportion in the
+			// 100-based unit; convert it to the 1000-based unit before
+			// recalc_idp() clamps it against the recomputed target.
+			if (!file->is_version_ex_atleast(15, 38)) {
+				industry_density_proportion *= 10u;
+			}
 			recalc_idp();
 		}
 	}
@@ -10743,7 +10762,7 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 		{
 			actual_industry_density += industry_density_contribution(factory->get_desc());
 		}
-		industry_density_proportion = ((sint64)actual_industry_density * 10000ll) / finance_history_month[0][WORLD_CITIZENS];
+		industry_density_proportion = ((sint64)actual_industry_density * 1000000ll) / finance_history_month[0][WORLD_CITIZENS];
 	}
 
 	if(  file->get_extended_version() >=9 && file->is_version_atleast(110, 0)  ) {
@@ -10804,13 +10823,15 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 			file->rdwr_long(actual_industry_density);
 		}
 		DBG_MESSAGE("karte_t::load()", "actual industry density loaded: %ld", actual_industry_density);
-		if (!file->is_version_ex_atleast(15, 37))
+		if (!file->is_version_ex_atleast(15, 38))
 		{
-			// Saved by a build older than the single-definition actual industry density:
-			// the stored value can be on an old basis (all industries, or with electricity
-			// producers counted) or drifted, so rebuild it from the loaded factory list
-			// using the one definition. Saves from revision 37 onward hold the value the
-			// runtime adjust sites maintain under the same definition and are honoured.
+			// Saved by a build older than Extended save revision 38: the stored
+			// value uses the 100-based unit and can also be on an old basis
+			// (all industries, or with electricity producers counted) or
+			// drifted, so rebuild it from the loaded factory list using the
+			// one definition in the 1000-based unit. Saves from revision 38
+			// onward hold the value the runtime adjust sites maintain under
+			// the same definition and are honoured.
 			recalc_actual_density();
 			DBG_MESSAGE("karte_t::load()", "industry density rebuilt from the factory list: %ld", actual_industry_density);
 		}

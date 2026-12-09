@@ -7,6 +7,50 @@
 //
 // Test helpers
 //
+// Returns the headquarters building descriptor for a zero-based building
+// level, sorted by headquarters level.
+function get_headquarters_desc(level)
+{
+	local list = building_desc_x.get_building_list(building_desc_x.headquarter)
+	list.sort(@(a, b) a.get_headquarter_level() <=> b.get_headquarter_level())
+	return list[level]
+}
+
+
+// Builds and upgrades a headquarters until the player's headquarters level is
+// at least the requested level, using a site away from the depot test area.
+// Returns the headquarters position for remove_headquarters_for_testing.
+function build_headquarters_for_testing(pl, level)
+{
+	local builder = command_x(tool_headquarter)
+	local positions = [coord3d(30, 30, 0), coord3d(30, 34, 0), coord3d(34, 30, 0), coord3d(34, 34, 0)]
+	local pos = null
+
+	foreach (candidate in positions) {
+		if (builder.work(pl, candidate, get_headquarters_desc(0).get_name()) == null) {
+			pos = candidate
+			break
+		}
+	}
+	ASSERT_TRUE(pos != null)
+
+	for (local current = 1; current < level; ++current) {
+		ASSERT_EQUAL(builder.work(pl, pos, get_headquarters_desc(current).get_name()), null)
+	}
+
+	ASSERT_EQUAL(pl.get_headquarter_level(), level)
+	return pos
+}
+
+
+// Removes a headquarters built by build_headquarters_for_testing.
+function remove_headquarters_for_testing(public_pl, pl, pos)
+{
+	ASSERT_EQUAL(command_x(tool_remover).work(public_pl, tile_x(pos.x, pos.y, pos.z)), null)
+	ASSERT_EQUAL(pl.get_headquarter_level(), 0)
+}
+
+
 function make_assertion_str(val)
 {
 	if (typeof val == "string") {

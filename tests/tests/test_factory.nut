@@ -334,3 +334,64 @@ function test_factory_link()
 
 	RESET_ALL_PLAYER_FUNDS()
 }
+
+
+function test_industry_density_contribution()
+{
+	local pl = player_x(0)
+	local public_pl = player_x(1)
+	local consumer_count = 0
+
+	// Every descriptor's contribution must use the 1000-based unit.
+	foreach (name, desc in factory_desc_x.get_list()) {
+		local weight = desc.get_distribution_weight()
+		local expected = 0
+		if (desc.is_consumer_only() && !desc.is_electricity_producer()) {
+			local divisor = weight > 0 ? weight : 1
+			expected = 1000 / divisor
+		}
+		ASSERT_EQUAL(world.get_industry_density_contribution(desc), expected)
+		if (expected > 0) {
+			consumer_count++
+		}
+	}
+	ASSERT_TRUE(consumer_count > 0)
+
+	// The maintained total must equal the sum over the world's factories.
+	local sum = 0
+	foreach (factory in factory_list_x()) {
+		sum += world.get_industry_density_contribution(factory.get_desc())
+	}
+	ASSERT_EQUAL(world.get_actual_industry_density(), sum)
+
+	// Building and removing a consumer-only factory must move the total by
+	// exactly its contribution.
+	local before = world.get_actual_industry_density()
+	local built = false
+	foreach (name, desc in factory_desc_x.get_list()) {
+		if (!desc.is_consumer_only() || desc.is_electricity_producer()) {
+			continue
+		}
+		local weight = desc.get_distribution_weight()
+		local divisor = weight > 0 ? weight : 1
+		local contribution = 1000 / divisor
+		local err = build_factory(pl, coord3d(20, 20, 0), 1, 1, 1024, name)
+		if (err == null) {
+			ASSERT_EQUAL(world.get_actual_industry_density(), before + contribution)
+			ASSERT_EQUAL(command_x(tool_remover).work(public_pl, coord3d(20, 20, 0)), null)
+			ASSERT_EQUAL(world.get_actual_industry_density(), before)
+			built = true
+			break
+		}
+	}
+	ASSERT_TRUE(built)
+
+	// The target is derived from the population and the proportion.
+	local citizens = world.get_citizens()[0]
+	local proportion = world.get_industry_density_proportion()
+	if (citizens > 0 && proportion > 0) {
+		ASSERT_EQUAL(world.get_target_industry_density(), (citizens * proportion) / 1000000)
+	}
+
+	RESET_ALL_PLAYER_FUNDS()
+}

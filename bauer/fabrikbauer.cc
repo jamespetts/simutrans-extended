@@ -1855,11 +1855,11 @@ int factory_builder_t::increase_industry_density( bool tell_me, bool do_not_add_
 				{
 					// Make sure that consumer industries are not added beyond target density.
 					// Signed comparison: when actual exceeds target the unsigned subtraction below
-					// wrapped, failing the cap open. A zero distribution weight would also divide
-					// by zero, so clamp it as in the load-time density recomputation.
+					// wrapped, failing the cap open. The added density comes from
+					// industry_density_contribution(), which clamps the distribution weight.
 					const sint64 density_room = (sint64)welt->get_target_industry_density() - (sint64)welt->get_actual_industry_density();
 					const factory_desc_t* const capped_consumer = consumer2 ? consumer2 : consumer;
-					const uint32 added_density = 100U / max(capped_consumer->get_distribution_weight(), 1);
+					const uint32 added_density = welt->industry_density_contribution(capped_consumer);
 					if ((sint64)added_density > density_room) {
 						continue;
 					}

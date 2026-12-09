@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree
+verified: engine ex-15 @ 39db47c223 plus the working tree; industry density unit 1000 at Extended save revision 38 (2026-12-09 working tree)
 ---
 # Single source of truth for simulation data
 
@@ -89,7 +89,7 @@ their identity test. It lives in this document and is the first place a new quan
 | Auxiliary rate | `vehicle_desc_t::aux_fuel_per_hour` per mode, read by `vehicle_t::get_fuel_aux_rate` | fuel units per hour | fuel | `standing_auxiliary`: charged once per unit time, and not in a depot, layover or mothballed state |
 | Range | `range`, a static descriptor value; `get_range()` sums the consumable modes | km | range stops, replenishment, schedule validation, consist orders, depot | static: no runtime range; the pakset records whether `range` or the tank capacity is the measured quantity and derives the other from the reference charge |
 | Traction share | `convoi_t::get_fuel_traction_share` | fraction of the consist's force | fuel | `share_sum`: the per-vehicle shares sum to one within rounding |
-| Actual Industry Density | `karte_t::actual_industry_density`; the per-type quantity has one definition, `karte_t::industry_density_contribution`, used by every adjust site and every rebuild | density units (a sum of `100 / max(distribution weight, 1)` per consumer-only, non-power factory) | infill (`karte_t::new_month`, `stadt_t::check_bau_factory`, `factory_builder_t::increase_industry_density`), the `fabrik_t::new_month` upgrade gate, the target baseline (`karte_t::new_month`) | the maintained value equals the sum of `industry_density_contribution` over `fab_list`: `karte_t::recalc_actual_density` is that sum, and a save from Extended revision 37 upward stores the maintained value and is honoured unmodified on load |
+| Actual Industry Density | `karte_t::actual_industry_density`; the per-type quantity has one definition, `karte_t::industry_density_contribution`, used by every adjust site and every rebuild | density units (a sum of `1000 / max(distribution weight, 1)` per consumer-only, non-power factory) | infill (`karte_t::new_month`, `stadt_t::check_bau_factory`, `factory_builder_t::increase_industry_density`), the `fabrik_t::new_month` upgrade gate (eligibility allowance and average upgrade density), the target baseline (`karte_t::new_month`) | the maintained value equals the sum of `industry_density_contribution` over `fab_list`: `karte_t::recalc_actual_density` is that sum, and a save from Extended save revision 38 upward stores the maintained value and is honoured unmodified on load; the all-industry total inside `karte_t::recalc_idp` is the one inline copy of the arithmetic, in the same 1000-based unit, retained only for the load-time recalculation of saves written before the consumption-centric industry generation rework |
 
 Every owner in this table exists in the checked-out tree. The identity column names the check that
 `physics_probe.cc` runs; the checks are run by the `-physics_probe` flag and by
