@@ -103,6 +103,12 @@ local CROSS_CONVOY_CASE = ("maintenance_cross_convoy_case" in getroottable()) &&
 // held in INITIAL, and stays in the depot's convoy list across the following
 // sync steps.
 local WITHDRAW_CASE = ("maintenance_withdraw_case" in getroottable()) && ::maintenance_withdraw_case
+// The reload case runs the overhaul fixture, holds the Consist in OVERHAUL
+// while a network client joins the server and the server saves and reloads
+// its state, then re-asserts the in-works state from the loaded world. It is
+// run through scripts/run-pending-runtime-reload-tests.ps1 or .sh, not
+// through scripts/run-pending-runtime-tests.sh.
+local RELOAD_CASE = ("maintenance_reload_case" in getroottable()) && ::maintenance_reload_case
 // The depot-order case authors a Depot Consist Order on the depot entry. The
 // Convoy decomposes on arrival: the Lead Vehicle stays in the original Convoy
 // and the other vehicles wait in the Depot Vehicle Pool. When every vehicle is
@@ -263,7 +269,9 @@ local fixture = {
 	mirror_at_b = false,
 	mirror_at_d = false,
 	mirror_d_cargo_injected = false,
-	mirror_steps = 0
+	mirror_steps = 0,
+	reload_steps = 0,
+	reload_wait = 0
 }
 
 
@@ -970,6 +978,94 @@ function enter_withdrawal(cnv, state)
 	fixture.withdraw_cleared_steps = 0
 	print("RUNTIME CASE " + case_name + ": convoy entered state " + state + "; withdrawing it from the maintenance queue")
 	return check_tool(cnv.toggle_withdraw(player_x(0)), "withdraw the convoy under maintenance")
+}
+
+
+// The reload case: the Consist has entered OVERHAUL with its depot jobs
+// queued. Assert the in-works state, persist the identifiers that locate the
+// Consist after a load, print READY and hold. The overhaul duration is at
+// least a tenth of a world month of ticks, so the Consist outlasts the client
+// join that makes the server save and reload its state.
+function enter_reload_hold(cnv, state)
+{
+	if (!check(fixture.saw_stop, "the convoy entered a depot service state before it reached the stop, so it did not run the lap the case expects")) { return false }
+	if (!check(state == convoy_state_overhaul, "the depot visit put the convoy in state " + state + "; " + case_name + " expects state " + convoy_state_overhaul)) { return false }
+	local slots = cnv.get_vehicle_snapshot()
+	if (!check(slots.len() == fixture.vehicle_count, "the convoy snapshot has " + slots.len() + " slots, expected the convoy's " + fixture.vehicle_count + " vehicles")) { return false }
+	if (!check(slots[0].km_since_last_overhaul == 0, "the vehicle reports " + slots[0].km_since_last_overhaul + " km since the last overhaul before the reload hold, expected vehicle_t::overhaul() to have reset it on arrival")) { return false }
+	if (!check(cnv.get_service_wait_ticks() > 0, "the convoy entered overhaul with no service wait, so no depot job is outstanding for the reload to preserve")) { return false }
+	foreach (c in fixture.depot.get_convoy_list())
+	{
+		if (c != null && c.id == fixture.convoy_id)
+		{
+			fail("the depot's convoy list contains the Consist while it is being overhauled")
+			return false
+		}
+	}
+	if (!check(fixture.depot.is_removable(player_x(0)) != null, "the depot is removable while the Consist is being overhauled")) { return false }
+	for (local i = 0; i < fixture.vehicle_count; i++)
+	{
+		if (!check(cnv.is_depot_job_queued_for_testing(i), "vehicle " + i + " of the Consist is not in the depot maintenance queue before the reload")) { return false }
+	}
+	persistent.reload <- {
+		kind = case_name,
+		convoy_id = fixture.convoy_id,
+		vehicle_count = fixture.vehicle_count
+	}
+	fixture.stage = "awaiting-reload"
+	fixture.reload_steps = 0
+	print("RUNTIME CASE " + case_name + " READY")
+	return true
+}
+
+
+function observe_awaiting_reload()
+{
+	local cnv = convoy_x(fixture.convoy_id)
+	if (!check(cnv.is_valid(), "the convoy disappeared before the saved overhaul state was reloaded")) { return }
+	if (!check(cnv.get_state() == convoy_state_overhaul, "the convoy left OVERHAUL (state " + cnv.get_state() + ") before the saved state was reloaded; the overhaul duration must outlast the client join")) { return }
+}
+
+
+function observe_restored()
+{
+	local cnv = convoy_x(fixture.convoy_id)
+	if (!check(cnv.is_valid(), "the convoy named by the persisted reload state is not in the loaded world")) { return }
+	if (!check(cnv.get_state() == convoy_state_overhaul, "the restored convoy is in state " + cnv.get_state() + ", expected OVERHAUL with its depot jobs unfinished")) { return }
+	local slots = cnv.get_vehicle_snapshot()
+	if (!check(slots.len() == fixture.vehicle_count, "the restored convoy snapshot has " + slots.len() + " slots, expected the convoy's " + fixture.vehicle_count + " vehicles")) { return }
+	if (!check(slots[0].km_since_last_overhaul == 0, "the restored vehicle reports " + slots[0].km_since_last_overhaul + " km since the last overhaul, expected the overhaul applied before the save to survive the load")) { return }
+	local wait = cnv.get_service_wait_ticks()
+	if (!check(wait > 0, "the restored convoy reports a service wait of " + wait + " ticks, expected a positive wait for its unfinished depot jobs")) { return }
+	foreach (c in fixture.depot.get_convoy_list())
+	{
+		if (c != null && c.id == fixture.convoy_id)
+		{
+			fail("the depot's convoy list contains the restored Consist while it is being overhauled")
+			return
+		}
+	}
+	if (!check(fixture.depot.is_removable(player_x(0)) != null, "the depot is removable after the load while the Consist is being overhauled")) { return }
+	for (local i = 0; i < fixture.vehicle_count; i++)
+	{
+		if (!check(cnv.is_depot_job_queued_for_testing(i), "vehicle " + i + " of the restored Consist is not in the depot maintenance queue after the load; depot_t::rebuild_maintenance_queue() dropped its depot job")) { return }
+	}
+	if (fixture.stage == "restored-check")
+	{
+		print("RUNTIME CASE " + case_name + " RESTORED")
+		fixture.stage = "restored-observe"
+		fixture.reload_steps = 0
+		fixture.reload_wait = wait
+		return
+	}
+	++fixture.reload_steps
+	if (!check(wait <= fixture.reload_wait, "the restored service wait rose from " + fixture.reload_wait + " to " + wait + " ticks")) { return }
+	fixture.reload_wait = wait
+	if (fixture.reload_steps >= 200)
+	{
+		print("RUNTIME CASE " + case_name + ": the restored Consist stayed in OVERHAUL with its depot jobs queued for " + fixture.reload_steps + " observation steps; the remaining wait fell to " + wait + " ticks")
+		pass()
+	}
 }
 
 
@@ -1953,6 +2049,16 @@ function observe()
 		observe_target_fleet()
 		return
 	}
+	if (fixture.stage == "awaiting-reload")
+	{
+		observe_awaiting_reload()
+		return
+	}
+	if (fixture.stage == "restored-check" || fixture.stage == "restored-observe")
+	{
+		observe_restored()
+		return
+	}
 	if (fixture.stage == "withdrawing")
 	{
 		// The withdrawn convoy is expected to disappear, so this stage must be
@@ -2016,6 +2122,11 @@ function observe()
 	local state = cnv.get_state()
 	if (state == convoy_state_maintenance || state == convoy_state_overhaul)
 	{
+		if (RELOAD_CASE)
+		{
+			enter_reload_hold(cnv, state)
+			return
+		}
 		enter_service(cnv, state)
 		return
 	}
@@ -2078,6 +2189,42 @@ function get_info_text(pl)
 function get_result_text(pl)
 {
 	return get_info_text(pl)
+}
+
+
+// Called by scenario_t::rdwr after the script has been loaded again and the
+// saved persistent table has been evaluated. The reload case reconstructs
+// the fixture identifiers from the persisted state; setup() must not run
+// again, because the infrastructure, schedule and Consist are all in the
+// savegame. Observation then re-asserts the in-overhaul state, with its depot
+// jobs queued, from the loaded world. Only scalars are persisted: the base
+// scenario save() serialises the persistent table and evaluates it again on
+// load, so handles cannot be persisted.
+function resume_game()
+{
+	if (!RELOAD_CASE)
+	{
+		return
+	}
+	if (!("reload" in persistent) || typeof(persistent.reload) != "table")
+	{
+		fail("the savegame holds no persisted maintenance reload state; it must be saved while the Consist is in OVERHAUL with its depot jobs queued")
+		return
+	}
+	local state = persistent.reload
+	delete persistent.reload
+
+	fixture.setup_started = true
+	fixture.convoy_id = state.convoy_id
+	fixture.vehicle_count = state.vehicle_count
+	fixture.depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
+
+	if (!check(state.kind == case_name, "the persisted state belongs to case " + state.kind + ", not " + case_name)) { return }
+	if (!check(fixture.depot.is_valid(), "the depot at " + DEPOT_POS + " is not valid in the loaded world")) { return }
+	if (!check(convoy_x(fixture.convoy_id).is_valid(), "the convoy " + fixture.convoy_id + " named by the persisted state is not in the loaded world")) { return }
+
+	fixture.stage = "restored-check"
+	fixture.reload_steps = 0
 }
 
 

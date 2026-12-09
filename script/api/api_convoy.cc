@@ -16,6 +16,7 @@
 #include "../../simline.h"
 #include "../../simtool.h"
 #include "../../simworld.h"
+#include "../../simdepot.h"
 #include "../../vehicle/vehicle.h"
 #include "../../vehicle/road_vehicle.h"
 #include "../../vehicle/rail_vehicle.h"
@@ -151,6 +152,27 @@ bool convoy_depot_job_complete_for_testing(convoi_t *cnv, sint32 index)
 	}
 	vehicle_t *v = cnv->get_vehicle((uint16)index);
 	return v != NULL && (v->get_depot_job_state() == vehicle_t::depot_job_none || v->is_depot_job_complete());
+}
+
+// Scenario-only test hook. True when the vehicle is in the maintenance queue
+// of the depot at the vehicle's position. The test reads only synced state,
+// so the call has no connectivity restriction: a reload case asserts queue
+// membership on a server that a client has already joined, and after an
+// offline load of the preserved join save.
+bool convoy_depot_job_queued_for_testing(convoi_t *cnv, sint32 index)
+{
+	if (cnv == NULL || index < 0 || (uint32)index >= cnv->get_vehicle_count())
+	{
+		return false;
+	}
+	vehicle_t *v = cnv->get_vehicle((uint16)index);
+	if (v == NULL)
+	{
+		return false;
+	}
+	grund_t *gr = welt->lookup(v->get_pos());
+	depot_t *dep = gr ? gr->get_depot() : NULL;
+	return dep != NULL && dep->get_maintenance_queue().is_contained(v);
 }
 
 // Scenario-only test hook. Sets the two flags that a target-driven Withdrawal
@@ -874,6 +896,16 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 */
 		register_method(vm, &convoy_set_maintenance_due_for_testing, "set_maintenance_due_for_testing", true);
 		register_method(vm, &convoy_depot_job_complete_for_testing, "is_depot_job_complete_for_testing", true);
+		/**
+		 * Scenario-only test hook. Returns true when the vehicle at the given
+		 * position is in the maintenance queue of the depot at the vehicle's
+		 * position. The call only reads synced state.
+		 * @param index position in the convoy, 0 = front
+		 * @returns true if the vehicle is in that depot's maintenance queue
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_depot_job_queued_for_testing, "is_depot_job_queued_for_testing", true);
 		/**
 		 * Scenario-only test hook. Sets convoi_t::withdrawal_pending and
 		 * convoi_t::no_load, the two flags that simline_t::withdraw_one_convoy()
