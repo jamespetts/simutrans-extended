@@ -136,8 +136,14 @@ protected:
 	 * Vehicles are accessed by type.
 	 */
 	slist_tpl<vehicle_t *> vehicles;
+	// Consists stored in this depot: the Consists that the depot window lists
+	// and that can be started, given a schedule or sold from that window. A
+	// Consist in MAINTENANCE or OVERHAUL is not in this list.
 	slist_tpl<convoihandle_t> convois;
-	vector_tpl<convoihandle_t> under_maintenance; // Includes maintenance and overhaul, but not replenishment.
+	// Consists being maintained or overhauled in this depot. Includes
+	// maintenance and overhaul, but not replenishment. A Consist in this
+	// list is not in convois.
+	vector_tpl<convoihandle_t> under_maintenance;
 	// Vehicles with a pending maintenance or overhaul job, in queue order. The
 	// queue covers vehicles that stay in their Convoy and loose pool vehicles;
 	// see vehicle_t::depot_job_state.

@@ -9859,9 +9859,13 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 				bool stepped_by_depot = false;
 
 				if(  convoi_t::is_inside_depot_state(cnv->get_state())  ) {
-					// Waiting or being maintained inside a depot: the depot's convoy list is not saved, so list the
-					// convoy again (its vehicles were kept off the map in convoi_t::rdwr). Without this, depot_t::start_convoi
-					// would refuse the convoy when it leaves and it would remain stuck.
+					// Waiting in, or being maintained or overhauled in, a depot:
+					// neither depot list is saved, so convoi_arrived() lists the
+					// Consist again (its vehicles were kept off the map in
+					// convoi_t::rdwr), in the stored-Consist list convois or, for
+					// MAINTENANCE and OVERHAUL, in under_maintenance. Without
+					// this, depot_t::start_convoi() would refuse the Consist
+					// when it leaves and it would remain stuck in the depot.
 					grund_t *gr = lookup(cnv->get_pos());
 					depot_t *dep = gr ? gr->get_depot() : NULL;
 					if(  dep  ) {

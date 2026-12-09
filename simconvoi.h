@@ -1381,9 +1381,13 @@ public:
 	inline bool in_depot() const { return state == INITIAL; }
 
 	/**
-	* True for the states in which a convoy that is standing on a depot tile is inside that depot
-	* (stored off the map and listed by the depot) although it is not in the INITIAL state:
-	* scheduled depot stops, maintenance/overhaul and waiting for a trigger.
+	* True for the states in which a Consist that is standing on a depot tile
+	* is inside that depot, with its vehicles off the map, although the
+	* Consist is not in the INITIAL state. The states are a scheduled depot
+	* stop (ENTERING_DEPOT and AWAITING_TRIGGER) and a maintenance or overhaul
+	* visit (MAINTENANCE and OVERHAUL). depot_t lists a Consist in
+	* ENTERING_DEPOT or AWAITING_TRIGGER in its stored-Consist list convois,
+	* and a Consist in MAINTENANCE or OVERHAUL in under_maintenance instead.
 	*/
 	static inline bool is_inside_depot_state(int s)
 	{

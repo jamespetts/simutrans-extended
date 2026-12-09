@@ -1206,9 +1206,13 @@ function observe_departure(cnv)
 
 
 // The withdraw case: a withdrawn Convoy finishes its depot visit and is held
-// in INITIAL in the depot's convoy list. The process must survive several
-// further sync steps, because depot_t::sync_step() walks the maintenance queue
-// every step.
+// in INITIAL in the depot's convoy list. While the Consist is being
+// maintained or overhauled it must not be in the depot's convoy list at all,
+// because that list holds the stored Consists that the depot window lists
+// and edits, and the depot must stay non-deletable while the Consist and its
+// vehicles are in depot_t::under_maintenance. The process must
+// survive several further sync steps, because depot_t::sync_step() walks the
+// maintenance queue every step.
 function observe_withdrawal()
 {
 	local cnv = convoy_x(fixture.convoy_id)
@@ -1220,6 +1224,18 @@ function observe_withdrawal()
 
 	if (cnv.get_state() != convoy_state_initial)
 	{
+		if (cnv.get_state() == convoy_state_maintenance || cnv.get_state() == convoy_state_overhaul)
+		{
+			foreach (c in fixture.depot.get_convoy_list())
+			{
+				if (c != null && c.id == fixture.convoy_id)
+				{
+					fail("the depot's convoy list contains the Consist while it is being maintained (state " + cnv.get_state() + ")")
+					return
+				}
+			}
+			if (!check(fixture.depot.is_removable(player_x(0)) != null, "the depot is removable while the Consist is being maintained (state " + cnv.get_state() + ")")) { return }
+		}
 		++fixture.withdraw_steps
 		if (fixture.withdraw_steps > SERVICE_STEP_LIMIT)
 		{

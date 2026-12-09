@@ -2241,8 +2241,25 @@ void schedule_list_gui_t::update_depots_tab(bool update_controls)
 		location->buf().printf("%s", dep->get_pos().get_2d().get_fullstr());
 		location->update();
 
-		uint16 line_consists = 0;
+		// Every Consist of this line that is in this depot: the stored
+		// Consists in get_convoy_list(), and the Consists being maintained or
+		// overhauled in get_under_maintenance(), which are not stored in
+		// get_convoy_list(). A Consist in both lists is counted once.
+		vector_tpl<convoihandle_t> depot_consists;
 		for (auto const c : dep->get_convoy_list())
+		{
+			depot_consists.append(c);
+		}
+		for (auto const c : dep->get_under_maintenance())
+		{
+			if (!dep->get_convoy_list().is_contained(c))
+			{
+				depot_consists.append(c);
+			}
+		}
+
+		uint16 line_consists = 0;
+		for (auto const c : depot_consists)
 		{
 			if (c.is_bound() && c->get_line().is_bound() && c->get_line().get_id() == line.get_id())
 			{
@@ -2287,7 +2304,7 @@ void schedule_list_gui_t::update_depots_tab(bool update_controls)
 		queue->update();
 
 		bool any_consist = false;
-		for (auto const c : dep->get_convoy_list())
+		for (auto const c : depot_consists)
 		{
 			if (!c.is_bound() || !c->get_line().is_bound() || c->get_line().get_id() != line.get_id())
 			{
@@ -2439,8 +2456,10 @@ void schedule_list_gui_t::update_fleet_tab(bool update_controls)
 		}
 		const uint16 entry_id = sch->entries[i].unique_entry_id;
 		const bool has_order = sch->entry_has_consist_order(entry_id) && sch->get_consist_order(entry_id).get_count() > 0;
+		// Consists in MAINTENANCE or OVERHAUL are in get_under_maintenance(),
+		// not in get_convoy_list(), which holds the stored Consists.
 		uint16 line_under = 0;
-		for (auto const c : dep->get_convoy_list())
+		for (auto const c : dep->get_under_maintenance())
 		{
 			if (c.is_bound() && c->get_line().is_bound() && c->get_line().get_id() == line.get_id()
 				&& (c->get_state() == convoi_t::MAINTENANCE || c->get_state() == convoi_t::OVERHAUL))

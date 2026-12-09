@@ -2972,6 +2972,16 @@ void convoi_t::step()
 				{
 					advance_schedule();
 				}
+				// List the Consist in the depot's stored-Consist list before
+				// the state leaves MAINTENANCE or OVERHAUL: depot_t::sync_step()
+				// drops the under_maintenance entry as soon as the state
+				// changes, and a Consist in neither list would leave the depot
+				// deletable under depot_t::is_deletable() while its vehicles
+				// are still in the depot.
+				if (dep && !dep->get_convoy_list().is_contained(self))
+				{
+					dep->access_convoy_list().append(self);
+				}
 				state = ROUTING_1;
 			}
 			break;
@@ -6540,11 +6550,17 @@ void convoi_t::open_schedule_window( bool show )
 {
 	DBG_MESSAGE("convoi_t::open_schedule_window()","Id = %hu, State = %d, Lock = %d", self.get_id(), (int)state, wait_lock);
 
-	// manipulation of schedule not allowed while:
-	// - just starting
-	// - a line update is pending
-	// - the convoy is in the process of finding a route (multi-threaded)
-	if (is_locked()  ||  line_update_pending.is_bound()) {
+	// Manipulation of the schedule is not allowed while:
+	// - the Consist is just starting, or is finding a route (multi-threaded),
+	//   which is_locked() already covers;
+	// - a line update is pending; or
+	// - the Consist is in MAINTENANCE or OVERHAUL, because opening the
+	//   schedule editor sets the state to EDIT_SCHEDULE below, and
+	//   depot_t::sync_step() drops a Consist from under_maintenance as soon
+	//   as its state is neither MAINTENANCE nor OVERHAUL, which would leave
+	//   the unfinished depot jobs without the Consist that owns them.
+	if (is_locked()  ||  line_update_pending.is_bound()
+		||  state == MAINTENANCE  ||  state == OVERHAUL) {
 		if (show) {
 			create_win( new news_img("Not allowed!\nThe convoi's schedule can\nnot be changed currently.\nTry again later!"), w_time_delete, magic_none );
 		}
@@ -8994,9 +9010,12 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		old_schedule = schedule->copy();
 	}
 
-	// limit update to certain states that are considered to be safe for schedule updates
+	// Limit the update to states that are safe for schedule updates. A
+	// Consist in MAINTENANCE or OVERHAUL is excluded because set_schedule()
+	// sets the state to EDIT_SCHEDULE for a Consist that is not in INITIAL,
+	// which would interrupt the depot work that runs from under_maintenance.
 	int state = get_state();
-	if(state==convoi_t::EDIT_SCHEDULE) {
+	if(state==convoi_t::EDIT_SCHEDULE || state==convoi_t::MAINTENANCE || state==convoi_t::OVERHAUL) {
 	DBG_MESSAGE("convoi_t::go_to_depot()","convoi state %i => cannot change schedule ... ", state );
 		return false;
 	}

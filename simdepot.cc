@@ -1198,8 +1198,25 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 	// removing an object from the list being iterated. convoi_t::start re-adds
 	// the convoy on departure.
 
-	// this part stores the convoi in the depot
-	convois.append(acnv);
+	// A Consist in MAINTENANCE or OVERHAUL is being maintained or overhauled:
+	// it is held in under_maintenance, registered above on a depot visit and
+	// registered by the loading case below when a savegame is loaded. It is
+	// not stored in convois, so the depot window does not list it as a stored
+	// Consist that can be started, given a schedule or sold while its depot
+	// jobs are unfinished. Every other depot visit stores the Consist in
+	// convois, at most once, so a second depot entry for the same visit
+	// cannot leave a duplicate entry behind when the Consist departs.
+	if (acnv->get_state() == convoi_t::MAINTENANCE || acnv->get_state() == convoi_t::OVERHAUL)
+	{
+		if (loading && !under_maintenance.is_contained(acnv))
+		{
+			register_for_maintenance(acnv);
+		}
+	}
+	else if (!convois.is_contained(acnv))
+	{
+		convois.append(acnv);
+	}
 	depot_frame_t *depot_frame = dynamic_cast<depot_frame_t *>(win_get_magic( (ptrdiff_t)this ));
 	if(depot_frame) {
 		depot_frame->action_triggered(NULL,(long int)0);
@@ -1840,6 +1857,22 @@ void depot_t::hold_convoy(convoihandle_t cnv)
 	const bool already_held = cnv->get_state() == convoi_t::INITIAL;
 	cnv->advance_past_current_depot_entry();
 	cnv->set_state(convoi_t::INITIAL);
+	// A held Consist is stored in the depot, so list it in convois, the list
+	// that depot_t::start_convoi() and the depot window read. A Consist held
+	// at the end of a maintenance or overhaul visit is not in convois yet,
+	// because a Consist in MAINTENANCE or OVERHAUL is only in
+	// under_maintenance. Such a Consist has just become stored in this
+	// depot, so select it in the depot window if that window is open.
+	const bool newly_stored = !convois.is_contained(cnv);
+	if (newly_stored)
+	{
+		convois.append(cnv);
+		depot_frame_t *win = dynamic_cast<depot_frame_t *>(win_get_magic( (ptrdiff_t)this ));
+		if (win)
+		{
+			win->activate_convoi(cnv);
+		}
+	}
 	under_maintenance.remove(cnv);
 	clear_convoy_maintenance_jobs(cnv);
 	awaiting_assembly.remove(cnv);
@@ -1890,8 +1923,13 @@ bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
 		cnv->set_withdrawal_pending(false);
 	}
 
-	// convoi not in depot anymore, maybe user double-clicked on start-button
-	if(/*local_execution &&*/ !convois.is_contained(cnv)) { // The local_execution condition caused timebase issues and excessive speeds of vehicles
+	// Refuse a Consist that is in neither depot list, because a Consist in
+	// neither list is not stored in this depot any longer, for example after
+	// a first press of the Start button started the Consist. A Consist in
+	// MAINTENANCE or OVERHAUL is in under_maintenance but not in convois;
+	// the automatic departure in convoi_t::step() starts such a Consist from
+	// under_maintenance once its depot jobs are complete.
+	if (!convois.is_contained(cnv) && !under_maintenance.is_contained(cnv)) {
 		return false;
 	}
 
@@ -2412,7 +2450,10 @@ void depot_t::add_to_world_list(bool)
 
 void depot_t::register_for_maintenance(convoihandle_t cnv)
 {
-	under_maintenance.append(cnv);
+	if (!under_maintenance.is_contained(cnv))
+	{
+		under_maintenance.append(cnv);
+	}
 }
 
 void depot_t::prioritise_for_maintenance(convoihandle_t cnv)
@@ -2843,6 +2884,19 @@ void depot_t::rebuild_maintenance_queue()
 			}
 		}
 	}
+	// A Consist in MAINTENANCE or OVERHAUL is absent from convois and present
+	// in under_maintenance only, so collect the vehicles of such a Consist
+	// here as well. A Consist in both lists is collected once, from convois.
+	for (auto const c : under_maintenance)
+	{
+		if (c.is_bound() && !convois.is_contained(c))
+		{
+			for (uint8 i = 0; i < c->get_vehicle_count(); i++)
+			{
+				add_vehicle(c->get_vehicle(i));
+			}
+		}
+	}
 
 	// Insertion sort by queue index. The queue is small and this avoids
 	// depending on the saved list order.
@@ -3237,14 +3291,19 @@ bool depot_t::try_assemble_convoy(convoihandle_t cnv)
 
 sync_result depot_t::sync_step(uint32 delta_t)
 {
-	// A convoy leaves MAINTENANCE or OVERHAUL before it leaves the depot: the
+	// A Consist leaves MAINTENANCE or OVERHAUL before it leaves the depot: the
 	// state changes to ROUTING_1 in convoi_t::step(). This queue must drop the
-	// entry at once: start_convoi() or convoi_t::destroy() removes the convoy
+	// entry at once: start_convoi() or convoi_t::destroy() removes the Consist
 	// from the other depot lists later, but an entry left here would be stepped
-	// after the convoy has moved on or has been destroyed. Drop entries whose
-	// convoihandle_t no longer refers to a live convoy, and entries whose convoy
+	// after the Consist has moved on or has been destroyed. Drop entries whose
+	// convoihandle_t no longer refers to a live Consist, and entries whose Consist
 	// has left those two states, so that every remaining entry is safe to
-	// dereference.
+	// dereference. A Consist that has left those two states by changing to
+	// ROUTING_1, ROUTING_2 or ROUTE_JUST_FOUND is about to leave the depot and
+	// is still standing on this depot tile: list it in convois now, because
+	// start_convoi() starts a Consist from convois or from under_maintenance,
+	// and dropping the under_maintenance entry without listing it in convois
+	// would leave the Consist in neither list when start_convoi() runs.
 	for (uint32 i = 0; i < under_maintenance.get_count();)
 	{
 		const convoihandle_t c = under_maintenance[i];
@@ -3256,6 +3315,12 @@ sync_result depot_t::sync_step(uint32 delta_t)
 		const int state = c->get_state();
 		if (state != convoi_t::MAINTENANCE && state != convoi_t::OVERHAUL)
 		{
+			if ((state == convoi_t::ROUTING_1 || state == convoi_t::ROUTING_2 || state == convoi_t::ROUTE_JUST_FOUND)
+				&& c->get_vehicle_count() > 0 && c->front()->get_pos() == get_pos()
+				&& !convois.is_contained(c))
+			{
+				convois.append(c);
+			}
 			under_maintenance.remove_at(i);
 			continue;
 		}
