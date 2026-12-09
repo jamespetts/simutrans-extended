@@ -57,6 +57,38 @@ static int compare_last_transfer(const ware_t &a, const ware_t &b) {
 	return gui_cargo_info_t::sort_reverse ? -comp : comp;
 }
 
+// Combines the fields that the payload tables use to group and label a load
+// into a 64-bit value: the accommodation class, the fare class it is reassigned
+// to, the quantity, the goods index, whether a passenger is commuting, the
+// final destination, the stop at which the load leaves the consist, the origin,
+// the previous transfer and the final destination position. The tables are
+// rebuilt when this value changes, so that a load whose total is unchanged but
+// whose composition has changed (a full consist that unloads and picks up an
+// equal quantity) is redisplayed.
+static uint64 add_cargo_signature(uint64 signature, const vehicle_t *veh)
+{
+	const uint8 classes = veh->get_desc()->get_number_of_classes();
+	for (uint8 ac = 0; ac < classes; ++ac) {
+		const slist_tpl<ware_t> &cargo = veh->get_cargo(ac);
+		signature = signature * 1000003 + ac;
+		signature = signature * 1000003 + veh->get_reassigned_class(ac);
+		for (slist_tpl<ware_t>::const_iterator i = cargo.begin(); i != cargo.end(); ++i) {
+			const ware_t &ware = *i;
+			signature = signature * 1000003 + ware.menge;
+			signature = signature * 1000003 + ware.index;
+			signature = signature * 1000003 + ware.g_class;
+			signature = signature * 1000003 + (ware.is_commuting_trip ? 1 : 0);
+			signature = signature * 1000003 + ware.get_ziel().get_id();
+			signature = signature * 1000003 + ware.get_zwischenziel().get_id();
+			signature = signature * 1000003 + ware.get_origin().get_id();
+			signature = signature * 1000003 + ware.get_last_transfer().get_id();
+			signature = signature * 1000003 + (uint16)ware.get_zielpos().x;
+			signature = signature * 1000003 + (uint16)ware.get_zielpos().y;
+		}
+	}
+	return signature;
+}
+
 
 gui_capacity_occupancy_bar_t::gui_capacity_occupancy_bar_t(vehicle_t *v, uint8 ac)
 {
@@ -163,9 +195,14 @@ gui_vehicle_cargo_info_t::gui_vehicle_cargo_info_t(vehicle_t *v, uint8 filter_mo
 	update();
 }
 
+uint64 gui_vehicle_cargo_info_t::calc_cargo_signature() const
+{
+	return add_cargo_signature(0, veh);
+}
+
 void gui_vehicle_cargo_info_t::update()
 {
-	total_cargo = veh->get_total_cargo();
+	cargo_signature = calc_cargo_signature();
 	remove_all();
 
 	const uint8 number_of_classes = goods_manager_t::get_classes_catg_index(veh->get_cargo_type()->get_catg_index());
@@ -263,7 +300,7 @@ void gui_vehicle_cargo_info_t::update()
 		tbl->set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_MARGIN_RIGHT, D_V_SPACE));
 		tbl->set_table_frame(true, true);
 		{
-			if (!total_cargo) {
+			if (!veh->get_total_cargo()) {
 				// no cargo => empty
 				new_component<gui_label_t>("leer", SYSCOL_TEXT_WEAK, gui_label_t::left);
 				new_component<gui_fill_t>();
@@ -516,7 +553,7 @@ void gui_vehicle_cargo_info_t::update()
 
 void gui_vehicle_cargo_info_t::draw(scr_coord offset)
 {
-	if (veh->get_total_cargo() != total_cargo) {
+	if (calc_cargo_signature() != cargo_signature) {
 		update();
 	}
 	set_visible(veh->get_desc()->get_total_capacity() || veh->get_desc()->get_overcrowded_capacity());
@@ -808,13 +845,22 @@ void gui_convoy_cargo_info_t::set_mode(uint8 depth_from, uint8 depth_to, bool we
 	update();
 }
 
+uint64 gui_convoy_cargo_info_t::calc_cargo_signature() const
+{
+	uint64 signature = cnv->is_reversed() ? 1 : 0;
+	for (uint8 v = 0; v < cnv->get_vehicle_count(); ++v) {
+		signature = add_cargo_signature(signature, cnv->get_vehicle(v));
+	}
+	return signature;
+}
+
 void gui_convoy_cargo_info_t::update()
 {
 	remove_all();
 	if( !cnv.is_bound() ) { return; }
 
 	old_vehicle_count = cnv->get_vehicle_count();
-	old_total_cargo   = cnv->get_total_cargo();
+	old_cargo_signature = calc_cargo_signature();
 
 	set_table_layout(1,0);
 	set_table_frame(true, true);
@@ -890,15 +936,9 @@ void gui_convoy_cargo_info_t::update()
 void gui_convoy_cargo_info_t::draw(scr_coord offset)
 {
 	if( cnv.is_bound() ) {
-		bool need_update = false;
-		if( cnv->get_vehicle_count() != old_vehicle_count ) {
-			need_update = true;
+		if( cnv->get_vehicle_count() != old_vehicle_count || calc_cargo_signature() != old_cargo_signature ) {
+			update();
 		}
-		else if( cnv->get_total_cargo() != old_total_cargo ) {
-			need_update = true;
-		}
-
-		if (need_update) update();
 		gui_aligned_container_t::draw(offset);
 	}
 }

@@ -49,8 +49,10 @@ class gui_vehicle_cargo_info_t : public gui_aligned_container_t
 
 	schedule_t * schedule;
 	vehicle_t *veh;
-	uint16 total_cargo=0;
 	uint8 show_loaded_detail = by_unload_halt;
+	uint64 cargo_signature = 0;
+
+	uint64 calc_cargo_signature() const;
 
 public:
 	gui_vehicle_cargo_info_t(vehicle_t *v, uint8 display_loaded_detail);
@@ -94,7 +96,9 @@ class gui_convoy_cargo_info_t : public gui_aligned_container_t
 	uint8 sort_mode = 0;
 
 	uint8 old_vehicle_count=1;
-	uint16 old_total_cargo=0;
+	uint64 old_cargo_signature=0;
+
+	uint64 calc_cargo_signature() const;
 
 public:
 	gui_convoy_cargo_info_t(convoihandle_t cnv = convoihandle_t());
