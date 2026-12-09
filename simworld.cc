@@ -675,6 +675,9 @@ void karte_t::destroy()
 	assert( empty_depot_list );
 	(void)empty_depot_list;
 
+	// The registry stores pointers to depot name buffers, and every depot has now been destroyed.
+	world_names.clear();
+
 	DBG_MESSAGE("karte_t::destroy()", "world destroyed");
 
 	// Added by : B.Gabriel

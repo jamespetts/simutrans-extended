@@ -24,6 +24,7 @@ public:
 	bool is_in_use(const char *name) const { return name != NULL && entries.get(name) != 0; }
 	void add(const char *name) { if (name != NULL) { entries.set(name, 1); } }
 	void remove(const char *name) { if (name != NULL) { entries.remove(name); } }
+	void clear() { entries.clear(); }
 };
 
 /**

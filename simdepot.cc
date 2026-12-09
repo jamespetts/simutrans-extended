@@ -666,7 +666,6 @@ depot_t::depot_t(koord3d pos, player_t *player, const building_tile_desc_t *t) :
 	if (generated_name != NULL)
 	{
 		set_name(generated_name);
-		welt->get_world_names().add(generated_name);
 		free(generated_name);
 	}
 	add_to_world_list();
@@ -679,6 +678,10 @@ depot_t::~depot_t()
 	destroy_win((ptrdiff_t)this);
 	destroy_win(magic_depot_stock + (ptrdiff_t)this);
 	all_depots.remove(this);
+	if (!welt->is_destroying() && strcmp(name, "unnamed") != 0)
+	{
+		welt->get_world_names().remove(name);
+	}
 	const grund_t* gr = welt->lookup(get_pos());
 	if(gr)
 	{
