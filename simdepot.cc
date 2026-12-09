@@ -37,6 +37,7 @@
 #include "descriptor/building_desc.h"
 
 #include "utils/cbuffer_t.h"
+#include "utils/simstring.h"
 
 #include "vehicle/air_vehicle.h"
 #include "vehicle/rail_vehicle.h"
@@ -2186,15 +2187,19 @@ void depot_t::rdwr_vehicle(slist_tpl<vehicle_t *> &list, loadsave_t *file)
 
 void depot_t::set_name(const char* value)
 {
-	if (sizeof(*value) > sizeof(name))
+	if (value == NULL)
 	{
-		dbg->error("void depot_t::set_name(char* value)", "Name too long");
+		return;
+	}
+	if (strlen(value) >= sizeof(name))
+	{
+		dbg->warning("depot_t::set_name", "Name too long, truncating: %s", value);
 	}
 	if (strcmp(name, "unnamed") != 0)
 	{
 		welt->get_world_names().remove(name);
 	}
-	strcpy(name, value);
+	tstrncpy(name, value, sizeof(name));
 	if (strcmp(name, "unnamed") != 0)
 	{
 		welt->get_world_names().add(name);
