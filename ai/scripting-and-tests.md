@@ -170,7 +170,10 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `maintenance-withdraw` case withdraws a Convoy while it is in the maintenance
   queue and asserts that the Convoy is held in `INITIAL` and stays in the depot's
   convoy list after the depot visit ends; its wait uses the same limit for the
-  same reason [EXECUTION-VERIFIED:2026-12-01]. The `replace` case starts the road
+  same reason [EXECUTION-VERIFIED:2026-12-01]. While the Consist is in
+  `MAINTENANCE` or `OVERHAUL`, the same case asserts that the Consist is absent
+  from the depot's convoy list, which `depot_x::get_convoy_list()` returns
+  [EXECUTION-VERIFIED:2026-12-09]. The `replace` case starts the road
   Convoy, builds an immediate replacement with
   `convoy_x.start_replacement_for_testing(desc, 0, true)`, sends the Consist
   to the depot and asserts that the replacement recipe is consumed, the replaced

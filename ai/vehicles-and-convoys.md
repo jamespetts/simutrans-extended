@@ -147,6 +147,11 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 
 - `depot_t` (simdepot.*) holds two things: `vehicles` (`slist_tpl<vehicle_t*>` of stored,
   un-convoied vehicles) and `convois` (convoys assembled inside the depot, state INITIAL).
+  `convois` holds the stored Consists; a Consist in `MAINTENANCE` or `OVERHAUL`
+  is in `under_maintenance` instead and appears in `convois` only when
+  `depot_t::hold_convoy()` holds the Consist or when `depot_t::sync_step()`
+  lists a departing Consist that has left those states for a routing state
+  [CODE fix-issue-722 working tree, 2026-12-09].
   Stored vehicles are NOT on the map: they carry `obj_t::not_on_map` ("e.g. vehicles in a
   depot"); `depot_t::append_vehicle` sets the vehicle's pos to the depot when moving it into a
   convoy. Per-vehicle ownership is preserved through all depot list operations.

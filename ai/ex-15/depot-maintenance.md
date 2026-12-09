@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08); maintained-Consist depot listing (2026-12-09 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -154,8 +154,37 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   `settings_t::get_simplified_maintenance()` is true, because simplified
   maintenance creates no maintenance visits.
 - Maintenance cannot be interrupted once started. `convoi_t::start()` accepts
-  only the stored or routing states, so a convoy under maintenance cannot be
-  started through the ordinary depot controls.
+  only the stored or routing states, so a Consist under maintenance cannot be
+  started through the ordinary depot controls,
+  `convoi_t::open_schedule_window()` refuses a Consist in `MAINTENANCE` or
+  `OVERHAUL`, and `convoi_t::go_to_depot()` returns false in those states.
+  Opening the schedule editor sets the Consist state to
+  `EDIT_SCHEDULE`, and `depot_t::sync_step()` drops a Consist from
+  `under_maintenance` as soon as the Consist state is neither `MAINTENANCE`
+  nor `OVERHAUL`, so an opened editor would strand the unfinished depot jobs.
+- A Consist in `MAINTENANCE` or `OVERHAUL` is in
+  `depot_t::under_maintenance` and absent from `depot_t::convois`.
+  `depot_t::convois` is the stored-Consist list that the depot window
+  (`gui/depot_frame.cc`) lists and edits and that the scripting API
+  `depot_x::get_convoy_list()` returns, so a Consist being maintained or
+  overhauled appears in neither place as a stored Consist.
+  `depot_t::convoi_arrived()` adds a Consist to `depot_t::convois` only in
+  another state, and at most once for each Consist.
+  `depot_t::hold_convoy()` adds a Consist to `depot_t::convois` when the
+  Consist is held and `depot_t::hold_convoy()` sets the Consist state to
+  `INITIAL`. `convoi_t::step()` adds a Consist to `depot_t::convois` before
+  setting `ROUTING_1` at the end of a maintenance or overhaul visit, and
+  `depot_t::sync_step()` adds a Consist found in `ROUTING_1`, `ROUTING_2` or
+  `ROUTE_JUST_FOUND` standing on the depot tile to `depot_t::convois` as the
+  `under_maintenance` entry is dropped. `depot_t::start_convoi()` accepts a
+  Consist in either list and removes the Consist from both lists when the
+  Consist starts. `depot_t::is_deletable()` refuses deletion of the depot
+  while `depot_t::vehicles` is non-empty or while a Consist with vehicles is
+  in `convois` or in `under_maintenance`, so a Consist in the depot holds the
+  depot in existence in every one of those states. After a load,
+  `depot_t::rebuild_maintenance_queue()` collects job vehicles from
+  `depot_t::vehicles`, from the Consists in `convois`, and from the Consists
+  in `under_maintenance` that are absent from `convois`.
 - A convoy's entry in `depot_t::under_maintenance` lasts while the convoy is in
   `MAINTENANCE` or `OVERHAUL`. `depot_t::sync_step()` removes an entry whose
   convoy has been destroyed or has left those states before it steps the

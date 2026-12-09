@@ -83,8 +83,9 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - `convoi_t::remove_vehicle_at()` calls `v->set_convoi(NULL)` [CODE `simconvoi.cc`];
   `depot_t::remove_vehicle()` then appends the detached vehicle to `depot_t::vehicles`. The new
   duration and apply split means a detached vehicle can still be overhauled or maintained.
-- `depot_t::register_for_maintenance()` appends the Convoy to `under_maintenance` [CODE
-  simdepot.cc]. The capacity count and the Release Times are per vehicle, in
+- `depot_t::register_for_maintenance()` adds the Convoy to `under_maintenance`
+  when the Convoy is absent from `under_maintenance` [CODE simdepot.cc]. The
+  capacity count and the Release Times are per vehicle, in
   `depot_t::maintenance_queue`; see [per-vehicle work](#per-vehicle-work-and-the-depot-queue).
 - `depot_t::sync_step()` drops unbound or departed queue entries, completes jobs whose release
   time has been reached, starts waiting jobs while the depot has free maintenance places, and steps
@@ -92,12 +93,23 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 - `convoi_t::sync_step()` asks the depot for `convoy_maintenance_complete()` and
   `convoy_maintenance_remaining()` while the Convoy is in `MAINTENANCE` or `OVERHAUL`; it does not
   count `wait_lock` down itself in those states [CODE `simconvoi.cc`].
-- `depot_t::convois` is appended on arrival and removed by `remove_convoi()`, which is called from
-  `sell_convoy()`, `start_convoi()` and `convoi_t::destroy()` [CODE `simdepot.cc`; `simconvoi.cc`].
-  The automatic maintenance completion path reaches `convoi_t::step()`'s `ROUTE_JUST_FOUND` case,
-  which calls `depot_t::start_convoi(self, false)`; that call removes the Convoy from `convois` and
-  `under_maintenance`, and `start_convoi()` clears the Convoy's vehicle jobs. A Convoy that cannot
-  start remains in the depot by design.
+- `depot_t::convois` holds the stored Consists. `depot_t::convoi_arrived()`
+  appends a Consist to `convois` at most once, and only in a state other than
+  `MAINTENANCE` or `OVERHAUL`; a Consist in `MAINTENANCE` or `OVERHAUL` is in
+  `under_maintenance` only. `depot_t::remove_convoi()` removes a Consist from
+  both lists and is called from `depot_t::disassemble_convoi()`,
+  `depot_t::start_convoi()` and `convoi_t::destroy()` [CODE `simdepot.cc`;
+  `simconvoi.cc`]. The automatic maintenance completion path reaches
+  `convoi_t::step()`'s `ROUTE_JUST_FOUND` case, which calls
+  `depot_t::start_convoi(self, false)`. `convoi_t::step()` adds a Consist to
+  `convois` before setting `ROUTING_1` at the end of the visit, and
+  `depot_t::sync_step()` adds a Consist found in `ROUTING_1`, `ROUTING_2` or
+  `ROUTE_JUST_FOUND` standing on the depot tile to `convois` as the
+  `under_maintenance` entry is dropped. `depot_t::start_convoi()` accepts a
+  Consist in either list. A successful
+  start therefore removes the Consist from both lists, and `start_convoi()`
+  clears the Consist's vehicle jobs. A Consist that cannot start remains in
+  the depot by design.
 - `depot_t::convoi_arrived()` handles a mixed visit through the Depot Consist Order. A blank order
   leaves the Convoy together; a non-blank order decomposes it and Depot Assembly re-forms it. See
   [Depot Consist Order execution](#depot-consist-order-execution).
@@ -337,7 +349,8 @@ Consist's waiting jobs between the ends of the waiting group and renumber `depot
 in progress keeps its release time.
 
 The queue is rebuilt after a load by `depot_t::rebuild_maintenance_queue()`, which scans
-`depot_t::vehicles` and the vehicles of every Convoy in `convois`, sorts by `depot_queue_index`,
+`depot_t::vehicles`, the vehicles of every Convoy in `convois`, and the vehicles of every Convoy
+in `under_maintenance` that is absent from `convois`, sorts by `depot_queue_index`,
 and repairs `next_maintenance_queue_index`. `depot_t::validate_maintenance_queue()` calls it from
 `karte_t::load()`. The per-vehicle fields and the next index are saved under `EX_SAVE_MINOR` 24.
 
