@@ -173,6 +173,17 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   same reason [EXECUTION-VERIFIED:2026-12-01]. While the Consist is in
   `MAINTENANCE` or `OVERHAUL`, the same case asserts that the Consist is absent
   from the depot's convoy list, which `depot_x::get_convoy_list()` returns
+  [EXECUTION-VERIFIED:2026-12-09]. The `maintenance-reload` case is not part of
+  the maintenance pending-runtime group: it runs the rail overhaul fixture
+  through `scripts/run-pending-runtime-reload-tests.ps1` or `.sh` with case
+  `maintenance-reload`, scenario `pending-runtime-maintenance-reload`, selector
+  `tests/pending-runtime/maintenance-reload/scenario.nut` and harness
+  `tests/pending-runtime/maintenance-harness.nut`. The Consist holds in
+  `OVERHAUL` at the READY marker while a client joins and the server saves and
+  reloads its state; both the server reload and the offline load of the
+  preserved join save must print RESTORED and PASS, asserting the Consist still
+  in `OVERHAUL`, absent from `depot_x::get_convoy_list()`, with every vehicle
+  in the rebuilt maintenance queue (`convoy_x.is_depot_job_queued_for_testing()`)
   [EXECUTION-VERIFIED:2026-12-09]. The `replace` case starts the road
   Convoy, builds an immediate replacement with
   `convoy_x.start_replacement_for_testing(desc, 0, true)`, sends the Consist

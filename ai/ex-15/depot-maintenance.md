@@ -636,9 +636,15 @@ count.
   `conditional_depart_before_wait` and `conditional_depart_after_wait` implement
   the recorded before-wait and after-wait meanings? The design meanings are
   explicit; this is an implementation verification, not an open mechanic.
-- Can the maintenance countdown and queue survive save/reload exactly? The queue
-  and consist state are serialised and validated, and priority renumbers
-  `vehicle_t::depot_queue_index`, but no behavioural test exists.
+- The maintenance countdown and queue survive save/reload: the `maintenance-reload`
+  pending-runtime reload case holds a Consist in `OVERHAUL` with its depot jobs
+  queued while a network client joins the server, so the server saves and reloads
+  its state mid-overhaul and the preserved join save then loads offline. Both
+  loads re-assert the Consist in `OVERHAUL`, absent from `depot_t::convois`, with
+  every vehicle in the rebuilt `depot_t::maintenance_queue`. Exact tick equality
+  of the countdown across a load has no case; the case asserts a positive service
+  wait that does not rise after the load, and priority renumbering after a load
+  has no case.
 - Does the `100 / starting_availability` purchase-price compensation balance?
   The recorded formula and the recorded 75% example disagree; the formula is
   implemented, but no play-test has compared simplified and realistic modes.
