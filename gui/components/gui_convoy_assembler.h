@@ -127,10 +127,16 @@ public:
  * the specification scrolls vertically inside this viewport instead. Horizontal
  * scrolling is disabled; the frame's minimum width is derived from the
  * specification content so the three columns fit instead of scrolling sideways.
+ * The depot keeps the full reserve height. A host with more fixed controls
+ * around the arranger, such as the Replace window, fits the viewport through
+ * gui_convoy_assembler_t::fit_spec_viewport() so it keeps the reserve wherever
+ * the screen allows it and shrinks only when the whole window would otherwise
+ * grow past the screen.
  */
 class gui_vehicle_spec_scrollpane_t : public gui_scrollpane_t
 {
 	scr_coord_val fixed_height;
+	scr_coord_val reserve_height;
 
 public:
 	gui_vehicle_spec_scrollpane_t(gui_component_t *comp) : gui_scrollpane_t(comp, false, true)
@@ -141,11 +147,20 @@ public:
 		// scrollpane shows a vertical scrollbar at the default window size.
 		// The reserve includes one overhaul row per configured limit: distance,
 		// time and flight cycles.
-		fixed_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM);
+		reserve_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM);
+		fixed_height = reserve_height;
 	}
 
 	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }
 	scr_size get_max_size() const OVERRIDE { return scr_size(gui_scrollpane_t::get_max_size().w, fixed_height); }
+
+	/// Keep the reserve height when the available space allows it; otherwise
+	/// shrink to the available space, but never below four label lines so the
+	/// name, state and first figures row stay readable on the shortest screens.
+	void fit_height(scr_coord_val available)
+	{
+		fixed_height = min(reserve_height, max(available, D_LABEL_HEIGHT * 4));
+	}
 };
 
 /**
@@ -161,6 +176,16 @@ public:
 	virtual uint16 get_traction_types() const = 0;
 	virtual uint8 get_player_nr() const = 0;
 	virtual void update_data() = 0;
+
+	/**
+	 * False when the host shows the edited composition in its own image strip,
+	 * as the Replace window does in its Replacement consist column. The
+	 * arranger then leaves out its formation strip, vehicle counts, summary
+	 * and capacity pane, so the composition appears once in the host window
+	 * and the vehicle list has more height. The host forwards clicks on its
+	 * own strip to image_from_convoi_list() to keep the remove interaction.
+	 */
+	virtual bool show_composition_preview() const { return true; }
 };
 
 /**
@@ -309,6 +334,14 @@ private:
 	// cache old values
 	const vehicle_desc_t *old_veh_type;
 	const vehicle_t *old_vehicle = NULL;
+	// A replacement host hides the arranger's own formation strip and shows
+	// the composition in its own preview strips instead. The host reports the
+	// vehicle under the mouse in those strips here, and the specification
+	// follows it exactly as it follows the depot's formation strip.
+	const vehicle_desc_t *host_strip_hover_desc = NULL;
+	const vehicle_t *host_strip_hover_vehicle = NULL;
+	uint8 host_strip_hover_availability = 255;
+	uint16 host_strip_hover_livery = 65535;
 	const second_hand_listing_t *old_second_hand_listing = NULL;
 	uint8 old_availability = 255;
 
@@ -328,9 +361,7 @@ private:
 	// Add one entry per loose vehicle type, carrying the number in stock.
 	void add_stock_to_vehicle_list();
 
-	// for convoi image
-	void image_from_convoi_list(uint nr);
-
+	// Handle a click on a vehicle in the purchase list.
 	void image_from_storage_list(gui_image_list_t::image_data_t *image_data);
 
 	// [UNDER TABS]
@@ -411,7 +442,24 @@ public:
 	void set_vehicles(convoihandle_t cnv);
 	void set_vehicles(const vector_tpl<const vehicle_desc_t *>* vv);
 
+	/**
+	 * Handle a click on position nr of the composition image strip: remove
+	 * that vehicle, or in a depot the depot's removal rule. A host that shows
+	 * the composition in its own image strip forwards that strip's clicks
+	 * here, so the interaction stays the same as in the depot window.
+	 */
+	void image_from_convoi_list(uint nr);
+
 	void set_panel_width();
+
+	/**
+	 * Fit the specification viewport into the height the host can give the
+	 * arranger. The arranger's own controls and the vehicle list keep their
+	 * minimum heights; the viewport takes the rest, up to its full reserve
+	 * (see gui_vehicle_spec_scrollpane_t). Call again when the host layout or
+	 * the screen size changes.
+	 */
+	void fit_spec_viewport(scr_coord_val available_height);
 
 	void draw(scr_coord offset) OVERRIDE;
 
@@ -430,6 +478,21 @@ public:
 	void set_current_tab_index(int idx) { tabs.set_active_tab_index(idx); }
 
 	void set_spec(const vehicle_desc_t *veh_type) { cont_vspec.set_vehicle(veh_type, 0, 0); }
+
+	/**
+	 * Report the vehicle under the mouse in the host's own preview strip, or
+	 * NULL when the mouse is over neither of the host's strips. Only a host
+	 * that hides the arranger's formation section calls this; the depot window
+	 * reads its own formation strip instead. A non-NULL vehicle instance
+	 * supplies the condition rows of an existing vehicle.
+	 */
+	void set_host_strip_hover(const vehicle_desc_t *desc, const vehicle_t *veh = NULL, uint8 availability = 255, uint16 livery = 65535)
+	{
+		host_strip_hover_desc = desc;
+		host_strip_hover_vehicle = veh;
+		host_strip_hover_availability = availability;
+		host_strip_hover_livery = livery;
+	}
 };
 
 #endif

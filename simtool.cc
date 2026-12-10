@@ -11218,14 +11218,19 @@ bool tool_change_convoi_t::init( player_t *player )
 			if (cnv_rpl.is_bound() && cnv_rpl->get_replace())
 			{
 				cnv->set_replace(cnv_rpl->get_replace());
-				cnv->set_depot_when_empty(cnv->get_replace()->get_autostart());
-				cnv->set_no_load(cnv->get_depot_when_empty());
-				// If already empty, no need to be emptied
-				if (cnv->get_replace() && cnv->get_depot_when_empty() && cnv->has_no_cargo())
+				// Only an immediate replacement sends the Consist to a depot.
+				// The delayed timings wait for their own trigger.
+				if (cnv->get_replace()->get_replace_at() == replace_data_t::immediate)
 				{
-					cnv->set_depot_when_empty(false);
-					cnv->set_no_load(false);
-					cnv->go_to_depot(false);
+					cnv->set_depot_when_empty(cnv->get_replace()->get_autostart());
+					cnv->set_no_load(cnv->get_depot_when_empty());
+					// If already empty, no need to be emptied
+					if (cnv->get_replace() && cnv->get_depot_when_empty() && cnv->has_no_cargo())
+					{
+						cnv->set_depot_when_empty(false);
+						cnv->set_no_load(false);
+						cnv->go_to_depot(false);
+					}
 				}
 				break;
 			}
@@ -11242,14 +11247,19 @@ bool tool_change_convoi_t::init( player_t *player )
 				// in this case.
 
 				cnv->set_replace(rpl);
-				cnv->set_depot_when_empty(rpl->get_autostart());
-				cnv->set_no_load(cnv->get_depot_when_empty());
-				// If already empty, no need to be emptied
-				if (cnv->get_replace() && cnv->get_depot_when_empty() && cnv->has_no_cargo())
+				// Only an immediate replacement sends the Consist to a depot.
+				// The delayed timings wait for their own trigger.
+				if (rpl->get_replace_at() == replace_data_t::immediate)
 				{
-					cnv->set_depot_when_empty(false);
-					cnv->set_no_load(false);
-					cnv->go_to_depot(false, rpl->get_use_home_depot());
+					cnv->set_depot_when_empty(rpl->get_autostart());
+					cnv->set_no_load(cnv->get_depot_when_empty());
+					// If already empty, no need to be emptied
+					if (cnv->get_replace() && cnv->get_depot_when_empty() && cnv->has_no_cargo())
+					{
+						cnv->set_depot_when_empty(false);
+						cnv->set_no_load(false);
+						cnv->go_to_depot(false, rpl->get_use_home_depot());
+					}
 				}
 				break;
 			}

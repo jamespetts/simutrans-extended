@@ -68,7 +68,7 @@ Note: the documents may be nested. Only top level documents are shown here.
 
 ## Presentation & platform
 
-- [gui](gui.md) — read when touching windows, frames, GUI components, themes, or any user-interface work.
+- [gui](gui.md) - read when touching windows, frames, GUI components, themes, or any user-interface work; every UI design change requires the mandatory visual verification procedure.
 - [rendering](rendering.md) — read when touching drawing, graphics backends, images, colours, or the viewport.
 - [scripting-and-tests](scripting-and-tests.md) — read when touching the Squirrel VM or API, scenarios, or the automated tests in tests/, when assessing what world state a script can read, or when locating a feature's scripting and testing doc under scripting-and-tests/.
 - [performance](performance.md) — read when doing ANY performance work, profiling or benchmarking, or when a change touches code that runs under step()/sync_step(): the canonical profiling suite (gargantuan-save fixture, scripts/run-perf-suite.ps1) and the full hotspot inventory. Per-area hotspot summaries live in the domain docs themselves (see the protocol note above).

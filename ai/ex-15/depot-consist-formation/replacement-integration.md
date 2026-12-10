@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: none
+verified: ex-15 @ 19e718142c plus working tree (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09 working tree)
 ---
 # Depot consist formation: replacement integration
 
@@ -13,10 +13,14 @@ verified against the checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN
 `replace_data_t` (dataobj/replace_data.h) holds the player-facing replacement recipe: a list of
 replacement `vehicle_desc_t` pointers, the `replacement_time` enum, `retain_in_depot`,
 `use_home_depot`, `allow_using_existing_vehicles`, `autostart` and `number_of_convoys` [CODE].
-`gui/replace_frame.cc` is the interface [CODE]. `convoi_t::replace_now()` (simconvoi.cc) executes
-the recipe: it reuses matching vehicles already in the Convoy, takes matching vehicles from the
-home depot with `depot_t::find_oldest_newest()`, upgrades in place when possible, buys new stock
-with `depot_t::buy_vehicle()`, sells or retains the old vehicles, rebuilds the Convoy in place,
+`gui/replace_frame.cc` reads a saved window record only; the Replace window
+(`fleet_replace_frame_t` in `gui/fleet_management_frame.cc`) is the authoring interface [CODE].
+`convoi_t::replace_now()` (simconvoi.cc) executes
+the recipe: it reuses matching vehicles already in the Convoy, takes matching loose vehicles from
+the depot the Consist has entered with the file-local `find_replacement_vehicle()` in
+`simconvoi.cc`, which applies the same availability rules as Depot Assembly, upgrades in place when
+possible, buys new stock with `depot_t::buy_vehicle()`, sells or retains the old vehicles, rebuilds
+the Convoy in place,
 recalculates categories and clears `replace_data_t` [CODE].
 
 The design keeps the recipe and the interface [PROPOSED]. The player-facing behaviour remains a
@@ -24,6 +28,15 @@ whole-Consist replacement: the player selects the new vehicles and the trigger, 
 performs the purchase, sale and assembly.
 
 ## How the replacer maps onto Depot Assembly
+
+The change is internal. The player still chooses the new vehicles and the timing in the replacement
+window. `convoi_t::replace_now()` rebuilds the Consist directly [CODE]. With the integration,
+the game writes a temporary Depot Consist Order for the visit, and the depot's normal assembly
+engine forms the Consist from it [PROPOSED]. The order is discarded when the Consist departs. The
+player sees no new window or command. The difference is that the replacement follows the same
+availability, Recipient and Release Time rules as any other depot assembly [PROPOSED], and an order
+that cannot be satisfied is reported by the depot instead of being resolved by a separate
+replacement path [PROPOSED].
 
 When the replacer fires, it supplies a one-shot Depot Consist Order for the Original Convoy's next
 departure [PROPOSED]. The order is built from `replace_data_t::get_replacing_vehicles()`: one slot
@@ -46,10 +59,9 @@ The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `s
 - vehicles are sold unless `replace_data_t::get_retain_in_depot()` is true;
 - retained vehicles go to `depot_t::vehicles` with a recipient for the same line or Convoy;
 - `replace_data_t::get_allow_using_existing_vehicles()` lets the assembly take matching vehicles
-  from the Depot Vehicle Pool before buying new. `depot_t::find_oldest_newest()` currently takes
-  any matching loose vehicle; the replacement path must apply the same Release Time and recipient
-  checks as Depot Assembly, so it does not take a vehicle reserved to another line or still in
-  works;
+  from the Depot Vehicle Pool before buying new. `find_replacement_vehicle()` calls
+  `depot_t::vehicle_is_available_for_depot_assembly()` and applies the Recipient check, so it does
+  not take a vehicle reserved to another line, still in works or mothballed;
 - the automatic upgrade selected by `vehicle_t::get_auto_upgrade()` is still applied in place and
   charges the overhaul-equivalent wait.
 
@@ -62,9 +74,10 @@ The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `s
 - `on_overhaul` applies it when at least one vehicle is due for an overhaul.
 - `immediate`, `manual` and `automatic` send the Convoy to its home depot and apply the order on
   arrival.
-- `on_replenish` is not connected [CODE]. The settled trigger starts the replacement process at the next
-  replenishment and applies the order at the next depot on the Convoy's schedule, or at the home
-  depot when `use_home_depot` is set. See the [range-stop runtime](../range-stops-replenishment.md).
+- `on_replenish` starts the replacement process at the next replenishment point and applies the
+  order at the next depot on the Convoy's schedule, or at the home depot when `use_home_depot` is
+  set. A depot replenishment point applies the order there. See the
+  [range-stop runtime](../range-stops-replenishment.md).
 
 ## Policy choices
 

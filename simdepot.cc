@@ -995,6 +995,7 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		const uint8 replace_at = rpl->get_replace_at();
 		replace_visit = replace_at == replace_data_t::immediate
 			|| replace_at == replace_data_t::automatic
+			|| replace_at == replace_data_t::on_replenish
 			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_maintenance)
 			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_overhaul && !vehicles_to_overhaul.empty());
 	}
@@ -1008,7 +1009,8 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		vehicles_to_maintain.clear();
 		unaffordable_overhauls.clear();
 
-		if (rpl->get_replace_at() == replace_data_t::on_maintenance
+		if (rpl->get_replace_at() == replace_data_t::on_replenish
+			|| rpl->get_replace_at() == replace_data_t::on_maintenance
 			|| rpl->get_replace_at() == replace_data_t::on_overhaul)
 		{
 			// The visit has fulfilled the timing condition. Give this Consist its
@@ -1218,6 +1220,16 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		acnv->set_home_depot(get_pos());
 		acnv->set_state(convoi_t::INITIAL);
 		acnv->set_wait_lock(0);
+
+		// The schedule's Depot Consist Order is skipped on a replacement
+		// visit. Tell the owner, because the order is otherwise silent.
+		if (has_depot_order && acnv->get_owner() != NULL)
+		{
+			cbuffer_t msg;
+			msg.printf(translator::translate("%s: the Depot Consist Order at %s was not applied because the Consist was replaced."),
+				acnv->get_name(), get_name());
+			welt->get_message()->add_message(msg, get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | acnv->get_owner()->get_player_nr());
+		}
 	}
 	else if (!loading && !hold_for_unaffordable_overhaul
 		&& (flags & schedule_entry_t::maintain_or_overhaul)
@@ -2894,11 +2906,11 @@ void depot_t::rebuild_maintenance_queue()
 	}
 }
 
-// A vehicle in the Depot Vehicle Pool is available to Depot Assembly when its
-// maintenance or overhaul work is complete, its Release Time has passed and it
-// is not mothballed. Mothballed vehicles stay in the pool and are excluded from
-// every arrangement.
-static bool vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now)
+// A vehicle in the Depot Vehicle Pool is available to Depot Assembly when it
+// has no unfinished maintenance or overhaul job, its Release Time has passed
+// and it is not mothballed. Mothballed vehicles stay in the pool and are
+// excluded from every arrangement.
+bool depot_t::vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now)
 {
 	return v != NULL
 		&& !v->get_is_mothballed()

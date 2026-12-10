@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01 working tree); replacement stock search and availability filters (2026-12-08 working tree)
 ---
 # Depot consist formation: code baseline
 
@@ -196,9 +196,11 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
   `replacement_time` enum, `retain_in_depot`, `use_home_depot`,
   `allow_using_existing_vehicles`, `autostart` and `number_of_convoys` [CODE].
 - `convoi_t::replace_now()` (simconvoi.cc) reuses matching vehicles from the current Convoy, takes
-  matching vehicles from the home depot with `depot_t::find_oldest_newest()`, upgrades in place
-  when possible, buys new stock with `depot_t::buy_vehicle()`, sells or retains the old vehicles,
-  rebuilds the Convoy in place, recalculates categories and clears `replace_data_t` [CODE].
+  matching vehicles from the depot the Consist has entered with the file-local
+  `find_replacement_vehicle()`, which applies the Depot Assembly availability rules, upgrades in
+  place when possible, buys new stock with `depot_t::buy_vehicle()`, sells or retains the old
+  vehicles, rebuilds the Convoy in place, recalculates categories and clears `replace_data_t`
+  [CODE].
 - `depot_t::convoi_arrived()` runs the replacement block before the maintenance loops when
   `get_replace_at()` is `on_maintenance` or `on_overhaul` and the timing condition holds [CODE
   simdepot.cc].

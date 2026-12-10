@@ -12,7 +12,7 @@ The <strong>Replace</strong> window can be <a href="mouse.txt">re-sized</a> (cli
 At the top of the <strong>Replace</strong> window, the current<a href="convoiinfo.txt">Consist</a> is shown, along with some information about that consist, such as its maximum speed, the number of vehicles, etc.
 </p>
 <p>
-Immediately beneath that, underneath the words <strong>To be replaced by:</strong>, the consist with which the current consist will be replaced is shown. By default, it shows a replica of the existing consist. To clear it, click <strong>Clear</strong>. Cehicles can be added by clicking on the appropriate vehicles in the middle part of the window. Vehicles can be removed by clicking on the vehicles in question underneath <strong>To be replaced by:</strong>. This part works in much the same way as the <a href="depot.txt">depot</a> window.
+Immediately beneath that, underneath the words <strong>To be replaced by:</strong>, the consist with which the current consist will be replaced is shown. By default, it shows a replica of the existing consist. To clear it, click <strong>Clear</strong>. Vehicles can be added by clicking on the appropriate vehicles in the middle part of the window. Vehicles can be removed by clicking on the vehicles in question underneath <strong>To be replaced by:</strong>. This part works in much the same way as the <a href="depot.txt">depot</a> window.
 </p>
 <p>
 A consist that is set to be replaced has the "replace" button depressed with the text "replacing" instead of "replace". Clicking on the button when it says "replacing" allows the editing or cancelling of the current replace operation.
@@ -23,19 +23,38 @@ When any vehicles are selected, the cost or revenue from the operation is shown 
 </p>
 <p>
 <em>What to replace</em><br>
-By default, only the current consist is replaced. However, there are two other options: <strong>Replace all in line</strong>, which will replace all consists identical to the presently selected one in the current line, and <strong>Replace all</strong>, which will replace all consists identical to the present one, whether they are in the same line or not. These options can be found towards te middle-left of the dialogue box.
+By default, only the current consist is replaced. However, there are two other options: <strong>Replace all in line</strong>, which will replace all consists identical to the presently selected one in the current line, and <strong>Replace all</strong>, which will replace all consists identical to the present one, whether they are in the same line or not. These options can be found towards the middle-left of the dialogue box.
 </p>
 <p>
 <em>Full replace</em><br>
-Click this button to replace the vehicles straight away, and have them resume their schedules as soon as the replacement is finished.
+This button starts an immediate replacement: the consist goes to a depot when it is empty, the vehicles are replaced there, and the consist restarts when the replacement is finished. The setting under <strong>Replace when</strong> does not apply.
 </p>
 <p>
 <em>Replace but stay</em><br>
-Click this button to replace all the selected vehicles straight away, but have them wait in the depot after they have been replaced, rather than resuming their schedules.
+This button starts an immediate replacement: the consist goes to a depot when it is empty, the vehicles are replaced there, and the consist stays in the depot when the replacement is finished. The setting under <strong>Replace when</strong> does not apply.
 </p>
 <p>
 <em>Mark for replacing</em><br>
-Click this button to replace the selected vehicles the next time that they are sent to the depot manually.
+This button marks the consist for replacement when the event selected under <strong>Replace when</strong> happens.
+</p>
+<p>
+<em>Replace when</em><br>
+These buttons choose when a consist marked with <strong>Mark for replacing</strong> is replaced.
+</p>
+<p>
+<strong>Manually</strong>: the consist is replaced when you next send it to a depot.
+</p>
+<p>
+<strong>On replenishment</strong>: the next replenishment point starts the replacement. A replenishment point is a depot, or a stop with a building that restores the vehicles' range. At a depot, the exchange happens there. At a stop, the consist finishes unloading, takes on no new load, and continues to the next depot, where the exchange happens. A consist without a range limit never replenishes, so this option is unavailable for it.
+</p>
+<p>
+Maintenance is routine depot work that keeps the vehicles in condition. An overhaul is major depot work, and it happens when at least one vehicle is due for an overhaul.
+</p>
+<p>
+<strong>On maintenance</strong>: the consist is replaced when it next visits a depot for maintenance.
+</p>
+<p>
+<strong>On overhaul</strong>: the consist is replaced when it next visits a depot for an overhaul.
 </p>
 <p>
 <em>Clear</em>
@@ -45,17 +64,12 @@ Clears the vehicles displayed in the "to be replaced with" section, and also can
 <p>
 <em>Replace all in line</em>
 <br>
-When this is selected, all idenitcal consists in the same line, rather than just this consist, will be replaced.
+When this is selected, all identical consists in the same line are replaced, rather than just this consist.
 </p>
 <p>
 <em>Replace all</em>
 <br>
-When this is selected, all idenitcal consists whether or not in the same line, rather than just this consist, will be replaced.
-</p>
-<p>
-<em>Replace all in line</em>
-<br>
-When this is selected, all idenitcal consists in the same line, rather than just this consist, will be replaced.
+When this is selected, all identical consists are replaced, whether or not they are in the same line. Identical means the same vehicle types, in any order.
 </p>
 <p>
 <em>Retain in depot</em>
@@ -65,7 +79,7 @@ When this is selected, vehicles in the existing consist not used in the new cons
 <p>
 <em>Use home depot</em>
 <br>
-When this is selected, the consist will be replaced at the depot that it last visited, instead of the nearest depot. Use this to ensure that all consists are replaced at the same depot to allow for easy cascading.
+When this is selected, the consist is replaced at its home depot instead of the nearest depot. This keeps all consists of a cascade at the same depot.
 </p>
 <p>
 <em>Use existing vehicles</em>

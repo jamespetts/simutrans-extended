@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope); two-tab Replace window (2026-12-08 working tree)
 ---
 # Fleet management: execution and plan
 
@@ -61,10 +61,10 @@ until the next action.
 4. **Maintenance tab.** Read-only company-wide depot job list.
 5. **Lines tab.** Required Fleet and shortfall, read-only.
 6. **Fleet Substitution core.** Running Consists and Depot Consist Orders first, then depot stock.
-7. **Replace window consolidation.** The three substitution modes (By type, By composition and Line
-   composition), the Consist information and Line Management presets, the full cost preview, the
-   current-Consist visual comparison built from `gui_convoy_assembler_t`, and the old window as a
-   loader-only class.
+7. **Replace window consolidation.** The graphical Replace window with its Replace type and Replace
+   composition tabs, the Consist information and Line Management presets, the This consist/All
+   lines/line scope, the five timing choices, the full cost preview, the current-Consist visual
+   comparison, and the old window as a loader-only class.
 8. **Release to pool and cascade editor.** The per-Consist release order, the optional target-depot
    argument to `convoi_t::go_to_depot()`, the decompose on arrival in `depot_t::convoi_arrived()`,
    the explicit cascade chain, the multi-step table and the depot flow check.

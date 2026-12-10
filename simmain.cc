@@ -1891,24 +1891,28 @@ int simu_main(int argc, char** argv)
 		// capture the top window from the last rendered frame, then quit.
 		if(  getenv("SIMUTRANS_UI_SHOT") != NULL  ) {
 			static bool ui_shot_clicks_queued = false;
+			static bool ui_shot_move_done = false;
 			gui_frame_t* top = win_get_top();
-			// Dismiss transient news boxes left on top by loading, so clicks
-			// target the window under test and not a modal leftover.
+			// Dismiss transient news boxes and message windows left on top by
+			// loading, so clicks target the window under test and not a modal
+			// leftover.
 			while(  top != NULL  &&  win_get_open_count() > 1  ) {
-				news_img* const news = dynamic_cast<news_img*>(top);
-				if(  news == NULL  ) {
+				if(  dynamic_cast<news_img*>(top) == NULL  &&  dynamic_cast<news_window*>(top) == NULL  ) {
 					break;
 				}
-				destroy_win(news);
+				destroy_win(top);
 				top = win_get_top();
 			}
 			// Pin the captured window below the game toolbar and its subtool
 			// strips, which draw above windows and swallow clicks in their area.
 			// Created windows can also be cascaded partly off the right edge;
 			// display_snapshot clips the rect to the display, silently cropping the
-			// right side and putting click coordinates on the wrong pixels.
+			// right side and putting click coordinates on the wrong pixels. A
+			// window taller than the space below y=120 is raised towards the top
+			// so its whole height stays on screen above the status bar.
 			if(  top != NULL  ) {
-				win_set_pos(top, scr_coord(0, 120));
+				const scr_coord_val pin_y = max(0, min(120, display_get_height() - top->get_windowsize().h - win_get_statusbar_height()));
+				win_set_pos(top, scr_coord(0, pin_y));
 			}
 			if(  !ui_shot_clicks_queued  &&  getenv("SIMUTRANS_UI_SHOT_CLICKS") != NULL  ) {
 				// Inject synthetic left clicks at window-relative positions from
@@ -1960,12 +1964,48 @@ int simu_main(int argc, char** argv)
 				printf("UI-AUTO: clicks processed; top window %p (%s); open windows %i\n", (void*)top, top != NULL ? top->get_name() : "<none>", win_get_open_count());
 				fflush(stdout);
 			}
-			// `top` already points at the first non-news window (dismissed above).
+			if(  !ui_shot_move_done  &&  getenv("SIMUTRANS_UI_SHOT_MOVE") != NULL  ) {
+				// Place the mouse at a window-relative position from
+				// SIMUTRANS_UI_SHOT_MOVE ("x,y") without clicking, so hover-driven
+				// UI can be captured. move_pointer() moves the real cursor, so
+				// every later mouse poll (and get_mouse_pos()) reports it; a
+				// queued MOVE event alone would be overwritten by the next poll.
+				gui_frame_t* const topw = top;
+				if(  topw != NULL  ) {
+					int x = 0, y = 0;
+					if(  sscanf(getenv("SIMUTRANS_UI_SHOT_MOVE"), "%i,%i", &x, &y) == 2  ) {
+						const scr_coord wpos = win_get_pos(topw);
+						const scr_coord p(scr_coord_val(wpos.x + x), scr_coord_val(wpos.y + y));
+						move_pointer(p.x, p.y);
+						// SetCursorPos is asynchronous: the WM_MOUSEMOVE that updates
+						// sys_event arrives a few milliseconds later. Pump until the
+						// position registers, so the rendered frame sees the hover.
+						for(  int i = 0;  i < 100  &&  (get_mouse_pos().x != p.x  ||  get_mouse_pos().y != p.y);  i++  ) {
+							dr_sleep(10);
+							eventmanager->check_events();
+						}
+						printf("UI-AUTO: mouse moved to %i,%i on top window %p (%s); get_mouse_pos now %i,%i\n", x, y, (void*)topw, topw->get_name(), get_mouse_pos().x, get_mouse_pos().y);
+						fflush(stdout);
+					}
+				}
+				ui_shot_move_done = true;
+			}
 			// A click may have opened a new top window at a cascade position; pin
 			// it before rendering so the back buffer matches the capture rect.
+			// Gameplay news raised while the clicks were pumped (for example a
+			// stuck-vehicle message) is dismissed first, so the capture shows
+			// the window under test rather than an unrelated message box.
 			top = win_get_top();
+			while(  top != NULL  &&  win_get_open_count() > 1  ) {
+				if(  dynamic_cast<news_img*>(top) == NULL  &&  dynamic_cast<news_window*>(top) == NULL  ) {
+					break;
+				}
+				destroy_win(top);
+				top = win_get_top();
+			}
 			if(  top != NULL  ) {
-				win_set_pos(top, scr_coord(0, 120));
+				const scr_coord_val pin_y = max(0, min(120, display_get_height() - top->get_windowsize().h - win_get_statusbar_height()));
+				win_set_pos(top, scr_coord(0, pin_y));
 			}
 			// Render first: a frame may resize itself during its first draw (see
 			// prices_frame_t::fit_to_content()), and the snapshot rect must reflect

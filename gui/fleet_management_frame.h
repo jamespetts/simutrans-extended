@@ -115,11 +115,37 @@ public:
 };
 
 /**
- * Opens the Fleet Management window and its substitution dialogue with a
- * preset. This is the entry point used by the Consist information and Line
- * Management windows in place of the old replacement window.
+ * Opens the graphical Fleet Substitution dialogue with a preset. This is the
+ * entry point used by the Consist information and Line Management windows in
+ * place of the old replacement window.
  */
 void open_fleet_substitution(player_t *player, const vehicle_desc_t *source, uint32 convoy_id, uint16 line_id);
+
+/**
+ * Horizontal scroll pane for a consist preview image strip. The base class
+ * sizes itself to the image list alone, so the horizontal scrollbar would be
+ * drawn over the bottom row of the images, the vehicle bars. This pane adds
+ * the scrollbar height below the images, so the scrollbar has its own row
+ * and a strip keeps the same height whether or not it scrolls.
+ */
+class fleet_consist_strip_scrollpane_t : public gui_scrollpane_t
+{
+public:
+	fleet_consist_strip_scrollpane_t(gui_component_t *comp) : gui_scrollpane_t(comp, true, false) {}
+
+	scr_size get_min_size() const OVERRIDE
+	{
+		scr_size size = gui_scrollpane_t::get_min_size();
+		size.h += D_SCROLLBAR_HEIGHT;
+		return size;
+	}
+	scr_size get_max_size() const OVERRIDE
+	{
+		scr_size size = gui_scrollpane_t::get_max_size();
+		size.h += D_SCROLLBAR_HEIGHT;
+		return size;
+	}
+};
 
 /**
  * Confirmation dialogue for one Fleet Management action. It states what
@@ -147,7 +173,7 @@ class fleet_action_frame_t : public gui_frame_t, public gui_convoy_assembler_hos
 	gui_scrollpane_t convoy_assembler_scroll;
 	vector_tpl<gui_image_list_t::image_data_t*> current_convoi_pics;
 	gui_image_list_t current_convoi;
-	gui_scrollpane_t scrollx_convoi;
+	fleet_consist_strip_scrollpane_t scrollx_convoi;
 	gui_label_buf_t lb_vehicle_count, lb_station_tiles;
 	gui_tile_occupancybar_t *current_tile_bar = NULL;
 	button_t bt_retain, bt_force_new, bt_home_depot;
@@ -173,6 +199,186 @@ public:
 	uint8 get_player_nr() const OVERRIDE { return player->get_player_nr(); }
 	void update_data() OVERRIDE { update_preview(); }
 
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
+};
+
+/**
+ * Tab panel whose minimum size covers only the active page, for the Replace
+ * window. Its two pages have very different heights: the Replace type page is
+ * one control row and a hint, while the Replace composition page holds the
+ * vehicle purchase list. A minimum covering both pages, as gui_tab_panel_t
+ * computes, would leave the Replace type page's window mostly empty. The
+ * frame refits its height on every tab change, so this minimum is always
+ * recomputed for the page being shown.
+ */
+class fleet_replace_tab_panel_t : public gui_tab_panel_t
+{
+public:
+	scr_size get_min_size() const OVERRIDE
+	{
+		const scr_size page = get_aktives_tab()->get_min_size();
+		// The tab titles together are much narrower than either page, so the
+		// page alone sets the width and only the tab row height is added.
+		return scr_size(page.w, max(get_required_size().h, (scr_coord_val)(LINESPACE + D_V_SPACE)) + page.h);
+	}
+};
+
+/**
+ * The graphical Replace window, a single window. It shows the current consist
+ * and the replacement consist side by side, each with its own counts, then
+ * the mode tabs, the scope, the timing, the options, the cost, the warnings
+ * and the action buttons. Replace type maps one source type to one target
+ * type inside each consist and keeps the other vehicles; its replacement
+ * preview is that mapping applied to the representative consist. Replace
+ * composition replaces the whole consist: its tab hosts the vehicle purchase
+ * list (gui_convoy_assembler_t) directly, the vehicle list is the window's
+ * only unbounded scrolling region, and a click on a vehicle in the
+ * Replacement consist strip removes it from the composition. The window
+ * carries the scope, timing and transport options into the same synchronised
+ * fleet tool command as the other fleet actions.
+ */
+class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_host_t, private action_listener_t
+{
+	player_t *player;
+	fleet_action_settings_t settings;
+	convoihandle_t source_cnv;
+	uint16 traction_types = 0;
+	waytype_t waytype = road_wt;
+	bool way_electrified = true;
+
+	vector_tpl<const vehicle_desc_t *> target_types;
+	vector_tpl<linehandle_t> lines;
+
+	// The replacement composition as edited on the Replace composition tab,
+	// or preset from the entry point. Type mode derives its preview from the
+	// source consist and the chosen target instead.
+	vector_tpl<const vehicle_desc_t *> replacement_composition;
+	// The type mapping shown in the replacement strip on the Replace type tab,
+	// in strip order, so a hovered image can be resolved to its descriptor.
+	vector_tpl<const vehicle_desc_t *> replacement_type_mapping;
+
+	fleet_replace_tab_panel_t replace_tabs;
+	gui_aligned_container_t page_type, page_composition;
+
+	// The vehicle purchase list, hosted directly on the Replace composition
+	// tab. It leaves out its own formation strip and counts because this
+	// window's Replacement consist column shows them.
+	gui_convoy_assembler_t convoy_assembler;
+
+	// The specification pane of the Replace type tab, the same pane class the
+	// composition tab's assembler uses. It shows the source type until the
+	// mouse points at a vehicle in either preview strip.
+	gui_vehicle_spec_t type_spec;
+	gui_vehicle_spec_scrollpane_t type_spec_scroll;
+	const vehicle_desc_t *type_hover_desc = NULL;
+	const vehicle_t *type_hover_veh = NULL;
+
+	gui_combobox_t cb_target, cb_scope;
+
+	// Current consist preview: images, counts and tile bar, in that order.
+	vector_tpl<gui_image_list_t::image_data_t*> current_convoi_pics;
+	gui_image_list_t current_convoi;
+	fleet_consist_strip_scrollpane_t scrollx_convoi;
+	gui_label_buf_t lb_vehicle_count, lb_station_tiles;
+	gui_tile_occupancybar_t current_tile_bar;
+
+	// The side-by-side preview table and its replacement column. While the
+	// replacement column has no images its contents are hidden, so it
+	// collapses to zero width and the note spans both columns below the
+	// current strip, which then uses the full window width.
+	gui_aligned_container_t *preview_table = NULL;
+	gui_aligned_container_t *current_column = NULL;
+	gui_aligned_container_t *replace_column = NULL;
+	gui_label_t *lb_replace_heading = NULL;
+
+	// Replacement consist preview: images, counts, tile bar and the note that
+	// replaces them while no replacement is chosen.
+	vector_tpl<gui_image_list_t::image_data_t*> replace_convoi_pics;
+	gui_image_list_t replace_convoi;
+	fleet_consist_strip_scrollpane_t scrollx_replace;
+	gui_label_buf_t lb_replace_count, lb_replace_tiles;
+	gui_tile_occupancybar_t replace_tile_bar;
+	gui_label_buf_t lb_replace_note;
+
+	button_t bt_remove_type;
+	button_t bt_when_immediate, bt_when_manual, bt_when_maintenance, bt_when_overhaul, bt_when_replenish;
+	button_t bt_retain, bt_force_new, bt_home_depot;
+	gui_label_buf_t lb_cost, lb_warnings;
+	button_t bt_confirm, bt_cancel;
+	cbuffer_t title_buf;
+
+	// The content height the window was last fitted to. Zero until the first
+	// fit. A window the player has resized keeps its height.
+	scr_coord_val fitted_height = 0;
+
+	void set_current_convoy();
+	// Build one image strip with coupling colours and upgrade markers from a
+	// descriptor list. Livery and reversal are copied from the consist at the
+	// same position where its vehicle has the same descriptor.
+	void build_convoi_pics(vector_tpl<gui_image_list_t::image_data_t*> &pics,
+		const vector_tpl<const vehicle_desc_t*> &descs, convoihandle_t livery_source);
+	// Rebuild the replacement preview images, counts and tile bar for the
+	// active tab, or show the note that names what is missing.
+	void update_replace_preview();
+	// Write the replacement column's counts and tile bar from a descriptor
+	// list and show the column's images and counts in place of its note.
+	void set_replace_counts(const vector_tpl<const vehicle_desc_t*> &descs);
+	// Hide the replacement column's images and counts and show the note,
+	// translated once, naming what is missing.
+	void show_replace_note(const char *note);
+	// Copy the composition the arranger holds into this window's replacement
+	// column. The arranger's own composition preview carries the liveries and
+	// coupling colours, so its images are copied entry by entry rather than
+	// rebuilt from the descriptors. While the composition is empty, the column
+	// shows its note instead.
+	void set_replacement_composition(const vector_tpl<const vehicle_desc_t*> *descs,
+		const vector_tpl<gui_image_list_t::image_data_t*> *pics);
+	void init_traction_types();
+	void update_timing_buttons();
+	void update_scope_hint();
+	void update_preview();
+	// The height the window is fitted to for the active tab: the type page
+	// fits its controls plus its fitted specification viewport, the
+	// composition page takes the whole available screen height so the purchase
+	// list and the specification share the height the screen allows.
+	scr_coord_val fitted_tab_height();
+	// Fit the window height to its content unless the player has resized it.
+	void refit_height();
+	// Fit the arranger's specification viewport to the screen height left
+	// over by the window's fixed controls, so the viewport keeps its full
+	// reserve wherever the screen allows it. Only meaningful while the
+	// composition page is active.
+	void fit_arranger_to_screen();
+	// The same fit for the specification viewport of the type page. Only
+	// meaningful while the type page is active.
+	void fit_type_spec_to_screen();
+	// Resolve the vehicle under the mouse in the two preview strips, mark it
+	// in its strip, and feed it to the specification pane of the active page:
+	// the arranger's pane on the composition page, type_spec on the type page.
+	// Called from draw() before the pages draw, so the pane shows the hovered
+	// vehicle in the same frame.
+	void update_hover_spec(scr_coord offset);
+	uint8 selected_timing();
+	uint8 selected_flags();
+	uint16 selected_line();
+	uint32 selected_convoy();
+	bool type_mode() const { return replace_tabs.get_active_tab_index() == 0; }
+
+public:
+	fleet_replace_frame_t(player_t *player, uint8 initial_mode, const fleet_action_settings_t &settings);
+	~fleet_replace_frame_t();
+
+	player_t *get_player() const { return player; }
+	convoihandle_t get_convoy() const OVERRIDE { return source_cnv; }
+	uint16 get_traction_types() const OVERRIDE { return traction_types; }
+	uint8 get_player_nr() const OVERRIDE { return player->get_player_nr(); }
+	// Called by the arranger after every composition change.
+	void update_data() OVERRIDE;
+	bool show_composition_preview() const OVERRIDE { return false; }
+
+	void set_windowsize(scr_size size) OVERRIDE;
+	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
 };

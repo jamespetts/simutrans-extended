@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor, policy row checkboxes and Consist plan relayout (2026-12-07); saved-plan functional-incompleteness label (2026-12-08 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree Fleet Management state including the single-window, two-tab Replace window (2026-12-09 working tree)
 ---
 # ex-15: fleet management
 
@@ -11,10 +11,12 @@ of the vehicle replacement window into the fleet management window, and the depo
 The Fleet Management window is a primary window opened by the toolbar button and shortcut N. It has
 the Fleet, Maintenance, Lines, Disposals and Policies tabs, a saved disposal record and saved policy
 definitions, a fleet-wide substitution tool, release to pool, and generated depot identities. New
-saved data use Extended save revision 29. The Fleet Substitution dialogue has By type, By
-composition and Line composition modes; the composition modes use `gui_convoy_assembler_t` and show
-the current Consist's images, coupling colours, upgrade markers, station-tile count and tile
-occupancy bar. The Consist plan table holds ordered steps with one action per Consist and checks
+saved data use Extended save revision 29. The Replace action opens the graphical Replace window as
+its own window, with side-by-side previews of the current Consist and the replacement, each with
+coupling colours, upgrade markers, counts and a tile occupancy bar. Two tabs provide the per-Consist
+type mapping and whole-composition editing with `gui_convoy_assembler_t`. The window has a This consist/All lines/line
+scope, five timing choices and the replacement options. The other actions use a generic
+confirmation dialogue. The Consist plan table holds ordered steps with one action per Consist and checks
 the depot flow between steps. The Policies tab toggles two policies with a checkbox control in their
 row and opens `fleet_policy_frame_t` for the two policies with further settings. The editor's
 Preview now control gives advice or places a draft plan into the table. `replace_frame_t` consumes a
@@ -155,7 +157,9 @@ old vehicle [CODE]. Removing A is therefore a replacement with B absent.
 
 The action gives each affected Consist its own recipe with `replace_data_t::clone_for_convoy()`, so
 that one Consist's visit does not advance the recipe for another [CODE `dataobj/replace_data.h`].
-The default timing is `replace_data_t::on_maintenance`.
+The fleet-wide action's default timing is `replace_data_t::on_maintenance`; the Consist and line
+entry points default to `replace_data_t::manual`, as the old replacement window did [CODE
+`open_fleet_substitution()`].
 
 ### Depot stock
 

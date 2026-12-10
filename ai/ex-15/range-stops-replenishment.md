@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree)
+verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree); replacement on replenishment and the single-window Replace window authoring surface (2026-12-08/2026-12-09 working tree)
 ---
 # ex-15 range stops and replenishment
 
@@ -185,10 +185,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - `depot_t::convoi_arrived()` handles `on_replenish` without requiring the
   `maintain_or_overhaul` visit flag. `convoi_t::step()` in `INITIAL` handles a
   convoy that is already in a depot when the order is set.
-- `gui/replace_frame.cc` exposes `on_replenish` once its trigger code exists;
-  the current window does not offer it. See Current implementation.
-- `convoi_t::replace_now()` must preserve `reverse_schedule` across
-  `convoi_t::reset()`, which currently clears it.
+- The Replace window (`fleet_replace_frame_t`) exposes `on_replenish` as one of
+  the five choices under **When**.
+- `convoi_t::replace_now()` preserves `reverse_schedule` across
+  `convoi_t::reset()`.
 
 ### Through journeys and presentation
 
@@ -309,8 +309,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   `path_explorer_t::compartment_t::through_predicate_allows()` and
   `path_explorer_t::compartment_t::collect_downstream_stops()` excludes
   `force_range_stop`.
-- `replace_data_t::on_replenish` has no trigger code. `convoi_t::replace_now()`
-  uses `home_depot` and `convoi_t::reset()` clears `reverse_schedule`.
+- `replace_data_t::on_replenish` is implemented. The halt trigger is in the
+  `REPLENISHING` branch of `convoi_t::step()`; `depot_t::convoi_arrived()`
+  handles a depot replenishment point and gives the Consist a recipe marked
+  automatic; `convoi_t::replace_now()` preserves `reverse_schedule`.
 - A maintenance or overhaul visit lasts at least
   `vehicle_t::get_replenishment_duration()`. `depot_t::convoi_arrived()` stores
   the maximum of that duration and `vehicle_t::get_maintenance_duration()` or
@@ -357,12 +359,10 @@ markers, have no runtime test.
 
 ## Remaining implementation
 
-1. Add replacement on replenishment: expose `on_replenish`, make
-   `convoi_t::replace_now()` use the current depot, and preserve
-   `reverse_schedule`.
-2. Add behavioural tests for mixed-range consists, facility failure,
+1. Add behavioural tests for mixed-range consists, facility failure,
    re-combination, depot timing, the conditional depot replenishment decision,
-   replacement, save/reload and two-process determinism.
+   replacement (including replacement on replenishment), save/reload and
+   two-process determinism.
 
 ## Open questions
 

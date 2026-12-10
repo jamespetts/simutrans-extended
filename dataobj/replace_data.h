@@ -21,7 +21,7 @@ public:
 	enum replacement_time
 	{
 		immediate,			// Set by the player to replace as soon as the player closes the replace window
-		on_replenish,		// Set by the player to replace as soon as the convoy reaches its next replenishment stop
+		on_replenish,		// Set by the player to replace at the next replenishment point; the exchange happens in a depot
 		on_maintenance,		// Set by the player to replace as soon as the convoy next visits the depot for maintenance
 		on_overhaul,		// Set by the player to replace as soon as the convoy next visits the depot for an overhaul
 		manual,				// Set by the player to replace only when next manually sent to the depot

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented)
+verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented); replacement stock search moved to `find_replacement_vehicle()` (2026-12-08 working tree)
 ---
 # Fleet management: cascade
 
@@ -17,8 +17,8 @@ A Fleet Substitution retains the vehicles that it removes from a Consist in the 
 replacement happens (`convoi_t::replace_now()` appends them to that depot's
 `depot_t::get_vehicle_list()`) [CODE `simconvoi.cc`]. A later step uses a retained vehicle only if
 the vehicle is in the depot where that step's replacement happens, because
-`convoi_t::replace_now()` searches only the depot passed to it with
-`depot_t::find_oldest_newest()` [CODE].
+`convoi_t::replace_now()` searches only the depot passed to it, through the file-local
+`find_replacement_vehicle()` in `simconvoi.cc` [CODE].
 
 Two cascaded lines need not share a depot, and their depots need not be connected by track or road.
 A cascade therefore has to answer three questions before it starts:

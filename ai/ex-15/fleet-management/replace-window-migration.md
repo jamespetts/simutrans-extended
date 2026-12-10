@@ -1,33 +1,33 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; Fleet Substitution dialogue and loader-only window implemented)
+verified: ex-15 working tree, single-window Replace window and loader-only old replacement window (2026-12-09 working tree)
 ---
 # Fleet management: replace window migration
 
 Parent: [fleet management](../fleet-management.md). This document defines how the existing vehicle
-replacement window (`gui/replace_frame.cc`) is replaced by the Fleet Management window's Fleet
-Substitution dialogue. It maps every control, records the retention default, the savegame
+replacement window (`gui/replace_frame.cc`) is replaced by the graphical Fleet Substitution window
+(`fleet_replace_frame_t`). It maps every control, records the retention default, the savegame
 compatibility rules and the functionality check that the consolidation must preserve.
 `[CODE]` is verified against the checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is
 unresolved.
 
 The Fleet Management **Replace type...** action authors a substitution through
-`TOOL_FLEET_ACTION`, and the **Cascade...** action opens the Consist plan table. The Consist
-information and Line Management buttons open a preset in that dialogue. `replace_frame_t` is
-constructed by `rdwr_all_win()` to consume a saved record and then destroys itself; no button
-creates it. Fleet Management reproduces the Consist image comparison and tile occupancy bar with
-`gui_convoy_assembler_t` and a separate current-Consist image list.
+`TOOL_FLEET_ACTION` and opens the graphical Fleet Substitution window. The **Cascade...** action
+opens the Consist plan table. The Consist information and Line Management buttons open the same
+substitution window with a preset. `replace_frame_t` is constructed by `rdwr_all_win()` to consume
+a saved record and then destroys itself; no button creates it. Fleet Management reproduces the
+Consist image comparison and tile occupancy bar with `gui_convoy_assembler_t` and a separate
+current-Consist image list.
 
 ## Decision
 
-The separate replacement window is removed as an authoring surface. The Fleet Management window's
-Fleet Substitution dialogue becomes the only place where a player authors a replacement. The
-**Replace type** button in the Consist information window (`gui/convoi_info_t.cc`) and the
+The separate replacement window is removed as an authoring surface. The graphical Fleet
+Substitution window becomes the only place where a player authors a replacement. The
+**Replace** button in the Consist information window (`gui/convoi_info_t.cc`) and the
 **Replace vehicles** button in the Line Management window (`bt_replace`, source string
-`replace_line_convoys`, in `gui/schedule_list.cc`) open the Fleet Management window with a
-substitution that is preset for the Consist or line that the player started from. When the window is
-already open, the existing window comes to the front and loads the preset instead of creating a
-second window.
+`replace_line_convoys`, in `gui/schedule_list.cc`) open that window with a substitution that is
+preset for the Consist or line that the player started from. The Fleet Management window stays
+open if the player already has it open; those entry points do not open it.
 
 The data model keeps its existing fields and its save format. The cascade design adds one optional
 receiving-depot field to `replace_data_t` and increments the save revision; apart from that field,
@@ -35,8 +35,11 @@ receiving-depot field to `replace_data_t` and increments the save revision; apar
 
 ## Substitution modes
 
-The Fleet Substitution dialogue has three modes. The modes exist because the old window does three
-different jobs, and a single type-by-type editor cannot express all of them.
+The generic confirmation dialogue used by the actions other than Replace has three modes. The
+Replace action opens the two-tab window described in
+[interface](interface.md#replace-window): **Replace type** maps one source type to one target type
+in each Consist, and **Replace composition** edits the whole target composition. The rest of this
+section describes the generic dialogue and the mapping from the old replacement window.
 
 ### By type
 
@@ -47,9 +50,12 @@ vehicles in a Consist, because each source row maps to one target.
 
 ### By composition
 
-The player edits an ordered vehicle list in `gui_convoy_assembler_t`, which the action dialogue
-hosts through `gui_convoy_assembler_host_t`. Switching to a composition mode presets the assembler
-from the first in-scope Consist. The old window's Consist-level work appears in the action dialogue:
+The player edits an ordered vehicle list in the consist assembler `gui_convoy_assembler_t`,
+which the action dialogue hosts through `gui_convoy_assembler_host_t`. The Replace window
+hosts the same assembler on its Replace composition tab and previews the composition beside
+the current consist; see [interface](interface.md#replace-window). Switching to a composition
+mode presets the assembler from the first in-scope Consist. The old window's Consist-level work appears
+in the action dialogue:
 
 - the **current Consist** is shown above the assembler as side-view images with the
   coupling-validity colours, upgrade markers, vehicle count, station-tile count and the
@@ -94,15 +100,15 @@ Every old feature is checked against the consolidated design:
 | Replace manually / On maintenance / On overhaul | Preserved as timing options in `fleet_action_frame_t::cb_timing` |
 | Maintenance and overhaul timing disabled in simplified maintenance mode | Preserved, with the same tooltip |
 | Net cost preview, including kept vehicles, upgrades and removed vehicles | `fleet_action_frame_t::update_preview()` shows purchases, in-place upgrades, delivery charges, scrap proceeds and the monthly fixed-cost change |
-| Reset, Clear, Details | The **Clear** and **Details** controls are planned; switching composition modes resets the assembler from the source Consist |
+| Reset, Clear, Details | Not implemented. The assembler is preset from the source Consist when the window opens, and the specification pane shows the figures that the old Details button exposed. |
 | Affordability check before marking | Preserved; the preview checks the scope total and each execution checks again |
 | Consist already in a depot is skipped | Preserved; the dialogue reports the skipped Consist |
 | Window state restored after save and load | The confirmed recipe is saved on the Consist. An unconfirmed draft in the dialogue is not restored [OPEN] |
 
 The check found three features that a type-by-type editor alone would have lost: line-wide
 whole-composition replacement, the replace/sell/skip cycle, and the current-versus-replacement
-visual check with the station-tile length bar. The three modes above preserve the first and third.
-The cycle is replaced by the **Consist plan table** proposal in
+visual check with the station-tile length bar. The graphical assembler preserves the first and
+third. The cycle is replaced by the **Consist plan table** proposal in
 [the proposal](consist-action-list.md), which is presented for approval before the design is
 committed.
 
@@ -115,25 +121,27 @@ which could overstate the refund [CODE `replace_frame_t::calc_total_cost()`;
 
 ## Entry points and presets
 
-| Entry point | Preset mode | Preset scope | Preset source rows | Preset target |
-|---|---|---|---|---|
-| Consist information **Replace type** | By composition | that Consist | the Consist's current composition | the same composition, so the player edits only what changes |
-| Line Management **Replace vehicles** | Line composition | that line | the line's Consists | an empty composition for the player to build |
-| Fleet tab **Replace type...** | By type | the selected type's scope | the selected type | the same type |
+| Entry point | Initial tab | Preset scope | Preset target |
+|---|---|---|---|
+| Consist information **Replace** | Replace composition | This consist | the Consist's current composition |
+| Line Management **Replace vehicles** | Replace composition | that line | the representative Consist's composition |
+| Fleet tab **Replace type...** | Replace type | All lines | the source type's first upgrade, or Choose a type |
 
-The player can switch mode before confirming. Switching from By composition to By type keeps the
-source rows that the composition produced; switching from By type to By composition builds the
-assembler from the selected Consist or from the first Consist in scope.
+The initial tab and scope come from the entry point. A Consist or line entry point opens the
+composition tab, because the player starts from a concrete Consist and the old replacement window
+edited the whole composition. The Fleet tab's type action opens the type tab, because that action
+is a fleet-wide type mapping. Both tabs remain available, and **Apply to** can widen a one-Consist
+preset to All lines or a named line.
 
 ## Control mapping
 
 | Existing control (`replace_frame_t`) | Fleet Substitution equivalent |
 |---|---|
-| `cb_replace_target` mode `only_this_convoy` | By composition scope: this Consist |
-| `cb_replace_target` mode `same_consist_for_player` | By composition scope: all Consists of the company with the same composition |
-| `cb_replace_target` mode `same_consist_for_this_line` | By composition scope: all Consists of the line with the same composition |
-| `cb_replace_target` mode `all_convoys_of_this_line` | Line composition mode |
-| `gui_convoy_assembler_t` target composition | The same component, hosted by `fleet_action_frame_t` |
+| `cb_replace_target` mode `only_this_convoy` | Consist information preset: the one Consist |
+| `cb_replace_target` mode `same_consist_for_player` | Fleet tab preset: every Consist that contains the selected type |
+| `cb_replace_target` mode `same_consist_for_this_line` | Line preset: every Consist of the line that contains the selected type |
+| `cb_replace_target` mode `all_convoys_of_this_line` | Line Management preset: every Consist of the line |
+| `gui_convoy_assembler_t` target composition | The same component, hosted by `fleet_replace_frame_t` |
 | `numinp[state_replace]`, `numinp[state_sell]`, `numinp[state_skip]` | Consist plan table in `fleet_plan_frame_t` |
 | `bt_autostart` (**Full replace**) | Action: send to depot, replace, restart |
 | `bt_depot` (**Replace but stay**) | Action: send to depot, replace, hold |
@@ -142,22 +150,26 @@ assembler from the selected Consist or from the first Consist in scope.
 | `bt_retain_in_depot` | Disposal: retain |
 | `bt_use_home_depot` | Option: use the home depot |
 | `bt_allow_using_existing_vehicles` | Option: use existing stock |
-| `bt_reset` | Reset the target rows to the current composition |
-| `bt_clear` | Clear the replacement recipe from the Consist (`convoi_t` tool `'X'`) |
+| `bt_reset` | Reset the target rows to the current composition [PROPOSED: the assembler is preset from the source Consist when the window opens] |
+| `bt_clear` | Clear the replacement recipe from the Consist (`convoi_t` tool `'X'`) [PROPOSED] |
 | `lb_money` and `calc_total_cost()` | The action dialogue's cost preview |
-| `bt_details` | The **Details** button beside the current Consist images |
+| `bt_details` | The **Details** button beside the current Consist images [PROPOSED: the specification pane shows the same figures] |
 
-The Fleet Substitution dialogue keeps `replace_data_t::on_replenish` unconnected, as the existing
-window does; the option is not offered.
+The Fleet Substitution dialogue's timing list has `immediate`, `manual`,
+`on_maintenance`, `on_overhaul` and `on_replenish`.
 
-The actions use the existing `TOOL_CHANGE_CONVOI` commands `'R'` (set the replacement recipe), `'D'`
-(send to the depot when empty and do not load) and `'X'` (clear the recipe), so the
-depot-when-empty, no-load and clear behaviour is unchanged [CODE `simtool.cc`].
+The Replace window sends one `TOOL_FLEET_ACTION` command: action 0 for Replace type and action 12
+for Replace composition. On every peer the tool builds a `replace_data_t` and calls
+`convoi_t::call_convoi_tool('R', ...)`, the same path as the old window's `TOOL_CHANGE_CONVOI`
+command `'R'`. An immediate replacement then sends the Consist to a depot when it is empty and
+stops it loading, so the depot-when-empty and no-load behaviour is unchanged [CODE `simtool.cc`].
 
 The old window coerces `immediate` and `automatic` to `manual`, so a newly opened replacement
-defaults to manual and replaces when the Consist is next sent to a depot. A substitution opened
-from the Consist information window keeps that default. A substitution opened from the Fleet tab
-defaults to `on_maintenance`, as the parent document describes.
+defaults to manual and replaces when the Consist is next sent to a depot. The Consist information
+and Line Management entry points keep that default. A substitution opened from the Fleet tab
+defaults to `on_maintenance`, as the parent document describes. When simplified maintenance mode
+is on, either default becomes `manual`, because a maintenance or overhaul visit cannot happen while
+the mode suppresses it; the window therefore opens with a usable timing instead of a disabled one.
 
 In simplified maintenance mode, the old window disables the **On maintenance** and **On overhaul**
 timing choices with the tooltip "Disabled in simplified maintenance mode." [CODE

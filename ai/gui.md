@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); bridge and tunnel way cost composition, bridge drag estimate way lines, way glyphs and size glyphs (2026-12-07); subsea capability tooltip glyphs, subsea maintenance components and conditional total maintenance lines (2026-12-07); bridge way maintenance coexistence (2026-12-07); line management Fleet and Depots tab relayout after content rebuild (2026-12-07 working tree); fleet policy editor and row checkboxes, and the Consist plan window relayout (2026-12-07 working tree); headquarters depot allowance, depot tooltip disabled state, TooltipDepot and TooltipHQ glyphs, explicit current and post-build HQ levels and structured button tooltips in the Finances and headquarters windows (2026-12-07 working tree); prices window Recent and All time spans before the game start (2026-12-08 working tree); inline schedule referring markers (2026-12-08 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree GUI state including the single-window Replace window with the depot-parity specification viewport on both tabs, hover-driven preview specifications and mandatory visual verification of UI design (2026-12-09 working tree)
 ---
 # GUI
 
@@ -13,6 +13,19 @@ image-free dialog-geometry verification see [gui-layout-dump](gui/layout-dump.md
 rendered-pixel screenshot feedback loop see [gui-visual-feedback](gui/visual-feedback.md), and
 for planned accessibility, first-run and explanation work see
 [usability-considerations](gui/usability-considerations.md).
+
+## Mandatory visual verification
+
+Visual verification is mandatory for every UI design change. A UI design change is any change to
+a window, frame, dialogue, page, table or widget layout. The procedure is: build the changed code
+with `SIMUTRANS_UI_AUTOMATION`; launch it with a savegame
+that reaches the changed window; capture the window with `SIMUTRANS_UI_SHOT`; inspect the PNG for
+clipping, overlap, misalignment, truncated text and controls that cannot be seen together; change
+the code and repeat. The design is complete when every control and text that the player needs for
+the task is visible together at the window's default size, and any remaining scrolling is confined
+to a list or detail pane whose row count is unbounded or optional. Rebuilding and recapturing
+after each layout change is part of the design iteration. The build gates, environment variables,
+run recipe and iteration procedure are in [the visual feedback guide](gui/visual-feedback.md).
 
 ## Component model
 
@@ -64,9 +77,33 @@ for planned accessibility, first-run and explanation work see
   directions and stacks its parts in one column; its two scrolling lists are held in
   `fleet_plan_lists_t`, which accepts any height so that the lists take the spare height and the
   controls below them keep their natural height. `fleet_action_frame_t` hosts
-  `gui_convoy_assembler_t` through `gui_convoy_assembler_host_t` inside a `gui_scrollpane_t`
-  viewport; `replace_frame_t` implements
-  the same host interface. The type detail built by `fleet_management_frame_t::fill_type_spec`
+  the consist assembler `gui_convoy_assembler_t` through `gui_convoy_assembler_host_t` inside
+  a `gui_scrollpane_t` viewport. Any such replacement host makes the assembler hide its
+  composition summary (`cont_convoi_spec`) and capacity pane (`scrolly_convoi_capacity`).
+  The specification viewport `scroll_vspec` (`gui_vehicle_spec_scrollpane_t`) keeps the
+  depot's reserve height (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`)
+  and does not scroll horizontally; the host window's minimum width derives from the
+  specification's three columns. A host with more fixed controls than the depot window
+  calls `gui_convoy_assembler_t::fit_spec_viewport()` to fit the viewport to the screen
+  height those controls leave: it keeps the full reserve wherever the screen allows it and
+  shrinks only on a screen too short for both the reserve and the host's controls, down to
+  a floor of four label lines, scrolling vertically inside itself only when the
+  specification is taller than the viewport.
+  The Replace window (`fleet_replace_frame_t`) is one window:
+  it previews the current consist and the replacement consist side by side, each with its
+  own counts and tile occupancy bar (while no replacement is chosen, the current strip
+  takes the full window width instead), and its Replace composition tab hosts the same assembler
+  directly. That frame returns false from `gui_convoy_assembler_host_t::show_composition_preview()`,
+  which additionally hides the assembler's whole formation preview section, because the
+  window's Replacement consist column shows the composition; a click on that column's strip
+  removes the clicked vehicle through `gui_convoy_assembler_t::image_from_convoi_list()`.
+  Both tabs carry a specification pane, and `fleet_replace_frame_t::update_hover_spec()`
+  resolves the vehicle under the mouse in the window's preview strips each frame and passes
+  it to `gui_convoy_assembler_t::set_host_strip_hover()`, so hovering a preview vehicle
+  shows its specification exactly as hovering the depot's formation strip does.
+  The window layout is described in
+  [fleet management: interface](ex-15/fleet-management/interface.md#replace-window).
+  The type detail built by `fleet_management_frame_t::fill_type_spec`
   lists the fuel rate, the fuel cost per kilometre including fuel duty, an
   `of which fuel duty` row, auxiliary fuel cost per hour (the tooltip explains
   the cost basis) and regenerative braking for a single-mode vehicle. For a
@@ -620,17 +657,18 @@ network.
 
 ## Replacement timing
 
-`gui/replace_frame.cc` has three replacement timing controls:
-`replace_data_t::manual`, `replace_data_t::on_maintenance` and
-`replace_data_t::on_overhaul`. They are `button_t::square_state` controls that
-behave as one selection. The "Mark for replacing" button sends the selected
-value through `replace_data_t::sprintf_replace()` and
-`TOOL_CHANGE_CONVOI` command `'R'`. "Full replace" and "Replace but stay" always
-send `replace_data_t::immediate`, because those buttons perform the replacement
-at the depot immediately. The maintenance and overhaul choices are disabled
-while `settings_t::get_simplified_maintenance()` is true, with the tooltip
-"Disabled in simplified maintenance mode." `replace_data_t::on_replenish` is not
-offered because it has no trigger code.
+The Replace window (`fleet_replace_frame_t`) has five mutually exclusive timing
+buttons under the label **When**: **Immediately**, **Manually**, **On
+maintenance**, **On overhaul** and **On replenishment**. The **Replace** button
+sends the selected value in the `TOOL_FLEET_ACTION` command; the tool builds the
+`replace_data_t` and applies it through the replacement path. **Immediately**
+sends the selected Consists to a depot when they are empty and restarts them
+after the replacement. The maintenance and overhaul buttons are disabled while
+`settings_t::get_simplified_maintenance()` is true, with the tooltip "Disabled in
+simplified maintenance mode."; the window opens with **Manually** selected in
+that mode. The old `gui/replace_frame.cc` class is constructed only to read a
+saved window record, so its four timing buttons and "Mark for replacing" button
+are not an authoring surface.
 
 ## Settings dialogue tabs
 

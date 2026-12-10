@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); starting-money year scaling outside prices.tab (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); fuel charge inputs and per-mode remainders, save revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and save revision 31 (2026-12-03 working tree); signed fuel remainder and save revision 32 (2026-12-04 working tree); Fuel Duty Prices curves and per-kilometre duty rows (2026-12-05 working tree); upgrade availability UI and replacer functional-incompleteness classification (2026-12-08 working tree)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 plus working tree (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test (2026-11-30 working tree); overhaul-limit display in the depot specification and consist details (2026-11-30 working tree); staff-count accessors and maintenance-cost wording (2026-11-30 working tree); ATV_FUEL_COST and fuel-cost display (2026-11-30 working tree); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30 working tree); coupled-set listing and purchase (2026-11-30 working tree); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01 working tree); stock entries and force-new purchase (2026-12-01 working tree); overhauls and depot-visits status, replacer pooling note (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); starting-money year scaling outside prices.tab (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); fuel charge inputs and per-mode remainders, save revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and save revision 31 (2026-12-03 working tree); signed fuel remainder and save revision 32 (2026-12-04 working tree); Fuel Duty Prices curves and per-kilometre duty rows (2026-12-05 working tree); upgrade availability UI and replacer functional-incompleteness classification (2026-12-08 working tree); replacer order-insensitive matching, stock availability filters, skipped-order reports, replacement on replenishment and removal of depotless replacement from scope (2026-12-08 working tree); single-window Replace window as the authoring surface (2026-12-09 working tree)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -254,26 +254,44 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 ## Vehicle replacer enhancements — FUNCTIONALLY INCOMPLETE
 
 - (a) Stored vehicles pooled across all of a player's depots — ABSENT: `convoi_t::replace_now()`
-  takes existing stock only from `home_depot` through `depot_t::find_oldest_newest()`;
-  `gui/replace_frame.cc` carries a comment acknowledging the limitation. The Depot Vehicle Pool
-  is per depot, so it does not provide cross-depot pooling. Still required for 15.x
-  [RECOLLECTION:2026-09-07; roadmap <15>].
-- (b) Replacement without depot visits / staggered — PARTIAL: replace_data_t::replacement_time
-  enum (immediate, on_replenish, on_maintenance, on_overhaul, manual, automatic), rdwr ≥ 15; all
-  execution paths require the convoy to be in a depot (`depot_t::convoi_arrived()` marks the visit
-  and `convoi_t::step()` executes the replacement); on_replenish has a settled trigger: the replenishment
-  stop starts the process, the convoy unloads, and the exchange takes place at the next depot on
-  its schedule → [range-stops-replenishment](range-stops-replenishment.md); the replace
-  window exposes manual, on_maintenance and on_overhaul as timing choices, and "Mark for
-  replacing" sends the selected value; on_replenish remains hidden until its trigger code exists;
-  staggering exists only as the replace/sell/skip "Replace cycle" across matching convoys.
-- (c) Order-insensitive matching of identical consists — ABSENT: `convoi_t::has_same_vehicles`
-  compares descriptor pointers position-by-position (forward and mirrored only). Still required
-  for 15.x [RECOLLECTION:2026-09-07; roadmap <15>].
+  takes existing stock only from the depot the Consist has entered, through the file-local
+  `find_replacement_vehicle()` in `simconvoi.cc`; `gui/replace_frame.cc` carries a comment
+  acknowledging the limitation. The Depot Vehicle Pool is per depot, so it does not provide
+  cross-depot pooling. Still required for 15.x [RECOLLECTION:2026-09-07; roadmap <15>].
+- (b) Replacement timing — IMPLEMENTED: `replace_data_t::replacement_time` enum (immediate,
+  on_replenish, on_maintenance, on_overhaul, manual, automatic), rdwr ≥ 15; every replacement
+  requires the Consist to be in a depot (`depot_t::convoi_arrived()` marks the visit and
+  `convoi_t::step()` executes the replacement). The depot visit is by design: buying new
+  vehicles requires a depot, and the replacement is a depot operation. The Replace window
+  exposes five timings under **When**: `replace_data_t::immediate`, `manual`, `on_replenish`,
+  `on_maintenance` and `on_overhaul`. On replenishment, the first replenishment point after the order
+  is set is the trigger: at a halt the Consist finishes unloading, takes on no new load and goes
+  to the next depot, using the replacement's Use home depot setting; at a depot the exchange
+  happens there → [range-stops-replenishment](range-stops-replenishment.md). The trigger gives
+  the Consist its own recipe marked automatic, so a shared recipe is not advanced for the other
+  Consists. `convoi_t::replace_now()` preserves `reverse_schedule` across its `reset()`.
+- Replacement staggering — PARTIAL: exists only as the replace/sell/skip "Replace cycle" across
+  matching Consists.
+- (c) Order-insensitive matching of identical consists — IMPLEMENTED:
+  `convoi_t::has_same_vehicles` counts each vehicle descriptor in both Consists, so the same
+  types in any order, including a reversed order, match. The replace window's
+  `same_consist_for_player` and `same_consist_for_this_line` modes use it.
 - (d) Replace all convoys on a line regardless of composition — IMPLEMENTED:
   replace_frame_t::all_convoys_of_this_line mode (line-mode constructor, magic_replace_line),
   opened from line management (schedule_list bt_replace); merged from the ex-15-line-replacement
   lineage; completion message when the line's replacing count reaches 0.
+- Replacement stock availability — IMPLEMENTED: `convoi_t::replace_now()` takes a loose vehicle
+  only when `depot_t::vehicle_is_available_for_depot_assembly()` is true (not mothballed, its
+  depot job complete, its Release Time passed) and its Recipient permits the replacing Consist.
+  The Release Time is `vehicle_t::get_depot_release_time()`, the tick at which the depot job
+  completes. The Recipient is `vehicle_t::loose_recipient_id`, the line or convoy that may take
+  the loose vehicle; that check is in the file-local `find_replacement_vehicle()` in
+  `simconvoi.cc`. `depot_t::find_oldest_newest()` is left unfiltered because it is also used to
+  sell vehicles and to test obsolete stock.
+- Skipped Depot Consist Order report — IMPLEMENTED: when a replacement visit also has a schedule
+  Depot Consist Order, `depot_t::convoi_arrived()` posts a warning naming the Consist and the
+  depot, and `gui/replace_frame.cc` shows "Depot Consist Order may be skipped" with an
+  explanatory tooltip.
 - Replacer↔overhaul interaction ("replace instead of overhaul") — IMPLEMENTED:
   `depot_t::convoi_arrived()` records that the visit replaces the Consist and discards the old
   vehicles' maintenance work when `replace_at` is `replace_data_t::on_overhaul` or

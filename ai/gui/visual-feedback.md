@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ eee95760f3
+verified: ex-15 @ 6ca2532a46 plus working-tree UI automation hooks including SIMUTRANS_UI_SHOT_MOVE and Replace window capture notes (2026-12-09 working tree)
 ---
 # Visual feedback for GUI work
 
@@ -9,9 +9,11 @@ verified: ex-15 @ eee95760f3
 and the build gates in Simutrans-Extended.vcxproj, Makefile, CMakeLists.txt +
 cmake/SimutransCompileOptions.cmake.
 
-Read when an agent or developer needs rendered-pixel feedback on a dialog, or wants to iterate
-GUI design autonomously: design → build → screenshot → examine → refine → screenshot → present.
-For text-only geometry verification (no pixels) see [gui-layout-dump](layout-dump.md).
+This procedure is mandatory for every UI design change; the requirement is stated in
+[GUI](../gui.md#mandatory-visual-verification). Read when an agent or developer needs
+rendered-pixel feedback on a dialog, or wants to iterate GUI design autonomously:
+design → build → screenshot → examine → refine → screenshot → present. For text-only geometry
+verification (no pixels) see [gui-layout-dump](layout-dump.md).
 
 ## Why a compiled hook
 
@@ -41,17 +43,20 @@ All variables are read in the simmain.cc main loop (`while (!env_t::quit_simutra
   else is a no-op. Tool ids: simmenu.h (`DIALOG_PRICES` = 130). Dialogue tools only, so
   opening the window never alters game state.
 - `SIMUTRANS_UI_SHOT` (any value) — once `welt->interactive()` returns in the main loop:
-  dismiss transient `news_img` boxes left on top by loading, move the top window to
-  `(0, 120)` so it clears the in-game toolbar (the strip of tool icons at the top of the
-  screen) and any secondary tool strip that toolbar has opened (the strip that appears when a
-  toolbar group is selected), render two frames (the pair `view->display(true)` and
-  `intr_refresh_display(true)`, run twice), call `display_snapshot()` on
-  the top window's rect (full screen if no window is open), then set
-  `env_t::quit_simutrans = true` (clean exit; no savegame is written). The toolbar and those
-  secondary strips draw above windows and consume clicks in their area, so a window left at
-  a cascaded position can be obscured and clicks can reach the toolbar instead. Two frames are
-  rendered because a window can resize itself during its first draw: the first frame paints the
-  pre-resize size and the second paints the settled size.
+  dismiss transient `news_img` boxes and `news_window` message boxes left on top by loading,
+  move the top window to `(0, pin_y)` so it clears the in-game toolbar (the strip of tool
+  icons at the top of the screen) and any secondary tool strip that toolbar has opened (the
+  strip that appears when a toolbar group is selected), render two frames (the pair
+  `view->display(true)` and `intr_refresh_display(true)`, run twice), call `display_snapshot()`
+  on the top window's rect (full screen if no window is open), then set
+  `env_t::quit_simutrans = true` (clean exit; no savegame is written). `pin_y` is
+  `max(0, min(120, display height - window height - status bar height))`: 120 for a window
+  that fits below that line, and higher up the screen for a taller window, so the whole
+  window stays above the status bar. The toolbar and those secondary strips draw above
+  windows and consume clicks in their area, so a window left at a cascaded position can be
+  obscured and clicks can reach the toolbar instead. Two frames are rendered because a
+  window can resize itself during its first draw: the first frame paints the pre-resize size
+  and the second paints the settled size.
 - `SIMUTRANS_UI_SHOT_CLICKS="x,y;x,y;..."` — optional. Window-relative left-click points
   injected as paired EVENT_CLICK + EVENT_RELEASE events via `queue_event`, pumped through
   `eventmanager->check_events()` synchronously in the same pass, then captured. Use it to
@@ -59,8 +64,25 @@ All variables are read in the simmain.cc main loop (`while (!env_t::quit_simutra
   Coordinates are window-relative from the window's top-left INCLUDING the title bar, so
   read them off the previous screenshot PNG (the crop is anchored at `win_get_pos(top)` and
   PNG pixels equal click coordinates). Re-derive them from each fresh PNG; estimates from
-  older screenshots drift. The top window is pinned to `(0, 120)` before the clicks; a window
-  opened by a click is pinned to the same point before the redraw.
+  older screenshots drift. The top window is pinned (see `pin_y` above) before the clicks;
+  after the clicks, `news_img` and `news_window` boxes raised by gameplay while the clicks
+  were pumped are dismissed and the new top window is pinned again before the redraw.
+  Injected events bypass `fill_event` in simevent.cc, so they are delivered exactly as queued
+  and never combine into double-click or triple-click meta events.
+  A component that acts on the press (`IS_LEFTCLICK`), such as `gui_image_list_t`, can miss
+  the first injected click when a text input holds the keyboard focus:
+  `gui_container_t::infowin_event` routes every event to the focused component first, and
+  the text input consumes that press to clear its focus. Send a click on an inert area
+  first, then the click under test, or send the click under test twice.
+- `SIMUTRANS_UI_SHOT_MOVE="x,y"` — optional. Window-relative point (same convention as
+  `SIMUTRANS_UI_SHOT_CLICKS`, title bar included) where the mouse is placed without clicking,
+  for capturing hover-driven UI such as the Replace window's preview-strip specifications.
+  The harness calls `move_pointer()`, which moves the real cursor, then pumps
+  `eventmanager->check_events()` with `dr_sleep(10)` between polls until `get_mouse_pos()`
+  reports the target: the mouse message that updates `sys_event` arrives asynchronously, so a
+  fixed number of immediate pumps would render with the stale position. Consumed once per
+  run. Prefer it over clicks wherever a click would change the state under test, for example
+  on the Replacement consist strip, where a click removes the vehicle.
 
 Clicks are processed synchronously before the snapshot in the same loop pass. Deferring the
 shot by one extra `interactive()` pass via `continue` does not work — `interactive()` returns
@@ -69,7 +91,7 @@ loop), and a single NORMAL-mode step never pumps GUI events.
 
 The snapshot rect is computed after both render passes, not before: a frame may resize itself
 during its first draw (e.g. `prices_frame_t` fits to its content), and a rect read earlier would
-capture the pre-fit size. The pin to `(0, 120)` is applied before those passes, so the back
+capture the pre-fit size. The pin is applied before those passes, so the back
 buffer and the snapshot rect agree.
 
 ## Run recipe (verified on Windows, Profile|x64)
@@ -158,8 +180,10 @@ content, so re-derive y coordinates after layout changes.
 - `SIMUTRANS_UI_SHOT_CLICKS` is consumed once per run; multi-view inspection means multiple
   runs (several clicks per run are fine).
 - Loading the fixture can occasionally pop the message centre on top of the dialog under
-  test (fixture server/admin message spam); only `news_img` boxes are auto-dismissed. If a
-  capture shows the wrong window, just re-run.
+  test (fixture server/admin message spam). `news_img` boxes and `news_window` message boxes
+  are auto-dismissed while more than one window is open (`news_loc` location messages derive
+  from `news_window` and are covered); the message centre itself (`message_frame_t`) is a
+  different class and stays. If a capture shows the wrong window, just re-run.
 - `ai\temp\perf\save\Rollmaterial 2018.sve` crashes during load on current ex-15 Profile;
   unresolved — use `bb6-apr-2010.sve` for price-history UI until that is investigated.
 - The dialog-tool hook passes the public player to `init()`. In `bb6-apr-2010.sve` the
@@ -175,6 +199,30 @@ content, so re-derive y coordinates after layout changes.
 - The forced redraw renders two frames, so a size-changing component shows its settled size:
   the first frame paints the pre-resize size and the second paints the size after the frame has
   fitted itself to its content.
+- The Replace window (`fleet_replace_frame_t`) needs a player-owned consist, and no shipped
+  automation variable opens it: it has no dialogue tool. In `bb-10-sep-2023.sve` the largest
+  track consist is a 23-vehicle GWR consist owned by company nr 10, and the active player
+  after loading (nr 12) owns no track consist, so a hook must scan `welt->convoys()` for the
+  largest consist of the wanted waytype among the non-public companies and use its owner;
+  picking the active player or a fixed player index finds nothing. Capturing the Replace
+  window therefore requires a temporary simmain.cc hook under `SIMUTRANS_UI_AUTOMATION`
+  that calls `create_win(new fleet_replace_frame_t(owner, tab, settings), ...)` on the
+  chosen consist; mark it TEST per [AGENTS rule 10](../../AGENTS.md) and remove it after the
+  captures. The window sizes itself per tab (`fleet_replace_frame_t::fitted_tab_height()`):
+  the Replace type page opens at its content height and the Replace composition page at the
+  usable screen height, widened to the specification's three columns (1092 pixels in the
+  pak128.Britain-Ex theme). The composition page's specification viewport keeps the depot
+  reserve where the screen allows it (`fleet_replace_frame_t::fit_arranger_to_screen()`),
+  so capture on a tall screen (for example 2732x1536) to see the full specification without
+  a scrollbar; on short screens the viewport shrinks and scrolls internally while the
+  decision controls stay visible. A click sequence
+  that first switches the window's tab and then clicks a control on the newly shown page
+  does not reach that control in one run, while the same control click succeeds when the
+  window opens on that page directly; capture each page in its own run and re-derive the
+  click coordinates from a capture of the page as it appears at open. In that fixture
+  several listed vehicles cost more than the company can afford; the purchase list marks
+  those with a dark-orange bar and refuses the click, so choose a vehicle with a green or
+  yellow bar when verifying an add.
 
 ## Open questions
 

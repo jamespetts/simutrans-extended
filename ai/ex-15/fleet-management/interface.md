@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor, policy row checkboxes and Consist plan relayout (2026-12-07)
+verified: ex-15 @ 6958d933ee plus working-tree Fleet Management interface including the single-window Replace window with the depot-parity specification viewport on both tabs, the full-width current preview while no replacement is chosen, and hover-driven specifications from the preview strips (2026-12-09 working tree)
 ---
 # Fleet management: interface
 
@@ -43,20 +43,18 @@ described in [fleet management: policies](policies.md#policies-tab).
 
 ## Entry points
 
-The **Replace type** button in the Consist information window (`gui/convoi_info_t.cc`) and the
+The **Replace** button in the Consist information window (`gui/convoi_info_t.cc`) and the
 **Replace vehicles** button in the Line Management window (`bt_replace`, source string
-`replace_line_convoys`, in `gui/schedule_list.cc`) open the Fleet Management window instead of a
-separate replacement dialogue, with a Fleet Substitution preset for the Consist or line that the
-player started from.
-When the Fleet Management window is already open, the existing window comes to the front, switches
-to the Fleet tab and opens the substitution dialogue with the new preset rather than creating a
-second window. The mapping of every old control and the preset contents are in
+`replace_line_convoys`, in `gui/schedule_list.cc`) open the graphical Fleet Substitution window
+with a preset for the Consist or line that the player started from. The substitution window is
+separate; the Fleet Management window stays open if the player already has it open, and those two
+entry points do not open it. The mapping of every old control and the preset contents are in
 [fleet management: replace window migration](replace-window-migration.md).
 
-A Consist that already carries a `replace_data_t` shows an indicator in the Fleet tab's expanded
-row. The Consist information window's **Replace type** button already reads **Replacing** when the
-recipe is set [CODE `gui/convoi_info_t.cc`]. Selecting the indicator opens the same substitution
-dialogue with the recipe loaded, so an old replacement can be inspected, edited or cleared.
+A Consist that already carries a `replace_data_t` is planned to show an indicator in the Fleet
+tab's expanded row that opens the substitution dialogue with the recipe loaded [PROPOSED]. The
+Consist information window's **Replace** button already reads **Replacing** when the recipe is set
+[CODE `gui/convoi_info_t.cc`].
 
 ## Shared layout
 
@@ -104,7 +102,7 @@ The detail pane does not use `gui_vehicle_spec_t`, because that component's empt
 
 Three buttons sit under the type list: **Replace...**, **Send to depot** and **Scrap...**. A **More actions:** selector and its **Go** button list the remaining eight actions: **Cascade...**, **Withdraw all**, **List all for sale**, **Retire all**, **Release to pool**, **Mothball stored**, **Overhaul due** and **Upgrade where possible**. The buttons and the selector are disabled until a type is selected.
 
-- **Replace...** opens a Fleet Substitution with the selected type as the source. This is the same dialogue that the Consist information **Replace type** and Line Management **Replace vehicles** buttons open, with a different preset scope.
+- **Replace...** opens a Fleet Substitution with the selected type as the source. This is the same dialogue that the Consist information **Replace** and Line Management **Replace vehicles** buttons open, with a different preset scope and initial tab.
 - **Cascade...** opens the Consist plan table with the chain editor at the top. The selected type presets the first step; the player adds the remaining steps and the receiving depots before filling in the per-Consist actions.
 - **Send to depot** sends every Consist that contains the type to a depot without holding it.
 - **Scrap...** sends every Consist that contains the type to a depot and scraps the type on arrival; loose vehicles of the type are scrapped immediately.
@@ -118,46 +116,160 @@ Three buttons sit under the type list: **Replace...**, **Send to depot** and **S
 
 An action that is impossible for the selection is planned to be disabled, with a tooltip that names the reason, for example "The selected type is not stored loose in any depot" [PROPOSED].
 
-## Action dialogue
+## Replace window
 
-Every fleet action opens one dialogue before it changes anything. The dialogue has three modes:
-**By type**, which maps one source type to one target type; **By composition**, which applies an
-ordered vehicle list to the selected Consist; and **Line composition**, which applies the same list
-to every Consist of a line. The composition editor is `gui_convoy_assembler_t`. Above it the
-current Consist is shown as side-view images with coupling-validity colours, upgrade markers, the
-vehicle count, the station-tile count and a `gui_tile_occupancybar_t` length bar. The dialogue has
-four parts:
+**Replace...** opens the graphical Replace window, `fleet_replace_frame_t`. It is one window
+that holds the whole decision: the comparison preview, the mode tabs, the vehicle purchase
+list on the Replace composition tab, the scope, the timing, the options, the cost, the
+warnings and the action buttons. The scope, timing, options, cost, warnings and buttons stay
+visible without scrolling; the only unbounded scrolling region is the vehicle list. The
+Fleet Management window stays open if the player already has it open; the Consist
+information and Line Management entry points do not open it.
 
-1. **What changes.** The source type, the target type or "Nothing", the scope and the surfaces.
-   A Fleet Substitution dialogue adds the disposal choice, the retention choice, the timing choice
-   and, for a Cascade step, the receiving depot. The dialogue has three modes: **By type** for
-   fleet-wide type swaps, **By composition** for a Consist's complete target composition (with the
-   current Consist images, coupling colours, station tiles and tile occupancy bar that the old
-   replacement window shows), and **Line composition** for one target composition applied to every
-   Consist on a line. The modes are in
-   [fleet management: replace window migration](replace-window-migration.md).
-2. **What is affected.** The counts of Consists, Fleet Items, lines, depots and Depot Consist Order
-   slots that the action changes. The counts come from the read-only inventory, so they describe
-   the state when the window was last refreshed.
-3. **What it costs.** The purchase cost of the target vehicles, the scrap value, refund value or
-   asking price of the source vehicles, and the change in monthly fixed maintenance. Amounts use
-   `world()->calc_adjusted_monthly_figure()` where the game books a monthly figure, so the preview
-   matches the booking.
-4. **Warnings.** Every compulsory coupled set that the substitution breaks; every Consist whose
-   remaining vehicles would fail `convoi_t::check_validity()`; every Depot Consist Order that would
-   lose its last alternative; a line with more than one traction type; each Consist already in a
-   depot that the action will skip; and whether the player can afford the purchases.
+The top of the window previews the two consists the decision compares, side by side in two
+equal-width columns while a replacement exists. The left column, headed **Current consist:**, shows the representative
+consist of the scope as side-view images with coupling-validity colours and upgrade markers,
+and directly below them its vehicle count, station-tile count and
+`gui_tile_occupancybar_t` length bar. The right column, headed **Replacement consist:**,
+shows the replacement the same way, with its own counts and length bar directly below its
+images. Each count therefore appears once, next to the images it describes. On the
+Replace type tab the replacement images are the type mapping applied to the representative
+consist, so the player sees the mapped consist before confirming. While no replacement is
+chosen (no target type on the type tab, an empty composition on the composition tab, or no
+consist in scope), the replacement column's heading, images and counts are hidden, so the
+column collapses to zero width and the current strip uses the full window width; a one-line
+note naming what is missing spans the full width on its own row below the current strip.
+A consist longer than its strip scrolls horizontally inside it; the scrollbar occupies its own row
+below the images
+(`fleet_consist_strip_scrollpane_t`, shared with the action dialogue's strip), so it never
+covers the vehicle bars and a strip keeps the same height whether or not it scrolls. On
+the Replace composition tab a click on a vehicle in the Replacement consist strip
+removes that vehicle from the composition, the same interaction as a click on the depot
+window's formation strip; on the Replace type tab the strip shows the computed mapping and
+ignores clicks.
 
-The confirm button is disabled while a warning that makes the action invalid is present. The
-action sends one tool command. The window shows the per-reason result counts after the command
-has run.
+Pointing at a vehicle in either preview strip highlights that vehicle in its strip and shows
+its specification in the specification pane of the active page: the pane below the type
+controls on the Replace type tab, and the assembler's pane below the purchase list on the
+Replace composition tab. The current strip supplies an existing vehicle, so its
+specification includes the condition rows (date manufactured, odometer, overhauls, remaining
+range); the replacement strip supplies descriptors, shown as new purchases. While nothing is
+hovered, the type page's pane shows the type being replaced, and the composition page's pane follows
+the purchase list exactly as the depot window's pane does.
+`fleet_replace_frame_t::update_hover_spec()` resolves the hovered image each frame from the
+mouse position and the strip's scroll offset, and passes the vehicle to the assembler through
+`gui_convoy_assembler_t::set_host_strip_hover()`, which feeds the same specification path the
+depot's formation strip feeds.
 
-The dialogue stacks its parts in one column: the summary line, a two-column options table, the
-current Consist and the composition editor, the option checkboxes, the cost line, the warnings and
-the Confirm and Cancel buttons. The selectors in the options table have a fixed width. The
-composition editor is inside a vertical scroll viewport, so a tall purchase list does not push the
-Confirm button off the screen. The receiving depot and recipient line selectors are shown only for a
-Cascade step or Release to pool; a plain substitution hides them.
+Below the preview, `fleet_replace_tab_panel_t` holds the two mode pages. It derives from
+`gui_tab_panel_t` and computes its minimum size from the active page only, because the two
+pages have very different heights and a minimum covering both would leave the shorter page
+mostly empty:
+
+- **Replace type** maps one source type to one target type in each selected Consist. The
+  other vehicles in the Consist keep their own types. The target list starts with **Choose
+  a type**; a separate **Remove this type** checkbox removes the source type and leaves the
+  other vehicles, and disables the target list while pressed. The source type's first
+  in-place upgrade is preselected when one is available; an entry point that names a target
+  preselects that target instead. The page ends with a line stating that the other vehicles
+  stay as they are, followed by the same specification pane classes the composition page
+  uses (`gui_vehicle_spec_t` inside `gui_vehicle_spec_scrollpane_t`), fitted to the screen by
+  `fleet_replace_frame_t::fit_type_spec_to_screen()` under the same reserve, shrink and floor
+  rules as `fit_arranger_to_screen()`.
+- **Replace composition** replaces the whole Consist with a composition edited on the page
+  itself. The page hosts the consist assembler `gui_convoy_assembler_t` directly, as
+  `depot_frame_t` does: the vehicle action selector (Append, Insert and Upgrade; the Sell
+  action is offered only in the depot window), the name and commodity filters, the category
+  tabs and the vehicle purchase list. A click on a vehicle in the list adds it to the
+  composition under the selected action; vehicles the company cannot afford are marked and
+  refused, as in the depot window. The assembler's own formation preview section (strip,
+  counts, summary and capacity pane) is hidden, because the window's Replacement consist
+  column already shows the composition: the host interface method
+  `gui_convoy_assembler_host_t::show_composition_preview()` returns false for this frame,
+  and the assembler sets its formation section invisible. The specification viewport is the
+  depot's `gui_vehicle_spec_scrollpane_t`: its reserve height
+  (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`) shows the whole
+  specification, including the capacity and loading-time rows, without scrolling, and
+  horizontal scrolling is disabled, so the window's minimum width derives from the
+  specification's three columns. Because the Replace window has more fixed controls than
+  the depot window, `fleet_replace_frame_t::fit_arranger_to_screen()` gives
+  `gui_convoy_assembler_t::fit_spec_viewport()` the screen height left over by those
+  controls: the viewport keeps the full reserve wherever the screen allows it and shrinks
+  only on a screen too short for both the reserve and the decision controls, down to a
+  floor of four label lines (name, state and first figures row). It scrolls vertically
+  inside itself only when the specification is taller than the viewport; the decision
+  controls stay visible. On a screen too short even
+  for that floor, the window content overflows past the window's bottom edge, as the depot
+  window's content does. Every change to the
+  composition reaches the window through the assembler
+  host callback `update_data()`, which calls
+  `fleet_replace_frame_t::set_replacement_composition()` with the assembler's vehicle list
+  and composition preview images and then refreshes the cost; the preview, counts, tile bar
+  and cost follow immediately. The window's Replace button is the single commit point.
+
+The **Apply to** selector chooses **This consist** (when the window was opened from a
+Consist), **All lines**, or a named line. On the Replace type tab the action covers every
+selected Consist that contains the source type. On the Replace composition tab it covers
+every selected Consist. The selector's tooltip states which rule the active tab uses.
+
+The window opens at max(940, its content minimum width) pixels, clamped to the display
+width less 20 pixels. On both pages the minimum width comes from the three columns of the
+page's specification pane, the same rule as the depot window; on a display narrower
+than those columns, they extend past the window edge exactly as they do in the depot
+window. The height follows `fleet_replace_frame_t::fitted_tab_height()`: the Replace type
+page opens at its content height, its controls plus the specification viewport at its fitted
+height, and the Replace composition page opens at the usable screen height (the display
+height minus the game menu bar and status bar, the same usable
+height that `gui_frame_t::get_limited_min_windowsize()` and `create_win()` enforce), so the
+vehicle list fills the height the controls and the viewport leave. While the player
+has not resized the window, `fleet_replace_frame_t::refit_height()` refits the height on
+every tab change and content change, for example when the warning line count changes. A
+window the player has resized keeps the chosen height, raised to the active page's minimum
+when the player switches to a taller page. The frame is resizable in both directions.
+
+The **When** buttons are mutually exclusive: **Immediately**, **Manually**, **On
+maintenance**, **On overhaul** and **On replenishment**. The replenishment timing is defined
+in [range stops and replenishment](../range-stops-replenishment.md); the player help page
+`simutrans/text/en/replace.txt` describes all five. The maintenance and overhaul buttons are
+disabled while `settings_t::get_simplified_maintenance()` is true.
+
+The option checkboxes are **Retain in depot**, **Buy new instead of using stock** and **Use
+home depot**. The cost line states the number of vehicles and Consists affected, the
+purchase, upgrade and sale amounts, the change in monthly fixed cost and the net cost. The
+Replace button is disabled while the target is unset, the composition is empty, a removal
+would leave a Consist with no vehicles, a target type equals the source type, no Consist
+matches the scope, or the company cannot afford the net cost. The replacement sends one tool
+command: action 0 for Replace type and action 12 for Replace composition.
+
+The window covers the full function of the generic dialogue it replaced:
+
+| Function | Replace window |
+|---|---|
+| Type to type, keeping each Consist's other vehicles | Replace type tab, `build_type_recipe()` |
+| Remove a type, keeping the rest | Replace type tab, **Remove this type** |
+| Whole composition for one Consist | Replace composition tab, **This consist** scope |
+| Whole composition for every Consist of a line | Replace composition tab, named line scope |
+| Whole composition for every Consist of the company | Replace composition tab, **All lines** |
+| Type mapping on a line or all lines | Replace type tab, **Apply to** |
+| Timing immediate, manual, maintenance, overhaul | **When** buttons; replenishment is added |
+| Retain, buy-new preference, home depot | Option checkboxes |
+| Purchase, upgrade, sale, monthly fixed and net cost | Cost line |
+| Invalid removal, empty composition, no match, affordability | Warning line and disabled Replace |
+| One Consist preset from the Consist information window | **Apply to: This consist** |
+
+The fields that the old dialogue showed but the Replace window omits are **delivery** and **order
+slots**. Both are always zero or irrelevant for a type or composition replacement: delivery belongs
+to Cascade and Release to pool, and an order slot is a Depot Consist Order field. No replacement
+capability depends on them.
+
+## Other fleet actions
+
+The nine actions other than Replace and Cascade use one generic confirmation dialogue. It states what changes, what is
+affected, what it costs and any warnings. The dialogue stacks its parts in one column: the
+summary line, a two-column options table, the current Consist and the consist assembler where the
+action uses one, the option checkboxes, the cost line, the warnings and the Confirm and Cancel
+buttons. Converting these actions to action-specific forms that show only the selectors they use
+remains planned work [PROPOSED].
 
 The **Cascade...** button opens `fleet_plan_frame_t`, the Consist plan table. It holds one row per
 in-scope Consist with the actions **Replace**, **Cascade**, **Release to pool**, **Retire to depot**

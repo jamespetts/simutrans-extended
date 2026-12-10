@@ -346,6 +346,13 @@ public:
 	 */
 	vehicle_t* find_oldest_newest(const vehicle_desc_t* desc, bool old, vector_tpl<vehicle_t*> *avoid = NULL);
 
+	/*
+	 * A vehicle in the Depot Vehicle Pool is available to Depot Assembly when
+	 * it has no unfinished maintenance or overhaul job, its Release Time has
+	 * passed and it is not mothballed.
+	 */
+	static bool vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now);
+
 	// true if already stored here
 	bool is_contained(const vehicle_desc_t *info);
 

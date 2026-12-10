@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 1b6d1cfead plus working tree (2026-12-08 planned-feature status audit, 16.x release markers, status classification, AI replacement direction, public-player 16.x marker and road-stop status separation)
+verified: ex-15 @ 1b6d1cfead plus working tree (2026-12-08 planned-feature status audit, 16.x release markers, status classification, AI replacement direction, public-player 16.x marker and road-stop status separation; replacer order-insensitive matching and replacement on replenishment implemented, depotless replacement removed from scope, 2026-12-08 working tree)
 ---
 
 # Introduciton
@@ -99,9 +99,11 @@ Secondly, replacing can cause too much disruption to people's networks as lots o
 Thirdly, a small change: all convoys with the same vehicles as each other in any order need to be treated as the same, rather than requiring, as now, that the vehicles be in the same order. Finally, there is demand for a feature that allows replacing of all convoys on a line without regard to their composition.
 
 Functionally incomplete. Implemented on ex-15: replacing all convoys on a line regardless of
-composition, and replacement timed on a maintenance or overhaul visit. Not implemented:
-stored-vehicle pooling across depots, order-insensitive matching and replacement triggered
-by a replenishment stop. Every replacement still requires a depot visit. See
+composition, replacement timed on a maintenance or overhaul visit or at a replenishment point,
+and order-insensitive matching of identical consists. Not implemented: stored-vehicle pooling across
+depots. A depot visit is required for every replacement by design: buying new vehicles requires a
+depot, and the replacement remains a depot operation. Replacement without a depot visit is not a
+planned feature. See
 [ex-15/economy-and-vehicles](ex-15/economy-and-vehicles.md#vehicle-replacer-enhancements--functionally-incomplete).
 
 ## Interaction between replacer and overhauls <15>

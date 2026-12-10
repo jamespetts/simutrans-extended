@@ -41,6 +41,26 @@ static bool _is_electrified(const karte_t* welt, const convoihandle_t& cnv)
 	return way ? way->is_electrified() : false;
 }
 
+// A replacement takes priority over a Depot Consist Order on the same depot
+// visit. The order is skipped silently at the depot unless the window warns
+// the player before the replacement is committed.
+static bool schedule_has_depot_order(schedule_t *schedule)
+{
+	if (schedule == NULL)
+	{
+		return false;
+	}
+	for (const schedule_entry_t &entry : schedule->entries)
+	{
+		if (schedule->entry_has_consist_order(entry.unique_entry_id)
+			&& schedule->get_consist_order(entry.unique_entry_id).get_count() > 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 replace_frame_t::replace_frame_t(convoihandle_t cnv) :
 	gui_frame_t("", NULL),
 	replace_mode(only_this_convoy), depot(false),
@@ -179,6 +199,23 @@ void replace_frame_t::init_table()
 	}
 	end_table();
 
+	// A replacement takes priority over a Depot Consist Order on the same
+	// depot visit. Warn before the player commits, because the order will be
+	// skipped for that visit.
+	schedule_t *const warning_schedule = cnv.is_bound() ? cnv->get_schedule()
+		: target_line.is_bound() ? target_line->get_schedule() : NULL;
+	if (schedule_has_depot_order(warning_schedule))
+	{
+		add_table(2,1);
+		{
+			new_component<gui_label_with_symbol_t>(translator::translate("Depot Consist Order may be skipped"),
+				skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY)
+				->set_tooltip(translator::translate("A replacement takes priority over a Depot Consist Order on the same depot visit. Any order at the depot where the replacement happens will not be applied."));
+			new_component<gui_fill_t>();
+		}
+		end_table();
+	}
+
 	// [CURRENT CONVOY]
 	if( cnv.is_bound() ) {
 		current_convoi.set_max_rows(1);
@@ -260,12 +297,17 @@ void replace_frame_t::init_table()
 			end_table();
 
 			// [REPLACEMENT TIMING]
-			add_table(3,1);
+			new_component<gui_label_t>("Replace when:");
+			add_table(2,0);
 			{
-				bt_replace_at_manual.init(button_t::square_state, "Replace manually");
-				bt_replace_at_manual.set_tooltip("Mark the consist for replacing when it is next manually sent to a depot.");
+				bt_replace_at_manual.init(button_t::square_state, "Manually");
+				bt_replace_at_manual.set_tooltip("Replace when the consist is next manually sent to a depot.");
 				bt_replace_at_manual.add_listener(this);
 				add_component(&bt_replace_at_manual);
+
+				bt_replace_at_replenish.init(button_t::square_state, "On replenishment");
+				bt_replace_at_replenish.add_listener(this);
+				add_component(&bt_replace_at_replenish);
 
 				bt_replace_at_maintenance.init(button_t::square_state, "On maintenance");
 				bt_replace_at_maintenance.add_listener(this);
@@ -334,20 +376,22 @@ void replace_frame_t::init_table()
 
 void replace_frame_t::update_replace_at_buttons()
 {
-	// The three replacement timing buttons cover the values of
+	// The four replacement timing buttons cover the values of
 	// replace_data_t::replacement_time that the player can choose. The values
-	// replace_data_t::immediate and replace_data_t::automatic, and
-	// replace_data_t::on_replenish, which has no control yet, all behave as
+	// replace_data_t::immediate and replace_data_t::automatic behave as
 	// replace_data_t::manual in this window: the order is sent when the player
-	// presses "Mark for replacing", and the consist then replaces only when it is
-	// next manually sent to a depot.
+	// presses "Mark for replacing", and the consist then replaces according to
+	// the selected timing.
 	replace_data_t::replacement_time replace_at = (replace_data_t::replacement_time)rpl->get_replace_at();
-	if(  replace_at != replace_data_t::on_maintenance  &&  replace_at != replace_data_t::on_overhaul  ) {
+	if(  replace_at != replace_data_t::on_replenish
+		&&  replace_at != replace_data_t::on_maintenance
+		&&  replace_at != replace_data_t::on_overhaul  ) {
 		replace_at = replace_data_t::manual;
 		rpl->set_replace_at(replace_at);
 	}
 
 	bt_replace_at_manual.pressed = replace_at == replace_data_t::manual;
+	bt_replace_at_replenish.pressed = replace_at == replace_data_t::on_replenish;
 	bt_replace_at_maintenance.pressed = replace_at == replace_data_t::on_maintenance;
 	bt_replace_at_overhaul.pressed = replace_at == replace_data_t::on_overhaul;
 
@@ -358,13 +402,25 @@ void replace_frame_t::update_replace_at_buttons()
 	if(  simplified_maintenance  ) {
 		// A replacement on maintenance or overhaul can never occur while the setting
 		// suppresses those visits. A loaded order with either value keeps its value and
-		// its pressed state; the player can replace it with replace_data_t::manual.
+		// its pressed state; the player can select another timing.
 		bt_replace_at_maintenance.set_tooltip("Disabled in simplified maintenance mode.");
 		bt_replace_at_overhaul.set_tooltip("Disabled in simplified maintenance mode.");
 	}
 	else {
 		bt_replace_at_maintenance.set_tooltip("Replace when the consist next visits a depot for maintenance.");
 		bt_replace_at_overhaul.set_tooltip("Replace when the consist next visits a depot for an overhaul.");
+	}
+
+	// A consist without a range limit never replenishes, so the replenishment
+	// trigger cannot fire. In line-replacement mode there is no single consist
+	// to test; the line's consists may have a range limit.
+	const bool range_limited = cnv.is_bound() && cnv->has_limited_range();
+	bt_replace_at_replenish.enable(!cnv.is_bound() || range_limited);
+	if(  cnv.is_bound() && !range_limited  ) {
+		bt_replace_at_replenish.set_tooltip("This consist has no range limit, so it never replenishes.");
+	}
+	else {
+		bt_replace_at_replenish.set_tooltip("Replace at the next replenishment point. At a depot the exchange happens there; at a stop the consist continues to the next depot.");
 	}
 }
 
@@ -708,6 +764,11 @@ bool replace_frame_t::action_triggered( gui_action_creator_t *comp,value_t /*p*/
 	else if (comp == &bt_replace_at_manual)
 	{
 		rpl->set_replace_at(replace_data_t::manual);
+		update_replace_at_buttons();
+	}
+	else if (comp == &bt_replace_at_replenish)
+	{
+		rpl->set_replace_at(replace_data_t::on_replenish);
 		update_replace_at_buttons();
 	}
 	else if (comp == &bt_replace_at_maintenance)

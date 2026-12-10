@@ -75,6 +75,7 @@ private:
 	button_t bt_allow_using_existing_vehicles;
 	// replacement timing buttons; "Mark for replacing" sends the selected value
 	button_t bt_replace_at_manual;
+	button_t bt_replace_at_replenish;
 	button_t bt_replace_at_maintenance;
 	button_t bt_replace_at_overhaul;
 	// inputs

@@ -12,12 +12,14 @@
 #include "../simmenu.h"
 #include "../simtool.h"
 #include "../simskin.h"
+#include "../simunits.h"
 #include "../display/simgraph.h"
 #include "../bauer/vehikelbauer.h"
 #include "../vehicle/vehicle.h"
 #include "../descriptor/vehicle_desc.h"
 #include "../descriptor/building_desc.h"
 #include "../dataobj/translator.h"
+#include "../dataobj/environment.h"
 #include "../dataobj/loadsave.h"
 #include "../dataobj/replace_data.h"
 #include "../dataobj/consist_order_t.h"
@@ -34,6 +36,7 @@
 // add the same amount to their fixed widths so that the two tables share one
 // column geometry.
 #define FLEET_HEADER_PADDING 6
+
 
 /** A plain message box used for policy validation warnings. */
 class fleet_policy_warning_t : public news_window
@@ -116,7 +119,7 @@ static const char *fleet_plan_action_names[5] = {
 };
 
 static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *source, vector_tpl<const vehicle_desc_t*> &store,
-	bool current_only = false, const char *keep_name = NULL, const char *first_item = "Nothing")
+	bool current_only = false, const char *keep_name = NULL, const char *first_item = "Nothing", const char *last_item = NULL)
 {
 	combo.clear_elements();
 	store.clear();
@@ -143,6 +146,10 @@ static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *
 			store.append(desc);
 		}
 	}
+	if (last_item != NULL)
+	{
+		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(last_item), SYSCOL_TEXT);
+	}
 	combo.set_selection(0);
 }
 
@@ -158,10 +165,14 @@ static scr_coord_val fleet_combo_width(const char *const *items, uint32 count, s
 	return width;
 }
 
-static void add_fleet_line_options(gui_combobox_t &combo, vector_tpl<linehandle_t> &store, player_t *player, bool include_all)
+static void add_fleet_line_options(gui_combobox_t &combo, vector_tpl<linehandle_t> &store, player_t *player, bool include_all, const char *first_item = NULL)
 {
 	combo.clear_elements();
 	store.clear();
+	if (first_item != NULL)
+	{
+		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(first_item), SYSCOL_TEXT);
+	}
 	if (include_all)
 	{
 		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("All lines"), SYSCOL_TEXT);
@@ -643,6 +654,36 @@ static vector_tpl<const vehicle_desc_t*> build_type_recipe(const convoihandle_t 
 	return recipe;
 }
 
+// The sum of the raw vehicle lengths of a descriptor list, the same total that
+// convoi_t::get_length() reports for a running consist of those vehicles.
+static uint32 desc_list_length(const vector_tpl<const vehicle_desc_t*> &descs)
+{
+	uint32 length = 0;
+	for (const vehicle_desc_t *desc : descs)
+	{
+		length += desc->get_length();
+	}
+	return length;
+}
+
+// The station tiles a descriptor list occupies, by the same rule as
+// convoi_t::get_tile_length(): every vehicle but the last counts its full
+// length, and the last counts at least half a tile of margin.
+static uint16 desc_list_tile_length(const vector_tpl<const vehicle_desc_t*> &descs)
+{
+	if (descs.empty())
+	{
+		return 0;
+	}
+	uint32 carunits = 0;
+	for (uint32 i = 0; i < descs.get_count() - 1; i++)
+	{
+		carunits += descs[i]->get_length();
+	}
+	carunits += max(CARUNITS_PER_TILE / 2, descs[descs.get_count() - 1]->get_length());
+	return (uint16)((carunits + CARUNITS_PER_TILE - 1) / CARUNITS_PER_TILE);
+}
+
 void send_fleet_action(player_t *player, uint8 action, const fleet_action_settings_t &settings)
 {
 	tool_t *tool = create_tool(TOOL_FLEET_ACTION | SIMPLE_TOOL);
@@ -769,22 +810,22 @@ void open_fleet_substitution(player_t *player, const vehicle_desc_t *source, uin
 	{
 		return;
 	}
-	const ptrdiff_t magic = magic_fleet_management + player->get_player_nr();
-	gui_frame_t *existing = win_get_magic(magic);
-	if (existing == NULL)
-	{
-		create_win(new fleet_management_frame_t(player), w_info, magic);
-	}
-	else
-	{
-		top_win(existing);
-	}
 	fleet_action_settings_t settings;
 	settings.source = source;
 	settings.target = source;
 	settings.convoy_id = convoy_id;
 	settings.line_id = line_id;
-	create_win(new fleet_action_frame_t(player, 0, settings), w_info, magic_none);
+	// The old replacement window coerced every new replacement to the manual
+	// timing, so a Consist or line preset keeps that default: the replacement
+	// waits for the next manual depot visit unless the player chooses another
+	// timing.
+	settings.timing = replace_data_t::manual;
+	// The graphical substitution dialogue is the action window. It carries the
+	// source Consist or line preset, so no Fleet Management window is opened.
+	// A Consist or line preset opens the composition tab, which is the old
+	// replacement window's whole-composition editing. The Fleet tab's
+	// Replace type... action opens the type tab instead.
+	create_win(scr_coord(0, 0), new fleet_replace_frame_t(player, 1, settings), w_info, magic_none, true);
 }
 
 void fleet_action_frame_t::init_traction_types()
@@ -881,10 +922,6 @@ void fleet_action_frame_t::update_mode_visibility()
 	{
 		current_tile_bar->set_visible(composition  &&  source_cnv.is_bound());
 	}
-	if (lb_target_option != NULL)
-	{
-		lb_target_option->set_text(translator::translate(composition ? "Add vehicle" : "Target type"));
-	}
 	// The receiving depot and recipient line belong to a cascade step and to
 	// release to pool. A plain substitution and the disposal, movement and
 	// maintenance actions do not use them.
@@ -908,9 +945,10 @@ fleet_action_frame_t::~fleet_action_frame_t()
 
 fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const fleet_action_settings_t &settings) :
 	gui_frame_t(translator::translate("Confirm fleet action"), player),
-	player(player), action(action), settings(settings), convoy_assembler(this), convoy_assembler_scroll(&convoy_assembler, false, true), current_convoi(&current_convoi_pics), scrollx_convoi(&current_convoi, true, false)
+	player(player), action(action), settings(settings),
+	convoy_assembler(this), convoy_assembler_scroll(&convoy_assembler, false, true), current_convoi(&current_convoi_pics), scrollx_convoi(&current_convoi)
 {
-	// The composition editor needs one concrete source Consist for its
+	// The composition arranger needs one concrete source Consist for its
 	// livery, coupling and upgrade displays.
 	for (const convoihandle_t cnv : world()->convoys())
 	{
@@ -956,10 +994,13 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 	options->add_component(&cb_depot);
 	options->new_component<gui_label_t>(translator::translate("Timing"));
 	options->add_component(&cb_timing);
-	lb_receiving_option = options->new_component<gui_label_t>(translator::translate("Receiving depot"));
-	options->add_component(&cb_receiving);
-	lb_recipient_option = options->new_component<gui_label_t>(translator::translate("Recipient line"));
-	options->add_component(&cb_recipient);
+	if (action == 1  ||  action == 6)
+	{
+		lb_receiving_option = options->new_component<gui_label_t>(translator::translate("Receiving depot"));
+		options->add_component(&cb_receiving);
+		lb_recipient_option = options->new_component<gui_label_t>(translator::translate("Recipient line"));
+		options->add_component(&cb_recipient);
+	}
 	end_table();
 
 	// One width for every selector keeps the option table compact and stops
@@ -1018,16 +1059,17 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 	add_fleet_line_options(cb_recipient, lines, player, false);
 
 	cb_timing.clear_elements();
-	static const char *const timing_names[4] = {
-		"Immediately", "Manual (at next depot visit)", "On maintenance", "On overhaul"
+	static const char *const timing_names[5] = {
+		"Immediately", "Manual (at next depot visit)", "On maintenance", "On overhaul", "On replenishment"
 	};
-	for (uint8 i = 0; i < 4; i++)
+	for (uint8 i = 0; i < 5; i++)
 	{
 		cb_timing.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(timing_names[i]), SYSCOL_TEXT);
 	}
 	cb_timing.set_selection(settings.timing == replace_data_t::immediate ? 0
 		: settings.timing == replace_data_t::manual ? 1
-		: settings.timing == replace_data_t::on_overhaul ? 3 : 2);
+		: settings.timing == replace_data_t::on_overhaul ? 3
+		: settings.timing == replace_data_t::on_replenish ? 4 : 2);
 	if (world()->get_settings().get_simplified_maintenance())
 	{
 		cb_timing.disable();
@@ -1043,7 +1085,7 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 	bt_home_depot.init(button_t::square_automatic, translator::translate("Use home depot"));
 	bt_home_depot.pressed = (settings.flags & fleet_flag_home_depot) != 0;
 
-	// The current Consist is drawn above the target composition editor.
+	// The current Consist is drawn above the composition arranger.
 	if (source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0)
 	{
 		current_convoi.set_max_rows(1);
@@ -1053,7 +1095,6 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 		current_convoi.set_grid(grid);
 		current_convoi.set_player_nr(player->get_player_nr());
 		scrollx_convoi.set_maximize(true);
-		scrollx_convoi.set_min_height(scrollx_convoi.get_max_size().h);
 		scrollx_convoi.set_component(&current_convoi);
 		add_component(&scrollx_convoi);
 		set_current_convoy();
@@ -1143,6 +1184,7 @@ uint8 fleet_action_frame_t::selected_timing()
 	if (selection == 0) return replace_data_t::immediate;
 	if (selection == 1) return replace_data_t::manual;
 	if (selection == 3) return replace_data_t::on_overhaul;
+	if (selection == 4) return replace_data_t::on_replenish;
 	return replace_data_t::on_maintenance;
 }
 
@@ -1225,7 +1267,7 @@ void fleet_action_frame_t::update_preview()
 		}
 		affected_convoys++;
 		affected_vehicles += cnv->get_vehicle_count();
-		if (action == 0 || action == 1 || action == 10 || (action == 12 && mode > 0))
+		if (action == 1 || action == 10 || (action == 12 && mode > 0))
 		{
 			vector_tpl<const vehicle_desc_t*> recipe;
 			if (mode > 0)
@@ -1284,7 +1326,7 @@ void fleet_action_frame_t::update_preview()
 			}
 		}
 	}
-	if (action == 0 || action == 1)
+	if (action == 1)
 	{
 		for (const convoihandle_t cnv : world()->convoys())
 		{
@@ -1325,7 +1367,7 @@ void fleet_action_frame_t::update_preview()
 		warnings.append(translator::translate("Retaining vehicles prevents in-place upgrades."));
 		warnings.append("\n");
 	}
-	if (action == 0 || action == 1)
+	if (action == 1)
 	{
 		if (target == NULL)
 		{
@@ -1347,10 +1389,6 @@ void fleet_action_frame_t::update_preview()
 	}
 	bt_confirm.enable(invalid_consists + affordability == 0);
 	lb_warnings.buf().append(warnings);
-	if (lb_warnings.buf().get_str()[0] == 0)
-	{
-		lb_warnings.buf().append(translator::translate("No warnings."));
-	}
 	lb_warnings.update();
 }
 
@@ -1372,7 +1410,7 @@ bool fleet_action_frame_t::action_triggered(gui_action_creator_t *component, val
 		settings.recipient_line = selected_recipient();
 		uint8 action_to_send = action;
 		const int mode = cb_mode.get_selection();
-		if ((action == 0 || action == 10) && mode > 0)
+		if (action == 10 && mode > 0)
 		{
 			// A composition plan replaces one Consist or every Consist of a
 			// line with an ordered list of vehicle types.
@@ -1424,6 +1462,1092 @@ bool fleet_action_frame_t::action_triggered(gui_action_creator_t *component, val
 		reset_min_windowsize();
 		set_windowsize(scr_size(max(get_windowsize().w, get_min_windowsize().w),
 			min(display_get_height() - 100, max(get_windowsize().h, get_min_windowsize().h))));
+		return true;
+	}
+	update_preview();
+	return true;
+}
+
+fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mode, const fleet_action_settings_t &settings) :
+	gui_frame_t(translator::translate("Replace"), player),
+	player(player), settings(settings), convoy_assembler(this), type_spec_scroll(&type_spec),
+	current_convoi(&current_convoi_pics), scrollx_convoi(&current_convoi),
+	replace_convoi(&replace_convoi_pics), scrollx_replace(&replace_convoi)
+{
+	// One representative Consist provides the current images and the arranger
+	// preset. The replacement itself still applies to every Consist in scope.
+	for (const convoihandle_t cnv : world()->convoys())
+	{
+		if (!cnv.is_bound()  ||  cnv->get_owner() != player
+			||  (settings.convoy_id != 0 && cnv.get_id() != settings.convoy_id)
+			||  (settings.line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != settings.line_id)))
+		{
+			continue;
+		}
+		bool matches = settings.source == NULL;
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			if (cnv->get_vehicle(i)->get_desc() == settings.source)
+			{
+				matches = true;
+				break;
+			}
+		}
+		if (matches)
+		{
+			source_cnv = cnv;
+			break;
+		}
+	}
+
+	// Maintenance and overhaul visits cannot happen while simplified
+	// maintenance mode suppresses them, so a default that names either one
+	// falls back to the manual timing. The window then opens with a usable
+	// choice instead of a disabled one.
+	if (world()->get_settings().get_simplified_maintenance()
+		&& (this->settings.timing == replace_data_t::on_maintenance
+			|| this->settings.timing == replace_data_t::on_overhaul))
+	{
+		this->settings.timing = replace_data_t::manual;
+	}
+
+	set_table_layout(1, 0);
+	set_resizemode(diagonal_resize);
+
+	title_buf.printf(translator::translate("Replace %s"),
+		settings.source != NULL ? translator::translate(settings.source->get_name()) : translator::translate("the whole Fleet"));
+	set_name(title_buf);
+
+	waytype = source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0
+		? source_cnv->front()->get_waytype()
+		: settings.source != NULL ? settings.source->get_waytype() : road_wt;
+	if (source_cnv.is_bound())
+	{
+		const grund_t *gr = world()->lookup(source_cnv->get_pos());
+		const weg_t *weg = gr != NULL ? gr->get_weg(waytype) : NULL;
+		way_electrified = weg == NULL || weg->is_electrified();
+	}
+	init_traction_types();
+
+	// [PREVIEW] The current consist and the replacement consist side by side.
+	// Each column carries its own heading, images, counts and tile bar, so
+	// every number sits under the images it describes and appears once in the
+	// window. While no replacement is chosen the replacement column's
+	// contents are hidden, so it collapses to zero width and its note spans
+	// the full width below the current strip, giving the current consist the
+	// whole window width. A consist longer than its strip scrolls horizontally
+	// inside the strip. On the Replace composition tab a click on a vehicle in
+	// the replacement strip removes it from the composition.
+	const bool have_current = source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0;
+	scr_coord preview_grid = gui_convoy_assembler_t::get_grid(waytype);
+	preview_grid.x = preview_grid.x >> 1;
+	preview_grid.y = (preview_grid.y * 3) >> 2;
+	if (have_current)
+	{
+		current_convoi.set_max_rows(1);
+		current_convoi.set_grid(preview_grid);
+		current_convoi.set_player_nr(player->get_player_nr());
+		scrollx_convoi.set_maximize(true);
+		scrollx_convoi.set_component(&current_convoi);
+	}
+	replace_convoi.set_max_rows(1);
+	replace_convoi.set_grid(preview_grid);
+	replace_convoi.set_player_nr(player->get_player_nr());
+	replace_convoi.add_listener(this);
+	scrollx_replace.set_maximize(true);
+	scrollx_replace.set_component(&replace_convoi);
+
+	preview_table = add_table(2, 0);
+	preview_table->set_spacing(scr_size(D_MARGIN_LEFT, 0));
+	preview_table->set_force_equal_columns(true);
+	{
+		current_column = preview_table->add_table(1, 0);
+		current_column->set_alignment(ALIGN_TOP);
+		current_column->set_spacing(scr_size(0, D_V_SPACE));
+		current_column->new_component<gui_label_t>("Current consist:");
+		if (have_current)
+		{
+			current_column->add_component(&scrollx_convoi);
+			gui_aligned_container_t *counts = current_column->add_table(3, 1);
+			counts->set_spacing(scr_size(D_H_SPACE, 0));
+			counts->add_component(&lb_vehicle_count);
+			counts->add_component(&lb_station_tiles);
+			counts->add_component(&current_tile_bar);
+			current_column->end_table();
+		}
+		else
+		{
+			current_column->new_component<gui_label_t>("No consist in scope to preview.");
+		}
+		preview_table->end_table();
+
+		replace_column = preview_table->add_table(1, 0);
+		replace_column->set_alignment(ALIGN_TOP);
+		replace_column->set_spacing(scr_size(0, D_V_SPACE));
+		lb_replace_heading = replace_column->new_component<gui_label_t>("Replacement consist:");
+		replace_column->add_component(&scrollx_replace);
+		gui_aligned_container_t *replace_counts = replace_column->add_table(3, 1);
+		replace_counts->set_spacing(scr_size(D_H_SPACE, 0));
+		replace_counts->add_component(&lb_replace_count);
+		replace_counts->add_component(&lb_replace_tiles);
+		replace_counts->add_component(&replace_tile_bar);
+		replace_column->end_table();
+		preview_table->end_table();
+		// While no replacement is shown the replacement column's contents are
+		// hidden, so it collapses to zero width and this note spans both
+		// columns on its own row, giving the current strip the full window
+		// width instead of half of it.
+		preview_table->add_component(&lb_replace_note, 2);
+	}
+	end_table();
+	if (have_current)
+	{
+		set_current_convoy();
+	}
+
+	// [REPLACE TYPE] one source type to one target type, keeping the rest.
+	page_type.set_table_layout(1, 0);
+	page_type.set_spacing(scr_size(0, D_V_SPACE));
+	page_type.set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_H_SPACE, D_V_SPACE));
+	add_fleet_type_options(cb_target, settings.source, target_types, false, NULL, "Choose a type");
+	// Preselect the source type's first in-place upgrade when one is available.
+	// Otherwise the player chooses a type explicitly; "Remove this type" is a
+	// deliberate choice at the end of the list.
+	int default_target = 0;
+	if (settings.source != NULL)
+	{
+		for (uint8 u = 0; u < settings.source->get_upgrades_count(); u++)
+		{
+			const vehicle_desc_t *const upgrade = settings.source->get_upgrades(u);
+			for (uint32 i = 0; i < target_types.get_count(); i++)
+			{
+				if (target_types[i] == upgrade)
+				{
+					default_target = (int)i + 1;
+					break;
+				}
+			}
+			if (default_target != 0)
+			{
+				break;
+			}
+		}
+	}
+	// An entry point that names a target overrides the upgrade default, as in
+	// the fleet action confirmation dialogue.
+	if (settings.target != NULL  &&  settings.target != settings.source)
+	{
+		for (uint32 i = 0; i < target_types.get_count(); i++)
+		{
+			if (target_types[i] == settings.target)
+			{
+				default_target = (int)i + 1;
+				break;
+			}
+		}
+	}
+	cb_target.set_selection(default_target);
+	cb_target.set_width_fixed(true);
+	cb_target.set_size(scr_size(D_BUTTON_WIDTH * 3, D_EDIT_HEIGHT));
+
+	bt_remove_type.init(button_t::square_automatic, "Remove this type", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
+	bt_remove_type.set_tooltip("Remove the source type from each selected consist. The other vehicles stay.");
+	bt_remove_type.add_listener(this);
+
+	gui_aligned_container_t *type_row = page_type.add_table(3, 1);
+	type_row->set_spacing(scr_size(D_H_SPACE, 0));
+	type_row->new_component<gui_label_t>("Replace this type with:");
+	type_row->add_component(&cb_target);
+	type_row->add_component(&bt_remove_type);
+	page_type.end_table();
+	page_type.new_component<gui_label_t>("The other vehicles in each consist stay as they are.");
+	// The type page carries the same specification pane class as the
+	// composition page. It shows the source type until the mouse points at a
+	// vehicle in either preview strip, then that vehicle's specification.
+	page_type.add_component(&type_spec_scroll);
+
+	// [REPLACE COMPOSITION] the whole target consist. The page hosts the
+	// vehicle purchase list directly; the list is the window's only unbounded
+	// scrolling region and takes the spare height. The formation itself
+	// appears once, in the Replacement consist column above, and a click on a
+	// vehicle there removes it.
+	page_composition.set_table_layout(1, 0);
+	page_composition.set_spacing(scr_size(0, D_V_SPACE));
+	page_composition.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE, 0));
+	convoy_assembler.init(waytype, player->get_player_nr(), way_electrified);
+	page_composition.add_component(&convoy_assembler);
+
+	// Preset the replacement composition from the entry point: an explicit
+	// composition string, or the representative consist.
+	vector_tpl<const vehicle_desc_t*> preset;
+	if (settings.composition[0] != 0)
+	{
+		const char *cursor = settings.composition;
+		while (*cursor != 0)
+		{
+			const char *separator = strchr(cursor, ';');
+			const size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
+			char name[256];
+			const size_t copied = min(length, sizeof(name) - 1);
+			memcpy(name, cursor, copied);
+			name[copied] = 0;
+			if (const vehicle_desc_t *desc = vehicle_builder_t::get_info(name))
+			{
+				preset.append(desc);
+			}
+			if (separator == NULL)
+			{
+				break;
+			}
+			cursor = separator + 1;
+		}
+	}
+	else if (have_current)
+	{
+		for (uint8 i = 0; i < source_cnv->get_vehicle_count(); i++)
+		{
+			preset.append(source_cnv->get_vehicle(i)->get_desc());
+		}
+	}
+
+	replace_tabs.add_tab(&page_type, translator::translate("Replace type"));
+	replace_tabs.add_tab(&page_composition, translator::translate("Replace composition"));
+	replace_tabs.add_listener(this);
+	replace_tabs.set_active_tab_index(initial_mode == 1 ? 1 : 0);
+	add_component(&replace_tabs);
+
+	// [SCOPE] This consist (when the window was opened from one), All lines or
+	// a named line.
+	gui_aligned_container_t *scope = add_table(3, 1);
+	scope->set_spacing(scr_size(D_H_SPACE, 0));
+	scope->new_component<gui_label_t>("Apply to:");
+	add_fleet_line_options(cb_scope, lines, player, true, settings.convoy_id != 0 ? "This consist" : NULL);
+	if (settings.convoy_id != 0)
+	{
+		cb_scope.set_selection(0);
+	}
+	else if (settings.line_id != 0)
+	{
+		for (uint32 i = 0; i < lines.get_count(); i++)
+		{
+			if (lines[i].get_id() == settings.line_id)
+			{
+				cb_scope.set_selection((int)i + 1);
+				break;
+			}
+		}
+	}
+	cb_scope.set_width_fixed(true);
+	cb_scope.set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
+	scope->add_component(&cb_scope);
+	scope->new_component<gui_fill_t>();
+	end_table();
+
+	// [WHEN] The five mutually exclusive timings in one row.
+	gui_aligned_container_t *when = add_table(6, 1);
+	when->set_spacing(scr_size(D_H_SPACE, 0));
+	when->new_component<gui_label_t>("When:");
+	{
+		bt_when_immediate.init(button_t::square_state, "Immediately");
+		bt_when_immediate.set_tooltip("Send the selected consists to a depot now and replace them there.");
+		bt_when_immediate.add_listener(this);
+		when->add_component(&bt_when_immediate);
+
+		bt_when_manual.init(button_t::square_state, "Manually");
+		bt_when_manual.set_tooltip("Replace when each selected consist is next manually sent to a depot.");
+		bt_when_manual.add_listener(this);
+		when->add_component(&bt_when_manual);
+
+		bt_when_maintenance.init(button_t::square_state, "On maintenance");
+		bt_when_maintenance.set_tooltip("Replace when each selected consist next visits a depot for maintenance.");
+		bt_when_maintenance.add_listener(this);
+		when->add_component(&bt_when_maintenance);
+
+		bt_when_overhaul.init(button_t::square_state, "On overhaul");
+		bt_when_overhaul.set_tooltip("Replace when each selected consist next visits a depot for an overhaul.");
+		bt_when_overhaul.add_listener(this);
+		when->add_component(&bt_when_overhaul);
+
+		bt_when_replenish.init(button_t::square_state, "On replenishment");
+		bt_when_replenish.set_tooltip("Replace at the next replenishment point. At a stop, the consist continues to the next depot.");
+		bt_when_replenish.add_listener(this);
+		when->add_component(&bt_when_replenish);
+	}
+	end_table();
+
+	// [OPTIONS] The three transport options in one row.
+	gui_aligned_container_t *options = add_table(4, 1);
+	options->set_spacing(scr_size(D_H_SPACE, 0));
+	options->new_component<gui_label_t>("Options:");
+	{
+		bt_retain.init(button_t::square_automatic, "Retain in depot", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
+		bt_retain.pressed = (settings.flags & fleet_flag_retain) != 0;
+		bt_retain.set_tooltip("Keep the removed vehicles in the depot for future use.");
+		bt_retain.add_listener(this);
+		options->add_component(&bt_retain);
+
+		bt_force_new.init(button_t::square_automatic, "Buy new instead of using stock", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
+		bt_force_new.pressed = (settings.flags & fleet_flag_force_new) != 0;
+		bt_force_new.set_tooltip("Leave matching loose vehicles unused.");
+		bt_force_new.add_listener(this);
+		options->add_component(&bt_force_new);
+
+		bt_home_depot.init(button_t::square_automatic, "Use home depot", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
+		bt_home_depot.pressed = (settings.flags & fleet_flag_home_depot) != 0;
+		bt_home_depot.set_tooltip("Replace at the home depot rather than the nearest depot.");
+		bt_home_depot.add_listener(this);
+		options->add_component(&bt_home_depot);
+	}
+	end_table();
+
+	add_component(&lb_cost);
+	add_component(&lb_warnings);
+
+	gui_aligned_container_t *buttons = add_table(2, 1);
+	bt_confirm.init(button_t::roundbox, translator::translate("Replace"));
+	bt_confirm.add_listener(this);
+	buttons->add_component(&bt_confirm);
+	bt_cancel.init(button_t::roundbox, translator::translate("Cancel"));
+	bt_cancel.add_listener(this);
+	buttons->add_component(&bt_cancel);
+	end_table();
+
+	cb_target.add_listener(this);
+	cb_scope.add_listener(this);
+
+	// set_vehicles refreshes the arranger and, through update_data(), this
+	// window's replacement column.
+	convoy_assembler.set_vehicles(&preset);
+	update_timing_buttons();
+	update_scope_hint();
+	update_replace_preview();
+	update_preview();
+	type_spec.set_vehicle(settings.source);
+	// Both pages open at their fitted height: each fits its specification
+	// viewport to the screen height its controls leave, and the composition
+	// page gives the purchase list the spare height on top. The frame remains
+	// resizable in both directions.
+	reset_min_windowsize();
+	if (!type_mode()) {
+		fit_arranger_to_screen();
+	}
+	else {
+		fit_type_spec_to_screen();
+	}
+	set_windowsize(scr_size(
+		min(max(get_min_windowsize().w, 940), display_get_width() - 20),
+		fitted_tab_height()));
+	fitted_height = get_windowsize().h;
+}
+
+fleet_replace_frame_t::~fleet_replace_frame_t()
+{
+	clear_ptr_vector(current_convoi_pics);
+	clear_ptr_vector(replace_convoi_pics);
+}
+
+void fleet_replace_frame_t::set_windowsize(scr_size size)
+{
+	convoy_assembler.set_panel_width();
+	gui_frame_t::set_windowsize(size);
+}
+
+void fleet_replace_frame_t::update_data()
+{
+	set_replacement_composition(convoy_assembler.get_vehicles(), convoy_assembler.get_convoi_pics());
+	update_preview();
+}
+
+void fleet_replace_frame_t::init_traction_types()
+{
+	traction_types = 0;
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner_nr() == player->get_player_nr()  &&  depot->get_waytype() == waytype)
+		{
+			traction_types |= depot->get_traction_types();
+		}
+	}
+}
+
+void fleet_replace_frame_t::set_current_convoy()
+{
+	vector_tpl<const vehicle_desc_t*> descs;
+	for (uint8 i = 0; i < source_cnv->get_vehicle_count(); i++)
+	{
+		descs.append(source_cnv->get_vehicle(i)->get_desc());
+	}
+	build_convoi_pics(current_convoi_pics, descs, source_cnv);
+	lb_vehicle_count.buf().printf("%s %u", translator::translate("Fahrzeuge:"), source_cnv->get_vehicle_count());
+	lb_vehicle_count.update();
+	lb_station_tiles.buf().printf("%s %u", translator::translate("Station tiles:"), source_cnv->get_tile_length());
+	lb_station_tiles.update();
+	current_tile_bar.set_base_convoy_length(source_cnv->get_length(), source_cnv->back()->get_desc()->get_length());
+}
+
+void fleet_replace_frame_t::build_convoi_pics(vector_tpl<gui_image_list_t::image_data_t*> &pics,
+	const vector_tpl<const vehicle_desc_t*> &descs, convoihandle_t livery_source)
+{
+	clear_ptr_vector(pics);
+	if (descs.empty())
+	{
+		return;
+	}
+	const uint8 vehicle_count = (uint8)descs.get_count();
+	array_tpl<vehicle_t*> veh_tmp_list;
+	veh_tmp_list.resize(vehicle_count, NULL);
+	for (uint8 i = 0; i < vehicle_count; i++)
+	{
+		vehicle_t *dummy = vehicle_builder_t::build(koord3d(), world()->get_public_player(), NULL, descs[i]);
+		dummy->set_flag(obj_t::not_on_map);
+		// A vehicle that keeps its slot and its type keeps the livery and the
+		// orientation of the vehicle it replaces; a new type shows its default.
+		if (livery_source.is_bound()  &&  i < livery_source->get_vehicle_count()
+			&&  livery_source->get_vehicle(i)->get_desc() == descs[i])
+		{
+			dummy->set_current_livery(livery_source->get_vehicle(i)->get_current_livery());
+			dummy->set_reversed(livery_source->get_vehicle(i)->is_reversed());
+		}
+		veh_tmp_list[i] = dummy;
+	}
+	if (livery_source.is_bound()  &&  livery_source->is_reversed())
+	{
+		const bool reversable = convoi_t::get_terminal_shunt_mode(veh_tmp_list, vehicle_count) == convoi_t::change_direction;
+		convoi_t::execute_reverse_order(veh_tmp_list, vehicle_count, reversable);
+	}
+	const uint16 month_now = world()->get_timeline_year_month();
+	for (uint8 i = 0; i < vehicle_count; i++)
+	{
+		const vehicle_desc_t *desc = veh_tmp_list[i]->get_desc();
+		gui_image_list_t::image_data_t *img_data = new gui_image_list_t::image_data_t(desc->get_name(), veh_tmp_list[i]->get_base_image());
+		pics.append(img_data);
+		const PIXVAL base_col = (!desc->is_future(month_now)  &&  !desc->is_retired(month_now)) ? COL_SAFETY :
+			(desc->is_obsolete(month_now) ? SYSCOL_OBSOLETE : SYSCOL_OUT_OF_PRODUCTION);
+		if (i > 0)
+		{
+			const vehicle_desc_t *prev = veh_tmp_list[i - 1]->get_desc();
+			pics[i - 1]->rcolor = prev->can_lead(desc) ? base_col : COL_DANGER;
+			img_data->lcolor = desc->can_follow(prev) ? base_col : COL_DANGER;
+		}
+		else
+		{
+			img_data->lcolor = desc->can_follow(NULL) ? base_col : COL_CAUTION;
+		}
+		if (i == vehicle_count - 1)
+		{
+			img_data->rcolor = desc->can_lead(NULL) ? base_col : COL_CAUTION;
+		}
+		img_data->basic_coupling_constraint_prev = desc->get_basic_constraint_prev();
+		img_data->basic_coupling_constraint_next = desc->get_basic_constraint_next();
+		img_data->interactivity = desc->get_interactivity();
+		if (desc->has_available_upgrade(month_now))
+		{
+			img_data->has_upgrade = 2;
+		}
+	}
+	for (uint32 i = 0; i < veh_tmp_list.get_count(); i++)
+	{
+		vehicle_t *const dummy = veh_tmp_list[i];
+		world()->get_public_player()->book_vehicle_number(-1, dummy->get_desc()->get_waytype());
+		world()->get_public_player()->book_new_vehicle(dummy->get_desc()->get_value(), koord::invalid, dummy->get_desc()->get_waytype());
+		delete dummy;
+	}
+}
+
+void fleet_replace_frame_t::set_replace_counts(const vector_tpl<const vehicle_desc_t*> &descs)
+{
+	lb_replace_count.buf().printf("%s %u", translator::translate("Fahrzeuge:"), descs.get_count());
+	lb_replace_count.update();
+	lb_replace_tiles.buf().printf("%s %u", translator::translate("Station tiles:"), desc_list_tile_length(descs));
+	lb_replace_tiles.update();
+	if (!descs.empty())
+	{
+		replace_tile_bar.set_base_convoy_length(desc_list_length(descs), descs[descs.get_count() - 1]->get_length());
+	}
+	scrollx_replace.set_visible(true);
+	lb_replace_count.set_visible(true);
+	lb_replace_tiles.set_visible(true);
+	replace_tile_bar.set_visible(true);
+	lb_replace_note.set_visible(false);
+	lb_replace_heading->set_visible(true);
+	// Two image strips compare side by side, each in half the window width.
+	preview_table->set_force_equal_columns(true);
+}
+
+void fleet_replace_frame_t::update_replace_preview()
+{
+	if (!type_mode())
+	{
+		set_replacement_composition(convoy_assembler.get_vehicles(), convoy_assembler.get_convoi_pics());
+		return;
+	}
+	vector_tpl<const vehicle_desc_t*> descs;
+	const char *note = NULL;
+	if (source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0)
+	{
+		const int selection = cb_target.get_selection();
+		if (bt_remove_type.pressed  ||  selection > 0)
+		{
+			const vehicle_desc_t *target = NULL;
+			if (!bt_remove_type.pressed  &&  selection <= (int)target_types.get_count())
+			{
+				target = target_types[selection - 1];
+			}
+			descs = build_type_recipe(source_cnv, settings.source, target);
+		}
+		else
+		{
+			note = "Choose a target type to see the replacement consist.";
+		}
+	}
+	else
+	{
+		note = "No consist in scope to preview.";
+	}
+	if (note != NULL)
+	{
+		show_replace_note(note);
+	}
+	else
+	{
+		replacement_type_mapping = descs;
+		build_convoi_pics(replace_convoi_pics, descs, source_cnv);
+		set_replace_counts(descs);
+	}
+}
+
+void fleet_replace_frame_t::show_replace_note(const char *note)
+{
+	clear_ptr_vector(replace_convoi_pics);
+	replacement_type_mapping.clear();
+	scrollx_replace.set_visible(false);
+	lb_replace_count.set_visible(false);
+	lb_replace_tiles.set_visible(false);
+	replace_tile_bar.set_visible(false);
+	lb_replace_note.buf().printf("%s", translator::translate(note));
+	lb_replace_note.update();
+	lb_replace_note.set_visible(true);
+	// Nothing to compare yet: hide the replacement column's contents so the
+	// column collapses to zero width and the current strip takes the full
+	// window width, with the note spanning it below.
+	lb_replace_heading->set_visible(false);
+	preview_table->set_force_equal_columns(false);
+}
+
+void fleet_replace_frame_t::set_replacement_composition(const vector_tpl<const vehicle_desc_t*> *order,
+	const vector_tpl<gui_image_list_t::image_data_t*> *pics)
+{
+	replacement_composition.clear();
+	for (const vehicle_desc_t *desc : *order)
+	{
+		if (desc != NULL)
+		{
+			replacement_composition.append(desc);
+		}
+	}
+	if (type_mode())
+	{
+		return;
+	}
+	if (replacement_composition.empty())
+	{
+		show_replace_note("The composition is empty. Click a vehicle below to add it.");
+		return;
+	}
+	// The arranger's own composition preview carries the liveries and the
+	// coupling colours of the edited consist; copy it entry by entry rather
+	// than rebuild the images from the descriptors. The entry text points at
+	// descriptor name strings, which outlive this window.
+	clear_ptr_vector(replace_convoi_pics);
+	for (gui_image_list_t::image_data_t *const src : *pics)
+	{
+		gui_image_list_t::image_data_t *copy = new gui_image_list_t::image_data_t(src->text, src->image, src->count,
+			src->lcolor, src->rcolor, src->basic_coupling_constraint_prev, src->basic_coupling_constraint_next,
+			src->interactivity, src->has_upgrade);
+		copy->second_hand = src->second_hand;
+		replace_convoi_pics.append(copy);
+	}
+	set_replace_counts(replacement_composition);
+}
+
+scr_coord_val fleet_replace_frame_t::fitted_tab_height()
+{
+	// The same usable screen height that gui_frame_t::get_limited_min_windowsize
+	// and create_win enforce, so the height requested here is the height the
+	// window actually gets and the fitted-height bookkeeping stays exact.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	if (!type_mode())
+	{
+		// The purchase list is the only unbounded scrolling region on the
+		// composition page, so give it the spare screen height. The frame
+		// still enforces its content minimum on a very short screen.
+		return available;
+	}
+	return min(get_min_windowsize().h, available);
+}
+
+void fleet_replace_frame_t::fit_arranger_to_screen()
+{
+	// The window minimum covers all fixed controls plus the arranger at its
+	// current specification viewport height. The difference is the height of
+	// everything outside the arranger; the arranger gets the rest of the
+	// usable screen height.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	convoy_assembler.fit_spec_viewport(available - (get_min_windowsize().h - convoy_assembler.get_min_size().h));
+	reset_min_windowsize();
+}
+
+void fleet_replace_frame_t::fit_type_spec_to_screen()
+{
+	// The same rule as fit_arranger_to_screen(): everything except the
+	// specification viewport keeps its minimum height, and the viewport takes
+	// the rest of the usable screen height up to its full reserve.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	type_spec_scroll.fit_height(available - (get_min_windowsize().h - type_spec_scroll.get_min_size().h));
+	reset_min_windowsize();
+}
+
+void fleet_replace_frame_t::draw(scr_coord pos, scr_size size)
+{
+	// Resolve the hovered preview vehicle before the pages draw, so the
+	// specification pane of the active page shows it in this same frame.
+	update_hover_spec(pos);
+	gui_frame_t::draw(pos, size);
+}
+
+void fleet_replace_frame_t::update_hover_spec(scr_coord offset)
+{
+	const scr_coord mouse = get_mouse_pos();
+	// The frame container's own position is the titlebar offset; the draw
+	// chain adds it before the preview table's position.
+	const scr_coord preview_origin = offset + get_pos() + preview_table->get_pos();
+	const scr_coord current_origin = preview_origin + current_column->get_pos() + scrollx_convoi.get_pos()
+		- scr_coord(scrollx_convoi.get_scroll_x(), 0);
+	const scr_coord replace_origin = preview_origin + replace_column->get_pos() + scrollx_replace.get_pos()
+		- scr_coord(scrollx_replace.get_scroll_x(), 0);
+	const vehicle_desc_t *desc = NULL;
+	const vehicle_t *veh = NULL;
+	uint8 availability = 255;
+	uint16 livery = 65535;
+	sint8 current_focus = -1;
+	sint8 replace_focus = -1;
+	int index = current_convoi.index_at(current_origin, mouse.x, mouse.y);
+	if (index >= 0  &&  source_cnv.is_bound()  &&  index < source_cnv->get_vehicle_count()) {
+		// An existing vehicle: its instance supplies the condition rows.
+		veh = source_cnv->get_vehicle(index);
+		desc = veh->get_desc();
+		availability = veh->get_availability();
+		livery = source_cnv->get_livery_scheme_index();
+		current_focus = (sint8)index;
+	}
+	else {
+		index = replace_convoi.index_at(replace_origin, mouse.x, mouse.y);
+		const vector_tpl<const vehicle_desc_t*> &mapped = type_mode() ? replacement_type_mapping : replacement_composition;
+		if (index >= 0  &&  index < (int)mapped.get_count()) {
+			desc = mapped[index];
+			replace_focus = (sint8)index;
+		}
+	}
+	current_convoi.set_focus(current_focus);
+	replace_convoi.set_focus(replace_focus);
+	convoy_assembler.set_host_strip_hover(desc, veh, availability, livery);
+	if (type_mode()  &&  (desc != type_hover_desc  ||  veh != type_hover_veh)) {
+		type_hover_desc = desc;
+		type_hover_veh = veh;
+		// No hover: fall back to the source type the window replaces.
+		type_spec.set_vehicle(desc != NULL ? desc : settings.source, 0, desc != NULL ? livery : 65535, 0,
+			desc != NULL ? availability : 255, veh);
+		type_spec_scroll.set_size(type_spec_scroll.get_size());
+	}
+}
+
+void fleet_replace_frame_t::refit_height()
+{
+	reset_min_windowsize();
+	if (!type_mode()) {
+		fit_arranger_to_screen();
+	}
+	else {
+		fit_type_spec_to_screen();
+	}
+	// A window the player has resized keeps the chosen height; only a window
+	// still at its fitted height follows its content, so a change in the
+	// warning line count neither leaves empty space nor clips the buttons.
+	if (fitted_height == 0  ||  get_windowsize().h == fitted_height)
+	{
+		set_windowsize(scr_size(get_windowsize().w, fitted_tab_height()));
+		// Record the height the frame actually took: it may raise a requested
+		// height to its content minimum.
+		fitted_height = get_windowsize().h;
+	}
+	else
+	{
+		// A window the player made shorter than the active page needs grows to
+		// that page's minimum, so switching from the Replace type tab to the
+		// taller Replace composition tab never clips its content. The player's
+		// height is otherwise kept.
+		const scr_size min_size = get_limited_min_windowsize();
+		if (get_windowsize().h < min_size.h)
+		{
+			set_windowsize(scr_size(get_windowsize().w, min_size.h));
+		}
+	}
+}
+
+void fleet_replace_frame_t::update_timing_buttons()
+{
+	bt_when_immediate.pressed = settings.timing == replace_data_t::immediate;
+	bt_when_manual.pressed = settings.timing == replace_data_t::manual;
+	bt_when_maintenance.pressed = settings.timing == replace_data_t::on_maintenance;
+	bt_when_overhaul.pressed = settings.timing == replace_data_t::on_overhaul;
+	bt_when_replenish.pressed = settings.timing == replace_data_t::on_replenish;
+
+	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+	bt_when_maintenance.enable(!simplified_maintenance);
+	bt_when_overhaul.enable(!simplified_maintenance);
+	if (simplified_maintenance)
+	{
+		bt_when_maintenance.set_tooltip("Disabled in simplified maintenance mode.");
+		bt_when_overhaul.set_tooltip("Disabled in simplified maintenance mode.");
+	}
+	else
+	{
+		bt_when_maintenance.set_tooltip("Replace when each selected consist next visits a depot for maintenance.");
+		bt_when_overhaul.set_tooltip("Replace when each selected consist next visits a depot for an overhaul.");
+	}
+}
+
+void fleet_replace_frame_t::update_scope_hint()
+{
+	cb_scope.set_tooltip(translator::translate(type_mode()
+		? "Every consist containing the source type on the selected scope."
+		: "Every consist on the selected scope."));
+}
+
+uint8 fleet_replace_frame_t::selected_timing()
+{
+	if (bt_when_immediate.pressed) return replace_data_t::immediate;
+	if (bt_when_manual.pressed) return replace_data_t::manual;
+	if (bt_when_overhaul.pressed) return replace_data_t::on_overhaul;
+	if (bt_when_replenish.pressed) return replace_data_t::on_replenish;
+	return replace_data_t::on_maintenance;
+}
+
+uint8 fleet_replace_frame_t::selected_flags()
+{
+	uint8 flags = 0;
+	if (bt_retain.pressed) flags |= fleet_flag_retain;
+	if (bt_force_new.pressed) flags |= fleet_flag_force_new;
+	if (bt_home_depot.pressed) flags |= fleet_flag_home_depot;
+	return flags;
+}
+
+uint16 fleet_replace_frame_t::selected_line()
+{
+	const int selection = cb_scope.get_selection();
+	if (settings.convoy_id != 0)
+	{
+		// 0 = This consist, 1 = All lines, 2... = the line list.
+		return selection >= 2  &&  selection <= (int)lines.get_count() + 1
+			? lines[selection - 2].get_id() : 0;
+	}
+	// 0 = All lines, 1... = the line list.
+	return selection > 0  &&  selection <= (int)lines.get_count() ? lines[selection - 1].get_id() : 0;
+}
+
+uint32 fleet_replace_frame_t::selected_convoy()
+{
+	if (settings.convoy_id == 0)
+	{
+		return 0;
+	}
+	return cb_scope.get_selection() == 0 ? settings.convoy_id : 0;
+}
+
+void fleet_replace_frame_t::update_preview()
+{
+	const bool type_tab = type_mode();
+	const bool remove_type = type_tab  &&  bt_remove_type.pressed;
+	const int target_selection = type_tab ? cb_target.get_selection() : 0;
+	const vehicle_desc_t *target = NULL;
+	if (type_tab  &&  !remove_type  &&  target_selection > 0  &&  target_selection <= (int)target_types.get_count())
+	{
+		target = target_types[target_selection - 1];
+	}
+	if (type_tab)
+	{
+		cb_target.enable(!remove_type);
+	}
+	const uint16 line_id = selected_line();
+	const uint32 scope_convoy = selected_convoy();
+	const uint8 flags = selected_flags();
+	const bool retain = (flags & fleet_flag_retain) != 0;
+	const bool force_new = (flags & fleet_flag_force_new) != 0;
+
+	// The composition tab prices the composition the arranger holds; the
+	// type tab prices the type mapping instead.
+	const vector_tpl<const vehicle_desc_t*> &composition = replacement_composition;
+
+	fleet_cost_estimate_t totals;
+	uint32 affected_convoys = 0, affected_vehicles = 0, invalid_consists = 0, empty_recipes = 0, affordability = 0;
+	for (const convoihandle_t cnv : world()->convoys())
+	{
+		if (!cnv.is_bound()  ||  cnv->get_owner() != player  ||  cnv->in_depot()
+			||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id))
+			||  (scope_convoy != 0 && cnv.get_id() != scope_convoy))
+		{
+			continue;
+		}
+		vector_tpl<const vehicle_desc_t*> recipe;
+		uint32 changed = 0;
+		if (type_tab)
+		{
+			if (settings.source == NULL  ||  (!remove_type  &&  target_selection == 0))
+			{
+				continue;
+			}
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+			{
+				if (cnv->get_vehicle(i)->get_desc() == settings.source)
+				{
+					changed++;
+				}
+			}
+			if (changed == 0)
+			{
+				continue;
+			}
+			recipe = build_type_recipe(cnv, settings.source, target);
+			if (recipe.empty())
+			{
+				invalid_consists++;
+				empty_recipes++;
+				continue;
+			}
+		}
+		else
+		{
+			if (composition.empty())
+			{
+				continue;
+			}
+			recipe = composition;
+			changed = cnv->get_vehicle_count();
+		}
+		affected_convoys++;
+		affected_vehicles += changed;
+		const fleet_cost_estimate_t estimate = estimate_recipe(player, cnv, recipe, retain, force_new, koord3d::invalid);
+		totals.purchase += estimate.purchase;
+		totals.upgrade += estimate.upgrade;
+		totals.proceeds += estimate.proceeds;
+		totals.delivery += estimate.delivery;
+		totals.fixed_delta += estimate.fixed_delta;
+	}
+
+	char cost[128], upgrade_cost[128], proceeds[128], fixed[128], net[128];
+	money_to_string(cost, (double)totals.purchase / 100.0, false);
+	money_to_string(upgrade_cost, (double)totals.upgrade / 100.0, false);
+	money_to_string(proceeds, (double)totals.proceeds / 100.0, false);
+	money_to_string(fixed, (double)world()->calc_adjusted_monthly_figure(totals.fixed_delta) / 100.0, false);
+	money_to_string(net, (double)totals.net() / 100.0, false);
+	if (type_tab  &&  !remove_type  &&  target_selection == 0)
+	{
+		// The warning below names the missing choice; repeating it in the cost
+		// line would show the same sentence twice.
+		lb_cost.buf().clear();
+	}
+	else if (type_tab  &&  remove_type)
+	{
+		lb_cost.buf().printf(translator::translate("Remove %u vehicles from %u Consists. Sales: %s; monthly fixed change: %s; net: %s."),
+			affected_vehicles, affected_convoys, proceeds, fixed, net);
+	}
+	else
+	{
+		lb_cost.buf().printf(translator::translate("Replace %u vehicles in %u Consists. Purchase: %s; upgrades: %s; sales: %s; monthly fixed change: %s; net: %s."),
+			affected_vehicles, affected_convoys, cost, upgrade_cost, proceeds, fixed, net);
+	}
+	lb_cost.update();
+
+	cbuffer_t warnings;
+	if (type_tab  &&  !remove_type  &&  target_selection == 0)
+	{
+		warnings.append(translator::translate("Choose a replacement type."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	else if (type_tab  &&  remove_type)
+	{
+		warnings.append(translator::translate("The selected type is removed from every selected consist."));
+		warnings.append("\n");
+	}
+	if (type_tab  &&  !remove_type  &&  target != NULL  &&  target == settings.source)
+	{
+		warnings.append(translator::translate("The target type is the same as the source type."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	if (type_tab  &&  affected_convoys == 0  &&  invalid_consists == 0)
+	{
+		warnings.append(translator::translate("No selected consist contains this type."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	if (!type_tab  &&  composition.empty())
+	{
+		warnings.append(translator::translate("Choose a replacement composition."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	if (!type_tab  &&  affected_convoys == 0  &&  !composition.empty())
+	{
+		warnings.append(translator::translate("No consist matches the selected scope."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	if (empty_recipes != 0  &&  type_tab  &&  remove_type)
+	{
+		warnings.append(translator::translate("Removing the type would leave a consist with no vehicles."));
+		warnings.append("\n");
+	}
+	if (settings.source != NULL  &&  settings.source->get_upgrades_count() > 0  &&  retain)
+	{
+		warnings.append(translator::translate("Retaining vehicles prevents in-place upgrades."));
+		warnings.append("\n");
+	}
+	if (world()->get_settings().get_simplified_maintenance()
+		&& (settings.timing == replace_data_t::on_maintenance
+			|| settings.timing == replace_data_t::on_overhaul))
+	{
+		warnings.append(translator::translate("Choose a timing other than maintenance or overhaul."));
+		warnings.append("\n");
+		invalid_consists++;
+	}
+	if (!player->can_afford(totals.net()))
+	{
+		warnings.append(translator::translate("The company cannot afford the purchases."));
+		warnings.append("\n");
+		affordability++;
+	}
+	bt_confirm.enable(invalid_consists + affordability == 0);
+	lb_warnings.buf().append(warnings);
+	lb_warnings.update();
+	refit_height();
+}
+
+bool fleet_replace_frame_t::action_triggered(gui_action_creator_t *component, value_t extra)
+{
+	if (component == &bt_cancel)
+	{
+		destroy_win(this);
+		return true;
+	}
+	if (component == &bt_confirm)
+	{
+		settings.line_id = selected_line();
+		settings.convoy_id = selected_convoy();
+		settings.timing = selected_timing();
+		settings.flags = selected_flags();
+		if (type_mode())
+		{
+			if (bt_remove_type.pressed)
+			{
+				settings.target = NULL;
+			}
+			else
+			{
+				const int selection = cb_target.get_selection();
+				if (selection == 0)
+				{
+					return true;
+				}
+				settings.target = target_types[selection - 1];
+			}
+			send_fleet_action(player, 0, settings);
+		}
+		else
+		{
+			settings.target = NULL;
+			settings.composition[0] = 0;
+			for (const vehicle_desc_t *desc : replacement_composition)
+			{
+				if (desc == NULL)
+				{
+					continue;
+				}
+				if (settings.composition[0] != 0)
+				{
+					strncat(settings.composition, ";", lengthof(settings.composition) - strlen(settings.composition) - 1);
+				}
+				strncat(settings.composition, desc->get_name(), lengthof(settings.composition) - strlen(settings.composition) - 1);
+			}
+			send_fleet_action(player, 12, settings);
+		}
+		destroy_win(this);
+		return true;
+	}
+	if (component == &replace_tabs)
+	{
+		update_scope_hint();
+		update_replace_preview();
+		update_preview();
+		return true;
+	}
+	if (component == &replace_convoi)
+	{
+		// A click on the replacement strip removes that vehicle, exactly as a
+		// click on the depot window's formation strip does. In type mode the
+		// strip is a computed preview, so the click does nothing.
+		if (!type_mode())
+		{
+			convoy_assembler.image_from_convoi_list(extra.i);
+		}
+		return true;
+	}
+	if (component == &cb_target)
+	{
+		update_replace_preview();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_remove_type)
+	{
+		update_replace_preview();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_when_immediate)
+	{
+		settings.timing = replace_data_t::immediate;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_when_manual)
+	{
+		settings.timing = replace_data_t::manual;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_when_maintenance)
+	{
+		settings.timing = replace_data_t::on_maintenance;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_when_overhaul)
+	{
+		settings.timing = replace_data_t::on_overhaul;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_when_replenish)
+	{
+		settings.timing = replace_data_t::on_replenish;
+		update_timing_buttons();
+		update_preview();
 		return true;
 	}
 	update_preview();
@@ -2804,7 +3928,16 @@ void fleet_management_frame_t::send_action(uint8 action)
 		open_plan(selected_type);
 		return;
 	}
-	create_win(new fleet_action_frame_t(player, action, settings), w_info, magic_none);
+	// The action window is separate from the Fleet Management window. The
+	// Fleet Management window stays open if the player already has it open.
+	if (action == 0)
+	{
+		create_win(scr_coord(0, 0), new fleet_replace_frame_t(player, 0, settings), w_info, magic_none, true);
+	}
+	else
+	{
+		create_win(new fleet_action_frame_t(player, action, settings), w_info, magic_none);
+	}
 }
 
 bool fleet_management_frame_t::action_triggered(gui_action_creator_t *component, value_t)

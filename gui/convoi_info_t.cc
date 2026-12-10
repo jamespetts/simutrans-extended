@@ -249,8 +249,8 @@ void convoi_info_t::init(convoihandle_t cnv)
 		go_home_button.add_listener(this);
 		add_component(&go_home_button);
 
-		replace_button.init(button_t::roundbox | button_t::flexible, "Replace type");
-		replace_button.set_tooltip("Automatically replace this convoy.");
+		replace_button.init(button_t::roundbox | button_t::flexible, "Replace");
+		replace_button.set_tooltip("Replace the vehicles in this Consist.");
 		add_component(&replace_button);
 		replace_button.add_listener(this);
 

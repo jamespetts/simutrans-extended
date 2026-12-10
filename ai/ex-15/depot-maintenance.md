@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08); replacement on replenishment (2026-12-08 working tree); single-window Replace window authoring surface (2026-12-09 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -269,9 +269,9 @@ maintenance or overhaul visit. Other depot visits clear it.
   `vehicle_t::do_drive()`, using the depot that the Consist entered.
   `replace_data_t` describes one complete replacement Consist; the overhaul group
   is the trigger, not the set of vehicles replaced. `on_maintenance` remains a
-  trigger for any maintenance visit. The replacement window exposes
-  `on_maintenance` and `on_overhaul` as timing choices; the "Mark for replacing"
-  button sends the selected timing in `replace_data_t::replacement_time`. The
+  trigger for any maintenance visit. The Replace window (`fleet_replace_frame_t`)
+  exposes `on_maintenance` and `on_overhaul` under **When**; its **Replace** button
+  sends the selected timing in `replace_data_t::replacement_time`. The
   current path does not queue maintenance work for the new Consist on the same
   visit and does not add a separate shunting delay; see the open questions in
   [decisions and plan](depot-consist-formation/decisions-and-plan.md#open-questions).
@@ -565,11 +565,10 @@ The Depots tab adds:
   commit `TOOL_CHANGE_LINE` command `'O'` with the value of
   `simline_t::overhaul_grouping_percentage`.
 
-The replacement window (`gui/replace_frame.cc`) has three timing choices:
-`replace_data_t::manual`, `replace_data_t::on_maintenance` and
-`replace_data_t::on_overhaul`. The "Mark for replacing" button sends the
-selected value through `replace_data_t::sprintf_replace()`. `on_replenish` is
-not offered because it has no trigger code; see
+The Replace window (`fleet_replace_frame_t`) has five timing choices under
+the label **When**: **Immediately**, **Manually**, **On maintenance**,
+**On overhaul** and **On replenishment**. The **Replace** button sends the
+selected timing with the replacement. The replenishment trigger is described in
 [range-stops-replenishment](range-stops-replenishment.md).
 
 The depot vehicle specification (`gui_vehicle_spec_t` in

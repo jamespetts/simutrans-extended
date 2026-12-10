@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); functional-incompleteness status label (2026-12-08 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); functional-incompleteness status label (2026-12-08 working tree); single-window Replace window as the replacement authoring surface (2026-12-09 working tree)
 ---
 # ex-15: depot consist formation
 
@@ -337,8 +337,8 @@ rules and the automatic adjustment are in
 
 ### Replacement
 
-Replacement remains the player-facing `replace_data_t` recipe and its `gui/replace_frame.cc`
-interface. In the current code, `depot_t::convoi_arrived()` decides that the visit replaces the
+Replacement remains the player-facing `replace_data_t` recipe, authored in the Replace window
+(`fleet_replace_frame_t`). In the current code, `depot_t::convoi_arrived()` decides that the visit replaces the
 Consist, discards the maintenance work for the old vehicles and leaves the Consist in `INITIAL`;
 `convoi_t::step()` executes `convoi_t::replace_now()` on the next step, outside
 `vehicle_t::do_drive()`. The new Consist is not maintained on the same visit and no separate

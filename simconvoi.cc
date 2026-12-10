@@ -2041,6 +2041,48 @@ void convoi_t::threaded_step()
 #endif
 }
 
+// A loose vehicle may name the line or convoy that is allowed to collect it.
+// Zero means any recipient. This is the same rule as the stop-side pool.
+static bool replacement_recipient_permits(const vehicle_t *v, const convoi_t *cnv)
+{
+	if (v->is_loose_recipient_any())
+	{
+		return true;
+	}
+	if (v->get_loose_recipient_is_convoy())
+	{
+		return v->get_loose_recipient_id() == cnv->self.get_id();
+	}
+	return cnv->get_line().is_bound() && cnv->get_line().get_id() == v->get_loose_recipient_id();
+}
+
+// Replacement stock is subject to the same availability rules as Depot
+// Assembly: a mothballed vehicle, a vehicle still in works or a vehicle before
+// its Release Time is not available, and the Recipient must permit this
+// convoy. The generic depot_t::find_oldest_newest() is also used to sell
+// vehicles and to test obsolete stock, so it is left unfiltered.
+static vehicle_t* find_replacement_vehicle(depot_t *dep, const vehicle_desc_t *desc, bool old,
+	const vector_tpl<vehicle_t*> &avoid, const convoi_t *cnv, sint64 now)
+{
+	vehicle_t *found = NULL;
+	for (vehicle_t *const veh : dep->get_vehicle_list())
+	{
+		if (veh == NULL || veh->get_desc() != desc || avoid.is_contained(veh)
+			|| !depot_t::vehicle_is_available_for_depot_assembly(veh, now)
+			|| !replacement_recipient_permits(veh, cnv))
+		{
+			continue;
+		}
+		if (found == NULL
+			|| (old ? veh->get_purchase_time() < found->get_purchase_time()
+				: veh->get_purchase_time() > found->get_purchase_time()))
+		{
+			found = veh;
+		}
+	}
+	return found;
+}
+
 bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 {
 	bool autostart = false;
@@ -2080,6 +2122,7 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 			const bool keep_name = strcmp(get_name(), buf);
 			vector_tpl<vehicle_t*> new_vehicles;
 			vehicle_t* veh = NULL;
+			const sint64 now = welt->get_ticks();
 			// Acquire the new one
 			for (auto replacing_vehicle : *replace->get_replacing_vehicles())
 			{
@@ -2098,8 +2141,8 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 				if (veh == NULL && replace->get_allow_using_existing_vehicles())
 				{
 					// Second - check whether there are any of the required vehicles already
-					// in the depot (more or less free).
-					veh = dep->find_oldest_newest(replacing_vehicle, true, &new_vehicles);
+					// in the depot and available under the same rules as Depot Assembly.
+					veh = find_replacement_vehicle(dep, replacing_vehicle, true, new_vehicles, this, now);
 				}
 
 				if (veh == NULL && !replace->get_retain_in_depot())
@@ -2196,8 +2239,12 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 					receiving->get_vehicle_list().append(old_veh);
 				}
 			}
+			// A replacement keeps the direction in which the Consist was
+			// traversing its schedule; reset() clears the flag.
+			const bool old_reverse_schedule = reverse_schedule;
 			vehicle_count = 0;
 			reset();
+			reverse_schedule = old_reverse_schedule;
 
 			//Next, add all the new vehicles to the convoy in order.
 			for (auto new_vehicle : new_vehicles)
@@ -2363,7 +2410,8 @@ void convoi_t::step()
 	// 25000 ms wait_lock, so this check must run before the wait_lock return.
 	if (state == INITIAL && replace != NULL
 		&& (replace->get_replace_at() == replace_data_t::automatic
-			|| replace->get_replace_at() == replace_data_t::immediate))
+			|| replace->get_replace_at() == replace_data_t::immediate
+			|| replace->get_replace_at() == replace_data_t::on_replenish))
 	{
 		const grund_t *const depot_gr = welt->lookup(get_pos());
 		depot_t *const dep = depot_gr != NULL ? depot_gr->get_depot() : NULL;
@@ -2747,6 +2795,19 @@ void convoi_t::step()
 				// apply the ordinary loading and departure rules.
 				complete_replenishment();
 				state = LOADING;
+				if (replace != NULL && replace->get_replace_at() == replace_data_t::on_replenish)
+				{
+					// The replenishment point is the trigger. Give this Consist
+					// its own recipe marked automatic, stop new loading and set
+					// the depot-when-empty flag. The ordinary loading case below
+					// sends the Consist to a depot once it is empty, using the
+					// replacement's Use home depot setting.
+					replace_data_t *const due = replace->clone_for_convoy();
+					due->set_replace_at(replace_data_t::automatic);
+					set_replace(due);
+					set_no_load(true);
+					depot_when_empty = true;
+				}
 			}
 			laden();
 			if (state == REPLENISHING)
@@ -8873,7 +8934,10 @@ uint8 convoi_t::get_catering_level(uint8 type) const
 
 
  /**
- * True if this convoy has the same vehicles as the other
+ * True if this convoy has the same vehicles as the other, in any order.
+ * The comparison counts each vehicle descriptor, so the same types in a
+ * different order, including a reversed order, match. The number of copies
+ * of each descriptor must be equal.
  * @author isidoro
  * @author neroden (fixed)
  */
@@ -8883,37 +8947,33 @@ bool convoi_t::has_same_vehicles(convoihandle_t other) const
 	{
 		return false;
 	}
-	if (get_vehicle_count()!=other->get_vehicle_count())
+	const uint8 count = get_vehicle_count();
+	if (count != other->get_vehicle_count())
 	{
 		return false;
 	}
-	// We must compare both in the 'same direction' and in the 'reverse direction'.
-	// We cannot use the 'reverse' flag to tell the difference.
-	bool forward_compare_good = true;
-	for (int i=0; i<get_vehicle_count(); i++)
+	for (uint8 i = 0; i < count; i++)
 	{
-		if (get_vehicle(i)->get_desc()!=other->get_vehicle(i)->get_desc())
+		const vehicle_desc_t *const desc = get_vehicle(i)->get_desc();
+		uint16 own_count = 0;
+		uint16 other_count = 0;
+		for (uint8 j = 0; j < count; j++)
 		{
-			forward_compare_good = false;
-			break;
+			if (get_vehicle(j)->get_desc() == desc)
+			{
+				own_count++;
+			}
+			if (other->get_vehicle(j)->get_desc() == desc)
+			{
+				other_count++;
+			}
+		}
+		if (own_count != other_count)
+		{
+			return false;
 		}
 	}
-	if (forward_compare_good) {
-		return true;
-	}
-	bool reverse_compare_good = true;
-	for (int i=0, j=get_vehicle_count()-1; i<get_vehicle_count(); i++, j--)
-	{
-		if (get_vehicle(j)->get_desc()!=other->get_vehicle(i)->get_desc())
-		{
-			reverse_compare_good = false;
-			break;
-		}
-	}
-	if (reverse_compare_good) {
-		return true;
-	}
-	return false;
+	return true;
 }
 
 uint16 convoi_t::get_traction_types() const

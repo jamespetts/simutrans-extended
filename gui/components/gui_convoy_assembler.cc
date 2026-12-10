@@ -1437,7 +1437,14 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 	if (depot_frame || replace_frame) {
 		// assemble the UI table basic structure here
 		set_table_layout(1,0);
-		add_table(2,1)->set_alignment(ALIGN_TOP);
+		gui_aligned_container_t *formation_section = add_table(2,1);
+		formation_section->set_alignment(ALIGN_TOP);
+		if (replace_frame != NULL  &&  !replace_frame->show_composition_preview()) {
+			// The host shows the composition in its own image strip with its
+			// own counts and cost, so the arranger's formation strip, counts,
+			// summary and capacity pane would only duplicate it.
+			formation_section->set_visible(false);
+		}
 		{
 			// top left
 			add_table(1,3)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(0,0));
@@ -1694,6 +1701,18 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 		end_table();
 
 		add_component(&scroll_vspec);
+
+		if (replace_frame != NULL) {
+			// A replacement host supplies its own current Consist, cost preview
+			// and warnings, so the arranger starts without its composition
+			// summary and capacity pane. That keeps the vehicle list visible.
+			// The summary is rigid in the depot layout; release that here so
+			// its row does not keep the height while hidden.
+			cont_convoi_spec.set_rigid(false);
+			scrolly_convoi_capacity.set_rigid(false);
+			cont_convoi_spec.set_visible(false);
+			scrolly_convoi_capacity.set_visible(false);
+		}
 
 		const scr_coord     grid    = get_grid(way_type);
 		const scr_coord_val grid_dx = grid.x>>1;
@@ -3597,6 +3616,16 @@ void gui_convoy_assembler_t::set_panel_width()
 }
 
 
+void gui_convoy_assembler_t::fit_spec_viewport(scr_coord_val available_height)
+{
+	// Everything except the specification pane keeps its minimum height, so
+	// the space left for the pane is the available height minus the arranger
+	// minimum without the pane's current share.
+	const scr_coord_val rest = get_min_size().h - scroll_vspec.get_min_size().h;
+	scroll_vspec.fit_height(available_height - rest);
+}
+
+
 void gui_convoy_assembler_t::draw(scr_coord offset)
 {
 	if (depot_frame==NULL && replace_frame==NULL) return;
@@ -3613,8 +3642,14 @@ void gui_convoy_assembler_t::draw(scr_coord offset)
 	const uint8 player_nr = depot_frame ? depot_frame->get_depot()->get_owner_nr() : replace_frame->get_player_nr();
 	// show/hide [CONVOI]
 	lb_makeup.set_visible(!vehicles.get_count() && (world()->get_active_player_nr()==player_nr));
-	cont_convoi_spec.set_visible(vehicles.get_count());
-	scrolly_convoi_capacity.set_visible(vehicles.get_count());
+	// A replacement host shows its own current Consist, cost preview and
+	// warnings, and the vehicle list needs the space. The arranger's
+	// composition summary and capacity pane duplicate that information and
+	// push the vehicle list below the visible area, so only the depot window
+	// shows them.
+	const bool show_composition_summary = depot_frame != NULL && vehicles.get_count() > 0;
+	cont_convoi_spec.set_visible(show_composition_summary);
+	scrolly_convoi_capacity.set_visible(show_composition_summary);
 
 	gui_aligned_container_t::draw(offset);
 }
@@ -3847,6 +3882,15 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 				}
 			}
 		}
+	}
+	else if (host_strip_hover_desc != NULL) {
+		// cursor over a vehicle in the host's own preview strip
+		lb_too_heavy_notice.set_visible(false);
+		veh_type = host_strip_hover_desc;
+		vehicle = host_strip_hover_vehicle;
+		availability = host_strip_hover_availability;
+		selected_livery_index = host_strip_hover_livery;
+		resale_value = 0;
 	}
 	else {
 		lb_too_heavy_notice.set_visible(false);

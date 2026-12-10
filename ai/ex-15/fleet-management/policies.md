@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor and policy row checkboxes (2026-12-07)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor and policy row checkboxes (2026-12-07); replacement stock search through `find_replacement_vehicle()` (2026-12-08 working tree)
 ---
 # Fleet management: policies
 
@@ -71,9 +71,9 @@ takes when a replacement or a Depot Consist Order needs one.
 **Directions:**
 
 - **Stock first** (the default): take the oldest matching loose stock from the depot first, and buy
-  new only when none is available. The existing replacement already searches the depot through
-  `depot_t::find_oldest_newest()` when
-  `replace_data_t::get_allow_using_existing_vehicles()` is true [CODE `simconvoi.cc`].
+  new only when none is available. The existing replacement already searches the depot through the
+  file-local `find_replacement_vehicle()` in `simconvoi.cc`, under the Depot Assembly availability
+  rules, when `replace_data_t::get_allow_using_existing_vehicles()` is true [CODE].
 - **New first**: buy new even when matching stock exists, leaving the stock for another use.
   This sets the replacement's `allow_using_existing_vehicles` to false.
 
