@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree 2026-12-08
+verified: ex-15 working tree 2026-12-10
 ---
 # Equity finance
 
@@ -216,7 +216,14 @@ Term Instrument table and borrowing form. The **Equity financing** tab shows:
   available to issue, market rating, market appetite, annual policy dividend,
   dividend paid this month, required yield, weighted required yield, retained
   earnings and reserve floor amount.
-- The four rating inputs with their weights.
+- Market rating, market appetite and the four inputs of the market rating are
+  drawn as outlined horizontal bars. The value as a whole-number percentage of
+  the maximum, rounded to the nearest per cent, appears to the right of each
+  bar; the market appetite bar has a maximum of 200, so a value of 100 shows 50
+  per cent.
+- The weight of each input in the market rating appears in parentheses,
+  followed by the word weighting, to the right of that input's percentage; for
+  example, `(40% weighting)`.
 - Growth policy, Balanced policy and Income policy preset buttons plus editable
   payout target, reserve floor and shortfall rule fields.
 - A graph of dividends paid and capital issued, with a toggle for each curve.

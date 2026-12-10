@@ -68,6 +68,34 @@ public:
 
 
 /**
+ * A horizontal score bar with a percentage label to its right.
+ *
+ * The fill and the label show the value as a whole-number percentage of the
+ * maximum, rounded to the nearest per cent. The fill is green at 75 per cent
+ * or more, yellow at 50 or more, orange at 25 or more and red below.
+ */
+class financing_score_bar_t : public gui_component_t
+{
+	sint32 value = 0;
+	sint32 maximum = 100;
+	scr_coord_val bar_width = D_BUTTON_WIDTH;
+
+public:
+	void set_value(sint32 value_, sint32 maximum_ = 100)
+	{
+		value = value_;
+		maximum = maximum_;
+	}
+
+	void draw(scr_coord offset) OVERRIDE;
+
+	scr_size get_min_size() const OVERRIDE;
+
+	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
+};
+
+
+/**
  * Financing window: debt financing and equity financing for one player's
  * company, each in its own tab.
  */
@@ -136,8 +164,8 @@ class loan_frame_t : public gui_frame_t, private action_listener_t
 	gui_table_cell_buf_t equity_rows[MAX_EQUITY_ROWS][EQUITY_DATA_COLUMNS];
 	button_t bt_buyback[MAX_EQUITY_ROWS];
 
-	gui_label_buf_t lb_market_rating;
-	gui_label_buf_t lb_market_appetite;
+	financing_score_bar_t market_rating_bar;
+	financing_score_bar_t market_appetite_bar;
 	gui_label_buf_t lb_share_capital;
 	gui_label_buf_t lb_founders_stake;
 	gui_label_buf_t lb_equity_facility;
@@ -148,7 +176,7 @@ class loan_frame_t : public gui_frame_t, private action_listener_t
 	gui_label_buf_t lb_annual_dividend;
 	gui_label_buf_t lb_retained_earnings;
 	gui_label_buf_t lb_reserve_floor_amount;
-	gui_label_buf_t rating_values[4];
+	financing_score_bar_t rating_bars[4];
 	gui_label_buf_t rating_weights[4];
 
 	button_t policy_buttons[3];

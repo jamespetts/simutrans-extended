@@ -99,6 +99,37 @@ static void set_money(gui_label_buf_t &label, sint64 simucents)
 }
 
 
+scr_size financing_score_bar_t::get_min_size() const
+{
+	return scr_size(bar_width + 4 + proportional_string_width("100%"), D_LABEL_HEIGHT);
+}
+
+
+void financing_score_bar_t::draw(scr_coord offset)
+{
+	offset += pos;
+
+	const scr_coord_val bar_height = max(4, LINEASCENT / 2 + 2);
+	const scr_coord_val bar_top = offset.y + max(0, (size.h - bar_height) / 2);
+	const sint32 bounded = maximum > 0 ? min(max(value, 0), maximum) : 0;
+	const sint32 percent = maximum > 0 ? (sint32)(((sint64)bounded * 100 + maximum / 2) / maximum) : 0;
+	const PIXVAL fill_color = percent >= 75 ? COL_SAFETY
+		: percent >= 50 ? COL_CAUTION
+		: percent >= 25 ? color_idx_to_rgb(COL_ORANGE)
+		: COL_DANGER;
+
+	// The track, the fill and then the outline, so that the outline covers
+	// the edge pixels of both.
+	display_fillbox_wh_clip_rgb(offset.x + 1, bar_top + 1, bar_width - 2, bar_height - 2, SYSCOL_EMPTY, true);
+	display_fillbox_wh_clip_rgb(offset.x + 1, bar_top + 1, (bar_width - 2) * percent / 100, bar_height - 2, fill_color, true);
+	display_ddd_box_clip_rgb(offset.x, bar_top, bar_width, bar_height, SYSCOL_TEXT, SYSCOL_SHADOW);
+
+	char text[8];
+	sprintf(text, "%d%%", percent);
+	display_proportional_clip_rgb(offset.x + bar_width + 4, offset.y, text, ALIGN_LEFT, SYSCOL_TEXT, true);
+}
+
+
 sint32 loan_frame_t::get_inflation_adjusted_default(karte_t *world, sint32 base_amount)
 {
 	// The number input is in SimuCredits. Round the indexed default to a whole
@@ -272,11 +303,9 @@ loan_frame_t::loan_frame_t(player_t *player) :
 	equity_page.add_table(4, 4);
 	{
 		equity_page.new_component<gui_label_t>("Market rating")->set_tooltip(translator::translate("A score from 0 to 100. New capital is available at 50 or above; 100 means that the company earns its cost of capital, pays its expected dividend and keeps its assets in order."));
-		equity_page.add_component(&lb_market_rating);
-		lb_market_rating.set_tooltip(translator::translate("The weighted score of return on capital, dividend record, asset condition and peer comparison."));
-		equity_page.new_component<gui_label_t>("Market appetite")->set_tooltip(translator::translate("A shared score from 0 to 200 with 100 neutral. It rises when transport companies earn good returns and pay dividends, and falls after failures and heavy equity issues."));
-		equity_page.add_component(&lb_market_appetite);
-		lb_market_appetite.set_tooltip(translator::translate("The market's willingness to fund transport companies. It stays neutral while too few companies operate."));
+		equity_page.add_component(&market_rating_bar);
+		equity_page.new_component<gui_label_t>("Market appetite")->set_tooltip(translator::translate("A shared score from 0 to 200, shown as a percentage of its maximum: a score of 100 is 50% and is neutral; a score of 200 is 100% and is the strongest appetite. It rises when transport companies earn good returns and pay dividends, and falls after failures and heavy equity issues."));
+		equity_page.add_component(&market_appetite_bar);
 
 		equity_page.new_component<gui_label_t>("Share capital")->set_tooltip(translator::translate("The capital contributed by outside shareholders. It has no repayment schedule and receives the dividend set by the policy."));
 		equity_page.add_component(&lb_share_capital);
@@ -308,8 +337,7 @@ loan_frame_t::loan_frame_t(player_t *player) :
 		for (uint8 i = 0; i < 4; i++)
 		{
 			equity_page.new_component<gui_label_t>(rating_text[i])->set_tooltip(rating_tooltip[i]);
-			equity_page.add_component(&rating_values[i]);
-			rating_values[i].set_tooltip(rating_tooltip[i]);
+			equity_page.add_component(&rating_bars[i]);
 			equity_page.add_component(&rating_weights[i]);
 			rating_weights[i].set_tooltip(translator::translate("The weight of this input in the market rating, in per cent."));
 		}
@@ -682,10 +710,8 @@ void loan_frame_t::update_equity_data()
 	finance_t *finance = get_finance();
 	const settings_t &settings = welt->get_settings();
 
-	lb_market_rating.buf().printf("%u / 100", finance->get_market_rating());
-	lb_market_rating.update();
-	lb_market_appetite.buf().printf("%u / 200", welt->get_market_appetite());
-	lb_market_appetite.update();
+	market_rating_bar.set_value(finance->get_market_rating(), 100);
+	market_appetite_bar.set_value(welt->get_market_appetite(), 200);
 
 	set_money(lb_share_capital, finance->get_outside_equity());
 	set_money(lb_founders_stake, finance->get_founders_stake());
@@ -716,9 +742,8 @@ void loan_frame_t::update_equity_data()
 	};
 	for (uint8 i = 0; i < 4; i++)
 	{
-		rating_values[i].buf().printf("%u / 100", values[i]);
-		rating_values[i].update();
-		rating_weights[i].buf().printf("(%u%%)", settings.get_equity_rating_weight(i));
+		rating_bars[i].set_value(values[i], 100);
+		rating_weights[i].buf().printf(translator::translate("(%u%% weighting)"), (unsigned)settings.get_equity_rating_weight(i));
 		rating_weights[i].update();
 	}
 
