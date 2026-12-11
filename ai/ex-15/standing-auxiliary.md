@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree
+verified: engine ex-15 @ 94fc3d2235 plus working tree (2026-12-11)
 ---
 # Standing auxiliary fuel
 

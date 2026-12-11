@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree
+verified: ex-15 @ 94fc3d2235 plus working tree (2026-12-11)
 ---
 # Fuel charge corrections and open questions
 
@@ -26,11 +26,11 @@ The auxiliary is not part of it; `aux_fuel_per_hour` is charged separately per u
 
 ### 1.2 Aircraft climb converts the cruise speed from km/h
 
-`air_vehicle_t::hop`, on the transition from `departing` to `flying`, converts
-`get_mode_topspeed(mode_index)` with `float32e8_t((uint32)get_mode_topspeed(mode_index)) * kmh2ms`
-before squaring it for the kinetic part of `climb_height`. For the A320 the cruise speed is
-230.0 m/s and the kinetic climb height is 2,697 m. For the 747-400 it gives the corresponding
-cruise-speed term.
+`air_vehicle_t::get_climb_fuel_charge`, called from `air_vehicle_t::hop` on the transition from
+`departing` to `flying`, converts `get_mode_topspeed(mode_index)` with
+`float32e8_t((uint32)get_mode_topspeed(mode_index)) * kmh2ms` before squaring it for the kinetic part
+of `climb_height`. For the A320 the cruise speed is 230.0 m/s and the kinetic climb height is
+2,697 m. For the 747-400 it gives the corresponding cruise-speed term.
 
 ### 1.3 The distance share is not capped
 

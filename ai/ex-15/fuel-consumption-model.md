@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05); whole-consist estimate functional-incompleteness label (2026-12-08 working tree)
+verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05); whole-consist estimate functional-incompleteness label (2026-12-08 working tree); air climb/ground booking @ ex-15 94fc3d2235 plus working tree (2026-12-11)
 ---
 # Fuel consumption model
 
@@ -228,10 +228,17 @@ Q_climb = fuel_per_km_ref * (m / m_ref) * 0.65 * lift_to_drag
   where `lift_to_drag` is 17 for `turbine` and 14 for every other engine, `cruise_altitude_m` is `vehicle_desc_t::get_cruise_altitude()` and `v_cruise` is the mode's design speed in metres per second. The 0.65 factor is a named model parameter for descent recovery and low-altitude inefficiency. A pak with no altitude key falls back to `altitude_level * TILE_HEIGHT_STEP`. A `fuel_model_lighter_than_air` vehicle takes no wing-lift climb charge.
 - **Ground**: one charge at departure, `Q_ground = fuel_per_km_ref * (m / m_ref) * ground_fuel_km_tenths / 10`, when the pak declares `ground_fuel_km`.
 
-The climb and ground charges require a non-zero reference burn from `get_reference_fuel_per_km` and a
-non-zero reference mass. An air pak that states only `fuel_per_km` charges both; it does not need the
-old `fuel_per_kwh` marker. Descent needs no separate term: its work is negative and the regenerative
-share, where the mode declares one, is the only credit.
+The charges are booked when the mode has a specific fuel consumption, tested by
+`!desc->get_specific_fuel_consumption(mode_index).is_zero()` in the `departing` case of
+`air_vehicle_t::hop`. The formula also requires a non-zero `get_reference_fuel_per_km(mode_index)`
+and a non-zero `get_fuel_ref_weight_kg()`, both checked inside the block. A reference-form air pak
+derives the specific consumption from `fuel_per_km` and the reference force, so it books the
+climb charge, and the ground charge where the pak declares `ground_fuel_km`, without a
+`fuel_per_kwh` value. An air mode that states only `fuel_per_kwh` has no reference
+burn for these formulas, so the inner check skips them. The visual level is independent:
+`air_vehicle_t::calc_altitude_level` reads the altitude field directly, as
+[cruise-altitude](cruise-altitude.md) describes. Descent needs no separate term: its work is negative
+and the regenerative share, where the mode declares one, is the only credit.
 
 ## 12. Pak keys and defaults
 

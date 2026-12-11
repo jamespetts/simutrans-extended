@@ -1,19 +1,19 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree one-force engine, fuel mass and revision 34 (2026-12-04)
+verified: ex-15 @ 94fc3d2235 plus working tree, revision 34 (2026-12-11)
 ---
 # Aircraft fuel mass
 
 **Covers**: the fuel mass that every vehicle with a consumable fuel carries, computed from the leg it
 is about to fly, the engine's own burn model and a reserve set in `simuconf.tab`. The mass is part of
 the aircraft's movement mass and of the mass by which the fuel charge scales, so the two cannot
-diverge. The engine part is implemented in `vehicle_t::fuel_mass_kg[]`,
-`vehicle_t::refuel_for_leg`, `settings_t` and `config/fuel.tab`; the analysis below was written
-before the implementation. What remains is pakset data: a `fuel_density` for each volume fuel, the
-reference sectors of section 6 and the recomputed `fuel_ref_weight` and `fuel_per_km` rows. The
-charge the mass feeds is described in [fuel-consumption-model](fuel-consumption-model.md); the
-consist drag that uses the same mass is in [consist-drag](consist-drag.md); the climb term's altitude
-is in [cruise-altitude](cruise-altitude.md).
+diverge. The engine implements `vehicle_t::fuel_mass_kg[]`, `vehicle_t::refuel_for_leg`,
+`settings_t` and `config/fuel.tab`. The pakset supplies `fuel_density` for diesel, petrol and turbine
+fuel in `config/fuel.tab`; the reference sectors and the recomputed rows are recorded in the pakset's
+`New/ai/fuel/` files. The charge the mass feeds is described in
+[fuel-consumption-model](fuel-consumption-model.md); the consist drag that uses the same mass is in
+[consist-drag](consist-drag.md); the climb term's altitude is in
+[cruise-altitude](cruise-altitude.md).
 
 The implemented leg load is simpler than the average-mass solve of section 3: it is the reference
 burn for the leg distance plus the two reserves, capped at the tank. Section 3 records the solve that

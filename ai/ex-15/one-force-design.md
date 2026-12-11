@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08)
+verified: ex-15 @ 94fc3d2235 plus working tree (2026-12-11)
 ---
 # One-force physics design
 

@@ -1315,7 +1315,10 @@ void air_vehicle_t::hop(grund_t* gr)
 					? (uint32)desc->get_cruise_altitude()
 					: (uint32)(altitude_level * TILE_HEIGHT_STEP);
 				const uint8 mode_index = cnv != NULL ? desc->get_mode_index(cnv->get_traction_mode()) : 0xFF;
-				if (mode_index != 0xFF && desc->get_fuel_per_kwh(mode_index) != 0)
+				// The charge applies when the mode has a specific consumption. A
+				// reference-form mode derives it from fuel_per_km; the stored
+				// fuel_per_kwh is one of the two measured forms, not a requirement.
+				if (mode_index != 0xFF && !desc->get_specific_fuel_consumption(mode_index).is_zero())
 				{
 					const uint32 reference = desc->get_reference_fuel_per_km(mode_index);
 					if (reference != 0 && desc->get_fuel_ref_weight_kg() != 0)
