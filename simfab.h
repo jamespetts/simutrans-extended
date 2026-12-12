@@ -963,6 +963,21 @@ public:
 
 	void new_month();
 
+	/**
+	 * Returns true when the building of `new_type` can replace this factory's
+	 * current building at the same origin: a layout of the new building must
+	 * have the current footprint, and every new tile that is not already part
+	 * of this factory must be free.
+	 */
+	bool upgrade_building_site_ok(const factory_desc_t* new_type);
+
+	/**
+	 * Replaces the factory's building parts with parts of the current `desc`.
+	 * The factory itself, its links, fields and the figures that belong to the
+	 * factory rather than to the building type are preserved.
+	 */
+	void rebuild_building_for_upgrade();
+
 	char const* get_name() const;
 	void set_name( const char *name );
 

@@ -3136,6 +3136,198 @@ out_of_loop:
 	return c;
 }
 
+/**
+ * Returns the layout of `new_desc` whose footprint equals the footprint of
+ * `old_desc` at `old_layout`, or 255 when no layout has that footprint.
+ */
+static uint8 find_upgrade_layout(const building_desc_t* old_desc, uint8 old_layout, const building_desc_t* new_desc)
+{
+	const koord old_size = old_desc->get_size(old_layout);
+	const uint8 direct_layout = old_layout % new_desc->get_all_layouts();
+	if(new_desc->get_size(direct_layout) == old_size)
+	{
+		return direct_layout;
+	}
+	for(uint8 layout = 0; layout < new_desc->get_all_layouts(); layout ++)
+	{
+		if(new_desc->get_size(layout) == old_size)
+		{
+			return layout;
+		}
+	}
+	return 255;
+}
+
+
+bool fabrik_t::upgrade_building_site_ok(const factory_desc_t* new_type)
+{
+	const gebaeude_t* const old_building = get_building();
+	if(old_building == NULL)
+	{
+		return false;
+	}
+	const building_tile_desc_t* const old_tile = old_building->get_tile();
+	const building_desc_t* const new_desc = new_type->get_building();
+	const uint8 new_layout = find_upgrade_layout(old_tile->get_desc(), old_tile->get_layout(), new_desc);
+	if(new_layout == 255)
+	{
+		// The new building cannot occupy the current footprint at this rotation.
+		return false;
+	}
+
+	const koord size = new_desc->get_size(new_layout);
+	bool any_image = false;
+	for(sint16 x = 0; x < size.x; x ++)
+	{
+		for(sint16 y = 0; y < size.y; y ++)
+		{
+			const building_tile_desc_t* const new_tile = new_desc->get_tile(new_layout, x, y);
+			if(new_tile == NULL || !new_tile->has_image())
+			{
+				continue;
+			}
+			any_image = true;
+			const koord pos_2d = pos_origin.get_2d() + koord(x, y);
+			grund_t* const gr = welt->lookup_kartenboden(pos_2d);
+			if(gr == NULL)
+			{
+				return false;
+			}
+			const gebaeude_t* const existing = gr->find<gebaeude_t>();
+			if(existing != NULL && existing->get_fabrik() == this)
+			{
+				// This tile already belongs to the factory.
+				continue;
+			}
+			if(gr->hat_wege() || gr->get_pos().z != pos_origin.z || gr->get_grund_hang() != slope_t::flat)
+			{
+				return false;
+			}
+			if(!welt->square_is_free(pos_2d, 1, 1, NULL, new_desc->get_allowed_climate_bits(), new_desc->get_allowed_region_bits()))
+			{
+				return false;
+			}
+		}
+	}
+	return any_image;
+}
+
+
+void fabrik_t::rebuild_building_for_upgrade()
+{
+	const gebaeude_t* const old_building = get_building();
+	if(old_building == NULL)
+	{
+		return;
+	}
+	const building_tile_desc_t* const old_tile = old_building->get_tile();
+	const building_desc_t* const old_desc = old_tile->get_desc();
+	const building_desc_t* const new_desc = desc->get_building();
+	const uint8 new_layout = find_upgrade_layout(old_desc, old_tile->get_layout(), new_desc);
+	if(new_layout == 255)
+	{
+		dbg->warning("fabrik_t::rebuild_building_for_upgrade()", "No layout of %s matches the footprint of %s at %s", new_desc->get_name(), old_desc->get_name(), pos_origin.get_str());
+		return;
+	}
+
+	// These figures belong to the factory rather than to its building type.
+	// Keep them on the new first part, as fabrik_t::build() does on loading.
+	const sint64 available_jobs_by_time = old_building->get_available_jobs_by_time();
+	const uint16 passengers_succeeded_visiting = old_building->get_passengers_succeeded_visiting();
+	const uint16 passengers_visiting_last_year = old_building->get_passenger_success_percent_last_year_visiting();
+	const uint16 passengers_succeeded_commuting = old_building->get_passengers_succeeded_commuting();
+	const uint16 passengers_commuting_last_year = old_building->get_passenger_success_percent_last_year_commuting();
+	const bool loaded_passenger_and_mail_figres = old_building->get_loaded_passenger_and_mail_figres();
+	const uint16 mail_generated = old_building->get_mail_generated();
+	const uint16 mail_delivery_succeeded = old_building->get_mail_delivery_succeeded();
+	const uint16 mail_delivery_succeeded_last_year = old_building->get_mail_delivery_succeeded_last_year();
+	const uint16 mail_delivery_success_percent_last_year = old_building->get_mail_delivery_success_percent_last_year();
+
+	// The factory info window holds pointers to this building's parts.
+	const bool info_open = win_get_magic((ptrdiff_t)this) != NULL;
+	if(info_open)
+	{
+		destroy_win((ptrdiff_t)this);
+	}
+
+	mark_connected_roads(true);
+
+	// Delete the old parts directly. gebaeude_t::~gebaeude_t() removes the
+	// maintenance and staff bookings; gebaeude_t::cleanup() would also book a
+	// demolition payment, which an in-place upgrade must not do.
+	const koord old_size = old_desc->get_size(old_tile->get_layout());
+	for(sint16 x = 0; x < old_size.x; x ++)
+	{
+		for(sint16 y = 0; y < old_size.y; y ++)
+		{
+			grund_t* const gr = welt->lookup_kartenboden(pos_origin.get_2d() + koord(x, y));
+			if(gr == NULL)
+			{
+				continue;
+			}
+			gebaeude_t* const gb = gr->find<gebaeude_t>();
+			if(gb != NULL && gb->get_fabrik() == this)
+			{
+				delete gb;
+			}
+		}
+	}
+	building = NULL;
+
+	rotate = new_layout;
+	building = hausbauer_t::build(owner, pos_origin, new_layout, new_desc, this);
+	if(building == NULL)
+	{
+		dbg->warning("fabrik_t::rebuild_building_for_upgrade()", "Could not rebuild %s at %s", new_desc->get_name(), pos_origin.get_str());
+		return;
+	}
+
+	// hausbauer_t::build() starts every part with construction graphics. The
+	// factory already exists, so show the finished building immediately and
+	// rebuild each part's cache of the building's planquadrats.
+	const koord new_size = new_desc->get_size(new_layout);
+	for(sint16 x = 0; x < new_size.x; x ++)
+	{
+		for(sint16 y = 0; y < new_size.y; y ++)
+		{
+			grund_t* const gr = welt->lookup_kartenboden(pos_origin.get_2d() + koord(x, y));
+			if(gr == NULL)
+			{
+				continue;
+			}
+			gebaeude_t* const gb = gr->find<gebaeude_t>();
+			if(gb != NULL && gb->get_fabrik() == this)
+			{
+				gb->set_tile(gb->get_tile(), false);
+				gb->set_building_tiles();
+			}
+		}
+	}
+
+	building->set_available_jobs_by_time(available_jobs_by_time);
+	building->add_passengers_succeeded_visiting(passengers_succeeded_visiting);
+	building->add_passengers_succeeded_commuting(passengers_succeeded_commuting);
+	building->set_passengers_visiting_last_year(passengers_visiting_last_year);
+	building->set_passengers_commuting_last_year(passengers_commuting_last_year);
+	building->set_loaded_passenger_and_mail_figres(loaded_passenger_and_mail_figres);
+	building->add_mail_generated(mail_generated);
+	building->add_mail_delivery_succeeded(mail_delivery_succeeded);
+	building->set_mail_delivery_succeeded_last_year(mail_delivery_succeeded_last_year);
+	building->set_mail_delivery_success_percent_last_year(mail_delivery_success_percent_last_year);
+
+	pos = building->get_pos();
+	pos_origin.z = pos.z;
+
+	mark_connected_roads(false);
+	recalc_nearby_halts();
+
+	if(info_open)
+	{
+		show_info();
+	}
+}
+
+
 void fabrik_t::new_month()
 {
 	// update statistics for input and output goods
@@ -3273,6 +3465,10 @@ void fabrik_t::new_month()
 				// Thus, non-suitable upgrades are allowed to be specified
 				// in the .dat files for future compatibility.
 
+				// The factory building is rebuilt in place from the new type's
+				// building. Any tile that the new building adds must therefore be
+				// free; this is a construction-site test, not a comparison of the
+				// two buildings' tile images.
 				const factory_desc_t* new_fab = desc->get_upgrades(i);
 				// An upgrade whose contribution is no greater than the current
 				// type's contribution does not increase consumer density, so
@@ -3288,7 +3484,8 @@ void fabrik_t::new_month()
 				   new_fab->get_building()->get_size() == desc->get_building()->get_size() &&
 				   new_fab->get_building()->get_intro_year_month() <= timeline_month &&
 				   new_fab->get_building()->get_retire_year_month() >= timeline_month &&
-					(new_contribution <= old_contribution || adjusted_density < (max_density + new_contribution) || !desc->is_consumer_only()))
+					(new_contribution <= old_contribution || adjusted_density < (max_density + new_contribution) || !desc->is_consumer_only()) &&
+					upgrade_building_site_ok(new_fab))
 				{
 					upgrade_list.append_unique(new_fab);
 				}
@@ -3332,7 +3529,6 @@ void fabrik_t::new_month()
 					const char* old_name = get_name();
 					desc = new_type;
 					const char* new_name = get_name();
-					get_building()->calc_image();
 					// Base production is randomised, so is an instance value. Must re-set from the type.
 					prodbase = desc->get_productivity() + simrand(desc->get_range(), "void fabrik_t::new_month()");
 					// Re-add the fields
@@ -3512,12 +3708,27 @@ void fabrik_t::new_month()
 							output[i]=new_array[i];
 						}
 
+						// The sector depends on the rebuilt input/output arrays; the
+						// new building parts take their visitor demand from it.
+						set_sector();
+						rebuild_building_for_upgrade();
 						recalc_storage_capacities();
 						adjust_production_for_fields();
 						// Re-calculate electricity consumption, mail and passenger demand, etc.
 						update_scaled_electric_demand();
 						update_scaled_pax_demand();
 						update_scaled_mail_demand();
+						// Add the new first part after its adjusted passenger, mail
+						// and job figures have been calculated. The old first part
+						// has already been removed from the world list by its
+						// destructor.
+						if(gebaeude_t* const gb = get_building())
+						{
+							if(!gb->get_is_in_world_list())
+							{
+								add_to_world_list();
+							}
+						}
 						update_prodfactor_pax();
 						update_prodfactor_mail();
 						welt->increase_actual_industry_density(welt->industry_density_contribution(new_type));
@@ -4154,6 +4365,27 @@ void fabrik_t::finish_rd()
 	if (city != NULL)
 	{
 		city->add_city_factory(this);
+	}
+
+	// The building parts were rebuilt by fabrik_t::build() from the factory
+	// descriptor, so their cache of the building's planquadrats has not been
+	// filled by gebaeude_t::finish_rd().
+	const koord size = desc->get_building()->get_size(rotate);
+	for(sint16 x = 0; x < size.x; x ++)
+	{
+		for(sint16 y = 0; y < size.y; y ++)
+		{
+			grund_t* const gr = welt->lookup_kartenboden(pos_origin.get_2d() + koord(x, y));
+			if(gr == NULL)
+			{
+				continue;
+			}
+			gebaeude_t* const gb = gr->find<gebaeude_t>();
+			if(gb != NULL && gb->get_fabrik() == this)
+			{
+				gb->set_building_tiles();
+			}
+		}
 	}
 
 	mark_connected_roads(false);
