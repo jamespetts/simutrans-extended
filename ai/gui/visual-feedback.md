@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b439dd6f9e plus working-tree UI automation hooks including the cursor-free SIMUTRANS_UI_SHOT_MOVE and Replace window capture notes (2026-12-12 working tree)
+verified: ex-15 @ 3a6bf6293c plus working-tree UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12 working tree)
 ---
 # Visual feedback for GUI work
 
@@ -64,16 +64,24 @@ All variables are read in the simmain.cc main loop (`while (!env_t::quit_simutra
   Coordinates are window-relative from the window's top-left INCLUDING the title bar, so
   read them off the previous screenshot PNG (the crop is anchored at `win_get_pos(top)` and
   PNG pixels equal click coordinates). Re-derive them from each fresh PNG; estimates from
-  older screenshots drift. The top window is pinned (see `pin_y` above) before the clicks;
+  older screenshots drift. Image viewers and vision models render a PNG scaled, so positions
+  eyeballed from a rendered image can be off by tens of pixels; measure exact coordinates by
+  cropping the PNG region at known offsets (e.g. with System.Drawing) and magnifying the crop.
+  The top window is pinned (see `pin_y` above) before the clicks;
   after the clicks, `news_img` and `news_window` boxes raised by gameplay while the clicks
   were pumped are dismissed and the new top window is pinned again before the redraw.
   Injected events bypass `fill_event` in simevent.cc, so they are delivered exactly as queued
   and never combine into double-click or triple-click meta events.
   A component that acts on the press (`IS_LEFTCLICK`), such as `gui_image_list_t`, can miss
-  the first injected click when a text input holds the keyboard focus:
+  the first injected click when another component holds the keyboard focus:
   `gui_container_t::infowin_event` routes every event to the focused component first, and
-  the text input consumes that press to clear its focus. Send a click on an inert area
+  that component can consume the press to clear its focus. This applies to a text input and
+  equally to a selected list row: the first click on an outside button after a list-row
+  selection can be consumed. Send a click on an inert area
   first, then the click under test, or send the click under test twice.
+  To verify that a click reached its target rather than guessing from an unchanged
+  screenshot, pair the run with a TEST-marked `printf` in the target's handler, or use an odd
+  number of clicks on a toggling control so the end state differs.
 - `SIMUTRANS_UI_SHOT_MOVE="x,y"` — optional. Window-relative point (same convention as
   `SIMUTRANS_UI_SHOT_CLICKS`, title bar included) where the mouse is placed without clicking,
   for capturing hover-driven UI such as the Replace window's preview-strip specifications.
@@ -117,6 +125,20 @@ buffer and the snapshot rect agree.
   and settings write to `simutrans\settings-extended.xml`. Delete `simscr*.png` before each
   run for deterministic numbering, and ensure the `screenshot\` directory exists beforehand
   (otherwise the write fails silently).
+- The capture never needs the game window visible or focused, and must not steal the
+  player's keyboard focus while the player is using the computer. `display_snapshot()`
+  copies pixels from the in-memory back buffer (`textur` in display/simgraph16.cc), so an
+  occluded or background window captures correctly, and the injected clicks are game-internal
+  queued events that never touch OS input. The interference risk is the game window
+  activating itself, at startup and again later, for example when loading finishes; while
+  it holds focus, the player's keystrokes reach the game (observed as a stray Keyboard Help
+  window). Guard against it in the launching script for the whole run, not once: record
+  `GetForegroundWindow()` before `Start-Process`; then poll until the process exits, and
+  whenever it has a `MainWindowHandle`, call
+  `SetWindowPos(hwnd, HWND_BOTTOM, 0,0,0,0, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)`
+  to sink the game window without activating it, and call `SetForegroundWindow(previous)`
+  whenever `GetForegroundWindow()` returns the game window, to restore the window the
+  player was using. A short sleep (about 100 ms) between polls keeps the guard cheap.
 - Example (PowerShell, repo root; all env vars in the SAME call as the launch — they do
   not persist between separate shell/tool calls):
 

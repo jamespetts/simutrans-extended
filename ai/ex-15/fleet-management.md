@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Fleet Management state including the single-window, two-tab Replace window with disposal choices and coupled sets, the four-tab window with sortable tables and the split right pane, and per-type policy scope at save revision 40 (2026-12-11 working tree)
+verified: ex-15 @ 3a6bf6293c plus working-tree Fleet Management summary (2026-12-12 working tree): immediate List all for sale and Mothball stored actions, action-specific dialogues for the remaining actions and the shared policy line picker
 ---
 # ex-15: fleet management
 
@@ -22,12 +22,16 @@ compulsory coupled set is highlighted and replaced as one group. The scope choic
 consist, All lines, Specific line and Specific consist, the line and consist choices using
 separate chooser dialogues. The window has five timing choices, Retain/Put up for sale/Scrap
 disposal options, second-hand purchases, the home depot option with its name and position, and
-Clear and Reinstate current consist for the composition. The other actions use a generic
-confirmation dialogue. The Consist plan table holds ordered steps with one action per Consist and checks
+Clear and Reinstate current consist for the composition. List all for sale and Mothball stored
+act immediately on loose vehicles (vehicles in a depot that belong to no Consist), with the
+affected count in their button tooltips; the
+other actions open an action-specific dialogue that states what changes, what is affected and
+what it costs. The Consist plan table holds ordered steps with one action per Consist and checks
 the depot flow between steps. The lower half of the Fleet tab's right pane toggles two policies with
 a checkbox control in their row, opens `fleet_policy_frame_t` for the two policies with further
-settings, and opens `fleet_policy_lines_frame_t` to choose whether each policy applies to every line
-or to selected lines. The policy log is a separate `fleet_policy_log_frame_t` window. The editor's
+settings, and opens the shared line picker (`fleet_picker_frame_t`) to choose whether each policy
+applies to every line or to selected lines. The policy log is a separate
+`fleet_policy_log_frame_t` window. The editor's
 Preview now... control gives advice or places a draft plan into the table. `replace_frame_t` consumes a
 saved record and destroys itself. Plans are one-shot and are not saved, so this part of the
 feature is functionally incomplete; the replacement window is
@@ -168,8 +172,8 @@ The action gives each affected Consist its own recipe with `replace_data_t::clon
 that one Consist's visit does not advance the recipe for another [CODE `dataobj/replace_data.h`].
 The graphical Replace window defaults to `replace_data_t::immediate` for every entry point,
 including the Consist, line and Fleet tab presets [CODE `open_fleet_substitution()`;
-`fleet_management_frame_t::send_action()`]. The generic confirmation dialogue for other fleet
-actions keeps `replace_data_t::on_maintenance` as its default.
+`fleet_management_frame_t::send_action()`]. The action dialogue for the fleet
+actions that open one keeps `replace_data_t::on_maintenance` as its default.
 
 ### Depot stock
 

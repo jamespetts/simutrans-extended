@@ -56,6 +56,10 @@ class fleet_row_t : public gui_aligned_container_t, public gui_scrolled_list_t::
 	scr_coord_val type_width = 0;
 	const scr_coord_val *custom_widths = NULL;
 	uint8 custom_count = 0;
+	// Width that each cell's full text needs, image included. Unlike the
+	// labels' minimum size, this stays the natural text width even when the
+	// column has a smaller fixed width, so the picker can detect clipping.
+	scr_coord_val natural_widths[max_columns] = {};
 
 public:
 	fleet_row_t(uint8 columns);
@@ -72,6 +76,14 @@ public:
 			cell_tooltips[column].append(text);
 			labels[column].set_tooltip(cell_tooltips[column].get_str());
 		}
+	}
+
+	// Width that this cell's full text needs, image included, regardless of
+	// the column's fixed width. The picker compares it with the column width
+	// to decide whether the column must grow.
+	scr_coord_val get_natural_cell_width(uint8 column) const
+	{
+		return column < column_count ? natural_widths[column] : 0;
 	}
 
 	// The Fleet tab uses one shared width per column so that its rows line up
@@ -139,7 +151,9 @@ private:
 	// Persistent highlight used by the policy line-scope dialogue, where
 	// several rows are selected at once.
 	bool checked = false;
-	// Greyed out and not selectable, used by a picker's empty placeholder row.
+	// Greyed out and not selectable. Used by a picker's empty placeholder row
+	// and by candidate rows that the picker's filter criterion rejects while
+	// Show all is off.
 	bool disabled = false;
 };
 
@@ -177,11 +191,12 @@ enum fleet_picker_purpose_t
 
 
 /**
- * A predicate that decides which lines a picker lists while its Show all
- * control is off. Each caller supplies its own criterion: the Replace window
- * accepts the lines that its replacement affects, the action window accepts
- * the lines whose Consists contain the action's vehicle type, and the policy
- * line scope accepts the lines that contain the policy's vehicle type.
+ * A predicate that decides which lines a picker treats as applicable while
+ * its Show all control is off. Rejected lines stay listed but are greyed out
+ * and cannot be chosen. Each caller supplies its own criterion: the Replace
+ * window accepts the lines that its replacement affects, the action window
+ * accepts the lines whose Consists contain the action's vehicle type, and the
+ * policy line scope accepts the lines that contain the policy's vehicle type.
  */
 class fleet_line_filter_t
 {
@@ -254,7 +269,7 @@ public:
 
 	// Show the Show all control when the model has a filter criterion.
 	virtual bool has_filter() const { return false; }
-	virtual const char *get_filter_tooltip() const { return "Tick to list every candidate. Clear to list only the applicable candidates."; }
+	virtual const char *get_filter_tooltip() const { return "Tick to make every candidate selectable. Clear to allow only the applicable candidates; the others stay listed but are greyed out."; }
 	// Show the waytype tab strip above the list.
 	virtual bool has_waytype_tabs() const { return false; }
 	// False when the host window that receives the choice has closed.
@@ -262,13 +277,37 @@ public:
 
 	// Collect and sort the candidates for the current Show all state and
 	// active waytype (invalid_wt when the picker has no waytype tabs).
+	// A model with a filter criterion keeps every candidate listed while
+	// Show all is off and greys the rejected rows out instead of hiding
+	// them; the waytype tabs, where present, still restrict the list.
 	virtual void collect_candidates(bool show_all, waytype_t active_waytype) = 0;
 	virtual void sort_candidates(uint8 column, bool reverse) = 0;
 	// Fill one row per candidate and set each row's selected flag for the
 	// current choice. The picker supplies the shared column widths.
 	virtual void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) = 0;
+	// Append one identity value per listed row, in the same order as
+	// fill_rows(). The picker keeps the chosen rows' identities across a
+	// list rebuild and restores the selection from them, so choices that
+	// the player has not yet confirmed survive Show all, waytype-tab and
+	// sort changes. Special rows use small constants (0, or 0 and 1);
+	// candidate keys must not collide with those constants.
+	virtual void append_row_keys(vector_tpl<uint64> &keys) const = 0;
 	// Report the selected row indices in the order that the list displays.
 	virtual void report(const vector_tpl<sint32> &selection) = 0;
+};
+
+
+/**
+ * The fleet picker's candidate list. gui_scrolled_list_t inherits a maximum
+ * size equal to its row content: fixed-height rows give the list no spare
+ * height, so the table layout cannot enlarge it. Reporting an unlimited
+ * maximum lets the list take all the height the window has above its fixed
+ * controls, and take more when the window is resized.
+ */
+class fleet_picker_list_t : public gui_scrolled_list_t
+{
+public:
+	scr_size get_max_size() const OVERRIDE { return scr_size::inf; }
 };
 
 
@@ -288,7 +327,7 @@ class fleet_picker_frame_t : public gui_frame_t, protected action_listener_t
 	fleet_picker_model_t *model;
 	gui_aligned_container_t list_page;
 	gui_waytype_tab_panel_t waytype_tabs;
-	gui_scrolled_list_t list;
+	fleet_picker_list_t list;
 	gui_aligned_container_t header;
 	button_t bt_show_all, bt_choose, bt_cancel;
 	table_sort_button_t sort_headers[6];
@@ -300,9 +339,19 @@ class fleet_picker_frame_t : public gui_frame_t, protected action_listener_t
 	bool filter_available = false;
 	bool multi_select = false;
 	bool use_waytype_tabs = false;
+	// Window size produced by the last refit_size(). While the window still
+	// has this size, the player has not resized it and a list rebuild refits
+	// it to the content; once the player resizes it, the chosen size is kept.
+	scr_coord_val fitted_width = 0;
+	scr_coord_val fitted_height = 0;
+	// False until the first draw. create_win() enlarges a window without a
+	// stored size to the default window size after the constructor's fit, so
+	// the first draw fits again from the content and records that baseline.
+	bool shown = false;
 
 	void update_sort_headers();
 	void refresh_list();
+	void refit_size();
 
 public:
 	fleet_picker_frame_t(fleet_picker_model_t *model, bool multi_select);
@@ -1011,9 +1060,21 @@ private:
 	gui_scrollpane_t type_detail_scroll, policy_scroll;
 	gui_label_buf_t lb_fleet_summary, lb_type_policies;
 	button_t action_buttons[max_actions];
+	// Tooltip text for the two actions that run without a dialogue, List all
+	// for sale and Mothball stored. The text carries the number of affected
+	// vehicles, is rebuilt on every fleet refresh, and must outlive the
+	// set_tooltip() call because the button stores only the pointer.
+	cbuffer_t depot_action_tooltips[2];
 
 	// Column sorting. Each table has one selected column and a direction.
 	table_sort_button_t fleet_sort_headers[6];
+	// The Vehicles table's header row is a member container, rebuilt in place
+	// by fill_type_detail(). Clicking one of item_sort_headers triggers that
+	// rebuild while the click event is still being dispatched through the
+	// header row, so the row must not be a table owned by type_detail: an
+	// owned table would be deleted by type_detail.remove_all() mid-dispatch
+	// and gui_container_t::infowin_event would continue on freed memory.
+	gui_aligned_container_t item_header;
 	table_sort_button_t item_sort_headers[6];
 	// Width of the Fleet tab's Type column. It follows the widest side-view
 	// image among the visible Fleet Types and is raised to the width that the

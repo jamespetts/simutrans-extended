@@ -140,10 +140,21 @@ static const char *fleet_maintenance_label()
 	return text;
 }
 
+// The "..." suffix marks a button that opens a dialogue. List all for sale
+// and Mothball stored act only on loose depot vehicles and offer no options,
+// so they run immediately and their labels carry no suffix.
 static const char *fleet_action_names[fleet_management_frame_t::max_actions] = {
-	"Replace type...", "Cascade...", "Withdraw all...", "Scrap all...", "List all for sale...",
-	"Retire all...", "Release to pool...", "Mothball stored...", "Overhaul due...", "Send to depot...",
+	"Replace type...", "Cascade...", "Withdraw all...", "Scrap all...", "List all for sale",
+	"Retire all...", "Release to pool...", "Mothball stored", "Overhaul due...", "Send to depot...",
 	"Upgrade where possible..."
+};
+
+// The same names without the "..." suffix, for dialogue text: the suffix is
+// a button convention and does not belong inside a sentence.
+static const char *fleet_action_summary_names[fleet_management_frame_t::max_actions] = {
+	"Replace type", "Cascade", "Withdraw all", "Scrap all", "List all for sale",
+	"Retire all", "Release to pool", "Mothball stored", "Overhaul due", "Send to depot",
+	"Upgrade where possible"
 };
 
 // One tooltip for each action button, in the same order.
@@ -311,6 +322,7 @@ void fleet_row_t::set_cell(uint8 column, const char *value, PIXVAL color)
 	}
 	labels[column].buf().append(value);
 	labels[column].update();
+	natural_widths[column] = proportional_string_width(value) + 2 * FLEET_CELL_PADDING;
 	// A row with a row-wide tooltip (the icon-only Fleet type rows) must not
 	// also register per-cell tooltips: a second owner restarts the tooltip
 	// display delay every frame.
@@ -359,6 +371,8 @@ void fleet_row_t::add_image_label_cell(uint8 column, const char *name, image_id 
 	// An icon-only cell falls back to the name when there is no image to
 	// show, so that a type without a pakset image does not leave a blank row.
 	const bool draw_name = show_text  ||  !show_image;
+	natural_widths[column] = image_width + 2 * FLEET_CELL_PADDING
+		+ (draw_name ? proportional_string_width(name) : 0);
 	labels[column].init(SYSCOL_TEXT);
 	if (draw_name)
 	{
@@ -630,7 +644,6 @@ fleet_picker_frame_t::fleet_picker_frame_t(fleet_picker_model_t *model, bool mul
 	list.set_maximize(true);
 	list.set_checkered(true);
 	list.set_skin_type(gui_scrolled_list_t::listskin);
-	list.set_min_height(300);
 	if (multi_select)
 	{
 		list.enable_multiple_selection();
@@ -661,11 +674,10 @@ fleet_picker_frame_t::fleet_picker_frame_t(fleet_picker_model_t *model, bool mul
 	buttons->add_component(&bt_cancel);
 	end_table();
 
+	// The window opens at the size its candidates need, clamped to the
+	// screen; refresh_list() performs that fit.
+	set_resizemode(diagonal_resize);
 	refresh_list();
-	reset_min_windowsize();
-	set_windowsize(scr_size(
-		min(max(get_min_windowsize().w, model->get_minimum_width()), display_get_width() - 40),
-		min(max(get_min_windowsize().h, (scr_coord_val)430), display_get_height() - 100)));
 }
 
 fleet_picker_frame_t::~fleet_picker_frame_t()
@@ -684,6 +696,34 @@ void fleet_picker_frame_t::update_sort_headers()
 
 void fleet_picker_frame_t::refresh_list()
 {
+	// Preserve the player's unsaved choices across the rebuild: capture the
+	// identity of every selected row and of the focus row before clearing
+	// the list, and restore them from the identities after the rebuild. The
+	// model's own selection marks only the host's saved choice, which would
+	// otherwise overwrite edits made in this picker.
+	const bool rebuilt = list.get_count() > 0;
+	vector_tpl<uint64> old_keys;
+	model->append_row_keys(old_keys);
+	vector_tpl<uint64> selected_keys;
+	uint64 focus_key = 0;
+	bool had_focus = false;
+	const sint32 focused = list.get_selection();
+	for (sint32 i = 0; i < list.get_count()  &&  i < (sint32)old_keys.get_count(); i++)
+	{
+		const gui_scrolled_list_t::scrollitem_t *const item = list.get_element(i);
+		if (item != NULL  &&  item->selected)
+		{
+			selected_keys.append(old_keys[i]);
+		}
+		if (i == focused)
+		{
+			focus_key = old_keys[i];
+			had_focus = true;
+		}
+	}
+	const sint32 scroll_x = list.get_scroll_x();
+	const sint32 scroll_y = list.get_scroll_y();
+
 	list.clear_elements();
 	const waytype_t active_waytype = use_waytype_tabs
 		? waytype_tabs.get_active_tab_waytype() : invalid_wt;
@@ -692,41 +732,148 @@ void fleet_picker_frame_t::refresh_list()
 	model->fill_rows(list, column_widths);
 	list.sort(0);
 
-	// The model marks the current choices. Capture them before
-	// set_selection() clears the flags, then restore them after the focus row
-	// is set.
-	vector_tpl<sint32> preselected;
-	for (sint32 i = 0; i < (sint32)list.get_count(); i++)
+	// Grow any column whose widest cell text does not fit, then fill again
+	// with the new widths so the rows and the sort headers keep the same
+	// column geometry. The measured widths cover every listed row; columns
+	// only grow, so ticking Show all can widen them further but never
+	// narrows them again.
+	bool widened = false;
+	for (sint32 i = 0; i < list.get_count(); i++)
 	{
-		const gui_scrolled_list_t::scrollitem_t *const item = list.get_element(i);
-		if (item != NULL  &&  item->selected)
+		const fleet_row_t *const row = dynamic_cast<const fleet_row_t *>(list.get_element(i));
+		if (row == NULL)
 		{
-			preselected.append(i);
+			continue;
+		}
+		for (uint8 c = 0; c < column_count; c++)
+		{
+			if (row->get_natural_cell_width(c) > column_widths[c])
+			{
+				column_widths[c] = row->get_natural_cell_width(c);
+				widened = true;
+			}
 		}
 	}
-	if (!preselected.empty())
+	if (widened)
 	{
-		list.set_selection(preselected[0]);
-	}
-	else if (list.get_count() > 0)
-	{
-		list.set_selection(0);
-	}
-	for (const sint32 index : preselected)
-	{
-		gui_scrolled_list_t::scrollitem_t *const item = list.get_element(index);
-		if (item != NULL)
+		for (uint8 c = 0; c < column_count; c++)
 		{
-			item->selected = true;
+			sort_headers[c].set_width(column_widths[c]);
+		}
+		list.clear_elements();
+		model->fill_rows(list, column_widths);
+		list.sort(0);
+	}
+
+	if (rebuilt)
+	{
+		// Restore the captured selection. set_selection() moves the focus
+		// without scrolling; the scroll offset is restored after the refit.
+		vector_tpl<uint64> new_keys;
+		model->append_row_keys(new_keys);
+		sint32 new_focus = -1;
+		for (sint32 i = 0; i < (sint32)new_keys.get_count(); i++)
+		{
+			if (had_focus  &&  new_keys[i] == focus_key)
+			{
+				new_focus = i;
+				break;
+			}
+		}
+		list.set_selection(new_focus);
+		for (sint32 i = 0; i < list.get_count()  &&  i < (sint32)new_keys.get_count(); i++)
+		{
+			gui_scrolled_list_t::scrollitem_t *const item = list.get_element(i);
+			if (item != NULL)
+			{
+				item->selected = selected_keys.is_contained(new_keys[i]);
+			}
+		}
+	}
+	else
+	{
+		// First fill: the model marked the host's current choice. Capture the
+		// marked rows before set_selection() clears the flags, then restore
+		// them after the focus row is set.
+		vector_tpl<sint32> preselected;
+		for (sint32 i = 0; i < list.get_count(); i++)
+		{
+			const gui_scrolled_list_t::scrollitem_t *const item = list.get_element(i);
+			if (item != NULL  &&  item->selected)
+			{
+				preselected.append(i);
+			}
+		}
+		if (!preselected.empty())
+		{
+			list.set_selection(preselected[0]);
+		}
+		else if (list.get_count() > 0)
+		{
+			list.set_selection(0);
+		}
+		for (const sint32 index : preselected)
+		{
+			gui_scrolled_list_t::scrollitem_t *const item = list.get_element(index);
+			if (item != NULL)
+			{
+				item->selected = true;
+			}
 		}
 	}
 
 	update_sort_headers();
+	refit_size();
+	list.set_scroll_position(scroll_x, scroll_y);
 	bt_choose.enable(multi_select ? !list.get_selections().empty() : list.get_selection() >= 0);
+}
+
+void fleet_picker_frame_t::refit_size()
+{
+	reset_min_windowsize();
+	const scr_size min_size = get_min_windowsize();
+
+	// gui_scrollpane_t::get_min_size() caps the list's minimum height, so the
+	// full content height comes from the rows themselves. The chrome is
+	// everything except the list: title bar, tab strip, Show all, header,
+	// buttons and margins.
+	scr_coord_val content_height = 2 * D_V_SPACE;
+	for (sint32 i = 0; i < list.get_count(); i++)
+	{
+		content_height += list.get_element(i)->get_min_size().h;
+	}
+	const scr_coord_val chrome = max((scr_coord_val)0, min_size.h - list.get_min_size().h);
+
+	scr_size size = get_windowsize();
+	if (fitted_height == 0  ||  size.h == fitted_height)
+	{
+		size.h = min(max(min_size.h, chrome + content_height), display_get_height() - 100);
+	}
+	if (fitted_width == 0  ||  size.w == fitted_width)
+	{
+		size.w = min(max(min_size.w, model->get_minimum_width()), display_get_width() - 40);
+	}
+	size.clip_lefttop(min_size);
+	set_windowsize(size);
+	fitted_width = get_windowsize().w;
+	fitted_height = get_windowsize().h;
 }
 
 void fleet_picker_frame_t::draw(scr_coord pos, scr_size size)
 {
+	if (!shown)
+	{
+		shown = true;
+		// create_win() enlarges every window without a stored size to at
+		// least D_DEFAULT_WIDTH x D_DEFAULT_HEIGHT, after the constructor's
+		// fit. Fit again from the content so a short list does not stay in
+		// an over-tall window, and record the size actually reached as the
+		// baseline that later rebuilds may refit.
+		fitted_width = 0;
+		fitted_height = 0;
+		refit_size();
+		size = get_windowsize();
+	}
 	bt_choose.enable(multi_select ? !list.get_selections().empty() : list.get_selection() >= 0);
 	gui_frame_t::draw(pos, size);
 }
@@ -1010,6 +1157,19 @@ class fleet_type_picker_model_t : public fleet_picker_model_t
 		}
 	}
 
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		// The empty-choice row uses 0; descriptor addresses are never 0.
+		if (allow_empty)
+		{
+			keys.append(0);
+		}
+		for (const vehicle_desc_t *const desc : types)
+		{
+			keys.append((uint64)(size_t)desc);
+		}
+	}
+
 public:
 	fleet_type_picker_model_t(fleet_picker_host_t *host, sint32 purpose, const char *title,
 		bool target, bool all_waytypes, waytype_t waytype, bool current_only,
@@ -1063,6 +1223,15 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 	vector_tpl<linehandle_t> all_lines;
 	vector_tpl<linehandle_t> lines;
 
+	// Whether the host's filter criterion accepts the line. Every line is
+	// accepted while no criterion is active. While Show all is clear only
+	// accepted lines are listed; while it is ticked the rejected lines are
+	// listed too, greyed out and not selectable.
+	bool line_is_applicable(linehandle_t line) const
+	{
+		return filter == NULL  ||  !filter->is_active()  ||  filter->accepts(line);
+	}
+
 	void count_line(linehandle_t line, uint32 &consists, uint32 &vehicles) const
 	{
 		consists = 0;
@@ -1084,7 +1253,6 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 		lines.clear();
 		host->get_picker_player()->simlinemgmt.get_lines(simline_t::line, &all_lines, 0,
 			include_lines_without_consists);
-		const bool filter_active = filter != NULL  &&  filter->is_active()  &&  !show_all;
 		for (const linehandle_t line : all_lines)
 		{
 			if (!line.is_bound())
@@ -1101,7 +1269,7 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 					continue;
 				}
 			}
-			if (filter_active  &&  !filter->accepts(line))
+			if (!show_all  &&  !line_is_applicable(line))
 			{
 				continue;
 			}
@@ -1159,8 +1327,9 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 				row->selected = all || current.empty();
 			}
 		}
-		for (const linehandle_t line : lines)
+		for (uint32 i = 0; i < lines.get_count(); i++)
 		{
+			const linehandle_t line = lines[i];
 			list.new_component<fleet_row_t>(3);
 			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
 			if (row == NULL)
@@ -1174,6 +1343,7 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 			row->set_cell(1, (sint64)consists);
 			row->set_cell(2, (sint64)vehicles);
 			row->selected = current.is_contained(line);
+			row->set_disabled(!line_is_applicable(line));
 		}
 		if (list.get_count() == 0)
 		{
@@ -1204,13 +1374,28 @@ class fleet_line_picker_model_t : public fleet_picker_model_t
 		{
 			for (const sint32 index : selection)
 			{
-				if (index >= (sint32)first  &&  index - (sint32)first < (sint32)lines.get_count())
+				if (index >= (sint32)first  &&  index - (sint32)first < (sint32)lines.get_count()
+					&&  line_is_applicable(lines[index - first]))
 				{
 					chosen.append(lines[index - first]);
 				}
 			}
 		}
 		host->picker_lines_chosen(chosen, all, purpose);
+	}
+
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		// The All lines row uses 0; line ids are offset by 1 so that line
+		// id 0 cannot collide with it.
+		if (allow_all_lines)
+		{
+			keys.append(0);
+		}
+		for (const linehandle_t line : lines)
+		{
+			keys.append(1 + (uint64)line.get_id());
+		}
 	}
 
 public:
@@ -1253,7 +1438,7 @@ public:
 	bool has_filter() const OVERRIDE { return filter != NULL; }
 	const char *get_filter_tooltip() const OVERRIDE
 	{
-		return "Tick to list every line. Clear to list only the lines that apply to this choice.";
+		return "Tick to list every line. The lines that do not apply to this choice are shown in grey and cannot be chosen. Clear to list only the lines that apply.";
 	}
 	bool has_waytype_tabs() const OVERRIDE { return show_waytype_tabs; }
 	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
@@ -1272,6 +1457,15 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 	vector_tpl<convoihandle_t> all_convoys;
 	vector_tpl<convoihandle_t> convoys;
 
+	// Whether the host's filter criterion accepts the Consist. Every Consist
+	// is accepted while no criterion is active. While Show all is clear only
+	// accepted Consists are listed; while it is ticked the rejected Consists
+	// are listed too, greyed out and not selectable.
+	bool consist_is_applicable(convoihandle_t cnv) const
+	{
+		return filter == NULL  ||  !filter->is_active()  ||  filter->accepts(cnv);
+	}
+
 	void collect_candidates(bool show_all, waytype_t) OVERRIDE
 	{
 		all_convoys.clear();
@@ -1283,13 +1477,13 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 				all_convoys.append(cnv);
 			}
 		}
-		const bool filter_active = filter != NULL  &&  filter->is_active()  &&  !show_all;
 		for (const convoihandle_t cnv : all_convoys)
 		{
-			if (!filter_active  ||  filter->accepts(cnv))
+			if (!show_all  &&  !consist_is_applicable(cnv))
 			{
-				convoys.append(cnv);
+				continue;
 			}
+			convoys.append(cnv);
 		}
 	}
 
@@ -1330,8 +1524,9 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
 	{
 		const convoihandle_t current = host->picker_current_consist(purpose);
-		for (const convoihandle_t cnv : convoys)
+		for (uint32 i = 0; i < convoys.get_count(); i++)
 		{
+			const convoihandle_t cnv = convoys[i];
 			list.new_component<fleet_row_t>(4);
 			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
 			if (row == NULL)
@@ -1347,6 +1542,7 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 			fleet_picker_consist_depot_text(cnv, depot, sizeof(depot));
 			row->set_cell(3, depot);
 			row->selected = cnv == current;
+			row->set_disabled(!consist_is_applicable(cnv));
 		}
 		if (list.get_count() == 0)
 		{
@@ -1362,11 +1558,20 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 
 	void report(const vector_tpl<sint32> &selection) OVERRIDE
 	{
-		if (selection.empty()  ||  (uint32)selection[0] >= convoys.get_count())
+		if (selection.empty()  ||  (uint32)selection[0] >= convoys.get_count()
+			||  !consist_is_applicable(convoys[selection[0]]))
 		{
 			return;
 		}
 		host->picker_consist_chosen(convoys[selection[0]], purpose);
+	}
+
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		for (const convoihandle_t cnv : convoys)
+		{
+			keys.append(1 + (uint64)cnv.get_id());
+		}
 	}
 
 public:
@@ -1394,7 +1599,7 @@ public:
 	bool has_filter() const OVERRIDE { return filter != NULL; }
 	const char *get_filter_tooltip() const OVERRIDE
 	{
-		return "Tick to list every consist. Clear to list only the Consists that apply to this choice.";
+		return "Tick to list every consist. The consists that do not apply to this choice are shown in grey and cannot be chosen. Clear to list only the consists that apply.";
 	}
 	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
 };
@@ -1508,6 +1713,19 @@ class fleet_depot_picker_model_t : public fleet_picker_model_t
 		if (index < depots.get_count())
 		{
 			host->picker_depot_chosen(depots[index], purpose);
+		}
+	}
+
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		// The No depot row uses 0; depot addresses are never 0.
+		if (allow_none)
+		{
+			keys.append(0);
+		}
+		for (depot_t *const depot : depots)
+		{
+			keys.append((uint64)(size_t)depot);
 		}
 	}
 
@@ -2406,7 +2624,7 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 
 	add_component(&lb_summary);
 	lb_summary.buf().printf(translator::translate("%s on %s."),
-		translator::translate(fleet_action_names[action < fleet_management_frame_t::max_actions ? action : 0]),
+		translator::translate(fleet_action_summary_names[action < fleet_management_frame_t::max_actions ? action : 0]),
 		settings.source != NULL ? translator::translate(settings.source->get_name()) : translator::translate("the whole Fleet"));
 	lb_summary.update();
 
@@ -5531,6 +5749,42 @@ void fleet_management_frame_t::fill_type_detail()
 		action_buttons[i].enable(true);
 	}
 
+	// List all for sale and Mothball stored run without a dialogue (see
+	// send_action), so their tooltips carry the number of loose depot
+	// vehicles they would change. Both actions iterate the loose vehicle
+	// lists of the player's depots, as tool_fleet_action_t does.
+	uint32 loose_vehicles = 0;
+	uint32 not_mothballed = 0;
+	for (depot_t *const depot : depot_t::get_depot_list())
+	{
+		if (depot->get_owner_nr() != player->get_player_nr())
+		{
+			continue;
+		}
+		for (vehicle_t *const v : depot->get_vehicle_list())
+		{
+			if (v->get_desc() == selected_type)
+			{
+				loose_vehicles++;
+				if (!v->get_is_mothballed())
+				{
+					not_mothballed++;
+				}
+			}
+		}
+	}
+	// Each key is translated once, here, before the count is formatted in.
+	// button_t::set_tooltip() looks its argument up again, but the formatted
+	// sentence matches no translation key and passes through unchanged.
+	depot_action_tooltips[0].clear();
+	depot_action_tooltips[0].printf(translator::translate("List loose vehicles of the type on the second-hand market. Another company must buy them. Currently %u loose vehicles of this type."),
+		loose_vehicles);
+	action_buttons[4].set_tooltip(depot_action_tooltips[0].get_str());
+	depot_action_tooltips[1].clear();
+	depot_action_tooltips[1].printf(translator::translate("Mothball every loose vehicle of the type. Currently %u loose vehicles of this type are not mothballed."),
+		not_mothballed);
+	action_buttons[7].set_tooltip(depot_action_tooltips[1].get_str());
+
 	// Sort the Vehicles table by the selected column. The type list is small,
 	// so insertion sort keeps the code local. Sorting before the specification
 	// is rebuilt makes the specification's condition rows use the first row
@@ -5586,9 +5840,15 @@ void fleet_management_frame_t::fill_type_detail()
 	type_detail.new_component<gui_divider_t>();
 	// The individual vehicles of the type.
 	type_detail.new_component<gui_label_t>(translator::translate("Vehicles"), SYSCOL_TEXT_TITLE);
-	gui_aligned_container_t *item_head = type_detail.add_table(6, 1);
-	item_head->set_spacing(scr_size(0, 0));
-	item_head->set_shrink_to_min(true);
+	// The header row is the member container item_header, cleared and
+	// refilled here rather than created as an owned table: this function
+	// also runs from a click on one of the sort headers, and deleting the
+	// container that holds the clicked button during event dispatch would
+	// crash gui_container_t::infowin_event after it returns.
+	item_header.remove_all();
+	item_header.set_table_layout(6, 1);
+	item_header.set_spacing(scr_size(0, 0));
+	item_header.set_shrink_to_min(true);
 	static const char *const item_titles[6] = { "Where", "Fleet status", "Age", "Odometer", "Since o/haul", "Job" };
 	static const char *const item_tooltips[6] = {
 		"The Consist this vehicle is in, or Stored if it is loose in a depot. Click to sort.",
@@ -5604,9 +5864,9 @@ void fleet_management_frame_t::fill_type_detail()
 		item_sort_headers[i].set_tooltip(item_tooltips[i]);
 		item_sort_headers[i].pressed = i == item_sort_column;
 		item_sort_headers[i].set_reverse(!item_sort_reverse);
-		item_head->add_component(&item_sort_headers[i]);
+		item_header.add_component(&item_sort_headers[i]);
 	}
-	type_detail.end_table();
+	type_detail.add_component(&item_header);
 	if (data->vehicles.empty())
 	{
 		type_detail.new_component<gui_label_t>(translator::translate("No vehicles of this type."));
@@ -6552,6 +6812,15 @@ void fleet_management_frame_t::send_action(uint8 action)
 	if (action == 1)
 	{
 		open_plan(selected_type);
+		return;
+	}
+	// List all for sale and Mothball stored act only on loose depot vehicles,
+	// which belong to no line, and offer no other option. They run at once
+	// instead of opening a confirmation dialogue; their button tooltips
+	// report how many vehicles they would change.
+	if (action == 4  ||  action == 7)
+	{
+		send_fleet_action(player, action, settings);
 		return;
 	}
 	// The action window is separate from the Fleet Management window. The

@@ -572,6 +572,12 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					right_table->set_shrink_to_min(true);
 
+					// Same frame and inner margin as the technical-data and
+					// price columns, so all three columns are boxed alike.
+					right_table->set_table_frame(true, true);
+
+					right_table->set_margin(scr_size(compact_width ? 1 : 2, 1), scr_size(compact_width ? 1 : 2, 1));
+
 					{
 
 						gui_table_cell_buf_t *td = NULL;

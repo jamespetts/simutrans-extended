@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree per-type policy records, line scope, policy log window, the Automatic checkbox with the Current setting column, and the mutually exclusive editor button groups and replacement-type selector (2026-12-12 working tree)
+verified: ex-15 @ 3a6bf6293c plus working-tree policy line scope in the content-fitted picker, Show all revealing filter-rejected lines in grey (2026-12-12 working tree)
 ---
 # Fleet management: policies
 
@@ -68,8 +68,11 @@ The **Applies to** button in a policy row opens `fleet_picker_frame_t` with the 
 the player's lines for the active waytype, and highlights every line that the policy currently
 covers. Ctrl+click toggles one line, Shift+click selects a range, and a plain click selects one
 line. The **All lines** row is the universal scope; selecting it deselects the individual lines.
-While **Show all** is off, the picker lists only the lines whose Consists contain the policy's
-vehicle type. **Save** sends the whole policy record through `TOOL_FLEET_ACTION`, so the line
+While **Show all** is clear, the picker lists only the lines whose Consists contain the policy's
+vehicle type; ticking **Show all** adds the other lines of the active waytype to the list,
+greyed out and not selectable. The picker's sizing and selection preservation are in
+[fleet management: interface](interface.md#picker-window-behaviour). **Save** sends the whole
+policy record through `TOOL_FLEET_ACTION`, so the line
 scope changes on every peer.
 
 ## 1. Least-busy depot maintenance (approved)
