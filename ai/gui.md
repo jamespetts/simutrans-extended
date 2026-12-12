@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b439dd6f9e plus working-tree GUI state including the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, and mandatory visual verification of UI design (2026-12-12 working tree)
+verified: ex-15 @ b439dd6f9e plus working-tree GUI state including the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, the shared `fleet_selector_t`, the single `fleet_picker_frame_t` with `fleet_picker_model_t` models for every object class, its filter and multi-select parameters, and mandatory visual verification of UI design (2026-12-12 working tree)
 ---
 # GUI
 
@@ -90,8 +90,8 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   `fleet_action_frame_t`, the Consist plan table is
   `fleet_plan_frame_t`, and the policy editor for the two policies with further settings is
   `fleet_policy_frame_t`. The other two policies are toggled by a checkbox in their row of the
-  Fleet tab's lower policy pane; `fleet_policy_lines_frame_t` edits a policy's line scope and
-  `fleet_policy_log_frame_t` shows the saved log. `fleet_plan_frame_t` is resizable in both
+  Fleet tab's lower policy pane; a policy's line scope opens `fleet_picker_frame_t` with the
+  line model in multi-select mode, and `fleet_policy_log_frame_t` shows the saved log. `fleet_plan_frame_t` is resizable in both
   directions and stacks its parts in one column; its two scrolling lists are held in
   `fleet_plan_lists_t`, which accepts any height so that the lists take the spare height and the
   controls below them keep their natural height. `fleet_action_frame_t` hosts
@@ -136,6 +136,29 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   mode's power, speed and range, fuel rate, auxiliary fuel cost, regenerative
   braking, fuel cost and fuel duty. Auxiliary fuel and regenerative braking are
   defined in [fuel UI exposure](ex-15/fuel-ui-exposure.md).
+- Fleet Management's object choices use `fleet_selector_t` and `fleet_picker_frame_t`
+  (gui/fleet_management_frame.*). `fleet_selector_t` is one selected object in a form: for a
+  vehicle type or a Consist it shows the type's side-view image or the Consist's front-vehicle
+  image; for a line it shows the line's colour plate from `gui_line_lettercode_t`; for a depot it
+  shows the `gui_depotbox_t` glyph. The name follows the glyph or image, then a
+  `button_t::roundbox` labelled **Choose vehicle type...**, **Choose consist...**, **Choose
+  line...** or **Choose depot...**. `fleet_picker_frame_t` is the one picker window for every
+  object class. A `fleet_picker_model_t` supplies the object-specific parts: the title, column
+  headers and widths, the candidate rows, the current selection, the optional filter criterion
+  and the report back to the host. There are four models in `gui/fleet_management_frame.cc`:
+  vehicle type, Consist, line and depot. The frame itself owns the fixed header whose columns are
+  sort buttons, the `gui_scrolled_list_t` of `fleet_row_t` rows, the optional waytype tab strip,
+  the optional **Show all** control, `Choose` and `Cancel`, and the liveness record that prevents
+  a picker from calling a host window the player has closed. Multi-select is a constructor
+  parameter: the same frame enables `gui_scrolled_list_t::enable_multiple_selection()` for a
+  multiple-line choice and leaves it off for a single-object choice. A filter is a
+  `fleet_line_filter_t` or `fleet_consist_filter_t` passed to the model, so the Replace window,
+  the action window and the policy line scope use the same filter and **Show all** mechanism
+  with different acceptance criteria. The Replace window's scope pickers, `fleet_action_frame_t`'s
+  line and depot pickers, `fleet_plan_frame_t`'s step pickers, `fleet_policy_frame_t`'s
+  replacement-type picker and the policy line-scope picker all use this one class and its models.
+  Mutually exclusive choices in these windows are `button_t::roundbox_state` buttons;
+  `button_t::square_automatic` checkboxes are used only for independent options.
 - The window manager is gui/simwin.*: `create_win`/`destroy_win`/`top_win`/`modal_dialogue`;
   `magic_numbers` identify singleton and per-player windows; `wintype` flags are `w_info`,
   `w_do_not_delete`, `w_no_overlap`, `w_time_delete`; `win_get_magic` finds an open window by

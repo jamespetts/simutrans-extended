@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree per-type policy records, line scope, policy log window and the Automatic checkbox with the Current setting column (2026-12-12 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree per-type policy records, line scope, policy log window, the Automatic checkbox with the Current setting column, and the mutually exclusive editor button groups and replacement-type selector (2026-12-12 working tree)
 ---
 # Fleet management: policies
 
@@ -63,13 +63,14 @@ therefore a default for types that have no record, not a rule that keeps applyin
 its own record. `player_t::step_fleet_policies()` skips a global record for any type that has a
 per-type record, so turning a per-type policy off really turns it off for that type.
 
-The **Applies to** button in a policy row opens `fleet_policy_lines_frame_t`. The dialogue has the
-usual waytype tab strip, lists the player's lines for the active waytype, and highlights every line
-that the policy currently covers. A click on a line toggles it. The **Apply to all lines** checkbox
-switches between the universal scope and the selected-line scope; clicking a line while the checkbox
-is ticked changes to the selected-line scope with every line selected except the clicked one.
-**Save** sends the whole policy record through `TOOL_FLEET_ACTION`, so the line scope changes on
-every peer.
+The **Applies to** button in a policy row opens `fleet_picker_frame_t` with the line
+`fleet_picker_model_t` in multi-select mode. The dialogue has the usual waytype tab strip, lists
+the player's lines for the active waytype, and highlights every line that the policy currently
+covers. Ctrl+click toggles one line, Shift+click selects a range, and a plain click selects one
+line. The **All lines** row is the universal scope; selecting it deselects the individual lines.
+While **Show all** is off, the picker lists only the lines whose Consists contain the policy's
+vehicle type. **Save** sends the whole policy record through `TOOL_FLEET_ACTION`, so the line
+scope changes on every peer.
 
 ## 1. Least-busy depot maintenance (approved)
 
@@ -244,19 +245,24 @@ restates the rule with the current values, a **Save** button that sends `TOOL_FL
   is `retirement_type_months_enabled` and `retirement_type_months`; the service group is
   `service_maintenance`, `service_overhaul` and `service_any`; the condition group is
   `condition_availability`, `availability_threshold`, `condition_mileage`, `mileage_threshold` and
-  `condition_any`. The action combo stores `action_replace` or `action_retire` in
-  `retirement_action`; the editor presents `action_retire` as **Send the Consist to a depot and stop
-  it loading** because `player_t::step_fleet_policies` holds the Consist at a depot for every
-  disposal action. The mode combo stores `mode_off`, `mode_advise`, `mode_draft` or
+  `condition_any`. The two action buttons (**Replace vehicles** and **Send to a depot**) store
+  `action_replace` or `action_retire` in `retirement_action`; `action_retire` is presented as
+  **Send to a depot** because
+  `player_t::step_fleet_policies` holds the Consist at a depot for every
+  disposal action. The mode buttons store `mode_off`, `mode_advise`, `mode_draft` or
   `mode_automatic`; **Advise** and **Draft** act only when **Preview now...** is pressed. **Automatic**
   requires the confirmation checkbox before the editor saves.
 - **Overhaul, upgrade or replace** stores `overhaul_option` and, for the two options that need one,
-  the replacement type. **Apply this rule automatically** stores `mode_automatic` with
-  `automatic_confirmed = 1`; clearing it stores `mode_off`.
+  the replacement type. The four overhaul choices are mutually exclusive buttons. **Apply this rule
+  automatically** stores `mode_automatic` with `automatic_confirmed = 1`; clearing it stores
+  `mode_off`.
 
-The replacement type list omits types for which `vehicle_desc_t::is_obsolete()` is true at the
-current month, except for the type already saved in the policy, so that a saved policy keeps its
-target.
+The replacement vehicle type is chosen with a `fleet_selector_t` whose button opens
+`fleet_picker_frame_t` with the vehicle-type model; the selector shows the type's image and name,
+and the picker has a
+**No type selected** row. The picker omits types for which `vehicle_desc_t::is_obsolete()` is true
+at the current month, except for the type already saved in the policy, so that a saved policy
+keeps its target.
 
 The **Policy log...** button at the bottom of the pane opens `fleet_policy_log_frame_t`. Its table
 has the header **Month**, **Policy**, **Reason**, **Result** and **Affected**. It lists the last runs

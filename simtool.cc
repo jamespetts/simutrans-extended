@@ -10647,7 +10647,34 @@ bool tool_fleet_action_t::init(player_t *player)
 	}
 	const vehicle_desc_t *source = field_count > 2 && field[2][0] != 0 ? vehicle_builder_t::get_info(field[2]) : NULL;
 	const vehicle_desc_t *target = field_count > 3 && field[3][0] != 0 ? vehicle_builder_t::get_info(field[3]) : NULL;
-	const uint16 line_id = field_count > 4 ? (uint16)atoi(field[4]) : 0;
+	vector_tpl<uint16> line_ids;
+	if (field_count > 4)
+	{
+		const char *cursor = field[4];
+		while (*cursor != 0)
+		{
+			const uint16 id = (uint16)atoi(cursor);
+			if (id != 0  &&  !line_ids.is_contained(id))
+			{
+				line_ids.append(id);
+			}
+			const char *const comma = strchr(cursor, ',');
+			if (comma == NULL)
+			{
+				break;
+			}
+			cursor = comma + 1;
+		}
+	}
+	const auto line_matches = [&line_ids](const convoihandle_t &cnv) -> bool
+	{
+		if (line_ids.empty())
+		{
+			return true;
+		}
+		return cnv.is_bound()  &&  cnv->get_line().is_bound()
+			&&  line_ids.is_contained(cnv->get_line().get_id());
+	};
 	koord3d depot_pos = koord3d::invalid;
 	if (field_count > 5  &&  sscanf(field[5], "%i,%i,%i", &depot_pos.x, &depot_pos.y, &depot_pos.z) != 3)
 	{
@@ -10663,11 +10690,16 @@ bool tool_fleet_action_t::init(player_t *player)
 	const char *const policy_type_name = field_count > 13 ? field[13] : "";
 	const char *const policy_line_list = field_count > 14 ? field[14] : "";
 	const uint8 policy_all_lines = field_count > 15 ? (uint8)atoi(field[15]) : 1;
-	const player_t::fleet_policy_t *const stock_policy = owner->find_fleet_policy(1,
-		source != NULL ? source->get_name() : "", line_id);
-	const bool prefer_new_stock = stock_policy != NULL
-		&& stock_policy->mode != player_t::fleet_policy_t::mode_off
-		&& stock_policy->prefer_new_stock != 0;
+	const auto prefer_new_stock_for = [owner, source](const convoihandle_t &cnv) -> bool
+	{
+		const uint16 cnv_line_id = cnv.is_bound()  &&  cnv->get_line().is_bound()
+			? cnv->get_line().get_id() : 0;
+		const player_t::fleet_policy_t *const stock_policy = owner->find_fleet_policy(1,
+			source != NULL ? source->get_name() : "", cnv_line_id);
+		return stock_policy != NULL
+			&&  stock_policy->mode != player_t::fleet_policy_t::mode_off
+			&&  stock_policy->prefer_new_stock != 0;
+	};
 
 	// A fleet policy edit is carried in the tenth field. It changes saved
 	// player state, so it runs here on every peer from the same values.
@@ -10769,7 +10801,7 @@ bool tool_fleet_action_t::init(player_t *player)
 			for (convoihandle_t cnv : welt->convoys())
 			{
 				if (!cnv.is_bound()  ||  cnv->get_owner() != owner  ||  cnv->in_depot()
-					||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id))
+					||  !line_matches(cnv)
 					||  (convoy_id != 0 && cnv.get_id() != convoy_id))
 				{
 					continue;
@@ -10785,7 +10817,7 @@ bool tool_fleet_action_t::init(player_t *player)
 					: (flags & fleet_flag_scrap) != 0 ? replace_data_t::disposal_scrap
 					: replace_data_t::disposal_retain);
 				recipe.set_purchase_second_hand((flags & fleet_flag_second_hand) != 0 && (flags & fleet_flag_force_new) == 0);
-				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
+				recipe.set_allow_using_existing_vehicles(!prefer_new_stock_for(cnv) && (flags & fleet_flag_force_new) == 0);
 				recipe.set_use_home_depot((flags & fleet_flag_home_depot) != 0);
 				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
 				cbuffer_t buf;
@@ -10804,7 +10836,7 @@ bool tool_fleet_action_t::init(player_t *player)
 	for (convoihandle_t cnv : welt->convoys())
 	{
 		if (!cnv.is_bound()  ||  cnv->get_owner() != owner
-			||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id))
+			||  !line_matches(cnv)
 			||  (convoy_id != 0 && cnv.get_id() != convoy_id))
 		{
 			continue;
@@ -10889,7 +10921,7 @@ bool tool_fleet_action_t::init(player_t *player)
 					: (flags & fleet_flag_scrap) != 0 ? replace_data_t::disposal_scrap
 					: replace_data_t::disposal_retain);
 				recipe.set_purchase_second_hand(action != 1 && (flags & fleet_flag_second_hand) != 0 && (flags & fleet_flag_force_new) == 0);
-				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
+				recipe.set_allow_using_existing_vehicles(!prefer_new_stock_for(cnv) && (flags & fleet_flag_force_new) == 0);
 				recipe.set_use_home_depot((flags & fleet_flag_home_depot) != 0);
 				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
 				recipe.set_receiving_depot(action == 1 ? depot_pos : koord3d::invalid);
@@ -11046,7 +11078,7 @@ bool tool_fleet_action_t::init(player_t *player)
 		for (const convoihandle_t cnv : welt->convoys())
 		{
 			if (cnv.is_bound()  &&  cnv->get_owner() == owner  &&  cnv->get_line().is_bound()
-				&&  (line_id == 0 || cnv->get_line().get_id() == line_id)
+				&&  line_matches(cnv)
 				&&  !lines.is_contained(cnv->get_line()))
 			{
 				lines.append(cnv->get_line());

@@ -53,19 +53,19 @@ Consist.
 ### By composition
 
 The player edits an ordered vehicle list in the consist assembler `gui_convoy_assembler_t`,
-which the action dialogue hosts through `gui_convoy_assembler_host_t`. The Replace window
+which the Replace window hosts through `gui_convoy_assembler_host_t`. The Replace window
 hosts the same assembler on its Replace composition tab and previews the composition beside
 the current consist; see [interface](interface.md#replace-window). Switching to a composition
-mode presets the assembler from the first in-scope Consist. The old window's Consist-level work appears
-in the action dialogue:
+mode presets the assembler from the first in-scope Consist. The old window's Consist-level work
+appears in the Replace window and the plan table:
 
-- the **current Consist** is shown above the assembler as side-view images with the
-  coupling-validity colours, upgrade markers, vehicle count, station-tile count and the
-  `gui_tile_occupancybar_t` length bar, built by `fleet_action_frame_t::set_current_convoy()`;
-- the Replace window's scope choices are **This consist**, **All lines**, **Specific line**
-  and **Specific consist**, with the line and consist choices using separate chooser
-  dialogues. The generic action dialogue keeps its own scope selector for the other actions
-  that use a composition;
+- the **current Consist** is shown in the Replace window's Current consist strip as side-view
+  images with the coupling-validity colours, upgrade markers, vehicle count, station-tile count
+  and the `gui_tile_occupancybar_t` length bar;
+- the Replace window's scope choices are **This consist**, **All lines**, **Specific line**,
+  **Specific consist** and **Current line**, with the line and consist choices using the shared
+  line and Consist pickers. The other fleet actions no longer carry a composition mode or a
+  current-Consist strip;
 - the **Consist plan table** in `fleet_plan_frame_t` replaces the old Replace cycle. Each in-scope
   Consist has one action from that table (Replace, Cascade, Release to pool, Retire to depot or
   Keep). It opens from the **Cascade...** button;
@@ -155,7 +155,7 @@ preset to All lines or a named line.
 | `bt_replace_at_manual`, `bt_replace_at_maintenance`, `bt_replace_at_overhaul` | Timing: manual, at the next maintenance visit, at the next overhaul visit |
 | `bt_retain_in_depot` | **Disposal options: Retain** |
 | `bt_use_home_depot` | Option: use the home depot, with its name and position beside the button |
-| `bt_allow_using_existing_vehicles` | Option: use existing stock |
+| `bt_allow_using_existing_vehicles` | Vehicle source: **Use depot stock first**; **Buy new first** and **Buy second-hand first** are the other two choices |
 | `bt_reset` | **Reinstate current consist** on the Replace composition tab |
 | `bt_clear` | **Clear** on the Replace composition tab; the replacement recipe is cleared from the Consist with `convoi_t` tool `'X'` [PROPOSED] |
 | `lb_money` and `calc_total_cost()` | The action dialogue's cost preview |
@@ -220,13 +220,13 @@ group that the window shows is the group that `convoi_t::replace_now()` receives
 
 ## Second-hand purchases
 
-The **Allow second-hand purchases** option sets `replace_data_t::purchase_second_hand`.
+The **Buy second-hand first** option sets `replace_data_t::purchase_second_hand`.
 When a replacement needs to buy a target type, `convoi_t::replace_now()` first looks for a
 complete compulsory set of that type offered by another company on the second-hand market.
 It buys the set at the listing prices, pays the delivery cost and transfers the vehicles to
 the buyer, using the same accounting as the depot window's second-hand purchase [CODE
 `buy_second_hand_replacement_set()`]. The option is unavailable when no complete matching
-set is offered, and while **Buy new instead of using stock** is selected.
+set is offered, and while **Buy new first** is selected.
 
 ## Savegame and window compatibility
 

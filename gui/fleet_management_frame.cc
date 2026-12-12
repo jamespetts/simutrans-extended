@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This file is part of the Simutrans-Extended project under the Artistic License.
  * (see LICENSE.txt)
  */
@@ -32,6 +32,7 @@
 
 #include "components/gui_scrolled_list.h"
 #include "components/gui_image.h"
+#include "minimap.h"
 
 #define LABEL_COLUMNS 6
 // Table header cells and data cells both reserve 3 pixels of padding on each
@@ -40,19 +41,9 @@
 // and the same text origin.
 #define FLEET_CELL_PADDING 3
 
-// The Replace window and its chooser dialogues live in separate windows. A
-// chooser must not call a Replace window that the player has closed, so the
-// open Replace windows are registered here and a chooser checks the registry
-// before it reports a choice.
-static vector_tpl<fleet_replace_frame_t *> open_replace_frames;
 static uint32 next_replace_frame_instance = 0;
-
-static bool replace_frame_is_live(const fleet_replace_frame_t *frame, uint32 instance_id)
-{
-	return frame != NULL  &&  open_replace_frames.is_contained(const_cast<fleet_replace_frame_t *>(frame))
-		&&  frame->get_instance_id() == instance_id;
-}
-
+static uint32 next_action_frame_instance = 0;
+static uint32 next_policy_frame_instance = 0;
 
 /** A plain message box used for policy validation warnings. */
 class fleet_policy_warning_t : public news_window
@@ -183,104 +174,80 @@ static const char *fleet_plan_action_names[5] = {
 	"Replace", "Cascade", "Release to pool", "Retire to depot", "Keep"
 };
 
-static void add_fleet_type_options(gui_combobox_t &combo, const vehicle_desc_t *source, vector_tpl<const vehicle_desc_t*> &store,
-	bool current_only = false, const char *keep_name = NULL, const char *first_item = "Nothing", const char *last_item = NULL)
+static scr_coord_val fleet_button_width(const char *text)
 {
-	combo.clear_elements();
-	store.clear();
-	combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(first_item), SYSCOL_TEXT);
-	const sint32 month = world()->get_current_month();
-	const uint8 count = source != NULL ? 1 : (uint8)lengthof(fleet_waytypes);
-	for (uint8 w = 0; w < count; w++)
+	return max((scr_coord_val)D_BUTTON_WIDTH,
+		(scr_coord_val)proportional_string_width(translator::translate(text)) + 3 * D_H_SPACE);
+}
+
+/** Width of one button in a mutually exclusive option group. */
+static scr_coord_val fleet_option_width(const char *text)
+{
+	return max((scr_coord_val)60,
+		(scr_coord_val)proportional_string_width(translator::translate(text)) + 3 * D_H_SPACE);
+}
+
+/** Initialise a button that is one choice of a mutually exclusive group. */
+static void init_option_button(button_t &button, const char *text, bool pressed = false)
+{
+	button.init(button_t::roundbox_state, text, scr_coord(0, 0),
+		scr_size(fleet_option_width(text), D_BUTTON_HEIGHT));
+	button.pressed = pressed;
+}
+
+/** Set one button of a mutually exclusive group and clear the others. */
+static void set_exclusive_button(button_t *const *buttons, uint8 count, uint8 selected)
+{
+	for (uint8 i = 0; i < count; i++)
 	{
-		const waytype_t wt = source != NULL ? source->get_waytype() : fleet_waytypes[w];
-		for (const vehicle_desc_t *desc : vehicle_builder_t::get_info(wt))
+		buttons[i]->pressed = i == selected;
+	}
+}
+
+/**
+ * The hosts that currently have a picker window open, with one instance id
+ * each. A picker must not call a host window that the player has closed, so it
+ * looks its host up in this list. The comparison uses the stored pointer and
+ * id and never dereferences the pointer, which may already be freed.
+ */
+struct fleet_picker_host_entry_t
+{
+	const fleet_picker_host_t *host;
+	uint32 id;
+};
+
+static vector_tpl<fleet_picker_host_entry_t> fleet_picker_hosts;
+
+static void register_fleet_picker_host(const fleet_picker_host_t *host)
+{
+	fleet_picker_host_entry_t entry;
+	entry.host = host;
+	entry.id = host->get_picker_instance_id();
+	fleet_picker_hosts.append(entry);
+}
+
+static void unregister_fleet_picker_host(const fleet_picker_host_t *host)
+{
+	for (uint32 i = 0; i < fleet_picker_hosts.get_count(); i++)
+	{
+		if (fleet_picker_hosts[i].host == host)
 		{
-			if (desc == NULL  ||  desc->is_future(month))
-			{
-				continue;
-			}
-			// A policy chooses a type for future replacements, so an obsolete
-			// type is useful only when it is already the saved choice.
-			if (current_only  &&  desc->is_obsolete(month)
-				&&  (keep_name == NULL  ||  strcmp(desc->get_name(), keep_name) != 0))
-			{
-				continue;
-			}
-			combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(desc->get_name()), SYSCOL_TEXT);
-			store.append(desc);
+			fleet_picker_hosts.remove_at(i);
+			return;
 		}
 	}
-	if (last_item != NULL)
-	{
-		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(last_item), SYSCOL_TEXT);
-	}
-	combo.set_selection(0);
 }
 
-/** Width that shows every item of a fixed-content combo box without clipping. */
-static scr_coord_val fleet_combo_width(const char *const *items, uint32 count, scr_coord_val minimum)
+static bool fleet_picker_host_is_live(const fleet_picker_host_t *host, uint32 id)
 {
-	scr_coord_val width = minimum;
-	for (uint32 i = 0; i < count; i++)
+	for (const fleet_picker_host_entry_t &entry : fleet_picker_hosts)
 	{
-		width = max(width, (scr_coord_val)proportional_string_width(translator::translate(items[i]))
-			+ 2 * D_ARROW_LEFT_WIDTH + 3 * D_H_SPACE);
-	}
-	return width;
-}
-
-static void add_fleet_line_options(gui_combobox_t &combo, vector_tpl<linehandle_t> &store, player_t *player, bool include_all, const char *first_item = NULL)
-{
-	combo.clear_elements();
-	store.clear();
-	if (first_item != NULL)
-	{
-		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(first_item), SYSCOL_TEXT);
-	}
-	if (include_all)
-	{
-		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("All lines"), SYSCOL_TEXT);
-	}
-	for (const convoihandle_t cnv : world()->convoys())
-	{
-		if (cnv.is_bound()  &&  cnv->get_owner() == player  &&  cnv->get_line().is_bound()
-			&&  !store.is_contained(cnv->get_line()))
+		if (entry.host == host  &&  entry.id == id)
 		{
-			store.append(cnv->get_line());
-			combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(cnv->get_line()->get_name(), SYSCOL_TEXT);
+			return true;
 		}
 	}
-	combo.set_selection(0);
-}
-
-static void add_depot_options_from(gui_combobox_t &combo, vector_tpl<depot_t*> &store, const vector_tpl<depot_t*> &candidates, bool include_none)
-{
-	combo.clear_elements();
-	store.clear();
-	if (include_none)
-	{
-		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("No depot"), SYSCOL_TEXT);
-	}
-	for (depot_t *const dep : candidates)
-	{
-		store.append(dep);
-		combo.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(dep->get_name(), SYSCOL_TEXT);
-	}
-	combo.set_selection(0);
-}
-
-static void add_fleet_depot_options(gui_combobox_t &combo, vector_tpl<depot_t*> &store, player_t *player, bool include_none)
-{
-	vector_tpl<depot_t*> candidates;
-	for (depot_t *const dep : depot_t::get_depot_list())
-	{
-		if (dep->get_owner_nr() == player->get_player_nr())
-		{
-			candidates.append(dep);
-		}
-	}
-	add_depot_options_from(combo, store, candidates, include_none);
+	return false;
 }
 
 fleet_row_t::fleet_row_t(uint8 columns) : column_count(min(columns, max_columns))
@@ -466,6 +433,1233 @@ void fleet_row_t::set_cell(uint8 column, sint64 value, PIXVAL color)
 	}
 	set_cell(column, number, color);
 }
+
+fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text) :
+	kind(kind),
+	image(IMG_EMPTY, player_nr, ALIGN_CENTER_V, true),
+	line_code(0),
+	depot_box(SYSCOL_TEXT, 12)
+{
+	glyphs.set_table_layout(1, 1);
+	glyphs.set_margin(scr_size(0, 0), scr_size(0, 0));
+	glyphs.add_component(&image);
+	glyphs.add_component(&line_code);
+	glyphs.add_component(&depot_box);
+	image.set_visible(kind == fleet_picker_vehicle_type  ||  kind == fleet_picker_consist);
+	line_code.set_visible(kind == fleet_picker_line);
+	depot_box.set_visible(kind == fleet_picker_depot);
+
+	static const char *const button_texts[] = {
+		"Choose vehicle type...", "Choose consist...", "Choose line...", "Choose depot..."
+	};
+	const char *const button_text = button_texts[kind <= fleet_picker_depot ? kind : fleet_picker_vehicle_type];
+	bt_choose.init(button_t::roundbox, button_text, scr_coord(0, 0),
+		scr_size(fleet_button_width(button_text), D_BUTTON_HEIGHT));
+
+	name.init(SYSCOL_TEXT);
+	name.set_align(gui_label_t::left);
+	name.set_min_width(120);
+	set_empty_text(empty_text);
+
+	set_table_layout(3, 1);
+	set_spacing(scr_size(D_H_SPACE / 2, 0));
+	set_margin(scr_size(0, 0), scr_size(0, 0));
+	add_component(&glyphs);
+	add_component(&name);
+	add_component(&bt_choose);
+}
+
+void fleet_selector_t::set_name_text(const char *text)
+{
+	name_tooltip.clear();
+	name_tooltip.append(text);
+	name.set_tooltip(name_tooltip.get_str());
+	name.buf().clear();
+	name.buf().append(text);
+	name.update();
+}
+
+void fleet_selector_t::set_empty_text(const char *text)
+{
+	set_name_text(translator::translate(text));
+	image.set_image(IMG_EMPTY, true);
+	line_code.set_base_color(0);
+	line_code.clear_text();
+	line_code.set_style(0);
+	if (kind == fleet_picker_depot)
+	{
+		depot_box.set_visible(true);
+		depot_box.set_color(SYSCOL_TEXT_INACTIVE);
+	}
+}
+
+void fleet_selector_t::set_type(const vehicle_desc_t *desc)
+{
+	if (desc == NULL)
+	{
+		set_empty_text("No type chosen");
+		return;
+	}
+	image.set_image(desc->get_base_image(), true);
+	set_name_text(translator::translate(desc->get_name()));
+}
+
+void fleet_selector_t::set_consist(convoihandle_t cnv)
+{
+	if (!cnv.is_bound())
+	{
+		set_empty_text("No consist chosen");
+		return;
+	}
+	image.set_image(cnv->get_vehicle_count() > 0 ? cnv->front()->get_desc()->get_base_image() : IMG_EMPTY, true);
+	set_name_text(cnv->get_name());
+}
+
+void fleet_selector_t::set_line(linehandle_t line)
+{
+	if (!line.is_bound())
+	{
+		set_empty_text("No line chosen");
+		line_code.set_visible(true);
+		return;
+	}
+	line_code.set_visible(true);
+	PIXVAL line_color = line->get_line_color();
+	if (line_color == 0)
+	{
+		// A line without a palette colour still needs a visible glyph.
+		line_color = color_idx_to_rgb(COL_ORANGE);
+	}
+	line_code.set_base_color(line_color);
+	line_code.set_line(line);
+	set_name_text(line->get_name());
+}
+
+void fleet_selector_t::set_lines(const vector_tpl<linehandle_t> &lines, bool all_lines, const char *all_text)
+{
+	if (all_lines  ||  lines.empty())
+	{
+		set_empty(all_text);
+		return;
+	}
+	if (lines.get_count() == 1)
+	{
+		set_line(lines[0]);
+		return;
+	}
+
+	// Use the first line's colour plate and a short list of the chosen lines.
+	// The name label carries the full list as its tooltip.
+	set_line(lines[0]);
+	cbuffer_t summary;
+	summary.printf("%u lines: %s", lines.get_count(), lines[0]->get_name());
+	const uint32 shown = min((uint32)3, lines.get_count());
+	for (uint32 i = 1; i < shown; i++)
+	{
+		summary.append(", ");
+		summary.append(lines[i]->get_name());
+	}
+	if (lines.get_count() > shown)
+	{
+		summary.append(", ...");
+	}
+	set_name_text(summary.get_str());
+	name_tooltip.clear();
+	name_tooltip.printf("%u lines:", lines.get_count());
+	for (const linehandle_t line : lines)
+	{
+		if (line.is_bound())
+		{
+			name_tooltip.append("\n");
+			name_tooltip.append(line->get_name());
+		}
+	}
+	name.set_tooltip(name_tooltip.get_str());
+}
+
+void fleet_selector_t::set_depot(depot_t *depot)
+{
+	if (depot == NULL)
+	{
+		set_empty_text("No depot chosen");
+		return;
+	}
+	depot_box.set_visible(true);
+	depot_box.set_color(minimap_t::get_depot_color(depot->get_typ()));
+	set_name_text(depot->get_name());
+}
+
+fleet_picker_frame_t::fleet_picker_frame_t(fleet_picker_model_t *model, bool multi_select) :
+	gui_frame_t(model->get_title(), model->get_player()),
+	model(model), multi_select(multi_select)
+{
+	set_table_layout(1, 0);
+	filter_available = model->has_filter();
+	use_waytype_tabs = model->has_waytype_tabs();
+	column_count = min(model->get_column_count(), (uint8)lengthof(column_widths));
+
+	if (filter_available)
+	{
+		bt_show_all.init(button_t::square_state, "Show all", scr_coord(0, 0),
+			scr_size(120, D_BUTTON_HEIGHT));
+		bt_show_all.pressed = show_all;
+		bt_show_all.set_tooltip(model->get_filter_tooltip());
+		bt_show_all.add_listener(this);
+		add_component(&bt_show_all);
+	}
+
+	list_page.set_table_layout(1, 0);
+	list_page.set_spacing(scr_size(0, 0));
+	header.set_table_layout(column_count, 1);
+	header.set_spacing(scr_size(0, 0));
+	header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
+	header.set_shrink_to_min(true);
+	for (uint8 i = 0; i < column_count; i++)
+	{
+		column_widths[i] = model->get_column_width(i);
+		configure_fleet_sort_header(sort_headers[i], model->get_column_title(i), column_widths[i]);
+		sort_headers[i].add_listener(this);
+		header.add_component(&sort_headers[i]);
+	}
+	list_page.add_component(&header);
+	// add_component() resets a child container's margin. The header reserves
+	// the list's own horizontal inset and its vertical scrollbar so that a
+	// header column stays over its data column.
+	header.set_margin(scr_size(D_H_SPACE, 0), scr_size(2 * D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
+
+	list.set_maximize(true);
+	list.set_checkered(true);
+	list.set_skin_type(gui_scrolled_list_t::listskin);
+	list.set_min_height(300);
+	if (multi_select)
+	{
+		list.enable_multiple_selection();
+	}
+	list.add_listener(this);
+	list_page.add_component(&list);
+
+	if (use_waytype_tabs)
+	{
+		waytype_tabs.init_tabs(&list_page);
+		waytype_tabs.add_listener(this);
+		add_component(&waytype_tabs);
+	}
+	else
+	{
+		add_component(&list_page);
+	}
+
+	gui_aligned_container_t *buttons = add_table(2, 1);
+	bt_choose.init(button_t::roundbox, model->get_choose_text(), scr_coord(0, 0),
+		scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
+	bt_choose.add_listener(this);
+	bt_choose.enable(false);
+	buttons->add_component(&bt_choose);
+	bt_cancel.init(button_t::roundbox, "Cancel", scr_coord(0, 0),
+		scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
+	bt_cancel.add_listener(this);
+	buttons->add_component(&bt_cancel);
+	end_table();
+
+	refresh_list();
+	reset_min_windowsize();
+	set_windowsize(scr_size(
+		min(max(get_min_windowsize().w, model->get_minimum_width()), display_get_width() - 40),
+		min(max(get_min_windowsize().h, (scr_coord_val)430), display_get_height() - 100)));
+}
+
+fleet_picker_frame_t::~fleet_picker_frame_t()
+{
+	delete model;
+}
+
+void fleet_picker_frame_t::update_sort_headers()
+{
+	for (uint8 i = 0; i < column_count; i++)
+	{
+		sort_headers[i].pressed = sort_column == (sint8)i;
+		sort_headers[i].set_reverse(!sort_reverse);
+	}
+}
+
+void fleet_picker_frame_t::refresh_list()
+{
+	list.clear_elements();
+	const waytype_t active_waytype = use_waytype_tabs
+		? waytype_tabs.get_active_tab_waytype() : invalid_wt;
+	model->collect_candidates(show_all, active_waytype);
+	model->sort_candidates(sort_column, sort_reverse);
+	model->fill_rows(list, column_widths);
+	list.sort(0);
+
+	// The model marks the current choices. Capture them before
+	// set_selection() clears the flags, then restore them after the focus row
+	// is set.
+	vector_tpl<sint32> preselected;
+	for (sint32 i = 0; i < (sint32)list.get_count(); i++)
+	{
+		const gui_scrolled_list_t::scrollitem_t *const item = list.get_element(i);
+		if (item != NULL  &&  item->selected)
+		{
+			preselected.append(i);
+		}
+	}
+	if (!preselected.empty())
+	{
+		list.set_selection(preselected[0]);
+	}
+	else if (list.get_count() > 0)
+	{
+		list.set_selection(0);
+	}
+	for (const sint32 index : preselected)
+	{
+		gui_scrolled_list_t::scrollitem_t *const item = list.get_element(index);
+		if (item != NULL)
+		{
+			item->selected = true;
+		}
+	}
+
+	update_sort_headers();
+	bt_choose.enable(multi_select ? !list.get_selections().empty() : list.get_selection() >= 0);
+}
+
+void fleet_picker_frame_t::draw(scr_coord pos, scr_size size)
+{
+	bt_choose.enable(multi_select ? !list.get_selections().empty() : list.get_selection() >= 0);
+	gui_frame_t::draw(pos, size);
+}
+
+bool fleet_picker_frame_t::action_triggered(gui_action_creator_t *component, value_t)
+{
+	if (component == &bt_cancel)
+	{
+		destroy_win(this);
+		return true;
+	}
+	if (filter_available  &&  component == &bt_show_all)
+	{
+		show_all = !show_all;
+		bt_show_all.pressed = show_all;
+		refresh_list();
+		return true;
+	}
+	if (use_waytype_tabs  &&  component == &waytype_tabs)
+	{
+		refresh_list();
+		return true;
+	}
+	for (uint8 i = 0; i < column_count; i++)
+	{
+		if (component == &sort_headers[i])
+		{
+			if (sort_column == (sint8)i)
+			{
+				sort_reverse = !sort_reverse;
+			}
+			else
+			{
+				sort_column = (sint8)i;
+				sort_reverse = false;
+			}
+			refresh_list();
+			return true;
+		}
+	}
+	if (component == &list)
+	{
+		bt_choose.enable(multi_select ? !list.get_selections().empty() : list.get_selection() >= 0);
+		return true;
+	}
+	if (component == &bt_choose)
+	{
+		vector_tpl<sint32> selection;
+		if (multi_select)
+		{
+			selection = list.get_selections();
+		}
+		else
+		{
+			const sint32 selected = list.get_selection();
+			if (selected >= 0)
+			{
+				selection.append(selected);
+			}
+		}
+		if (selection.empty())
+		{
+			return true;
+		}
+		if (model->is_host_live())
+		{
+			model->report(selection);
+		}
+		destroy_win(this);
+		return true;
+	}
+	return false;
+}
+
+
+static const char *fleet_picker_line_name(linehandle_t line)
+{
+	return line.is_bound() ? line->get_name() : translator::translate("No line");
+}
+
+static void fleet_picker_depot_text(const koord3d &pos, char *buf, size_t size)
+{
+	const grund_t *const gr = pos != koord3d::invalid ? world()->lookup(pos) : NULL;
+	const depot_t *const depot = gr != NULL ? gr->get_depot() : NULL;
+	if (depot != NULL)
+	{
+		snprintf(buf, size, "%s %s", depot->get_name(), pos.get_2d().get_fullstr());
+	}
+	else if (pos != koord3d::invalid)
+	{
+		snprintf(buf, size, "%s", pos.get_2d().get_fullstr());
+	}
+	else
+	{
+		buf[0] = 0;
+	}
+}
+
+static void fleet_picker_consist_depot_text(convoihandle_t cnv, char *buf, size_t size)
+{
+	fleet_picker_depot_text(cnv->get_home_depot(), buf, size);
+	if (buf[0] == 0)
+	{
+		snprintf(buf, size, "%s", translator::translate("Not set"));
+	}
+}
+
+/** Model for a vehicle-type picker. */
+class fleet_type_picker_model_t : public fleet_picker_model_t
+{
+	fleet_picker_host_t *host;
+	uint32 host_id;
+	sint32 purpose;
+	const char *title;
+	bool target;
+	bool all_waytypes;
+	waytype_t waytype;
+	bool current_only;
+	bool allow_empty;
+	cbuffer_t empty_text_buf;
+	cbuffer_t keep_name;
+	vector_tpl<const vehicle_desc_t *> types;
+
+	void collect_candidates(bool, waytype_t) OVERRIDE
+	{
+		types.clear();
+		const sint32 month = world()->get_current_month();
+		if (!target)
+		{
+			for (const convoihandle_t cnv : world()->convoys())
+			{
+				if (!cnv.is_bound()  ||  cnv->get_owner() != host->get_picker_player())
+				{
+					continue;
+				}
+				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				{
+					const vehicle_desc_t *const desc = cnv->get_vehicle(i)->get_desc();
+					if (desc != NULL  &&  !types.is_contained(desc))
+					{
+						types.append(desc);
+					}
+				}
+			}
+			for (depot_t *const depot : depot_t::get_depot_list())
+			{
+				if (depot->get_owner_nr() != host->get_picker_player()->get_player_nr())
+				{
+					continue;
+				}
+				for (vehicle_t *const vehicle : depot->get_vehicle_list())
+				{
+					if (!types.is_contained(vehicle->get_desc()))
+					{
+						types.append(vehicle->get_desc());
+					}
+				}
+			}
+		}
+		else
+		{
+			const uint8 count = all_waytypes ? (uint8)lengthof(fleet_waytypes) : 1;
+			for (uint8 w = 0; w < count; w++)
+			{
+				const waytype_t wt = all_waytypes ? fleet_waytypes[w] : waytype;
+				for (const vehicle_desc_t *desc : vehicle_builder_t::get_info(wt))
+				{
+					if (desc == NULL  ||  desc->is_future(month))
+					{
+						continue;
+					}
+					if (current_only  &&  desc->is_obsolete(month)
+						&&  (keep_name.len() == 0 || strcmp(desc->get_name(), keep_name.get_str()) != 0))
+					{
+						continue;
+					}
+					types.append(desc);
+				}
+			}
+		}
+	}
+
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 5)
+		{
+			return;
+		}
+		std::sort(types.begin(), types.end(), [column](const vehicle_desc_t *a, const vehicle_desc_t *b) {
+			int cmp = 0;
+			switch (column)
+			{
+				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
+				case 1: cmp = strcmp(gui_waytype_tab_panel_t::get_translated_waytype_name(a->get_waytype()),
+					gui_waytype_tab_panel_t::get_translated_waytype_name(b->get_waytype())); break;
+				case 2: cmp = (int)a->get_topspeed() - (int)b->get_topspeed(); break;
+				case 3: cmp = a->get_value() < b->get_value() ? -1 : (a->get_value() > b->get_value() ? 1 : 0); break;
+				case 4: cmp = a->get_intro_year_month() - b->get_intro_year_month(); break;
+			}
+			if (cmp == 0)
+			{
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			return cmp < 0;
+		});
+		if (reverse)
+		{
+			std::reverse(types.begin(), types.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		const vehicle_desc_t *const current = host->picker_current_type(purpose);
+		if (allow_empty)
+		{
+			list.new_component<fleet_row_t>(5);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_column_widths(widths, 5);
+				row->set_cell(0, translator::translate(empty_text_buf.get_str()), SYSCOL_TEXT_INACTIVE);
+				row->set_cell(1, "-");
+				row->set_cell(2, "-");
+				row->set_cell(3, "-");
+				row->set_cell(4, "-");
+				row->selected = current == NULL;
+			}
+		}
+		for (const vehicle_desc_t *desc : types)
+		{
+			list.new_component<fleet_row_t>(5);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL)
+			{
+				continue;
+			}
+			row->set_column_widths(widths, 5);
+			row->set_name_cell(translator::translate(desc->get_name()), desc->get_base_image(),
+				host->get_picker_player()->get_player_nr());
+			row->set_cell(1, gui_waytype_tab_panel_t::get_translated_waytype_name(desc->get_waytype()));
+			char speed[32], price[64];
+			snprintf(speed, lengthof(speed), "%u km/h", desc->get_topspeed());
+			money_to_string(price, (double)desc->get_value() / 100.0, false);
+			row->set_cell(2, speed);
+			row->set_cell(3, price);
+			row->set_cell(4, translator::get_year_month(desc->get_intro_year_month()));
+			row->selected = desc == current;
+		}
+		if (list.get_count() == 0)
+		{
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_cell(0, translator::translate("No vehicle type is available."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		if (selection.empty())
+		{
+			return;
+		}
+		uint32 index = (uint32)selection[0];
+		if (allow_empty)
+		{
+			if (index == 0)
+			{
+				host->picker_vehicle_type_chosen(NULL, purpose);
+				return;
+			}
+			index--;
+		}
+		if (index < types.get_count())
+		{
+			host->picker_vehicle_type_chosen(types[index], purpose);
+		}
+	}
+
+public:
+	fleet_type_picker_model_t(fleet_picker_host_t *host, sint32 purpose, const char *title,
+		bool target, bool all_waytypes, waytype_t waytype, bool current_only,
+		const char *keep_name, const char *empty_text) :
+		host(host), host_id(host->get_picker_instance_id()), purpose(purpose), title(title),
+		target(target), all_waytypes(all_waytypes), waytype(waytype),
+		current_only(current_only), allow_empty(empty_text != NULL)
+	{
+		if (empty_text != NULL)
+		{
+			empty_text_buf.append(empty_text);
+		}
+		if (keep_name != NULL)
+		{
+			this->keep_name.append(keep_name);
+		}
+	}
+
+	player_t *get_player() const OVERRIDE { return host->get_picker_player(); }
+	const char *get_title() const OVERRIDE { return title; }
+	uint8 get_column_count() const OVERRIDE { return 5; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[5] = { "Type", "Waytype", "Speed", "Price", "Available" };
+		return column < 5 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[5] = { 300, 80, 65, 90, 120 };
+		return column < 5 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return 780; }
+	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
+};
+
+
+/** Model for a line picker, used for single-line and multiple-line choices. */
+class fleet_line_picker_model_t : public fleet_picker_model_t
+{
+	fleet_picker_host_t *host;
+	uint32 host_id;
+	sint32 purpose;
+	cbuffer_t title_buf;
+	const char *choose_text;
+	const fleet_line_filter_t *filter;
+	bool include_lines_without_consists;
+	bool allow_all_lines;
+	bool show_waytype_tabs;
+	bool own_host;
+	scr_coord_val minimum_width;
+	vector_tpl<linehandle_t> all_lines;
+	vector_tpl<linehandle_t> lines;
+
+	void count_line(linehandle_t line, uint32 &consists, uint32 &vehicles) const
+	{
+		consists = 0;
+		vehicles = 0;
+		for (const convoihandle_t cnv : world()->convoys())
+		{
+			if (cnv.is_bound()  &&  cnv->get_owner() == host->get_picker_player()
+				&&  cnv->get_line().is_bound()  &&  cnv->get_line().get_id() == line.get_id())
+			{
+				consists++;
+				vehicles += cnv->get_vehicle_count();
+			}
+		}
+	}
+
+	void collect_candidates(bool show_all, waytype_t active_waytype) OVERRIDE
+	{
+		all_lines.clear();
+		lines.clear();
+		host->get_picker_player()->simlinemgmt.get_lines(simline_t::line, &all_lines, 0,
+			include_lines_without_consists);
+		const bool filter_active = filter != NULL  &&  filter->is_active()  &&  !show_all;
+		for (const linehandle_t line : all_lines)
+		{
+			if (!line.is_bound())
+			{
+				continue;
+			}
+			if (active_waytype != invalid_wt  &&  active_waytype != ignore_wt)
+			{
+				const waytype_t line_waytype = line->get_schedule() != NULL
+					? line->get_schedule()->get_waytype()
+					: simline_t::linetype_to_waytype(line->get_linetype());
+				if (line_waytype != active_waytype)
+				{
+					continue;
+				}
+			}
+			if (filter_active  &&  !filter->accepts(line))
+			{
+				continue;
+			}
+			lines.append(line);
+		}
+	}
+
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 3)
+		{
+			return;
+		}
+		std::sort(lines.begin(), lines.end(), [this, column](const linehandle_t &a, const linehandle_t &b) {
+			int cmp = 0;
+			if (column == 0)
+			{
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			else
+			{
+				uint32 a_consists = 0, a_vehicles = 0, b_consists = 0, b_vehicles = 0;
+				count_line(a, a_consists, a_vehicles);
+				count_line(b, b_consists, b_vehicles);
+				cmp = column == 1 ? (int)a_consists - (int)b_consists
+					: (int)a_vehicles - (int)b_vehicles;
+			}
+			if (cmp == 0)
+			{
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			return cmp < 0;
+		});
+		if (reverse)
+		{
+			std::reverse(lines.begin(), lines.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		vector_tpl<linehandle_t> current;
+		bool all = false;
+		host->picker_current_lines(purpose, current, all);
+		if (allow_all_lines)
+		{
+			list.new_component<fleet_row_t>(3);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_column_widths(widths, 3);
+				row->set_cell(0, translator::translate("All lines"), SYSCOL_TEXT_INACTIVE);
+				row->set_cell(1, "-");
+				row->set_cell(2, "-");
+				row->selected = all || current.empty();
+			}
+		}
+		for (const linehandle_t line : lines)
+		{
+			list.new_component<fleet_row_t>(3);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL)
+			{
+				continue;
+			}
+			row->set_column_widths(widths, 3);
+			row->set_cell(0, line->get_name(), line->get_line_color());
+			uint32 consists = 0, vehicles = 0;
+			count_line(line, consists, vehicles);
+			row->set_cell(1, (sint64)consists);
+			row->set_cell(2, (sint64)vehicles);
+			row->selected = current.is_contained(line);
+		}
+		if (list.get_count() == 0)
+		{
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_cell(0, translator::translate("No line is available."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		bool all = false;
+		vector_tpl<linehandle_t> chosen;
+		uint32 first = 0;
+		if (allow_all_lines)
+		{
+			if (selection.is_contained(0))
+			{
+				all = true;
+			}
+			first = 1;
+		}
+		if (!all)
+		{
+			for (const sint32 index : selection)
+			{
+				if (index >= (sint32)first  &&  index - (sint32)first < (sint32)lines.get_count())
+				{
+					chosen.append(lines[index - first]);
+				}
+			}
+		}
+		host->picker_lines_chosen(chosen, all, purpose);
+	}
+
+public:
+	fleet_line_picker_model_t(fleet_picker_host_t *host, sint32 purpose, const char *title,
+		bool include_lines_without_consists, bool allow_all_lines,
+		const fleet_line_filter_t *filter, bool show_waytype_tabs,
+		const char *choose_text, scr_coord_val minimum_width, bool own_host = false) :
+		host(host), host_id(host->get_picker_instance_id()), purpose(purpose),
+		choose_text(choose_text != NULL ? choose_text : "Choose"),
+		filter(filter), include_lines_without_consists(include_lines_without_consists),
+		allow_all_lines(allow_all_lines), show_waytype_tabs(show_waytype_tabs),
+		own_host(own_host), minimum_width(minimum_width)
+	{
+		title_buf.append(title);
+	}
+
+	~fleet_line_picker_model_t() OVERRIDE
+	{
+		if (own_host)
+		{
+			delete host;
+		}
+	}
+
+	player_t *get_player() const OVERRIDE { return host->get_picker_player(); }
+	const char *get_title() const OVERRIDE { return title_buf.get_str(); }
+	const char *get_choose_text() const OVERRIDE { return choose_text; }
+	uint8 get_column_count() const OVERRIDE { return 3; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[3] = { "Line", "Consists", "Vehicles" };
+		return column < 3 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[3] = { 240, 80, 80 };
+		return column < 3 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return minimum_width; }
+	bool has_filter() const OVERRIDE { return filter != NULL; }
+	const char *get_filter_tooltip() const OVERRIDE
+	{
+		return "Tick to list every line. Clear to list only the lines that apply to this choice.";
+	}
+	bool has_waytype_tabs() const OVERRIDE { return show_waytype_tabs; }
+	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
+};
+
+
+/** Model for a Consist picker. */
+class fleet_consist_picker_model_t : public fleet_picker_model_t
+{
+	fleet_picker_host_t *host;
+	uint32 host_id;
+	sint32 purpose;
+	const char *title;
+	const fleet_consist_filter_t *filter;
+	convoihandle_t exclude;
+	vector_tpl<convoihandle_t> all_convoys;
+	vector_tpl<convoihandle_t> convoys;
+
+	void collect_candidates(bool show_all, waytype_t) OVERRIDE
+	{
+		all_convoys.clear();
+		convoys.clear();
+		for (const convoihandle_t cnv : world()->convoys())
+		{
+			if (cnv.is_bound()  &&  cnv->get_owner() == host->get_picker_player()  &&  cnv != exclude)
+			{
+				all_convoys.append(cnv);
+			}
+		}
+		const bool filter_active = filter != NULL  &&  filter->is_active()  &&  !show_all;
+		for (const convoihandle_t cnv : all_convoys)
+		{
+			if (!filter_active  ||  filter->accepts(cnv))
+			{
+				convoys.append(cnv);
+			}
+		}
+	}
+
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 4)
+		{
+			return;
+		}
+		std::sort(convoys.begin(), convoys.end(), [column](const convoihandle_t &a, const convoihandle_t &b) {
+			int cmp = 0;
+			switch (column)
+			{
+				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
+				case 1: cmp = strcmp(fleet_picker_line_name(a->get_line()), fleet_picker_line_name(b->get_line())); break;
+				case 2: cmp = (int)a->get_vehicle_count() - (int)b->get_vehicle_count(); break;
+				case 3:
+				{
+					char a_depot[192], b_depot[192];
+					fleet_picker_consist_depot_text(a, a_depot, sizeof(a_depot));
+					fleet_picker_consist_depot_text(b, b_depot, sizeof(b_depot));
+					cmp = strcmp(a_depot, b_depot);
+					break;
+				}
+			}
+			if (cmp == 0)
+			{
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			return cmp < 0;
+		});
+		if (reverse)
+		{
+			std::reverse(convoys.begin(), convoys.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		const convoihandle_t current = host->picker_current_consist(purpose);
+		for (const convoihandle_t cnv : convoys)
+		{
+			list.new_component<fleet_row_t>(4);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL)
+			{
+				continue;
+			}
+			row->set_column_widths(widths, 4);
+			const image_id image = cnv->get_vehicle_count() > 0 ? cnv->front()->get_desc()->get_base_image() : IMG_EMPTY;
+			row->set_name_cell(cnv->get_name(), image, host->get_picker_player()->get_player_nr());
+			row->set_cell(1, fleet_picker_line_name(cnv->get_line()));
+			row->set_cell(2, (sint64)cnv->get_vehicle_count());
+			char depot[192];
+			fleet_picker_consist_depot_text(cnv, depot, sizeof(depot));
+			row->set_cell(3, depot);
+			row->selected = cnv == current;
+		}
+		if (list.get_count() == 0)
+		{
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_cell(0, translator::translate("No consist is available."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		if (selection.empty()  ||  (uint32)selection[0] >= convoys.get_count())
+		{
+			return;
+		}
+		host->picker_consist_chosen(convoys[selection[0]], purpose);
+	}
+
+public:
+	fleet_consist_picker_model_t(fleet_picker_host_t *host, sint32 purpose, const char *title,
+		convoihandle_t exclude, const fleet_consist_filter_t *filter) :
+		host(host), host_id(host->get_picker_instance_id()), purpose(purpose), title(title),
+		filter(filter), exclude(exclude)
+	{
+	}
+
+	player_t *get_player() const OVERRIDE { return host->get_picker_player(); }
+	const char *get_title() const OVERRIDE { return title; }
+	uint8 get_column_count() const OVERRIDE { return 4; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[4] = { "Consist", "Line", "Vehicles", "Home depot" };
+		return column < 4 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[4] = { 240, 140, 75, 190 };
+		return column < 4 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return 700; }
+	bool has_filter() const OVERRIDE { return filter != NULL; }
+	const char *get_filter_tooltip() const OVERRIDE
+	{
+		return "Tick to list every consist. Clear to list only the Consists that apply to this choice.";
+	}
+	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
+};
+
+
+/** Model for a depot picker. */
+class fleet_depot_picker_model_t : public fleet_picker_model_t
+{
+	fleet_picker_host_t *host;
+	uint32 host_id;
+	sint32 purpose;
+	const char *title;
+	bool allow_none;
+	vector_tpl<depot_t *> candidates;
+	vector_tpl<depot_t *> depots;
+
+	void collect_candidates(bool, waytype_t) OVERRIDE
+	{
+		depots.clear();
+		for (depot_t *const depot : candidates)
+		{
+			depots.append(depot);
+		}
+	}
+
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 3)
+		{
+			return;
+		}
+		std::sort(depots.begin(), depots.end(), [column](const depot_t *a, const depot_t *b) {
+			int cmp = 0;
+			switch (column)
+			{
+				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
+				case 1: cmp = strcmp(a->get_pos().get_2d().get_fullstr(), b->get_pos().get_2d().get_fullstr()); break;
+				case 2: cmp = strcmp(gui_waytype_tab_panel_t::get_translated_waytype_name(a->get_wegtyp()),
+					gui_waytype_tab_panel_t::get_translated_waytype_name(b->get_wegtyp())); break;
+			}
+			if (cmp == 0)
+			{
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			return cmp < 0;
+		});
+		if (reverse)
+		{
+			std::reverse(depots.begin(), depots.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		depot_t *const current = host->picker_current_depot(purpose);
+		if (allow_none)
+		{
+			list.new_component<fleet_row_t>(3);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_column_widths(widths, 3);
+				row->set_cell(0, translator::translate("No depot"), SYSCOL_TEXT_INACTIVE);
+				row->set_cell(1, "-");
+				row->set_cell(2, "-");
+				row->selected = current == NULL;
+			}
+		}
+		for (depot_t *const depot : depots)
+		{
+			list.new_component<fleet_row_t>(3);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL)
+			{
+				continue;
+			}
+			row->set_column_widths(widths, 3);
+			row->set_cell(0, depot->get_name(), minimap_t::get_depot_color(depot->get_typ()));
+			row->set_cell(1, depot->get_pos().get_2d().get_fullstr());
+			row->set_cell(2, gui_waytype_tab_panel_t::get_translated_waytype_name(depot->get_wegtyp()));
+			row->selected = depot == current;
+		}
+		if (list.get_count() == 0)
+		{
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL)
+			{
+				row->set_cell(0, translator::translate("No depot is available."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		if (selection.empty())
+		{
+			return;
+		}
+		uint32 index = (uint32)selection[0];
+		if (allow_none)
+		{
+			if (index == 0)
+			{
+				host->picker_depot_chosen(NULL, purpose);
+				return;
+			}
+			index--;
+		}
+		if (index < depots.get_count())
+		{
+			host->picker_depot_chosen(depots[index], purpose);
+		}
+	}
+
+public:
+	fleet_depot_picker_model_t(fleet_picker_host_t *host, sint32 purpose, const char *title,
+		const vector_tpl<depot_t *> &candidates, bool allow_none) :
+		host(host), host_id(host->get_picker_instance_id()), purpose(purpose), title(title),
+		allow_none(allow_none), candidates(candidates)
+	{
+	}
+
+	player_t *get_player() const OVERRIDE { return host->get_picker_player(); }
+	const char *get_title() const OVERRIDE { return title; }
+	uint8 get_column_count() const OVERRIDE { return 3; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[3] = { "Depot", "Position", "Waytype" };
+		return column < 3 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[3] = { 230, 90, 80 };
+		return column < 3 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return 520; }
+	bool is_host_live() const OVERRIDE { return fleet_picker_host_is_live(host, host_id); }
+};
+
+/**
+ * Host of the policy line-scope picker. It holds the policy identity, reports
+ * the chosen line set through the shared line picker, and sends the policy
+ * action on Save. The picker model owns this object, so its lifetime is the
+ * picker's lifetime.
+ */
+static uint32 next_policy_scope_instance = 0;
+
+static void send_policy_action(player_t *player, uint8 policy_nr,
+	const player_t::fleet_policy_t &policy, const vehicle_desc_t *target);
+
+class fleet_policy_scope_host_t : public fleet_picker_host_t, public fleet_line_filter_t
+{
+	player_t *player;
+	uint8 policy_nr;
+	const vehicle_desc_t *policy_type;
+	vector_tpl<linehandle_t> selected_lines;
+	bool all_lines;
+	uint32 instance_id;
+
+public:
+	fleet_policy_scope_host_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type) :
+		player(player), policy_nr(policy_nr), policy_type(policy_type),
+		all_lines(true), instance_id(++next_policy_scope_instance)
+	{
+		const player_t::fleet_policy_t *policy = policy_type != NULL
+			? player->find_fleet_policy(policy_nr, policy_type->get_name()) : NULL;
+		if (policy == NULL)
+		{
+			policy = player->find_fleet_policy(policy_nr, "");
+		}
+		if (policy != NULL)
+		{
+			all_lines = policy->all_lines != 0;
+			if (!all_lines)
+			{
+				for (const uint16 id : policy->line_ids)
+				{
+					for (const linehandle_t line : player->simlinemgmt.get_line_list())
+					{
+						if (line.is_bound()  &&  line.get_id() == id)
+						{
+							selected_lines.append(line);
+							break;
+						}
+					}
+				}
+			}
+		}
+		register_fleet_picker_host(this);
+	}
+
+	~fleet_policy_scope_host_t() OVERRIDE
+	{
+		unregister_fleet_picker_host(this);
+	}
+
+	player_t *get_picker_player() const OVERRIDE { return player; }
+	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
+
+	bool is_active() const OVERRIDE { return policy_type != NULL; }
+
+	bool accepts(linehandle_t line) const OVERRIDE
+	{
+		if (policy_type == NULL  ||  !line.is_bound())
+		{
+			return true;
+		}
+		for (const convoihandle_t cnv : world()->convoys())
+		{
+			if (!cnv.is_bound()  ||  cnv->get_owner() != player
+				||  !cnv->get_line().is_bound()  ||  cnv->get_line().get_id() != line.get_id())
+			{
+				continue;
+			}
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+			{
+				if (cnv->get_vehicle(i)->get_desc() == policy_type)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	void picker_current_lines(sint32, vector_tpl<linehandle_t> &lines, bool &all) const OVERRIDE
+	{
+		lines = selected_lines;
+		all = all_lines;
+	}
+
+	void picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all, sint32) OVERRIDE
+	{
+		const player_t::fleet_policy_t *saved = policy_type != NULL
+			? player->find_fleet_policy(policy_nr, policy_type->get_name()) : NULL;
+		if (saved == NULL)
+		{
+			saved = player->find_fleet_policy(policy_nr, "");
+		}
+		player_t::fleet_policy_t policy = saved != NULL ? *saved : player_t::fleet_policy_t();
+		policy.policy_nr = policy_nr;
+		if (policy_type != NULL)
+		{
+			strncpy(policy.type_name, policy_type->get_name(), lengthof(policy.type_name) - 1);
+			policy.type_name[lengthof(policy.type_name) - 1] = 0;
+		}
+		policy.all_lines = all ? 1 : 0;
+		policy.line_ids.clear();
+		if (!all)
+		{
+			for (const linehandle_t line : lines)
+			{
+				if (line.is_bound())
+				{
+					policy.line_ids.append(line.get_id());
+				}
+			}
+		}
+		const vehicle_desc_t *const target = policy.target_type_name[0] != 0
+			? vehicle_builder_t::get_info(policy.target_type_name) : NULL;
+		send_policy_action(player, policy_nr, policy, target);
+	}
+};
 
 // The ordering of the Fleet Status values follows the Fleet Status model:
 // for sale, mothballed, under overhaul, in maintenance, replenishing,
@@ -989,12 +2183,28 @@ static uint16 desc_list_tile_length(const vector_tpl<const vehicle_desc_t*> &des
 void send_fleet_action(player_t *player, uint8 action, const fleet_action_settings_t &settings)
 {
 	tool_t *tool = create_tool(TOOL_FLEET_ACTION | SIMPLE_TOOL);
+	cbuffer_t line_scope;
+	if (!settings.line_ids.empty())
+	{
+		for (uint32 i = 0; i < settings.line_ids.get_count(); i++)
+		{
+			line_scope.printf(i == 0 ? "%u" : ",%u", settings.line_ids[i]);
+		}
+	}
+	else if (settings.line_id != 0)
+	{
+		line_scope.printf("%u", settings.line_id);
+	}
+	else
+	{
+		line_scope.append("0");
+	}
 	cbuffer_t param;
-	param.printf("%u|%u|%s|%s|%u|%i,%i,%i|%u|%u|%u|%s|%s|%u|%s|%s|%s|%u",
+	param.printf("%u|%u|%s|%s|%s|%i,%i,%i|%u|%u|%u|%s|%s|%u|%s|%s|%s|%u",
 		action, player->get_player_nr(),
 		settings.source != NULL ? settings.source->get_name() : "",
 		settings.target != NULL ? settings.target->get_name() : "",
-		settings.line_id,
+		line_scope.get_str(),
 		settings.depot_pos.x, settings.depot_pos.y, settings.depot_pos.z,
 		settings.flags, settings.timing, settings.recipient_line, settings.extra,
 		settings.target != NULL ? settings.target->get_name() : "", settings.convoy_id,
@@ -1152,148 +2362,42 @@ void open_fleet_substitution(player_t *player, const vehicle_desc_t *source, uin
 	create_win(scr_coord(0, 0), new fleet_replace_frame_t(player, 1, settings), w_info, magic_none, true);
 }
 
-void fleet_action_frame_t::init_traction_types()
-{
-	traction_types = 0;
-	const waytype_t wt = source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0
-		? source_cnv->front()->get_desc()->get_waytype()
-		: settings.source != NULL ? settings.source->get_waytype() : road_wt;
-	for (depot_t *const depot : depot_t::get_depot_list())
-	{
-		if (depot->get_owner_nr() == player->get_player_nr()  &&  depot->get_waytype() == wt)
-		{
-			traction_types |= depot->get_traction_types();
-		}
-	}
-}
-
-void fleet_action_frame_t::set_current_convoy()
-{
-	clear_ptr_vector(current_convoi_pics);
-	if (!source_cnv.is_bound()  ||  source_cnv->get_vehicle_count() == 0)
-	{
-		return;
-	}
-	const uint8 vehicle_count = source_cnv->get_vehicle_count();
-	array_tpl<vehicle_t*> veh_tmp_list;
-	veh_tmp_list.resize(vehicle_count, NULL);
-	for (uint8 i = 0; i < vehicle_count; i++)
-	{
-		vehicle_t *dummy = vehicle_builder_t::build(koord3d(), world()->get_public_player(), NULL, source_cnv->get_vehicle(i)->get_desc());
-		dummy->set_flag(obj_t::not_on_map);
-		dummy->set_current_livery(source_cnv->get_vehicle(i)->get_current_livery());
-		dummy->set_reversed(source_cnv->get_vehicle(i)->is_reversed());
-		veh_tmp_list[i] = dummy;
-	}
-	if (source_cnv->is_reversed())
-	{
-		const bool reversable = convoi_t::get_terminal_shunt_mode(veh_tmp_list, vehicle_count) == convoi_t::change_direction;
-		convoi_t::execute_reverse_order(veh_tmp_list, vehicle_count, reversable);
-	}
-
-	const uint16 month_now = world()->get_timeline_year_month();
-	for (uint8 i = 0; i < vehicle_count; i++)
-	{
-		const vehicle_desc_t *desc = veh_tmp_list[i]->get_desc();
-		gui_image_list_t::image_data_t *img_data = new gui_image_list_t::image_data_t(desc->get_name(), veh_tmp_list[i]->get_base_image());
-		current_convoi_pics.append(img_data);
-		const PIXVAL base_col = (!desc->is_future(month_now)  &&  !desc->is_retired(month_now)) ? COL_SAFETY :
-			(desc->is_obsolete(month_now) ? SYSCOL_OBSOLETE : SYSCOL_OUT_OF_PRODUCTION);
-		if (i > 0)
-		{
-			const vehicle_desc_t *prev = veh_tmp_list[i - 1]->get_desc();
-			current_convoi_pics[i - 1]->rcolor = prev->can_lead(desc) ? base_col : COL_DANGER;
-			img_data->lcolor = desc->can_follow(prev) ? base_col : COL_DANGER;
-		}
-		else
-		{
-			img_data->lcolor = desc->can_follow(NULL) ? base_col : COL_CAUTION;
-		}
-		if (i == vehicle_count - 1)
-		{
-			img_data->rcolor = desc->can_lead(NULL) ? base_col : COL_CAUTION;
-		}
-		img_data->basic_coupling_constraint_prev = desc->get_basic_constraint_prev();
-		img_data->basic_coupling_constraint_next = desc->get_basic_constraint_next();
-		img_data->interactivity = desc->get_interactivity();
-		if (desc->has_available_upgrade(month_now))
-		{
-			img_data->has_upgrade = 2;
-		}
-	}
-	lb_vehicle_count.buf().printf("%s %u", translator::translate("Fahrzeuge:"), vehicle_count);
-	lb_vehicle_count.update();
-	lb_station_tiles.buf().printf("%s %u", translator::translate("Station tiles:"), source_cnv->get_tile_length());
-	lb_station_tiles.update();
-	for (uint32 i = 0; i < veh_tmp_list.get_count(); i++)
-	{
-		vehicle_t *const dummy = veh_tmp_list[i];
-		world()->get_public_player()->book_vehicle_number(-1, dummy->get_desc()->get_waytype());
-		world()->get_public_player()->book_new_vehicle(dummy->get_desc()->get_value(), koord::invalid, dummy->get_desc()->get_waytype());
-		delete dummy;
-	}
-}
-
-void fleet_action_frame_t::update_mode_visibility()
-{
-	const bool composition = cb_mode.get_selection() > 0;
-	convoy_assembler.set_visible(composition);
-	convoy_assembler_scroll.set_visible(composition);
-	scrollx_convoi.set_visible(composition  &&  source_cnv.is_bound());
-	lb_vehicle_count.set_visible(composition  &&  source_cnv.is_bound());
-	lb_station_tiles.set_visible(composition  &&  source_cnv.is_bound());
-	if (current_tile_bar != NULL)
-	{
-		current_tile_bar->set_visible(composition  &&  source_cnv.is_bound());
-	}
-	// The receiving depot and recipient line belong to a cascade step and to
-	// release to pool. A plain substitution and the disposal, movement and
-	// maintenance actions do not use them.
-	const bool transfer = action == 1  ||  action == 6;
-	if (lb_receiving_option != NULL)
-	{
-		lb_receiving_option->set_visible(transfer);
-		cb_receiving.set_visible(transfer);
-	}
-	if (lb_recipient_option != NULL)
-	{
-		lb_recipient_option->set_visible(transfer);
-		cb_recipient.set_visible(transfer);
-	}
-}
-
-fleet_action_frame_t::~fleet_action_frame_t()
-{
-	clear_ptr_vector(current_convoi_pics);
-}
-
 fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const fleet_action_settings_t &settings) :
 	gui_frame_t(translator::translate("Confirm fleet action"), player),
 	player(player), action(action), settings(settings),
-	convoy_assembler(this), convoy_assembler_scroll(&convoy_assembler, false, true), current_convoi(&current_convoi_pics), scrollx_convoi(&current_convoi)
+	sel_line(fleet_picker_line, player->get_player_nr(), "All lines"),
+	sel_depot(fleet_picker_depot, player->get_player_nr(), "No depot chosen"),
+	sel_recipient(fleet_picker_line, player->get_player_nr(), "No recipient line")
 {
-	// The composition arranger needs one concrete source Consist for its
-	// livery, coupling and upgrade displays.
-	for (const convoihandle_t cnv : world()->convoys())
+	instance_id = ++next_action_frame_instance;
+	register_fleet_picker_host(this);
+
+	for (depot_t *const depot : depot_t::get_depot_list())
 	{
-		if (!cnv.is_bound()  ||  cnv->get_owner() != player
-			||  (settings.convoy_id != 0 && cnv.get_id() != settings.convoy_id)
-			||  (settings.line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != settings.line_id)))
+		if (depot->get_owner_nr() == player->get_player_nr())
 		{
-			continue;
+			depots.append(depot);
 		}
-		bool matches = settings.source == NULL;
-		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+	}
+	for (const linehandle_t line : player->simlinemgmt.get_line_list())
+	{
+		if (settings.line_id != 0  &&  line.get_id() == settings.line_id)
 		{
-			if (cnv->get_vehicle(i)->get_desc() == settings.source)
-			{
-				matches = true;
-				break;
-			}
+			action_lines.append(line);
+			action_all_lines = false;
+			break;
 		}
-		if (matches)
+	}
+	if (settings.depot_pos != koord3d::invalid)
+	{
+		const grund_t *const gr = world()->lookup(settings.depot_pos);
+		action_depot = gr != NULL ? gr->get_depot() : NULL;
+	}
+	for (const linehandle_t line : player->simlinemgmt.get_line_list())
+	{
+		if (settings.recipient_line != 0  &&  line.get_id() == settings.recipient_line)
 		{
-			source_cnv = cnv;
+			action_recipient = line;
 			break;
 		}
 	}
@@ -1306,172 +2410,121 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 		settings.source != NULL ? translator::translate(settings.source->get_name()) : translator::translate("the whole Fleet"));
 	lb_summary.update();
 
-	gui_aligned_container_t *options = add_table(2, 0);
-	options->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
-	options->new_component<gui_label_t>(translator::translate("Mode"));
-	options->add_component(&cb_mode);
-	lb_target_option = options->new_component<gui_label_t>(translator::translate("Target type"));
-	options->add_component(&cb_target);
-	options->new_component<gui_label_t>(translator::translate("Line"));
-	options->add_component(&cb_line);
-	options->new_component<gui_label_t>(translator::translate("Depot"));
-	options->add_component(&cb_depot);
-	options->new_component<gui_label_t>(translator::translate("Timing"));
-	options->add_component(&cb_timing);
-	if (action == 1  ||  action == 6)
+	// Only the fields that the action uses are added. A Withdraw or Scrap
+	// action, for example, needs no replacement type, timing or disposal
+	// option, so the dialogue does not offer them.
+	const bool uses_line = action == 2 || action == 3 || action == 5 || action == 6
+		|| action == 8 || action == 9 || action == 10;
+	const bool uses_depot = action == 6;
+	const bool uses_recipient = action == 6;
+	const bool uses_timing = action == 10;
+	const bool uses_disposal = action == 10;
+	const bool uses_home_depot = action == 9 || action == 10;
+
+	gui_aligned_container_t *form = add_table(2, 0);
+	form->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+	form->set_shrink_to_min(true);
+
+	if (uses_line)
 	{
-		lb_receiving_option = options->new_component<gui_label_t>(translator::translate("Receiving depot"));
-		options->add_component(&cb_receiving);
-		lb_recipient_option = options->new_component<gui_label_t>(translator::translate("Recipient line"));
-		options->add_component(&cb_recipient);
+		form->new_component<gui_label_t>("Line");
+		sel_line.add_listener(this);
+		sel_line.set_tooltip("Choose the line whose Consists this action changes. All lines covers the whole company.");
+		form->add_component(&sel_line);
+	}
+	if (uses_depot)
+	{
+		form->new_component<gui_label_t>("Receiving depot");
+		sel_depot.add_listener(this);
+		sel_depot.set_tooltip("The depot that receives the released vehicles.");
+		form->add_component(&sel_depot);
+	}
+	if (uses_recipient)
+	{
+		form->new_component<gui_label_t>("Recipient line");
+		sel_recipient.add_listener(this);
+		sel_recipient.set_tooltip("The line that receives the vehicles of the released Consists.");
+		form->add_component(&sel_recipient);
+	}
+	if (uses_timing)
+	{
+		form->new_component<gui_label_t>("When");
+		gui_aligned_container_t *timing = form->add_table(3, 1);
+		timing->set_spacing(scr_size(D_H_SPACE, 0));
+		init_option_button(bt_timing_manual, "Manually");
+		bt_timing_manual.set_tooltip("Apply the upgrade when each selected Consist is next manually sent to a depot.");
+		bt_timing_manual.add_listener(this);
+		timing->add_component(&bt_timing_manual);
+		init_option_button(bt_timing_maintenance, "On maintenance");
+		bt_timing_maintenance.set_tooltip("Apply the upgrade when each selected Consist next visits a depot for maintenance.");
+		bt_timing_maintenance.add_listener(this);
+		timing->add_component(&bt_timing_maintenance);
+		init_option_button(bt_timing_overhaul, "On overhaul");
+		bt_timing_overhaul.set_tooltip("Apply the upgrade when each selected Consist next visits a depot for an overhaul.");
+		bt_timing_overhaul.add_listener(this);
+		timing->add_component(&bt_timing_overhaul);
+		form->end_table();
+	}
+	if (uses_disposal)
+	{
+		form->new_component<gui_label_t>("Removed vehicles");
+		gui_aligned_container_t *disposal = form->add_table(3, 1);
+		disposal->set_spacing(scr_size(D_H_SPACE, 0));
+		init_option_button(bt_disposal_retain, "Retain in depot");
+		bt_disposal_retain.set_tooltip("Keep the removed vehicles in the depot for future use.");
+		bt_disposal_retain.add_listener(this);
+		disposal->add_component(&bt_disposal_retain);
+		init_option_button(bt_disposal_sale, "Put up for sale");
+		bt_disposal_sale.set_tooltip("List the removed vehicles on the second-hand market at their sale value.");
+		bt_disposal_sale.add_listener(this);
+		disposal->add_component(&bt_disposal_sale);
+		init_option_button(bt_disposal_scrap, "Scrap");
+		bt_disposal_scrap.set_tooltip("Scrap the removed vehicles and book their scrap value.");
+		bt_disposal_scrap.add_listener(this);
+		disposal->add_component(&bt_disposal_scrap);
+		form->end_table();
+	}
+	if (uses_home_depot)
+	{
+		form->new_component<gui_label_t>("Options");
+		bt_home_depot.init(button_t::square_automatic, "Use home depot", scr_coord(0, 0),
+			scr_size(180, D_BUTTON_HEIGHT));
+		bt_home_depot.pressed = (settings.flags & fleet_flag_home_depot) != 0;
+		bt_home_depot.set_tooltip(action == 9
+			? "Send each Consist to its home depot rather than the nearest depot."
+			: "Apply the upgrade at the home depot rather than the nearest depot.");
+		bt_home_depot.add_listener(this);
+		form->add_component(&bt_home_depot);
 	}
 	end_table();
 
-	// One width for every selector keeps the option table compact and stops
-	// the combo boxes from stretching the window.
-	gui_combobox_t *const selectors[] = { &cb_mode, &cb_target, &cb_line, &cb_depot, &cb_timing, &cb_receiving, &cb_recipient };
-	for (gui_combobox_t *const selector : selectors)
+	// Show the current scope choice in the selectors.
+	if (uses_line)
 	{
-		selector->set_width_fixed(true);
-		selector->set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
+		sel_line.set_lines(action_lines, action_all_lines, "All lines");
 	}
-
-	static const char *const mode_names[3] = { "By type", "By composition", "Line composition" };
-	for (uint8 i = 0; i < 3; i++)
+	if (uses_depot)
 	{
-		cb_mode.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(mode_names[i]), SYSCOL_TEXT);
-	}
-	cb_mode.set_selection(0);
-
-	add_fleet_type_options(cb_target, settings.source, target_types);
-	if (settings.target != NULL)
-	{
-		for (uint32 i = 0; i < target_types.get_count(); i++)
+		if (action_depot != NULL)
 		{
-			if (target_types[i] == settings.target)
-			{
-				cb_target.set_selection(i + 1);
-				break;
-			}
+			sel_depot.set_depot(action_depot);
+		}
+		else
+		{
+			sel_depot.set_empty("No depot chosen");
 		}
 	}
-	add_fleet_line_options(cb_line, lines, player, true);
-	if (settings.line_id != 0)
+	if (uses_recipient)
 	{
-		for (uint32 i = 0; i < lines.get_count(); i++)
+		if (action_recipient.is_bound())
 		{
-			if (lines[i].get_id() == settings.line_id)
-			{
-				cb_line.set_selection(i + 1);
-				break;
-			}
+			sel_recipient.set_line(action_recipient);
+		}
+		else
+		{
+			sel_recipient.set_empty("No recipient line");
 		}
 	}
-	add_fleet_depot_options(cb_depot, depots, player, true);
-	if (settings.depot_pos != koord3d::invalid)
-	{
-		for (uint32 i = 0; i < depots.get_count(); i++)
-		{
-			if (depots[i]->get_pos() == settings.depot_pos)
-			{
-				cb_depot.set_selection(i + 1);
-				break;
-			}
-		}
-	}
-	add_fleet_depot_options(cb_receiving, depots, player, true);
-	add_fleet_line_options(cb_recipient, lines, player, false);
-
-	cb_timing.clear_elements();
-	static const char *const timing_names[5] = {
-		"Immediately", "Manual (at next depot visit)", "On maintenance", "On overhaul", "On replenishment"
-	};
-	for (uint8 i = 0; i < 5; i++)
-	{
-		cb_timing.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(timing_names[i]), SYSCOL_TEXT);
-	}
-	cb_timing.set_selection(settings.timing == replace_data_t::immediate ? 0
-		: settings.timing == replace_data_t::manual ? 1
-		: settings.timing == replace_data_t::on_overhaul ? 3
-		: settings.timing == replace_data_t::on_replenish ? 4 : 2);
-	if (world()->get_settings().get_simplified_maintenance())
-	{
-		cb_timing.disable();
-		cb_timing.set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
-	}
-
-	bt_retain.init(button_t::square_automatic, translator::translate("Retain in depot"), scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
-	bt_retain.pressed = (settings.flags & fleet_flag_scrap) == 0;
-	bt_retain.set_tooltip(translator::translate("Keep removed vehicles in the depot for a later step"));
-	bt_force_new.init(button_t::square_automatic, translator::translate("Buy new instead of using stock"));
-	bt_force_new.pressed = (settings.flags & fleet_flag_force_new) != 0;
-	bt_force_new.set_tooltip(translator::translate("Leave matching loose vehicles unused"));
-	bt_home_depot.init(button_t::square_automatic, translator::translate("Use home depot"));
-	bt_home_depot.pressed = (settings.flags & fleet_flag_home_depot) != 0;
-
-	// The current Consist is drawn above the composition arranger.
-	if (source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0)
-	{
-		current_convoi.set_max_rows(1);
-		scr_coord grid = gui_convoy_assembler_t::get_grid(source_cnv->front()->get_waytype());
-		grid.x = grid.x >> 1;
-		grid.y = (grid.y * 3) >> 2;
-		current_convoi.set_grid(grid);
-		current_convoi.set_player_nr(player->get_player_nr());
-		scrollx_convoi.set_maximize(true);
-		scrollx_convoi.set_component(&current_convoi);
-		add_component(&scrollx_convoi);
-		set_current_convoy();
-		gui_aligned_container_t *current_info = add_table(3, 1);
-		current_info->add_component(&lb_vehicle_count);
-		current_info->add_component(&lb_station_tiles);
-		current_tile_bar = current_info->new_component<gui_tile_occupancybar_t>();
-		current_tile_bar->set_base_convoy_length(source_cnv->get_length(), source_cnv->back()->get_desc()->get_length());
-		end_table();
-	}
-
-	init_traction_types();
-	waytype_t waytype = source_cnv.is_bound()  &&  source_cnv->get_vehicle_count() > 0
-		? source_cnv->front()->get_waytype() : settings.source != NULL ? settings.source->get_waytype() : road_wt;
-	bool electrified = true;
-	if (source_cnv.is_bound())
-	{
-		const grund_t *gr = world()->lookup(source_cnv->get_pos());
-		const weg_t *weg = gr != NULL ? gr->get_weg(waytype) : NULL;
-		electrified = weg == NULL || weg->is_electrified();
-	}
-	convoy_assembler.init(waytype, player->get_player_nr(), electrified);
-	if (settings.composition[0] != 0)
-	{
-		vector_tpl<const vehicle_desc_t*> preset;
-		const char *cursor = settings.composition;
-		while (*cursor != 0)
-		{
-			const char *separator = strchr(cursor, ';');
-			const size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
-			char name[256];
-			const size_t copied = min(length, sizeof(name) - 1);
-			memcpy(name, cursor, copied);
-			name[copied] = 0;
-			if (const vehicle_desc_t *desc = vehicle_builder_t::get_info(name))
-			{
-				preset.append(desc);
-			}
-			if (separator == NULL)
-			{
-				break;
-			}
-			cursor = separator + 1;
-		}
-		convoy_assembler.set_vehicles(&preset);
-	}
-	add_component(&convoy_assembler_scroll);
-
-	gui_aligned_container_t *flags = add_table(3, 1);
-	flags->add_component(&bt_retain);
-	flags->add_component(&bt_force_new);
-	flags->add_component(&bt_home_depot);
-	end_table();
 
 	add_component(&lb_cost);
 	add_component(&lb_warnings);
@@ -1485,146 +2538,255 @@ fleet_action_frame_t::fleet_action_frame_t(player_t *player, uint8 action, const
 	buttons->add_component(&bt_cancel);
 	end_table();
 
-	cb_mode.add_listener(this);
-	convoy_assembler.add_listener(this);
-	cb_target.add_listener(this);
-	cb_line.add_listener(this);
-	cb_depot.add_listener(this);
-	cb_timing.add_listener(this);
-	cb_receiving.add_listener(this);
-	cb_recipient.add_listener(this);
-	bt_retain.add_listener(this);
-	bt_force_new.add_listener(this);
-	bt_home_depot.add_listener(this);
-
-	update_mode_visibility();
+	update_timing_buttons();
+	update_disposal_buttons();
 	update_preview();
 	reset_min_windowsize();
 }
 
+fleet_action_frame_t::~fleet_action_frame_t()
+{
+	unregister_fleet_picker_host(this);
+}
+
+void fleet_action_frame_t::update_timing_buttons()
+{
+	bt_timing_manual.pressed = settings.timing == replace_data_t::manual;
+	bt_timing_maintenance.pressed = settings.timing == replace_data_t::on_maintenance;
+	bt_timing_overhaul.pressed = settings.timing == replace_data_t::on_overhaul;
+}
+
+void fleet_action_frame_t::update_disposal_buttons()
+{
+	bt_disposal_retain.pressed = (settings.flags & (fleet_flag_sell | fleet_flag_scrap)) == 0;
+	bt_disposal_sale.pressed = (settings.flags & fleet_flag_sell) != 0;
+	bt_disposal_scrap.pressed = (settings.flags & fleet_flag_scrap) != 0;
+}
+
+void fleet_action_frame_t::picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose)
+{
+	if (purpose == fleet_purpose_action_line)
+	{
+		action_lines = lines;
+		action_all_lines = all_lines;
+		sel_line.set_lines(action_lines, action_all_lines, "All lines");
+	}
+	else if (purpose == fleet_purpose_action_recipient)
+	{
+		action_recipient = lines.empty() ? linehandle_t() : lines[0];
+		if (action_recipient.is_bound())
+		{
+			sel_recipient.set_line(action_recipient);
+		}
+		else
+		{
+			sel_recipient.set_empty("No recipient line");
+		}
+	}
+	update_preview();
+}
+
+void fleet_action_frame_t::picker_depot_chosen(depot_t *depot, sint32 purpose)
+{
+	if (purpose == fleet_purpose_action_depot)
+	{
+		action_depot = depot;
+		if (depot != NULL)
+		{
+			sel_depot.set_depot(depot);
+		}
+		else
+		{
+			sel_depot.set_empty("No depot chosen");
+		}
+	}
+	update_preview();
+}
+
+bool fleet_action_frame_t::is_active() const
+{
+	return settings.source != NULL;
+}
+
+bool fleet_action_frame_t::accepts(linehandle_t line) const
+{
+	if (settings.source == NULL  ||  !line.is_bound())
+	{
+		return true;
+	}
+	for (const convoihandle_t cnv : world()->convoys())
+	{
+		if (!cnv.is_bound()  ||  cnv->get_owner() != player
+			||  !cnv->get_line().is_bound()  ||  cnv->get_line().get_id() != line.get_id())
+		{
+			continue;
+		}
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			if (cnv->get_vehicle(i)->get_desc() == settings.source)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void fleet_action_frame_t::picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &lines, bool &all_lines) const
+{
+	lines.clear();
+	all_lines = false;
+	if (purpose == fleet_purpose_action_line)
+	{
+		lines = action_lines;
+		all_lines = action_all_lines;
+	}
+	else if (purpose == fleet_purpose_action_recipient  &&  action_recipient.is_bound())
+	{
+		lines.append(action_recipient);
+	}
+}
+
+depot_t *fleet_action_frame_t::picker_current_depot(sint32 purpose) const
+{
+	return purpose == fleet_purpose_action_depot ? action_depot : NULL;
+}
+
 uint8 fleet_action_frame_t::selected_timing()
 {
-	const int selection = cb_timing.get_selection();
-	if (selection == 0) return replace_data_t::immediate;
-	if (selection == 1) return replace_data_t::manual;
-	if (selection == 3) return replace_data_t::on_overhaul;
-	if (selection == 4) return replace_data_t::on_replenish;
-	return replace_data_t::on_maintenance;
+	if (action == 10)
+	{
+		if (bt_timing_manual.pressed)
+		{
+			return replace_data_t::manual;
+		}
+		if (bt_timing_overhaul.pressed)
+		{
+			return replace_data_t::on_overhaul;
+		}
+		if (bt_timing_maintenance.pressed)
+		{
+			return replace_data_t::on_maintenance;
+		}
+	}
+	return settings.timing;
 }
 
 uint8 fleet_action_frame_t::selected_flags()
 {
 	uint8 flags = 0;
-	if (bt_retain.pressed) flags |= fleet_flag_retain;
-	else flags |= fleet_flag_scrap;
-	if (bt_force_new.pressed) flags |= fleet_flag_force_new;
-	if (bt_home_depot.pressed) flags |= fleet_flag_home_depot;
+	if (action == 10)
+	{
+		if (bt_disposal_sale.pressed)
+		{
+			flags |= fleet_flag_sell;
+		}
+		else if (bt_disposal_scrap.pressed)
+		{
+			flags |= fleet_flag_scrap;
+		}
+		else
+		{
+			flags |= fleet_flag_retain;
+		}
+	}
+	if ((action == 9 || action == 10)  &&  bt_home_depot.pressed)
+	{
+		flags |= fleet_flag_home_depot;
+	}
 	return flags;
 }
 
 koord3d fleet_action_frame_t::selected_depot()
 {
-	const int selection = cb_depot.get_selection();
-	return selection > 0 && selection <= (int)depots.get_count() ? depots[selection - 1]->get_pos() : koord3d::invalid;
+	return action_depot != NULL ? action_depot->get_pos() : koord3d::invalid;
 }
 
-uint16 fleet_action_frame_t::selected_line()
+bool fleet_action_frame_t::line_matches(convoihandle_t cnv) const
 {
-	const int selection = cb_line.get_selection();
-	return selection > 0 && selection <= (int)lines.get_count() ? lines[selection - 1].get_id() : 0;
+	if (action_all_lines)
+	{
+		return true;
+	}
+	if (!cnv.is_bound()  ||  !cnv->get_line().is_bound())
+	{
+		return false;
+	}
+	for (const linehandle_t line : action_lines)
+	{
+		if (line.is_bound()  &&  line.get_id() == cnv->get_line().get_id())
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 uint16 fleet_action_frame_t::selected_recipient()
 {
-	const int selection = cb_recipient.get_selection();
-	return selection >= 0 && selection < (int)lines.get_count() ? lines[selection].get_id() : 0;
+	return action_recipient.is_bound() ? action_recipient.get_id() : 0;
 }
 
 void fleet_action_frame_t::update_preview()
 {
-	const int target_selection = cb_target.get_selection();
-	const vehicle_desc_t *target = target_selection > 0 && target_selection <= (int)target_types.get_count()
-		? target_types[target_selection - 1] : NULL;
-	const uint16 line_id = selected_line();
-
 	const uint8 preview_flags = selected_flags();
-	uint32 affected_convoys = 0, affected_vehicles = 0, depot_slots = 0;
+	uint32 affected_convoys = 0, affected_vehicles = 0;
 	fleet_cost_estimate_t totals;
-	uint32 invalid_consists = 0, affordability = 0;
-	const int mode = cb_mode.get_selection();
-	vector_tpl<const vehicle_desc_t*> composition;
-	if (mode > 0)
-	{
-		for (const vehicle_desc_t *desc : *convoy_assembler.get_vehicles())
-		{
-			if (desc != NULL)
-			{
-				composition.append(desc);
-			}
-		}
-	}
-	koord3d receiving = selected_depot();
-	if (action == 1)
-	{
-		const int selection = cb_receiving.get_selection();
-		if (selection > 0  &&  selection <= (int)depots.get_count())
-		{
-			receiving = depots[selection - 1]->get_pos();
-		}
-	}
+	uint32 invalid = 0, affordability = 0;
+	const koord3d receiving = action == 6 ? selected_depot() : koord3d::invalid;
+
 	for (const convoihandle_t cnv : world()->convoys())
 	{
-		if (!cnv.is_bound()  ||  cnv->get_owner() != player  ||  (line_id != 0 && (!cnv->get_line().is_bound() || cnv->get_line().get_id() != line_id)))
+		if (!cnv.is_bound()  ||  cnv->get_owner() != player  ||  !line_matches(cnv))
 		{
 			continue;
 		}
-		uint32 source_count = 0;
-		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		bool contains_source = settings.source == NULL;
+		for (uint8 i = 0; i < cnv->get_vehicle_count()  &&  !contains_source; i++)
 		{
-			if (settings.source == NULL  ||  cnv->get_vehicle(i)->get_desc() == settings.source)
-			{
-				source_count++;
-			}
+			contains_source = cnv->get_vehicle(i)->get_desc() == settings.source;
 		}
-		if ((settings.source != NULL && source_count == 0)  ||  source_count == 0)
+		if (!contains_source)
 		{
 			continue;
 		}
 		affected_convoys++;
 		affected_vehicles += cnv->get_vehicle_count();
-		if (action == 1 || action == 10 || (action == 12 && mode > 0))
+		if (action == 10)
 		{
+			const vehicle_desc_t *upgrade = settings.source != NULL  &&  settings.source->get_upgrades_count() > 0
+				? settings.source->get_upgrades(0) : NULL;
 			vector_tpl<const vehicle_desc_t*> recipe;
-			if (mode > 0)
+			bool changed = false;
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 			{
-				recipe = composition;
-			}
-			else if (action == 10)
-			{
-				const vehicle_desc_t *upgrade = settings.source != NULL  &&  settings.source->get_upgrades_count() > 0
-					? settings.source->get_upgrades(0) : NULL;
-				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+				const vehicle_desc_t *const desc = cnv->get_vehicle(i)->get_desc();
+				if (desc == settings.source  ||  desc->get_upgrades_count() > 0)
 				{
-					const vehicle_desc_t *desc = cnv->get_vehicle(i)->get_desc();
-					recipe.append(upgrade != NULL  &&  desc->get_upgrades_count() > 0 ? upgrade : desc);
+					if (upgrade != NULL)
+					{
+						recipe.append(upgrade);
+						changed = true;
+					}
+					else
+					{
+						recipe.append(desc);
+					}
+				}
+				else
+				{
+					recipe.append(desc);
 				}
 			}
-			else
-			{
-				recipe = build_type_replacement_recipe(cnv.get_rep(), settings.source, target);
-			}
-			if (recipe.empty())
+			if (!changed  ||  recipe.empty())
 			{
 				continue;
 			}
-			const bool retain = (preview_flags & fleet_flag_retain) != 0  ||  action == 1;
-			const uint8 disposal = retain ? replace_data_t::disposal_retain
-				: (preview_flags & fleet_flag_sell) != 0 ? replace_data_t::disposal_sale
+			const uint8 disposal = (preview_flags & fleet_flag_sell) != 0 ? replace_data_t::disposal_sale
 				: (preview_flags & fleet_flag_scrap) != 0 ? replace_data_t::disposal_scrap
 				: replace_data_t::disposal_retain;
 			const fleet_cost_estimate_t estimate = estimate_recipe(player, cnv, recipe, disposal,
-				(preview_flags & fleet_flag_force_new) != 0,
-				(preview_flags & fleet_flag_second_hand) != 0, action == 1 ? receiving : koord3d::invalid);
+				false, false, koord3d::invalid);
 			totals.purchase += estimate.purchase;
 			totals.upgrade += estimate.upgrade;
 			totals.proceeds += estimate.proceeds;
@@ -1636,10 +2798,6 @@ void fleet_action_frame_t::update_preview()
 	for (depot_t *const dep : depot_t::get_depot_list())
 	{
 		if (dep->get_owner_nr() != player->get_player_nr())
-		{
-			continue;
-		}
-		if (selected_depot() != koord3d::invalid  &&  dep->get_pos() != selected_depot())
 		{
 			continue;
 		}
@@ -1656,68 +2814,52 @@ void fleet_action_frame_t::update_preview()
 			}
 		}
 	}
-	if (action == 1)
-	{
-		for (const convoihandle_t cnv : world()->convoys())
-		{
-			if (!cnv.is_bound()  ||  cnv->get_owner() != player)
-			{
-				continue;
-			}
-			schedule_t *schedule = cnv->get_schedule();
-			if (schedule == NULL)
-			{
-				continue;
-			}
-			for (schedule_entry_t &entry : schedule->entries)
-			{
-				consist_order_t *order = schedule->get_consist_order_for_edit(entry.unique_entry_id);
-				if (order != NULL)
-				{
-					depot_slots += order->get_count();
-				}
-			}
-		}
-	}
 
-	char cost[128], upgrade_cost[128], proceeds[128], delivery_cost[128], fixed[128], net[128];
-	money_to_string(cost, (double)totals.purchase / 100.0, false);
+	char purchase[128], upgrade_cost[128], proceeds[128], delivery_cost[128], fixed[128], net[128];
+	money_to_string(purchase, (double)totals.purchase / 100.0, false);
 	money_to_string(upgrade_cost, (double)totals.upgrade / 100.0, false);
 	money_to_string(proceeds, (double)totals.proceeds / 100.0, false);
 	money_to_string(delivery_cost, (double)totals.delivery / 100.0, false);
 	money_to_string(fixed, (double)world()->calc_adjusted_monthly_figure(totals.fixed_delta) / 100.0, false);
 	money_to_string(net, (double)totals.net() / 100.0, false);
-	lb_cost.buf().printf(translator::translate("Affected: %u Consists, %u vehicles, %u order slots. Buy: %s; upgrades: %s; delivery: %s; scrap/listing: %s; monthly fixed change: %s; net: %s."),
-		affected_convoys, affected_vehicles, depot_slots, cost, upgrade_cost, delivery_cost, proceeds, fixed, net);
+	if (action == 3)
+	{
+		lb_cost.buf().printf(translator::translate("Affected: %u Consists, %u vehicles. Scrap/listing: %s; monthly fixed change: %s; net: %s."),
+			affected_convoys, affected_vehicles, proceeds, fixed, net);
+	}
+	else if (action == 10)
+	{
+		lb_cost.buf().printf(translator::translate("Affected: %u Consists, %u vehicles. Purchase: %s; upgrades: %s; delivery: %s; scrap/listing: %s; monthly fixed change: %s; net: %s."),
+			affected_convoys, affected_vehicles, purchase, upgrade_cost, delivery_cost, proceeds, fixed, net);
+	}
+	else
+	{
+		lb_cost.buf().printf(translator::translate("Affected: %u Consists, %u vehicles."),
+			affected_convoys, affected_vehicles);
+	}
 	lb_cost.update();
 
 	cbuffer_t warnings;
-	if (settings.source != NULL  &&  settings.source->get_upgrades_count() > 0  &&  (preview_flags & fleet_flag_retain) != 0)
+	if (action == 6  &&  receiving == koord3d::invalid)
+	{
+		warnings.append(translator::translate("Choose a receiving depot before releasing vehicles."));
+		warnings.append("\n");
+		invalid++;
+	}
+	if (action == 10  &&  settings.source != NULL  &&  settings.source->get_upgrades_count() > 0
+		&&  (preview_flags & fleet_flag_retain) != 0)
 	{
 		warnings.append(translator::translate("Retaining vehicles prevents in-place upgrades."));
 		warnings.append("\n");
 	}
-	if (action == 1)
+	if (action == 10  &&  totals.net() > 0  &&  !player->can_afford(totals.net()))
 	{
-		if (target == NULL)
-		{
-			warnings.append(translator::translate("Removing the type can leave a Consist invalid."));
-			warnings.append("\n");
-			invalid_consists++;
-		}
-		else if (!world()->get_player(player->get_player_nr())->can_afford(totals.net()))
-		{
-			warnings.append(translator::translate("The company cannot afford the purchases."));
-			warnings.append("\n");
-			affordability++;
-		}
-	}
-	if (action == 6  &&  selected_depot() == koord3d::invalid)
-	{
-		warnings.append(translator::translate("Choose a receiving depot before releasing vehicles."));
+		warnings.append(translator::translate("The company cannot afford the purchases."));
 		warnings.append("\n");
+		affordability++;
 	}
-	bt_confirm.enable(invalid_consists + affordability == 0);
+	bt_confirm.enable(invalid + affordability == 0);
+	lb_warnings.buf().clear();
 	lb_warnings.buf().append(warnings);
 	lb_warnings.update();
 }
@@ -1731,81 +2873,118 @@ bool fleet_action_frame_t::action_triggered(gui_action_creator_t *component, val
 	}
 	if (component == &bt_confirm)
 	{
-		settings.target = cb_target.get_selection() > 0 && cb_target.get_selection() <= (int)target_types.get_count()
-			? target_types[cb_target.get_selection() - 1] : NULL;
-		settings.line_id = selected_line();
+		settings.line_ids.clear();
+		settings.line_id = 0;
+		if (!action_all_lines)
+		{
+			for (const linehandle_t line : action_lines)
+			{
+				if (line.is_bound())
+				{
+					settings.line_ids.append(line.get_id());
+				}
+			}
+			if (action_lines.get_count() == 1  &&  action_lines[0].is_bound())
+			{
+				settings.line_id = action_lines[0].get_id();
+			}
+		}
 		settings.depot_pos = selected_depot();
 		settings.flags = selected_flags();
 		settings.timing = selected_timing();
 		settings.recipient_line = selected_recipient();
-		uint8 action_to_send = action;
-		const int mode = cb_mode.get_selection();
-		if (action == 10 && mode > 0)
-		{
-			// A composition plan replaces one Consist or every Consist of a
-			// line with an ordered list of vehicle types.
-			action_to_send = 12;
-			settings.composition[0] = 0;
-			for (const vehicle_desc_t *desc : *convoy_assembler.get_vehicles())
-			{
-				if (desc == NULL)
-				{
-					continue;
-				}
-				if (settings.composition[0] != 0)
-				{
-					strncat(settings.composition, ";", lengthof(settings.composition) - strlen(settings.composition) - 1);
-				}
-				strncat(settings.composition, desc->get_name(), lengthof(settings.composition) - strlen(settings.composition) - 1);
-			}
-			if (mode == 2)
-			{
-				settings.convoy_id = 0;
-			}
-		}
-		if (action == 1)
-		{
-			const int receiving = cb_receiving.get_selection();
-			if (receiving > 0 && receiving <= (int)depots.get_count())
-			{
-				settings.depot_pos = depots[receiving - 1]->get_pos();
-			}
-		}
-		send_fleet_action(player, action_to_send, settings);
+		send_fleet_action(player, action, settings);
 		destroy_win(this);
 		return true;
 	}
-	if (component == &cb_mode)
+	if (component == sel_line.get_choose_button())
 	{
-		if (cb_mode.get_selection() > 0  &&  source_cnv.is_bound())
-		{
-			// Preset the assembler from the source Consist so that the player
-			// only changes the vehicles that need changing.
-			vector_tpl<const vehicle_desc_t*> preset;
-			for (uint8 i = 0; i < source_cnv->get_vehicle_count(); i++)
-			{
-				preset.append(source_cnv->get_vehicle(i)->get_desc());
-			}
-			convoy_assembler.set_vehicles(&preset);
-		}
-		update_mode_visibility();
-		reset_min_windowsize();
-		set_windowsize(scr_size(max(get_windowsize().w, get_min_windowsize().w),
-			min(display_get_height() - 100, max(get_windowsize().h, get_min_windowsize().h))));
+		create_win(new fleet_picker_frame_t(
+			new fleet_line_picker_model_t(this, fleet_purpose_action_line,
+				translator::translate("Choose lines"), true, true, this, false, "Choose", 520),
+			true), w_info, magic_none);
 		return true;
 	}
-	update_preview();
-	return true;
+	if (component == sel_depot.get_choose_button())
+	{
+		create_win(new fleet_picker_frame_t(
+			new fleet_depot_picker_model_t(this, fleet_purpose_action_depot,
+				translator::translate("Choose a depot"), depots, false),
+			false), w_info, magic_none);
+		return true;
+	}
+	if (component == sel_recipient.get_choose_button())
+	{
+		create_win(new fleet_picker_frame_t(
+			new fleet_line_picker_model_t(this, fleet_purpose_action_recipient,
+				translator::translate("Choose a recipient line"), true, false, NULL, false, "Choose", 520),
+			false), w_info, magic_none);
+		return true;
+	}
+	if (component == &bt_timing_manual)
+	{
+		settings.timing = replace_data_t::manual;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_timing_maintenance)
+	{
+		settings.timing = replace_data_t::on_maintenance;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_timing_overhaul)
+	{
+		settings.timing = replace_data_t::on_overhaul;
+		update_timing_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_disposal_retain)
+	{
+		settings.flags &= ~(fleet_flag_sell | fleet_flag_scrap);
+		settings.flags |= fleet_flag_retain;
+		update_disposal_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_disposal_sale)
+	{
+		settings.flags &= ~(fleet_flag_retain | fleet_flag_scrap);
+		settings.flags |= fleet_flag_sell;
+		update_disposal_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_disposal_scrap)
+	{
+		settings.flags &= ~(fleet_flag_retain | fleet_flag_sell);
+		settings.flags |= fleet_flag_scrap;
+		update_disposal_buttons();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_home_depot)
+	{
+		settings.flags = selected_flags();
+		update_preview();
+		return true;
+	}
+	return false;
 }
 
 fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mode, const fleet_action_settings_t &settings) :
 	gui_frame_t(translator::translate("Replace"), player),
 	player(player), settings(settings), convoy_assembler(this), type_assembler(this),
+	sel_line(fleet_picker_line, player->get_player_nr(), "No line chosen"),
+	sel_consist(fleet_picker_consist, player->get_player_nr(), "No consist chosen"),
 	current_convoi(&current_convoi_pics), scrollx_convoi(&current_convoi),
 	replace_convoi(&replace_convoi_pics), scrollx_replace(&replace_convoi)
 {
 	instance_id = ++next_replace_frame_instance;
-	open_replace_frames.append(this);
+	register_fleet_picker_host(this);
 
 	// One representative Consist provides the current images and the arranger
 	// preset. The replacement itself still applies to every Consist in scope.
@@ -1980,13 +3159,17 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 	lb_type_selection_note.set_visible(false);
 	page_type.add_component(&lb_type_selection_note);
 
-	bt_remove_type.init(button_t::square_automatic, "Remove this type", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
+	init_option_button(bt_replace_type, "Replace with a type", true);
+	bt_replace_type.set_tooltip("Replace the source type with the chosen type in each selected consist.");
+	bt_replace_type.add_listener(this);
+	init_option_button(bt_remove_type, "Remove this type");
 	bt_remove_type.set_tooltip("Remove the source type from each selected consist. The other vehicles stay.");
 	bt_remove_type.add_listener(this);
 
-	gui_aligned_container_t *type_row = page_type.add_table(2, 1);
+	gui_aligned_container_t *type_row = page_type.add_table(3, 1);
 	type_row->set_spacing(scr_size(D_H_SPACE, 0));
 	type_row->add_component(&lb_target_type);
+	type_row->add_component(&bt_replace_type);
 	type_row->add_component(&bt_remove_type);
 	page_type.end_table();
 	page_type.new_component<gui_label_t>("Click a vehicle below to choose the replacement type. The other vehicles in each consist stay as they are.");
@@ -2059,47 +3242,50 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 	replace_tabs.set_active_tab_index(initial_mode == 1 ? 1 : 0);
 	add_component(&replace_tabs);
 
-	// [SCOPE] Five mutually exclusive choices. A named line or a named Consist
-	// is chosen in a separate dialogue and named below the row.
-	gui_aligned_container_t *scope = add_table(8, 1);
+	// [SCOPE] Five mutually exclusive choices. The line and Consist that the
+	// two named scopes use each have a selector below the choice row: the
+	// selected object's glyph or image, its name and a button that opens the
+	// matching picker.
+	gui_aligned_container_t *scope = add_table(6, 1);
 	scope->set_spacing(scr_size(D_H_SPACE, 0));
 	scope->set_shrink_to_min(true);
 	scope->new_component<gui_label_t>("Apply to:");
-	bt_scope_this.init(button_t::square_state, "This consist");
+	init_option_button(bt_scope_this, "This consist");
 	bt_scope_this.set_tooltip("Apply the replacement only to the consist shown above.");
 	bt_scope_this.add_listener(this);
 	scope->add_component(&bt_scope_this);
 
-	bt_scope_current_line.init(button_t::square_state, "Current line");
+	init_option_button(bt_scope_current_line, "Current line");
 	bt_scope_current_line.set_tooltip("Apply the replacement to every consist on the line of the consist that the window opened with.");
 	bt_scope_current_line.add_listener(this);
 	scope->add_component(&bt_scope_current_line);
 
-	bt_scope_all.init(button_t::square_state, "All lines");
+	init_option_button(bt_scope_all, "All lines");
 	bt_scope_all.set_tooltip("Apply the replacement to every consist of the company.");
 	bt_scope_all.add_listener(this);
 	scope->add_component(&bt_scope_all);
 
-	bt_scope_line.init(button_t::square_state, "Specific line");
+	init_option_button(bt_scope_line, "Specific line");
 	bt_scope_line.set_tooltip("Apply the replacement to every consist of one line.");
 	bt_scope_line.add_listener(this);
 	scope->add_component(&bt_scope_line);
 
-	bt_choose_line.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-	bt_choose_line.set_tooltip("Choose the line to apply the replacement to.");
-	bt_choose_line.add_listener(this);
-	scope->add_component(&bt_choose_line);
-
-	bt_scope_consist.init(button_t::square_state, "Specific consist");
+	init_option_button(bt_scope_consist, "Specific consist");
 	bt_scope_consist.set_tooltip("Apply the replacement to one other consist.");
 	bt_scope_consist.add_listener(this);
 	scope->add_component(&bt_scope_consist);
-
-	bt_choose_consist.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-	bt_choose_consist.set_tooltip("Choose the consist to apply the replacement to.");
-	bt_choose_consist.add_listener(this);
-	scope->add_component(&bt_choose_consist);
 	end_table();
+
+	gui_aligned_container_t *scope_choices = add_table(2, 1);
+	scope_choices->set_spacing(scr_size(D_H_SPACE, 0));
+	sel_line.add_listener(this);
+	sel_line.set_tooltip("Choose the line to apply the replacement to.");
+	scope_choices->add_component(&sel_line);
+	sel_consist.add_listener(this);
+	sel_consist.set_tooltip("Choose the consist to apply the replacement to.");
+	scope_choices->add_component(&sel_consist);
+	end_table();
+
 	lb_scope_choice.init(SYSCOL_TEXT_STRONG);
 	add_component(&lb_scope_choice);
 
@@ -2108,27 +3294,27 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 	when->set_spacing(scr_size(D_H_SPACE, 0));
 	when->new_component<gui_label_t>("When:");
 	{
-		bt_when_immediate.init(button_t::square_state, "Immediately");
+		init_option_button(bt_when_immediate, "Immediately");
 		bt_when_immediate.set_tooltip("Send the selected consists to a depot now and replace them there.");
 		bt_when_immediate.add_listener(this);
 		when->add_component(&bt_when_immediate);
 
-		bt_when_manual.init(button_t::square_state, "Manually");
+		init_option_button(bt_when_manual, "Manually");
 		bt_when_manual.set_tooltip("Replace when each selected consist is next manually sent to a depot.");
 		bt_when_manual.add_listener(this);
 		when->add_component(&bt_when_manual);
 
-		bt_when_maintenance.init(button_t::square_state, "On maintenance");
+		init_option_button(bt_when_maintenance, "On maintenance");
 		bt_when_maintenance.set_tooltip("Replace when each selected consist next visits a depot for maintenance.");
 		bt_when_maintenance.add_listener(this);
 		when->add_component(&bt_when_maintenance);
 
-		bt_when_overhaul.init(button_t::square_state, "On overhaul");
+		init_option_button(bt_when_overhaul, "On overhaul");
 		bt_when_overhaul.set_tooltip("Replace when each selected consist next visits a depot for an overhaul.");
 		bt_when_overhaul.add_listener(this);
 		when->add_component(&bt_when_overhaul);
 
-		bt_when_replenish.init(button_t::square_state, "On replenishment");
+		init_option_button(bt_when_replenish, "On replenishment");
 		bt_when_replenish.set_tooltip("Replace at the next replenishment point. At a stop, the consist continues to the next depot.");
 		bt_when_replenish.add_listener(this);
 		when->add_component(&bt_when_replenish);
@@ -2139,35 +3325,41 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 	gui_aligned_container_t *disposal_row = add_table(4, 1);
 	disposal_row->set_spacing(scr_size(D_H_SPACE, 0));
 	disposal_row->new_component<gui_label_t>("Disposal options:");
-	bt_disposal_retain.init(button_t::square_state, "Retain", scr_coord(0, 0), scr_size(120, D_BUTTON_HEIGHT));
+	init_option_button(bt_disposal_retain, "Retain");
 	bt_disposal_retain.set_tooltip("Keep the removed vehicles in the depot for future use.");
 	bt_disposal_retain.add_listener(this);
 	disposal_row->add_component(&bt_disposal_retain);
-	bt_disposal_sale.init(button_t::square_state, "Put up for sale", scr_coord(0, 0), scr_size(180, D_BUTTON_HEIGHT));
+	init_option_button(bt_disposal_sale, "Put up for sale");
 	bt_disposal_sale.set_tooltip("List the removed vehicles on the second-hand market at their sale value. They remain your property until another company buys them.");
 	bt_disposal_sale.add_listener(this);
 	disposal_row->add_component(&bt_disposal_sale);
-	bt_disposal_scrap.init(button_t::square_state, "Scrap", scr_coord(0, 0), scr_size(120, D_BUTTON_HEIGHT));
+	init_option_button(bt_disposal_scrap, "Scrap");
 	bt_disposal_scrap.set_tooltip("Scrap the removed vehicles and book their scrap value.");
 	bt_disposal_scrap.add_listener(this);
 	disposal_row->add_component(&bt_disposal_scrap);
 	end_table();
 
-	// [OPTIONS] The remaining transport options.
-	gui_aligned_container_t *options = add_table(5, 1);
+	// [OPTIONS] Where the replacement vehicles come from, as three mutually
+	// exclusive choices, then the independent home-depot option.
+	gui_aligned_container_t *options = add_table(6, 1);
 	options->set_spacing(scr_size(D_H_SPACE, 0));
-	options->new_component<gui_label_t>("Options:");
-	bt_force_new.init(button_t::square_automatic, "Buy new instead of using stock", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
-	bt_force_new.pressed = (settings.flags & fleet_flag_force_new) != 0;
-	bt_force_new.set_tooltip("Leave matching loose vehicles unused.");
-	bt_force_new.add_listener(this);
-	options->add_component(&bt_force_new);
+	options->new_component<gui_label_t>("Vehicle source:");
+	init_option_button(bt_buy_stock, "Use depot stock first",
+		(settings.flags & (fleet_flag_force_new | fleet_flag_second_hand)) == 0);
+	bt_buy_stock.set_tooltip("Use matching loose vehicles in your depots before buying new ones.");
+	bt_buy_stock.add_listener(this);
+	options->add_component(&bt_buy_stock);
 
-	bt_second_hand.init(button_t::square_automatic, "Allow second-hand purchases", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_second_hand.pressed = (settings.flags & fleet_flag_second_hand) != 0;
-	bt_second_hand.set_tooltip("Buy matching second-hand vehicles before new ones.");
-	bt_second_hand.add_listener(this);
-	options->add_component(&bt_second_hand);
+	init_option_button(bt_buy_new, "Buy new first", (settings.flags & fleet_flag_force_new) != 0);
+	bt_buy_new.set_tooltip("Leave matching loose vehicles unused and buy new vehicles.");
+	bt_buy_new.add_listener(this);
+	options->add_component(&bt_buy_new);
+
+	init_option_button(bt_buy_second_hand, "Buy second-hand first",
+		(settings.flags & fleet_flag_second_hand) != 0);
+	bt_buy_second_hand.set_tooltip("Buy matching second-hand vehicles from another company before buying new ones.");
+	bt_buy_second_hand.add_listener(this);
+	options->add_component(&bt_buy_second_hand);
 
 	bt_home_depot.init(button_t::square_automatic, "Use home depot", scr_coord(0, 0), scr_size(200, D_BUTTON_HEIGHT));
 	bt_home_depot.pressed = (settings.flags & fleet_flag_home_depot) != 0;
@@ -2270,7 +3462,7 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 
 fleet_replace_frame_t::~fleet_replace_frame_t()
 {
-	open_replace_frames.remove(this);
+	unregister_fleet_picker_host(this);
 	clear_ptr_vector(current_convoi_pics);
 	clear_ptr_vector(replace_convoi_pics);
 }
@@ -2472,6 +3664,15 @@ void fleet_replace_frame_t::update_type_selection()
 {
 	const bool have_source = settings.source != NULL;
 	bt_remove_type.enable(have_source);
+	bt_replace_type.enable(have_source);
+	if (bt_remove_type.pressed)
+	{
+		bt_replace_type.pressed = false;
+	}
+	else
+	{
+		bt_replace_type.pressed = true;
+	}
 
 	if (!have_source)
 	{
@@ -2537,6 +3738,7 @@ void fleet_replace_frame_t::set_target_type(const vehicle_desc_t *target)
 	}
 	selected_target = target;
 	bt_remove_type.pressed = false;
+	bt_replace_type.pressed = true;
 	update_type_selection();
 	update_replace_preview();
 	update_preview();
@@ -2558,10 +3760,24 @@ void fleet_replace_frame_t::update_scope_controls()
 	bt_scope_consist.pressed = scope_mode == scope_specific_consist;
 	bt_scope_this.enable(source_cnv.is_bound());
 	bt_scope_current_line.enable(line.is_bound());
-	bt_choose_line.set_visible(true);
-	bt_choose_consist.set_visible(true);
-	bt_choose_line.enable(scope_mode == scope_specific_line);
-	bt_choose_consist.enable(scope_mode == scope_specific_consist);
+	sel_line.set_enabled(scope_mode == scope_specific_line);
+	sel_consist.set_enabled(scope_mode == scope_specific_consist);
+	if (scope_line.is_bound())
+	{
+		sel_line.set_line(scope_line);
+	}
+	else
+	{
+		sel_line.set_empty("No line chosen");
+	}
+	if (scope_cnv.is_bound())
+	{
+		sel_consist.set_consist(scope_cnv);
+	}
+	else
+	{
+		sel_consist.set_empty("No consist chosen");
+	}
 
 	lb_scope_choice.buf().clear();
 	switch (scope_mode)
@@ -2672,6 +3888,37 @@ void fleet_replace_frame_t::set_scope_line(linehandle_t line)
 	update_preview();
 }
 
+void fleet_replace_frame_t::picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool, sint32 purpose)
+{
+	if (purpose == fleet_purpose_scope_line  &&  !lines.empty()  &&  lines[0].is_bound())
+	{
+		set_scope_line(lines[0]);
+	}
+}
+
+void fleet_replace_frame_t::picker_consist_chosen(convoihandle_t cnv, sint32 purpose)
+{
+	if (purpose == fleet_purpose_scope_consist  &&  cnv.is_bound())
+	{
+		set_scope_consist(cnv);
+	}
+}
+
+void fleet_replace_frame_t::picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &lines, bool &all_lines) const
+{
+	lines.clear();
+	all_lines = false;
+	if (purpose == fleet_purpose_scope_line  &&  scope_line.is_bound())
+	{
+		lines.append(scope_line);
+	}
+}
+
+convoihandle_t fleet_replace_frame_t::picker_current_consist(sint32 purpose) const
+{
+	return purpose == fleet_purpose_scope_consist ? scope_cnv : convoihandle_t();
+}
+
 
 void fleet_replace_frame_t::update_composition_buttons()
 {
@@ -2745,14 +3992,14 @@ bool fleet_replace_frame_t::can_buy_second_hand(const vector_tpl<const vehicle_d
 
 void fleet_replace_frame_t::update_second_hand_availability()
 {
-	const bool was_pressed = bt_second_hand.pressed;
-	bt_second_hand.enable(false);
+	const bool was_pressed = bt_buy_second_hand.pressed;
+	bt_buy_second_hand.enable(false);
 	bool available = false;
 
-	if (bt_force_new.pressed)
+	if (bt_buy_new.pressed)
 	{
-		bt_second_hand.set_tooltip("Buy new instead of using stock is selected, so second-hand vehicles cannot be bought.");
-		bt_second_hand.pressed = false;
+		bt_buy_second_hand.set_tooltip("Buy new first is selected, so second-hand vehicles cannot be bought.");
+		bt_buy_second_hand.pressed = false;
 		return;
 	}
 
@@ -2760,11 +4007,11 @@ void fleet_replace_frame_t::update_second_hand_availability()
 	{
 		if (settings.source == NULL)
 		{
-			bt_second_hand.set_tooltip("Select a vehicle to replace first.");
+			bt_buy_second_hand.set_tooltip("Select a vehicle to replace first.");
 		}
 		else if (!bt_remove_type.pressed  &&  selected_target == NULL)
 		{
-			bt_second_hand.set_tooltip("Choose a replacement type first.");
+			bt_buy_second_hand.set_tooltip("Choose a replacement type first.");
 		}
 		else
 		{
@@ -2772,12 +4019,12 @@ void fleet_replace_frame_t::update_second_hand_availability()
 			const vector_tpl<const vehicle_desc_t*> recipe = current_recipe(&changed);
 			if (!changed)
 			{
-				bt_second_hand.set_tooltip("The replacement does not buy any vehicles.");
+				bt_buy_second_hand.set_tooltip("The replacement does not buy any vehicles.");
 			}
 			else
 			{
 				available = can_buy_second_hand(recipe);
-				bt_second_hand.set_tooltip(available
+				bt_buy_second_hand.set_tooltip(available
 					? "Buy matching second-hand vehicles before new ones."
 					: "No other company offers a suitable second-hand vehicle for this replacement.");
 			}
@@ -2785,24 +4032,28 @@ void fleet_replace_frame_t::update_second_hand_availability()
 	}
 	else if (replacement_composition.empty())
 	{
-		bt_second_hand.set_tooltip("Choose a replacement composition first.");
+		bt_buy_second_hand.set_tooltip("Choose a replacement composition first.");
 	}
 	else
 	{
 		available = can_buy_second_hand(replacement_composition);
-		bt_second_hand.set_tooltip(available
+		bt_buy_second_hand.set_tooltip(available
 			? "Buy matching second-hand vehicles before new ones."
 			: "No other company offers a suitable second-hand vehicle for this replacement.");
 	}
 
-	bt_second_hand.enable(available);
+	bt_buy_second_hand.enable(available);
 	if (!available)
 	{
-		bt_second_hand.pressed = false;
+		bt_buy_second_hand.pressed = false;
+		if (!bt_buy_new.pressed)
+		{
+			bt_buy_stock.pressed = true;
+		}
 	}
 	else
 	{
-		bt_second_hand.pressed = was_pressed;
+		bt_buy_second_hand.pressed = was_pressed;
 	}
 }
 
@@ -3188,9 +4439,9 @@ uint8 fleet_replace_frame_t::selected_flags()
 	if (bt_disposal_retain.pressed) flags |= fleet_flag_retain;
 	if (bt_disposal_sale.pressed) flags |= fleet_flag_sell;
 	if (bt_disposal_scrap.pressed) flags |= fleet_flag_scrap;
-	if (bt_force_new.pressed) flags |= fleet_flag_force_new;
+	if (bt_buy_new.pressed) flags |= fleet_flag_force_new;
+	if (bt_buy_second_hand.pressed) flags |= fleet_flag_second_hand;
 	if (bt_home_depot.pressed) flags |= fleet_flag_home_depot;
-	if (bt_second_hand.pressed  &&  !bt_force_new.pressed) flags |= fleet_flag_second_hand;
 	return flags;
 }
 
@@ -3418,588 +4669,6 @@ void fleet_replace_frame_t::update_preview()
 	refit_height();
 }
 
-/** Column widths of the Consist chooser. */
-static const scr_coord_val consist_choice_widths[4] = { 220, 130, 65, 150 };
-/** Column widths of the line chooser. */
-static const scr_coord_val line_choice_widths[3] = { 200, 70, 80 };
-
-
-/**
- * The Consist chooser for the Specific consist scope. It lists the other
- * Consists of the player with their line, vehicle count and home depot, and
- * filters them to the Consists that the current replacement could affect.
- * Show all disables the filter.
- */
-class fleet_consist_choice_frame_t : public gui_frame_t, private action_listener_t
-{
-	fleet_replace_frame_t *parent;
-	uint32 parent_id;
-	vector_tpl<convoihandle_t> all_convoys;
-	vector_tpl<convoihandle_t> convoys;
-	gui_scrolled_list_t list;
-	table_sort_button_t sort_headers[4];
-	scr_coord_val column_widths[4];
-	button_t bt_show_all, bt_choose, bt_cancel;
-	sint8 sort_column = -1;
-	bool sort_reverse = false;
-	// True while Show all is ticked: the list holds every candidate and every
-	// row can be chosen. False while a replacement is selected: the list holds
-	// only the candidates that the replacement could affect.
-	bool show_all = false;
-
-	static const char *const column_titles[4];
-
-	void fill_list();
-	void update_column_widths();
-	void update_sort_headers();
-	static const char *consist_line_name(convoihandle_t cnv);
-	static void consist_depot_text(convoihandle_t cnv, char *buf, size_t size);
-
-public:
-	fleet_consist_choice_frame_t(fleet_replace_frame_t *parent, convoihandle_t exclude) :
-		gui_frame_t(translator::translate("Choose a consist"), parent->get_player()), parent(parent),
-		parent_id(parent->get_instance_id())
-	{
-		set_table_layout(1, 0);
-		for (const convoihandle_t cnv : world()->convoys())
-		{
-			if (cnv.is_bound()  &&  cnv->get_owner() == parent->get_player()  &&  cnv != exclude)
-			{
-				all_convoys.append(cnv);
-			}
-		}
-		for (uint8 i = 0; i < 4; i++)
-		{
-			column_widths[i] = consist_choice_widths[i];
-		}
-		update_column_widths();
-
-		bt_show_all.init(button_t::square_state, "Show all", scr_coord(0, 0), scr_size(120, D_BUTTON_HEIGHT));
-		bt_show_all.set_tooltip("Tick to list every consist. When a replacement is selected, untick to list only the consists that it could affect.");
-		bt_show_all.pressed = show_all;
-		bt_show_all.add_listener(this);
-		add_component(&bt_show_all);
-
-		gui_aligned_container_t *header = add_table(4, 1);
-		header->set_spacing(scr_size(0, 0));
-		header->set_shrink_to_min(true);
-		for (uint8 i = 0; i < 4; i++)
-		{
-			configure_fleet_sort_header(sort_headers[i], column_titles[i], column_widths[i]);
-			sort_headers[i].add_listener(this);
-			header->add_component(&sort_headers[i]);
-		}
-		end_table();
-		list.set_maximize(true);
-		list.set_checkered(true);
-		list.set_skin_type(gui_scrolled_list_t::listskin);
-		list.set_min_height(300);
-		list.add_listener(this);
-		add_component(&list);
-
-		gui_aligned_container_t *buttons = add_table(2, 1);
-		bt_choose.init(button_t::roundbox, "Choose", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_choose.add_listener(this);
-		bt_choose.enable(false);
-		buttons->add_component(&bt_choose);
-		bt_cancel.init(button_t::roundbox, "Cancel", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_cancel.add_listener(this);
-		buttons->add_component(&bt_cancel);
-		end_table();
-
-		fill_list();
-		reset_min_windowsize();
-		const scr_coord_val content_width = column_widths[0] + column_widths[1] + column_widths[2] + column_widths[3] + 2 * D_H_SPACE;
-		set_windowsize(scr_size(
-			min(max(max(get_min_windowsize().w, (scr_coord_val)760), content_width),
-				display_get_width() - 40),
-			min(max(get_min_windowsize().h, (scr_coord_val)430),
-				display_get_height() - 100)));
-	}
-
-	void draw(scr_coord pos, scr_size size) OVERRIDE
-	{
-		bt_choose.enable(list.get_selection() >= 0);
-		gui_frame_t::draw(pos, size);
-	}
-
-	bool action_triggered(gui_action_creator_t *component, value_t) OVERRIDE
-	{
-		if (component == &bt_cancel)
-		{
-			destroy_win(this);
-			return true;
-		}
-		if (component == &bt_show_all)
-		{
-			show_all = !show_all;
-			bt_show_all.pressed = show_all;
-			fill_list();
-			return true;
-		}
-		for (uint8 i = 0; i < 4; i++)
-		{
-			if (component == &sort_headers[i])
-			{
-				if (sort_column == (sint8)i)
-				{
-					sort_reverse = !sort_reverse;
-				}
-				else
-				{
-					sort_column = (sint8)i;
-					sort_reverse = false;
-				}
-				fill_list();
-				return true;
-			}
-		}
-		if (component == &list)
-		{
-			bt_choose.enable(list.get_selection() >= 0);
-			return true;
-		}
-		if (component == &bt_choose)
-		{
-			const sint32 selection = list.get_selection();
-			if (selection >= 0  &&  selection < (sint32)convoys.get_count())
-			{
-				if (replace_frame_is_live(parent, parent_id))
-				{
-					parent->set_scope_consist(convoys[selection]);
-				}
-				destroy_win(this);
-			}
-			return true;
-		}
-		return false;
-	}
-
-	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
-};
-
-const char *fleet_consist_choice_frame_t::consist_line_name(convoihandle_t cnv)
-{
-	return cnv->get_line().is_bound() ? cnv->get_line()->get_name() : translator::translate("No line");
-}
-
-void fleet_consist_choice_frame_t::consist_depot_text(convoihandle_t cnv, char *buf, size_t size)
-{
-	const koord3d &home = cnv->get_home_depot();
-	const grund_t *const gr = home != koord3d::invalid ? world()->lookup(home) : NULL;
-	const depot_t *const dep = gr != NULL ? gr->get_depot() : NULL;
-	if (dep != NULL)
-	{
-		snprintf(buf, size, "%s %s", dep->get_name(), home.get_2d().get_fullstr());
-	}
-	else
-	{
-		snprintf(buf, size, "%s", translator::translate("Not set"));
-	}
-}
-
-void fleet_consist_choice_frame_t::update_column_widths()
-{
-	scr_coord_val consist_width = consist_choice_widths[0];
-	scr_coord_val line_width = consist_choice_widths[1];
-	scr_coord_val depot_width = consist_choice_widths[3];
-	for (const convoihandle_t cnv : all_convoys)
-	{
-		scr_coord_val image_width = 0;
-		if (cnv->get_vehicle_count() > 0)
-		{
-			scr_coord_val x = 0, y = 0, w = 0, h = 0;
-			display_get_base_image_offset(cnv->front()->get_desc()->get_base_image(), &x, &y, &w, &h);
-			image_width = w + D_H_SPACE / 2;
-		}
-		consist_width = max(consist_width, (scr_coord_val)proportional_string_width(cnv->get_name()) + image_width);
-		line_width = max(line_width, (scr_coord_val)proportional_string_width(consist_line_name(cnv)));
-		char depot[192];
-		consist_depot_text(cnv, depot, sizeof(depot));
-		depot_width = max(depot_width, (scr_coord_val)proportional_string_width(depot));
-	}
-	column_widths[0] = min(consist_width + D_H_SPACE, (scr_coord_val)340);
-	column_widths[1] = min(line_width + D_H_SPACE, (scr_coord_val)230);
-	column_widths[2] = 75;
-	column_widths[3] = min(depot_width + D_H_SPACE, (scr_coord_val)260);
-}
-
-void fleet_consist_choice_frame_t::update_sort_headers()
-{
-	for (uint8 i = 0; i < 4; i++)
-	{
-		sort_headers[i].pressed = sort_column == (sint8)i;
-		sort_headers[i].set_reverse(!sort_reverse);
-	}
-}
-
-void fleet_consist_choice_frame_t::fill_list()
-{
-	list.clear_elements();
-	convoys.clear();
-	bt_choose.enable(false);
-	const bool parent_live = replace_frame_is_live(parent, parent_id);
-	const bool has_selection = parent_live  &&  parent->has_replacement_selection();
-	const bool filter = has_selection  &&  !show_all;
-	for (const convoihandle_t cnv : all_convoys)
-	{
-		if (filter  &&  !parent->replacement_affects(cnv))
-		{
-			continue;
-		}
-		convoys.append(cnv);
-	}
-	if (sort_column >= 0)
-	{
-		std::sort(convoys.begin(), convoys.end(), [this](const convoihandle_t &a, const convoihandle_t &b) {
-			int cmp = 0;
-			switch (sort_column)
-			{
-				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
-				case 1: cmp = strcmp(consist_line_name(a), consist_line_name(b)); break;
-				case 2: cmp = (int)a->get_vehicle_count() - (int)b->get_vehicle_count(); break;
-				case 3:
-				{
-					char a_depot[192], b_depot[192];
-					consist_depot_text(a, a_depot, sizeof(a_depot));
-					consist_depot_text(b, b_depot, sizeof(b_depot));
-					cmp = strcmp(a_depot, b_depot);
-					break;
-				}
-			}
-			if (cmp == 0)
-			{
-				cmp = strcmp(a->get_name(), b->get_name());
-			}
-			return cmp < 0;
-		});
-		if (sort_reverse)
-		{
-			std::reverse(convoys.begin(), convoys.end());
-		}
-	}
-	sint32 first_selectable = -1;
-	for (const convoihandle_t cnv : convoys)
-	{
-		list.new_component<fleet_row_t>(4);
-		fleet_row_t *row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
-		if (row == NULL)
-		{
-			continue;
-		}
-		row->set_column_widths(column_widths, 4);
-		const bool row_disabled = !parent_live;
-		if (!row_disabled  &&  first_selectable < 0)
-		{
-			first_selectable = (sint32)list.get_count() - 1;
-		}
-		const image_id image = cnv->get_vehicle_count() > 0 ? cnv->front()->get_desc()->get_base_image() : IMG_EMPTY;
-		row->set_name_cell(cnv->get_name(), image, parent->get_player_nr());
-		row->set_cell(1, consist_line_name(cnv));
-		char count[32];
-		sprintf(count, "%u", cnv->get_vehicle_count());
-		row->set_cell(2, count);
-		char depot[192];
-		consist_depot_text(cnv, depot, sizeof(depot));
-		row->set_cell(3, depot);
-		row->set_disabled(row_disabled);
-	}
-	// The scrolled list only lays its container out when the container's size
-	// changes during a draw. Refilling the list between draws must therefore
-	// recalculate the container itself, or the new rows keep zero size.
-	list.sort(0);
-	update_sort_headers();
-	if (first_selectable >= 0)
-	{
-		list.set_selection(first_selectable);
-		bt_choose.enable(true);
-	}
-}
-
-const char *const fleet_consist_choice_frame_t::column_titles[4] = { "Consist", "Line", "Vehicles", "Home depot" };
-
-
-/**
- * The line chooser for the Specific line scope. It lists the player's lines
- * with their consist and vehicle counts, filtered to the lines that the current
- * replacement could affect. Show all disables the filter.
- */
-class fleet_line_choice_frame_t : public gui_frame_t, private action_listener_t
-{
-	fleet_replace_frame_t *parent;
-	uint32 parent_id;
-	vector_tpl<linehandle_t> all_lines;
-	vector_tpl<linehandle_t> lines;
-	gui_scrolled_list_t list;
-	table_sort_button_t sort_headers[3];
-	scr_coord_val column_widths[3];
-	button_t bt_show_all, bt_choose, bt_cancel;
-	sint8 sort_column = -1;
-	bool sort_reverse = false;
-	// True while Show all is ticked: the list holds every candidate and every
-	// row can be chosen. False while a replacement is selected: the list holds
-	// only the candidates that the replacement could affect.
-	bool show_all = false;
-
-	static const char *const column_titles[3];
-
-	void fill_list();
-	void update_column_widths();
-	void update_sort_headers();
-	void count_line(linehandle_t line, uint32 &consists, uint32 &vehicles) const;
-
-public:
-	fleet_line_choice_frame_t(fleet_replace_frame_t *parent, const vector_tpl<linehandle_t> &lines) :
-		gui_frame_t(translator::translate("Choose a line"), parent->get_player()), parent(parent),
-		parent_id(parent->get_instance_id()), all_lines(lines)
-	{
-		set_table_layout(1, 0);
-		if (all_lines.empty())
-		{
-			// The parent keeps a list of lines with a Consist. Rebuild it from
-			// the world if that list is empty, so the chooser still works after
-			// a line or Consist change.
-			for (const convoihandle_t cnv : world()->convoys())
-			{
-				if (cnv.is_bound()  &&  cnv->get_owner() == parent->get_player()
-					&&  cnv->get_line().is_bound()  &&  !all_lines.is_contained(cnv->get_line()))
-				{
-					all_lines.append(cnv->get_line());
-				}
-			}
-		}
-		for (uint8 i = 0; i < 3; i++)
-		{
-			column_widths[i] = line_choice_widths[i];
-		}
-		update_column_widths();
-
-		bt_show_all.init(button_t::square_state, "Show all", scr_coord(0, 0), scr_size(120, D_BUTTON_HEIGHT));
-		bt_show_all.set_tooltip("Tick to list every line. When a replacement is selected, untick to list only the lines that it could affect.");
-		bt_show_all.pressed = show_all;
-		bt_show_all.add_listener(this);
-		add_component(&bt_show_all);
-
-		gui_aligned_container_t *header = add_table(3, 1);
-		header->set_spacing(scr_size(0, 0));
-		header->set_shrink_to_min(true);
-		for (uint8 i = 0; i < 3; i++)
-		{
-			configure_fleet_sort_header(sort_headers[i], column_titles[i], column_widths[i]);
-			sort_headers[i].add_listener(this);
-			header->add_component(&sort_headers[i]);
-		}
-		end_table();
-		list.set_maximize(true);
-		list.set_checkered(true);
-		list.set_skin_type(gui_scrolled_list_t::listskin);
-		list.set_min_height(300);
-		list.add_listener(this);
-		add_component(&list);
-
-		gui_aligned_container_t *buttons = add_table(2, 1);
-		bt_choose.init(button_t::roundbox, "Choose", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_choose.add_listener(this);
-		bt_choose.enable(false);
-		buttons->add_component(&bt_choose);
-		bt_cancel.init(button_t::roundbox, "Cancel", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_cancel.add_listener(this);
-		buttons->add_component(&bt_cancel);
-		end_table();
-
-		fill_list();
-		reset_min_windowsize();
-		const scr_coord_val content_width = column_widths[0] + column_widths[1] + column_widths[2] + 2 * D_H_SPACE;
-		set_windowsize(scr_size(
-			min(max(max(get_min_windowsize().w, (scr_coord_val)640), content_width),
-				display_get_width() - 40),
-			min(max(get_min_windowsize().h, (scr_coord_val)430),
-				display_get_height() - 100)));
-	}
-
-	void draw(scr_coord pos, scr_size size) OVERRIDE
-	{
-		bt_choose.enable(list.get_selection() >= 0);
-		gui_frame_t::draw(pos, size);
-	}
-
-	bool action_triggered(gui_action_creator_t *component, value_t) OVERRIDE
-	{
-		if (component == &bt_cancel)
-		{
-			destroy_win(this);
-			return true;
-		}
-		if (component == &bt_show_all)
-		{
-			show_all = !show_all;
-			bt_show_all.pressed = show_all;
-			fill_list();
-			return true;
-		}
-		for (uint8 i = 0; i < 3; i++)
-		{
-			if (component == &sort_headers[i])
-			{
-				if (sort_column == (sint8)i)
-				{
-					sort_reverse = !sort_reverse;
-				}
-				else
-				{
-					sort_column = (sint8)i;
-					sort_reverse = false;
-				}
-				fill_list();
-				return true;
-			}
-		}
-		if (component == &list)
-		{
-			bt_choose.enable(list.get_selection() >= 0);
-			return true;
-		}
-		if (component == &bt_choose)
-		{
-			const sint32 selection = list.get_selection();
-			if (selection >= 0  &&  selection < (sint32)lines.get_count())
-			{
-				if (replace_frame_is_live(parent, parent_id))
-				{
-					parent->set_scope_line(lines[selection]);
-				}
-				destroy_win(this);
-			}
-			return true;
-		}
-		return false;
-	}
-
-	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
-};
-
-void fleet_line_choice_frame_t::count_line(linehandle_t line, uint32 &consists, uint32 &vehicles) const
-{
-	consists = 0;
-	vehicles = 0;
-	for (const convoihandle_t cnv : world()->convoys())
-	{
-		if (cnv.is_bound()  &&  cnv->get_owner() == parent->get_player()
-			&&  cnv->get_line().is_bound()  &&  cnv->get_line().get_id() == line.get_id())
-		{
-			consists++;
-			vehicles += cnv->get_vehicle_count();
-		}
-	}
-}
-
-void fleet_line_choice_frame_t::update_column_widths()
-{
-	scr_coord_val name_width = line_choice_widths[0];
-	for (const linehandle_t line : all_lines)
-	{
-		name_width = max(name_width, (scr_coord_val)proportional_string_width(line->get_name()));
-	}
-	column_widths[0] = min(name_width + D_H_SPACE, (scr_coord_val)340);
-	column_widths[1] = 85;
-	column_widths[2] = 90;
-}
-
-void fleet_line_choice_frame_t::update_sort_headers()
-{
-	for (uint8 i = 0; i < 3; i++)
-	{
-		sort_headers[i].pressed = sort_column == (sint8)i;
-		sort_headers[i].set_reverse(!sort_reverse);
-	}
-}
-
-void fleet_line_choice_frame_t::fill_list()
-{
-	list.clear_elements();
-	lines.clear();
-	bt_choose.enable(false);
-	const bool parent_live = replace_frame_is_live(parent, parent_id);
-	const bool has_selection = parent_live  &&  parent->has_replacement_selection();
-	const bool filter = has_selection  &&  !show_all;
-	for (const linehandle_t line : all_lines)
-	{
-		if (filter  &&  !parent->replacement_affects_line(line))
-		{
-			continue;
-		}
-		lines.append(line);
-	}
-	if (sort_column >= 0)
-	{
-		std::sort(lines.begin(), lines.end(), [this](const linehandle_t &a, const linehandle_t &b) {
-			int cmp = 0;
-			switch (sort_column)
-			{
-				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
-				case 1:
-				case 2:
-				{
-					uint32 a_consists = 0, a_vehicles = 0, b_consists = 0, b_vehicles = 0;
-					count_line(a, a_consists, a_vehicles);
-					count_line(b, b_consists, b_vehicles);
-					cmp = sort_column == 1
-						? (int)a_consists - (int)b_consists
-						: (int)a_vehicles - (int)b_vehicles;
-					break;
-				}
-			}
-			if (cmp == 0)
-			{
-				cmp = strcmp(a->get_name(), b->get_name());
-			}
-			return cmp < 0;
-		});
-		if (sort_reverse)
-		{
-			std::reverse(lines.begin(), lines.end());
-		}
-	}
-	sint32 first_selectable = -1;
-	for (const linehandle_t line : lines)
-	{
-		list.new_component<fleet_row_t>(3);
-		fleet_row_t *row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
-		if (row == NULL)
-		{
-			continue;
-		}
-		row->set_column_widths(column_widths, 3);
-		const bool row_disabled = !parent_live;
-		if (!row_disabled  &&  first_selectable < 0)
-		{
-			first_selectable = (sint32)list.get_count() - 1;
-		}
-		row->set_cell(0, line->get_name());
-		uint32 consists = 0, vehicles = 0;
-		count_line(line, consists, vehicles);
-		char count[32];
-		sprintf(count, "%u", consists);
-		row->set_cell(1, count);
-		sprintf(count, "%u", vehicles);
-		row->set_cell(2, count);
-		row->set_disabled(row_disabled);
-	}
-	// The scrolled list only lays its container out when the container's size
-	// changes during a draw. Refilling the list between draws must therefore
-	// recalculate the container itself, or the new rows keep zero size.
-	list.sort(0);
-	update_sort_headers();
-	if (first_selectable >= 0)
-	{
-		list.set_selection(first_selectable);
-		bt_choose.enable(true);
-	}
-}
-
-const char *const fleet_line_choice_frame_t::column_titles[3] = { "Line", "Consists", "Vehicles" };
-
-
 bool fleet_replace_frame_t::action_triggered(gui_action_creator_t *component, value_t extra)
 {
 	if (component == &bt_cancel)
@@ -4085,6 +4754,17 @@ bool fleet_replace_frame_t::action_triggered(gui_action_creator_t *component, va
 	}
 	if (component == &bt_remove_type)
 	{
+		bt_remove_type.pressed = true;
+		bt_replace_type.pressed = false;
+		update_type_selection();
+		update_replace_preview();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_replace_type)
+	{
+		bt_replace_type.pressed = true;
+		bt_remove_type.pressed = false;
 		update_type_selection();
 		update_replace_preview();
 		update_preview();
@@ -4159,14 +4839,49 @@ bool fleet_replace_frame_t::action_triggered(gui_action_creator_t *component, va
 		update_preview();
 		return true;
 	}
-	if (component == &bt_choose_line)
+	if (component == sel_line.get_choose_button())
 	{
-		create_win(new fleet_line_choice_frame_t(this, lines), w_info, magic_none);
+		create_win(new fleet_picker_frame_t(
+			new fleet_line_picker_model_t(this, fleet_purpose_scope_line,
+				translator::translate("Choose a line"), false, false, this, false, "Choose", 520),
+			false), w_info, magic_none);
 		return true;
 	}
-	if (component == &bt_choose_consist)
+	if (component == sel_consist.get_choose_button())
 	{
-		create_win(new fleet_consist_choice_frame_t(this, source_cnv), w_info, magic_none);
+		create_win(new fleet_picker_frame_t(
+			new fleet_consist_picker_model_t(this, fleet_purpose_scope_consist,
+				translator::translate("Choose a consist"), source_cnv, this),
+			false), w_info, magic_none);
+		return true;
+	}
+	if (component == &bt_buy_stock)
+	{
+		bt_buy_stock.pressed = true;
+		bt_buy_new.pressed = false;
+		bt_buy_second_hand.pressed = false;
+		settings.flags = selected_flags();
+		update_second_hand_availability();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_buy_new)
+	{
+		bt_buy_stock.pressed = false;
+		bt_buy_new.pressed = true;
+		bt_buy_second_hand.pressed = false;
+		settings.flags = selected_flags();
+		update_second_hand_availability();
+		update_preview();
+		return true;
+	}
+	if (component == &bt_buy_second_hand)
+	{
+		bt_buy_stock.pressed = false;
+		bt_buy_new.pressed = false;
+		bt_buy_second_hand.pressed = true;
+		settings.flags = selected_flags();
+		update_preview();
 		return true;
 	}
 	if (component == &bt_disposal_retain)
@@ -5756,13 +6471,29 @@ void fleet_management_frame_t::fill_type_policies()
 	}
 }
 
+void open_fleet_policy_scope(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type)
+{
+	if (player == NULL  ||  policy_type == NULL)
+	{
+		return;
+	}
+	fleet_policy_scope_host_t *const host =
+		new fleet_policy_scope_host_t(player, policy_nr, policy_type);
+	cbuffer_t title;
+	title.printf(translator::translate("Choose lines for %s"), translator::translate(policy_type->get_name()));
+	create_win(new fleet_picker_frame_t(
+		new fleet_line_picker_model_t(host, fleet_purpose_policy_lines, title.get_str(),
+			true, true, host, true, "Save", 460, true),
+		true), w_info, magic_none);
+}
+
 void fleet_management_frame_t::open_policy_scope(uint8 policy_nr)
 {
 	if (selected_type == NULL)
 	{
 		return;
 	}
-	create_win(new fleet_policy_lines_frame_t(player, policy_nr, selected_type), w_info, magic_none);
+	open_fleet_policy_scope(player, policy_nr, selected_type);
 }
 
 void fleet_management_frame_t::fill_all()
@@ -6067,19 +6798,7 @@ void fleet_management_frame_t::rdwr(loadsave_t *file)
 	}
 }
 
-// The Consist plan windows that are open, with one id each. A chooser calls
-// back into the plan window that opened it, and the player may have closed that
-// window in the meantime, so a chooser checks this registry before it reports a
-// choice. The pattern is the same as open_replace_frames above.
-static vector_tpl<fleet_plan_frame_t *> open_plan_frames;
 static uint32 next_plan_frame_instance = 0;
-
-static bool plan_frame_is_live(const fleet_plan_frame_t *frame, uint32 instance_id)
-{
-	return frame != NULL  &&  open_plan_frames.is_contained(const_cast<fleet_plan_frame_t *>(frame))
-		&&  frame->get_instance_id() == instance_id;
-}
-
 
 /**
  * One side of the Consist plan's list area. The side keeps the width that its
@@ -6100,407 +6819,6 @@ public:
 };
 
 
-/**
- * Base for the Consist plan window's chooser dialogues. A chooser shows a fixed
- * column header, a list of selectable rows and the buttons Choose and Cancel;
- * every column has a fixed width and a left-aligned header, so the header and
- * the rows cannot drift apart. The Replace window's scope choosers
- * (fleet_line_choice_frame_t and fleet_consist_choice_frame_t) report to a
- * fleet_replace_frame_t, which the plan window is not, so the plan has its own
- * choosers in the same form.
- */
-class fleet_plan_choice_frame_t : public gui_frame_t, private action_listener_t
-{
-protected:
-	fleet_plan_frame_t *parent;
-	uint32 parent_id;
-	gui_scrolled_list_t list;
-	gui_aligned_container_t header;
-	button_t bt_choose, bt_cancel;
-	scr_coord_val column_widths[6];
-	uint8 column_count = 0;
-
-	// Build the header, the list and the buttons. A derived constructor calls
-	// this first, then fills the list, then calls finish_choice_layout().
-	void init_choice_layout(const char *const *titles, const scr_coord_val *widths, uint8 columns)
-	{
-		set_table_layout(1, 0);
-		column_count = min(columns, (uint8)lengthof(column_widths));
-		header.set_table_layout(column_count, 1);
-		header.set_spacing(scr_size(0, 0));
-		// Reserve the vertical scrollbar width on the right, so the header
-		// columns stay over the list columns while the list scrolls.
-		header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
-		header.set_shrink_to_min(true);
-		for (uint8 i = 0; i < column_count; i++)
-		{
-			column_widths[i] = widths[i];
-			gui_table_header_t *cell = header.new_component<gui_table_header_t>(
-				titles[i], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-			cell->set_flexible(false, false);
-			set_fleet_header_width(*cell, column_widths[i]);
-		}
-		add_component(&header);
-
-		list.set_maximize(true);
-		list.set_checkered(true);
-		list.set_skin_type(gui_scrolled_list_t::listskin);
-		list.add_listener(this);
-		add_component(&list);
-
-		gui_aligned_container_t *buttons = add_table(2, 1);
-		bt_choose.init(button_t::roundbox, "Choose", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_choose.add_listener(this);
-		bt_choose.enable(false);
-		buttons->add_component(&bt_choose);
-		bt_cancel.init(button_t::roundbox, "Cancel", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
-		bt_cancel.add_listener(this);
-		buttons->add_component(&bt_cancel);
-		end_table();
-		// add_component() resets a child container's margin, so the header's
-		// inset is set again here. The right inset reserves both the list's own
-		// right inset and its vertical scrollbar.
-		header.set_margin(scr_size(D_H_SPACE, 0), scr_size(2 * D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
-	}
-
-	// Size the window from the content that fill_list() left in the list.
-	void finish_choice_layout(scr_coord_val minimum_width)
-	{
-		reset_min_windowsize();
-		set_windowsize(scr_size(
-			min(max(get_min_windowsize().w, minimum_width), display_get_width() - 40),
-			min(max(get_min_windowsize().h, (scr_coord_val)430), display_get_height() - 100)));
-	}
-
-	bool parent_is_live() const { return plan_frame_is_live(parent, parent_id); }
-
-	// Apply the fixed column widths to one row of the list.
-	fleet_row_t *new_row(uint8 columns)
-	{
-		list.new_component<fleet_row_t>(columns);
-		fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
-		if (row != NULL)
-		{
-			row->set_column_widths(column_widths, columns);
-		}
-		return row;
-	}
-
-	// Select the row that carries the current choice, or the first row.
-	void select_row(sint32 row)
-	{
-		if (row < 0  &&  list.get_count() > 0)
-		{
-			row = 0;
-		}
-		list.sort(0);
-		if (row >= 0  &&  row < (sint32)list.get_count())
-		{
-			list.set_selection((int)row);
-		}
-		bt_choose.enable(list.get_selection() >= 0);
-	}
-
-	virtual void fill_list() = 0;
-	virtual void choose(uint8 index) = 0;
-
-public:
-	fleet_plan_choice_frame_t(fleet_plan_frame_t *parent, const char *title) :
-		gui_frame_t(title, parent->get_player()), parent(parent), parent_id(parent->get_instance_id()) {}
-
-	void draw(scr_coord pos, scr_size size) OVERRIDE
-	{
-		bt_choose.enable(list.get_selection() >= 0);
-		gui_frame_t::draw(pos, size);
-	}
-
-	bool action_triggered(gui_action_creator_t *component, value_t) OVERRIDE
-	{
-		if (component == &bt_cancel)
-		{
-			destroy_win(this);
-			return true;
-		}
-		if (component == &list)
-		{
-			bt_choose.enable(list.get_selection() >= 0);
-			return true;
-		}
-		if (component == &bt_choose)
-		{
-			const sint32 selection = list.get_selection();
-			if (selection >= 0  &&  selection < (sint32)list.get_count()  &&  parent_is_live())
-			{
-				choose((uint8)selection);
-			}
-			destroy_win(this);
-			return true;
-		}
-		return false;
-	}
-
-	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
-};
-
-
-/**
- * The line chooser for the Consist plan. The source-line choice lists the lines
- * that have a Consist, because a step's rows are its Consists; the recipient
- * choice also lists a line that has no Consist yet. Each row states the line's
- * Consist and vehicle counts.
- */
-class fleet_plan_line_choice_frame_t : public fleet_plan_choice_frame_t
-{
-	bool recipient;
-	vector_tpl<linehandle_t> choice_lines;
-
-	void fill_list() OVERRIDE
-	{
-		list.clear_elements();
-		choice_lines.clear();
-		parent->get_player()->simlinemgmt.get_lines(simline_t::line, &choice_lines, 0, recipient);
-		std::sort(choice_lines.begin(), choice_lines.end(), [](const linehandle_t &a, const linehandle_t &b) {
-			return strcmp(a->get_name(), b->get_name()) < 0;
-		});
-		const linehandle_t current = parent->get_step_line();
-		const uint16 current_id = parent->get_step_recipient();
-		sint32 selected = -1;
-		for (uint32 i = 0; i < choice_lines.get_count(); i++)
-		{
-			uint32 consists = 0, vehicles = 0;
-			for (const convoihandle_t cnv : world()->convoys())
-			{
-				if (cnv.is_bound()  &&  cnv->get_line() == choice_lines[i])
-				{
-					consists++;
-					vehicles += cnv->get_vehicle_count();
-				}
-			}
-			fleet_row_t *const row = new_row(3);
-			if (row == NULL)
-			{
-				continue;
-			}
-			row->set_cell(0, choice_lines[i]->get_name());
-			row->set_cell(1, (sint64)consists);
-			row->set_cell(2, (sint64)vehicles);
-			const bool is_current = recipient ? choice_lines[i].get_id() == current_id
-				: (current.is_bound()  &&  choice_lines[i] == current);
-			row->set_checked(is_current);
-			if (is_current  &&  selected < 0)
-			{
-				selected = (sint32)i;
-			}
-		}
-		if (list.get_count() == 0)
-		{
-			fleet_row_t *const row = new_row(1);
-			if (row != NULL)
-			{
-				row->set_cell(0, translator::translate("No line has a Consist."));
-				row->set_disabled(true);
-			}
-		}
-		select_row(selected);
-	}
-
-	void choose(uint8 index) OVERRIDE
-	{
-		if (index >= choice_lines.get_count())
-		{
-			return;
-		}
-		if (recipient)
-		{
-			parent->set_step_recipient(choice_lines[index].get_id());
-		}
-		else
-		{
-			parent->set_step_line(choice_lines[index]);
-		}
-	}
-
-public:
-	fleet_plan_line_choice_frame_t(fleet_plan_frame_t *parent, bool recipient) :
-		fleet_plan_choice_frame_t(parent,
-			recipient ? translator::translate("Choose a recipient line") : translator::translate("Choose a source line")),
-		recipient(recipient)
-	{
-		static const char *const titles[3] = { "Line", "Consists", "Vehicles" };
-		static const scr_coord_val widths[3] = { 240, 80, 80 };
-		init_choice_layout(titles, widths, 3);
-		fill_list();
-		finish_choice_layout(520);
-	}
-};
-
-
-/**
- * The receiving-depot chooser for the Consist plan. It lists only the depots
- * that the next step searches for retained vehicles, because convoi_t's
- * replacement searches only the depot where the next replacement happens.
- */
-class fleet_plan_depot_choice_frame_t : public fleet_plan_choice_frame_t
-{
-	vector_tpl<depot_t *> choice_depots;
-
-	void fill_list() OVERRIDE
-	{
-		list.clear_elements();
-		choice_depots.clear();
-		for (depot_t *const dep : parent->get_receiving_depot_choices())
-		{
-			choice_depots.append(dep);
-		}
-		std::sort(choice_depots.begin(), choice_depots.end(), [](const depot_t *a, const depot_t *b) {
-			return strcmp(a->get_name(), b->get_name()) < 0;
-		});
-		const koord3d current = parent->get_step_depot();
-		sint32 selected = -1;
-		for (uint32 i = 0; i < choice_depots.get_count(); i++)
-		{
-			fleet_row_t *const row = new_row(3);
-			if (row == NULL)
-			{
-				continue;
-			}
-			row->set_cell(0, choice_depots[i]->get_name());
-			row->set_cell(1, choice_depots[i]->get_pos().get_2d().get_fullstr());
-			row->set_cell(2, gui_waytype_tab_panel_t::get_translated_waytype_name(choice_depots[i]->get_wegtyp()));
-			if (choice_depots[i]->get_pos() == current)
-			{
-				row->set_checked(true);
-				selected = (sint32)i;
-			}
-		}
-		if (list.get_count() == 0)
-		{
-			fleet_row_t *const row = new_row(1);
-			if (row != NULL)
-			{
-				row->set_cell(0, translator::translate("No depot is available for this step."));
-				row->set_disabled(true);
-			}
-		}
-		select_row(selected);
-	}
-
-	void choose(uint8 index) OVERRIDE
-	{
-		if (index < choice_depots.get_count())
-		{
-			parent->set_step_depot(choice_depots[index]->get_pos());
-		}
-	}
-
-public:
-	fleet_plan_depot_choice_frame_t(fleet_plan_frame_t *parent) :
-		fleet_plan_choice_frame_t(parent, translator::translate("Choose a receiving depot"))
-	{
-		static const char *const titles[3] = { "Depot", "Position", "Waytype" };
-		static const scr_coord_val widths[3] = { 230, 90, 80 };
-		init_choice_layout(titles, widths, 3);
-		fill_list();
-		finish_choice_layout(520);
-	}
-};
-
-
-/**
- * The vehicle-type chooser for the Consist plan. Every row carries the type's
- * base side-view image. The source choice lists the types that the player owns;
- * the replacement choice lists the types that are available now on the source
- * type's waytype, or on every waytype while the source is Any type.
- */
-class fleet_plan_type_choice_frame_t : public fleet_plan_choice_frame_t
-{
-	bool target;
-	vector_tpl<const vehicle_desc_t *> choice_types;
-
-	void fill_list() OVERRIDE
-	{
-		list.clear_elements();
-		choice_types.clear();
-		if (target)
-		{
-			parent->get_target_type_choices(choice_types);
-		}
-		else
-		{
-			parent->get_source_type_choices(choice_types);
-		}
-		std::sort(choice_types.begin(), choice_types.end(), [](const vehicle_desc_t *a, const vehicle_desc_t *b) {
-			return strcmp(a->get_name(), b->get_name()) < 0;
-		});
-		const vehicle_desc_t *const current = target ? parent->get_step_target() : parent->get_step_source();
-		sint32 selected = -1;
-		for (uint32 i = 0; i < choice_types.get_count(); i++)
-		{
-			const vehicle_desc_t *const desc = choice_types[i];
-			fleet_row_t *const row = new_row(5);
-			if (row == NULL)
-			{
-				continue;
-			}
-			row->set_name_cell(translator::translate(desc->get_name()), desc->get_base_image(),
-				parent->get_player()->get_player_nr());
-			row->set_cell(1, gui_waytype_tab_panel_t::get_translated_waytype_name(desc->get_waytype()));
-			char speed[32], price[64];
-			snprintf(speed, lengthof(speed), "%u km/h", desc->get_topspeed());
-			money_to_string(price, (double)desc->get_value() / 100.0, false);
-			row->set_cell(2, speed);
-			row->set_cell(3, price);
-			row->set_cell(4, translator::get_year_month(desc->get_intro_year_month()));
-			row->set_checked(desc == current);
-			if (desc == current  &&  selected < 0)
-			{
-				selected = (sint32)i;
-			}
-		}
-		if (list.get_count() == 0)
-		{
-			fleet_row_t *const row = new_row(1);
-			if (row != NULL)
-			{
-				row->set_cell(0, translator::translate(target
-					? "No vehicle type is available on this waytype."
-					: "The company owns no vehicle of this type."));
-				row->set_disabled(true);
-			}
-		}
-		select_row(selected);
-	}
-
-	void choose(uint8 index) OVERRIDE
-	{
-		if (index >= choice_types.get_count())
-		{
-			return;
-		}
-		if (target)
-		{
-			parent->set_step_target(choice_types[index]);
-		}
-		else
-		{
-			parent->set_step_source(choice_types[index]);
-		}
-	}
-
-public:
-	fleet_plan_type_choice_frame_t(fleet_plan_frame_t *parent, bool target) :
-		fleet_plan_choice_frame_t(parent,
-			target ? translator::translate("Choose a replacement type") : translator::translate("Choose a source type")),
-		target(target)
-	{
-		static const char *const titles[5] = { "Type", "Waytype", "Speed", "Price", "Available" };
-		static const scr_coord_val widths[5] = { 300, 80, 65, 90, 120 };
-		init_choice_layout(titles, widths, 5);
-		fill_list();
-		finish_choice_layout(780);
-	}
-};
-
 // Column widths of the step list and the Consist row list. The header and
 // every row use the same arrays, so the two cannot drift apart.
 static const scr_coord_val plan_step_widths[4] = { 36, 120, 166, 166 };
@@ -6509,11 +6827,14 @@ static const scr_coord_val plan_row_widths[5] = { 40, 190, 68, 92, 150 };
 fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const vehicle_desc_t *source, uint16 line_id) :
 	gui_frame_t(translator::translate("Consist plan"), player), player(player),
 	instance_id(next_plan_frame_instance++),
-	img_source_type(IMG_EMPTY, player->get_player_nr(), ALIGN_CENTER_V, true),
-	img_target_type(IMG_EMPTY, player->get_player_nr(), ALIGN_CENTER_V, true),
+	sel_line(fleet_picker_line, player->get_player_nr(), "All lines"),
+	sel_source(fleet_picker_vehicle_type, player->get_player_nr(), "Any type"),
+	sel_target(fleet_picker_vehicle_type, player->get_player_nr(), "Nothing"),
+	sel_depot(fleet_picker_depot, player->get_player_nr(), "No depot chosen"),
+	sel_recipient(fleet_picker_line, player->get_player_nr(), "No recipient line"),
 	spec_scroll(&spec)
 {
-	open_plan_frames.append(this);
+	register_fleet_picker_host(this);
 	set_table_layout(1, 0);
 	// The fixed controls and the two lists fit the opening height when the
 	// root rows do not add theme spacing between every section.
@@ -6603,111 +6924,103 @@ fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const vehicle_desc_t *s
 	row_side->add_component(&row_list);
 	row_side->add_component(&lb_hint);
 
-	// One step editor block: a label over each control, and a chooser button
-	// for every list that can be long.
+	// One step editor block: a label over each control. Each object that can
+	// have many candidates is a selector with its own picker button; the fixed
+	// choices are mutually exclusive buttons rather than dropdowns.
 	add_component(&lb_step_title);
-	gui_aligned_container_t *editor = add_table(3, 0);
+	gui_aligned_container_t *editor = add_table(2, 0);
 	editor->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
 	editor->set_shrink_to_min(true);
 
-	gui_aligned_container_t *field_line = editor->add_table(1, 0);
-	field_line->new_component<gui_label_t>("Source line");
-	bt_choose_line.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_choose_line.set_tooltip("Choose the line whose Consists this step changes. A step with no line covers every line.");
-	bt_choose_line.add_listener(this);
-	field_line->add_component(&bt_choose_line);
+	editor->new_component<gui_label_t>("Source line");
+	sel_line.add_listener(this);
+	sel_line.set_tooltip("Choose the line whose Consists this step changes. All lines covers every line.");
+	editor->add_component(&sel_line);
+
+	editor->new_component<gui_label_t>("Source type");
+	sel_source.add_listener(this);
+	sel_source.set_tooltip("Choose the type that this step removes. Any type replaces each Consist's whole composition.");
+	editor->add_component(&sel_source);
+
+	editor->new_component<gui_label_t>("Replacement type");
+	sel_target.add_listener(this);
+	sel_target.set_tooltip("Choose the type that this step puts in place. Nothing means that the source type is removed.");
+	editor->add_component(&sel_target);
+
+	editor->new_component<gui_label_t>("Receiving depot");
+	sel_depot.add_listener(this);
+	sel_depot.set_tooltip("The depot that the next step searches for the vehicles that this step retains. It must be one of the next step's depots.");
+	editor->add_component(&sel_depot);
+
+	editor->new_component<gui_label_t>("Recipient line");
+	sel_recipient.add_listener(this);
+	sel_recipient.set_tooltip("The line that receives the vehicles of a Release to pool row. A Cascade row takes the next step's line.");
+	editor->add_component(&sel_recipient);
+
+	editor->new_component<gui_label_t>("Timing");
+	gui_aligned_container_t *timing_row = editor->add_table(3, 1);
+	timing_row->set_spacing(scr_size(D_H_SPACE, 0));
+	init_option_button(bt_timing_manual, "Manually");
+	bt_timing_manual.set_tooltip("Replace when each selected Consist is next manually sent to a depot.");
+	bt_timing_manual.add_listener(this);
+	timing_row->add_component(&bt_timing_manual);
+	init_option_button(bt_timing_maintenance, "On maintenance");
+	bt_timing_maintenance.set_tooltip("Replace when each selected Consist next visits a depot for maintenance.");
+	bt_timing_maintenance.add_listener(this);
+	timing_row->add_component(&bt_timing_maintenance);
+	init_option_button(bt_timing_overhaul, "On overhaul");
+	bt_timing_overhaul.set_tooltip("Replace when each selected Consist next visits a depot for an overhaul.");
+	bt_timing_overhaul.add_listener(this);
+	timing_row->add_component(&bt_timing_overhaul);
 	editor->end_table();
 
-	gui_aligned_container_t *field_source = editor->add_table(1, 0);
-	field_source->new_component<gui_label_t>("Source type");
-	gui_aligned_container_t *source_row = field_source->add_table(2, 1);
-	source_row->set_spacing(scr_size(D_H_SPACE / 2, 0));
-	source_row->add_component(&img_source_type);
-	bt_choose_source.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_choose_source.set_tooltip("Choose the type that this step removes. A step with no source type replaces each Consist's whole composition.");
-	bt_choose_source.add_listener(this);
-	source_row->add_component(&bt_choose_source);
-	field_source->end_table();
+	editor->new_component<gui_label_t>("Removed vehicles");
+	gui_aligned_container_t *disposal_row = editor->add_table(3, 1);
+	disposal_row->set_spacing(scr_size(D_H_SPACE, 0));
+	init_option_button(bt_disposal_scrap, "Scrap");
+	bt_disposal_scrap.set_tooltip("Scrap the removed vehicles and book their scrap value.");
+	bt_disposal_scrap.add_listener(this);
+	disposal_row->add_component(&bt_disposal_scrap);
+	init_option_button(bt_disposal_retain, "Retain in depot");
+	bt_disposal_retain.set_tooltip("Keep the removed vehicles in the depot for the next step.");
+	bt_disposal_retain.add_listener(this);
+	disposal_row->add_component(&bt_disposal_retain);
+	init_option_button(bt_disposal_sale, "Put up for sale");
+	bt_disposal_sale.set_tooltip("List the removed vehicles on the second-hand market at their sale value.");
+	bt_disposal_sale.add_listener(this);
+	disposal_row->add_component(&bt_disposal_sale);
 	editor->end_table();
 
-	gui_aligned_container_t *field_target = editor->add_table(1, 0);
-	field_target->new_component<gui_label_t>("Replacement type");
-	gui_aligned_container_t *target_row = field_target->add_table(2, 1);
-	target_row->set_spacing(scr_size(D_H_SPACE / 2, 0));
-	target_row->add_component(&img_target_type);
-	bt_choose_target.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_choose_target.set_tooltip("Choose the type that this step puts in place. With no source type the whole composition becomes this type.");
-	bt_choose_target.add_listener(this);
-	target_row->add_component(&bt_choose_target);
-	field_target->end_table();
-	editor->end_table();
-
-	gui_aligned_container_t *field_depot = editor->add_table(1, 0);
-	field_depot->new_component<gui_label_t>("Receiving depot");
-	bt_choose_depot.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_choose_depot.set_tooltip("The depot that the next step searches for the vehicles that this step retains. It must be one of the next step's depots.");
-	bt_choose_depot.add_listener(this);
-	field_depot->add_component(&bt_choose_depot);
-	editor->end_table();
-
-	gui_aligned_container_t *field_recipient = editor->add_table(1, 0);
-	field_recipient->new_component<gui_label_t>("Recipient line");
-	bt_choose_recipient.init(button_t::roundbox, "Choose...", scr_coord(0, 0), scr_size(220, D_BUTTON_HEIGHT));
-	bt_choose_recipient.set_tooltip("The line that receives the vehicles of a Release to pool row. A Cascade row takes the next step's line.");
-	bt_choose_recipient.add_listener(this);
-	field_recipient->add_component(&bt_choose_recipient);
-	editor->end_table();
-
-	gui_aligned_container_t *field_timing = editor->add_table(1, 0);
-	field_timing->new_component<gui_label_t>("Timing");
-	cb_timing.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Manual (at next depot visit)"), SYSCOL_TEXT);
-	cb_timing.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("On maintenance"), SYSCOL_TEXT);
-	cb_timing.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("On overhaul"), SYSCOL_TEXT);
-	cb_timing.set_selection(1);
-	cb_timing.set_width_fixed(true);
-	cb_timing.set_size(scr_size(220, D_EDIT_HEIGHT));
-	cb_timing.add_listener(this);
-	field_timing->add_component(&cb_timing);
-	editor->end_table();
-
-	gui_aligned_container_t *field_disposal = editor->add_table(1, 0);
-	field_disposal->new_component<gui_label_t>("Removed vehicles");
-	cb_disposal.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Scrap"), SYSCOL_TEXT);
-	cb_disposal.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Retain in depot"), SYSCOL_TEXT);
-	cb_disposal.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Put up for sale"), SYSCOL_TEXT);
-	cb_disposal.set_selection(0);
-	cb_disposal.set_width_fixed(true);
-	cb_disposal.set_size(scr_size(220, D_EDIT_HEIGHT));
-	cb_disposal.set_tooltip("What a Replace row does with the vehicles that it removes. A Cascade row always retains them for the next step; a Retire to depot row decides at the depot.");
-	cb_disposal.add_listener(this);
-	field_disposal->add_component(&cb_disposal);
-	editor->end_table();
-
-	gui_aligned_container_t *field_options = editor->add_table(1, 0);
-	field_options->new_component<gui_label_t>("Purchases");
-	bt_buy_new.init(button_t::square_automatic, "Buy new vehicles");
+	editor->new_component<gui_label_t>("Replacement vehicle source");
+	gui_aligned_container_t *purchase_row = editor->add_table(3, 1);
+	purchase_row->set_spacing(scr_size(D_H_SPACE, 0));
+	init_option_button(bt_buy_stock, "Use depot stock first", true);
+	bt_buy_stock.set_tooltip("Use matching loose vehicles in your depots before buying new ones.");
+	bt_buy_stock.add_listener(this);
+	purchase_row->add_component(&bt_buy_stock);
+	init_option_button(bt_buy_new, "Buy new first");
 	bt_buy_new.set_tooltip("Buy the replacement vehicles new instead of taking matching vehicles from a depot.");
 	bt_buy_new.add_listener(this);
-	field_options->add_component(&bt_buy_new);
-	bt_second_hand.init(button_t::square_automatic, "Allow second-hand purchases");
-	bt_second_hand.set_tooltip("Replace rows buy a matching second-hand vehicle from another company before buying a new one.");
-	bt_second_hand.add_listener(this);
-	field_options->add_component(&bt_second_hand);
+	purchase_row->add_component(&bt_buy_new);
+	init_option_button(bt_buy_second_hand, "Buy second-hand first");
+	bt_buy_second_hand.set_tooltip("Replace rows buy a matching second-hand vehicle from another company before buying a new one.");
+	bt_buy_second_hand.add_listener(this);
+	purchase_row->add_component(&bt_buy_second_hand);
 	editor->end_table();
 
-	gui_aligned_container_t *field_action = editor->add_table(1, 0);
-	field_action->new_component<gui_label_t>("Row action");
+	editor->new_component<gui_label_t>("Row action");
+	gui_aligned_container_t *action_row = editor->add_table(3, 2);
+	action_row->set_spacing(scr_size(D_H_SPACE, 0));
+	button_t *const action_buttons[5] = {
+		&bt_row_replace, &bt_row_cascade, &bt_row_release, &bt_row_retire, &bt_row_keep
+	};
 	for (uint8 i = 0; i < 5; i++)
 	{
-		cb_row_action.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(
-			translator::translate(fleet_plan_action_names[i]), SYSCOL_TEXT);
+		init_option_button(*action_buttons[i], fleet_plan_action_names[i]);
+		action_buttons[i]->set_tooltip("The action of the selected Consist row.");
+		action_buttons[i]->add_listener(this);
+		action_row->add_component(action_buttons[i]);
 	}
-	cb_row_action.set_selection(0);
-	cb_row_action.set_width_fixed(true);
-	cb_row_action.set_size(scr_size(220, D_EDIT_HEIGHT));
-	cb_row_action.set_tooltip("The action of the selected Consist row.");
-	cb_row_action.add_listener(this);
-	field_action->add_component(&cb_row_action);
 	editor->end_table();
 	end_table();
 
@@ -6783,7 +7096,7 @@ fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const vehicle_desc_t *s
 
 fleet_plan_frame_t::~fleet_plan_frame_t()
 {
-	open_plan_frames.remove(this);
+	unregister_fleet_picker_host(this);
 }
 
 fleet_plan_frame_t::fleet_plan_frame_t(player_t *player, const fleet_plan_draft_t &draft) :
@@ -7012,6 +7325,91 @@ uint16 fleet_plan_frame_t::get_step_recipient() const
 {
 	return selected_step >= 0  &&  selected_step < (sint8)steps.get_count()
 		? steps[selected_step].recipient_line : 0;
+}
+
+void fleet_plan_frame_t::picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose)
+{
+	if (purpose == fleet_purpose_plan_line)
+	{
+		set_step_line(all_lines  ||  lines.empty() ? linehandle_t() : lines[0]);
+	}
+	else if (purpose == fleet_purpose_plan_recipient)
+	{
+		set_step_recipient(lines.empty() ? 0 : lines[0].get_id());
+	}
+}
+
+void fleet_plan_frame_t::picker_vehicle_type_chosen(const vehicle_desc_t *desc, sint32 purpose)
+{
+	if (purpose == fleet_purpose_plan_source_type)
+	{
+		set_step_source(desc);
+	}
+	else if (purpose == fleet_purpose_plan_target_type)
+	{
+		set_step_target(desc);
+	}
+}
+
+void fleet_plan_frame_t::picker_depot_chosen(depot_t *depot, sint32 purpose)
+{
+	if (purpose == fleet_purpose_plan_depot)
+	{
+		set_step_depot(depot != NULL ? depot->get_pos() : koord3d::invalid);
+	}
+}
+
+void fleet_plan_frame_t::picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &current, bool &all_lines) const
+{
+	current.clear();
+	all_lines = false;
+	if (purpose == fleet_purpose_plan_line)
+	{
+		if (get_step_line().is_bound())
+		{
+			current.append(get_step_line());
+		}
+		else
+		{
+			all_lines = true;
+		}
+	}
+	else if (purpose == fleet_purpose_plan_recipient)
+	{
+		const uint16 recipient = get_step_recipient();
+		for (const linehandle_t &line : lines)
+		{
+			if (line.get_id() == recipient)
+			{
+				current.append(line);
+				break;
+			}
+		}
+	}
+}
+
+const vehicle_desc_t *fleet_plan_frame_t::picker_current_type(sint32 purpose) const
+{
+	if (purpose == fleet_purpose_plan_source_type)
+	{
+		return get_step_source();
+	}
+	if (purpose == fleet_purpose_plan_target_type)
+	{
+		return get_step_target();
+	}
+	return NULL;
+}
+
+depot_t *fleet_plan_frame_t::picker_current_depot(sint32 purpose) const
+{
+	if (purpose != fleet_purpose_plan_depot)
+	{
+		return NULL;
+	}
+	const koord3d pos = get_step_depot();
+	const grund_t *const gr = pos != koord3d::invalid ? world()->lookup(pos) : NULL;
+	return gr != NULL ? gr->get_depot() : NULL;
 }
 
 bool fleet_plan_frame_t::step_is_last() const
@@ -7279,71 +7677,88 @@ void fleet_plan_frame_t::refresh_editor()
 	lb_step_title.update();
 
 	// The source line. A step with no line covers every line of the player.
-	const char *const line_key = step != NULL  &&  step->line.is_bound()
-		? step->line->get_name() : "All lines";
-	bt_choose_line.set_text(line_key);
-	tip_line.clear();
-	tip_line.printf(translator::translate("Source line: %s. Click to choose another line."),
-		translator::translate(line_key));
-	bt_choose_line.set_tooltip(tip_line.get_str());
-	bt_choose_line.enable(step != NULL);
+	if (step != NULL  &&  step->line.is_bound())
+	{
+		sel_line.set_line(step->line);
+	}
+	else
+	{
+		sel_line.set_empty("All lines");
+	}
+	sel_line.set_enabled(step != NULL);
 
 	// The source and replacement types. Both carry the type's base image.
-	const char *const source_key = step != NULL  &&  step->source != NULL
-		? step->source->get_name() : "Any type";
-	bt_choose_source.set_text(source_key);
-	img_source_type.set_image(step != NULL  &&  step->source != NULL
-		? step->source->get_base_image() : IMG_EMPTY, true);
-	tip_source.clear();
-	tip_source.printf(translator::translate("Source type: %s. Click to choose another type."),
-		translator::translate(source_key));
-	bt_choose_source.set_tooltip(tip_source.get_str());
-	bt_choose_source.enable(step != NULL);
+	if (step != NULL  &&  step->source != NULL)
+	{
+		sel_source.set_type(step->source);
+	}
+	else
+	{
+		sel_source.set_empty("Any type");
+	}
+	sel_source.set_enabled(step != NULL);
 
-	const char *const target_key = step != NULL  &&  step->target != NULL
-		? step->target->get_name() : "Nothing";
-	bt_choose_target.set_text(target_key);
-	img_target_type.set_image(step != NULL  &&  step->target != NULL
-		? step->target->get_base_image() : IMG_EMPTY, true);
-	tip_target.clear();
-	tip_target.printf(translator::translate("Replacement type: %s. Click to choose another type."),
-		translator::translate(target_key));
-	bt_choose_target.set_tooltip(tip_target.get_str());
-	bt_choose_target.enable(step != NULL);
+	if (step != NULL  &&  step->target != NULL)
+	{
+		sel_target.set_type(step->target);
+	}
+	else
+	{
+		sel_target.set_empty("Nothing");
+	}
+	sel_target.set_enabled(step != NULL);
 
 	// The receiving depot belongs to a Cascade step, and the last step has no
 	// later step, so its depot control is disabled with the reason.
-	char depot_text[192];
-	plan_depot_text(step != NULL ? step->receiving_depot : koord3d::invalid, depot_text, sizeof(depot_text));
-	bt_choose_depot.set_text(depot_text[0] != 0 ? depot_text : "No depot chosen");
-	bt_choose_depot.enable(step != NULL  &&  !step_is_last());	bt_choose_depot.set_tooltip(step != NULL  &&  step_is_last()
+	depot_t *receiving_depot = NULL;
+	if (step != NULL  &&  step->receiving_depot != koord3d::invalid)
+	{
+		const grund_t *const gr = world()->lookup(step->receiving_depot);
+		receiving_depot = gr != NULL ? gr->get_depot() : NULL;
+	}
+	if (receiving_depot != NULL)
+	{
+		sel_depot.set_depot(receiving_depot);
+	}
+	else
+	{
+		sel_depot.set_empty("No depot chosen");
+	}
+	sel_depot.set_enabled(step != NULL  &&  !step_is_last());
+	sel_depot.set_tooltip(step != NULL  &&  step_is_last()
 		? "The last step has no later step, so no Cascade row uses a receiving depot."
 		: "The depot that the next step searches for the vehicles that this step retains. It must be one of the next step's depots.");
 
 	// The recipient line is used by Release to pool rows.
-	const char *recipient_key = "No recipient line";
+	linehandle_t recipient;
 	if (step != NULL  &&  step->recipient_line != 0)
 	{
 		for (const linehandle_t &line : lines)
 		{
 			if (line.get_id() == step->recipient_line)
 			{
-				recipient_key = line->get_name();
+				recipient = line;
 				break;
 			}
 		}
 	}
-	bt_choose_recipient.set_text(recipient_key);
-	tip_recipient.clear();
-	tip_recipient.printf(translator::translate("Recipient line: %s. Click to choose another line."),
-		translator::translate(recipient_key));
-	bt_choose_recipient.set_tooltip(tip_recipient.get_str());
-	bt_choose_recipient.enable(step != NULL);
+	if (recipient.is_bound())
+	{
+		sel_recipient.set_line(recipient);
+	}
+	else
+	{
+		sel_recipient.set_empty("No recipient line");
+	}
+	sel_recipient.set_enabled(step != NULL);
 
-	cb_timing.set_selection(step == NULL ? 0
-		: step->timing == replace_data_t::on_overhaul ? 2
-		: step->timing == replace_data_t::on_maintenance ? 1 : 0);
-	cb_timing.enable(step != NULL);
+	const bool has_timing = step != NULL;
+	bt_timing_manual.pressed = has_timing  &&  step->timing == replace_data_t::manual;
+	bt_timing_maintenance.pressed = has_timing  &&  step->timing == replace_data_t::on_maintenance;
+	bt_timing_overhaul.pressed = has_timing  &&  step->timing == replace_data_t::on_overhaul;
+	bt_timing_manual.enable(has_timing);
+	bt_timing_maintenance.enable(has_timing);
+	bt_timing_overhaul.enable(has_timing);
 
 	// A step's rows decide which purchase and disposal controls can act. A
 	// Cascade row always retains its vehicles and never buys second-hand ones,
@@ -7357,29 +7772,43 @@ void fleet_plan_frame_t::refresh_editor()
 		}
 	}
 
-	cb_disposal.set_selection(step == NULL ? 0
-		: step->disposal == replace_data_t::disposal_retain ? 1
-		: step->disposal == replace_data_t::disposal_sale ? 2 : 0);
-	cb_disposal.enable(step != NULL  &&  has_replace_row);
-	cb_disposal.set_tooltip(step != NULL  &&  !has_replace_row
+	const bool disposal_enabled = step != NULL  &&  has_replace_row;
+	bt_disposal_scrap.pressed = step != NULL  &&  step->disposal == replace_data_t::disposal_scrap;
+	bt_disposal_retain.pressed = step != NULL  &&  step->disposal == replace_data_t::disposal_retain;
+	bt_disposal_sale.pressed = step != NULL  &&  step->disposal == replace_data_t::disposal_sale;
+	bt_disposal_scrap.enable(disposal_enabled);
+	bt_disposal_retain.enable(disposal_enabled);
+	bt_disposal_sale.enable(disposal_enabled);
+	const char *const disposal_tooltip = step != NULL  &&  !has_replace_row
 		? "The step has no Replace row, so no vehicle is disposed of here. A Cascade row retains its vehicles for the next step."
-		: "What a Replace row does with the vehicles that it removes. A Cascade row always retains them for the next step; a Retire to depot row decides at the depot.");
+		: "What a Replace row does with the vehicles that it removes. A Cascade row always retains them for the next step; a Retire to depot row decides at the depot.";
+	bt_disposal_scrap.set_tooltip(disposal_tooltip);
+	bt_disposal_retain.set_tooltip(disposal_tooltip);
+	bt_disposal_sale.set_tooltip(disposal_tooltip);
 
+	bt_buy_stock.pressed = step != NULL  &&  !step->buy_new_vehicles  &&  !step->buy_second_hand;
 	bt_buy_new.pressed = step != NULL  &&  step->buy_new_vehicles;
+	bt_buy_second_hand.pressed = step != NULL  &&  step->buy_second_hand  &&  !step->buy_new_vehicles;
+	bt_buy_stock.enable(step != NULL);
 	bt_buy_new.enable(step != NULL);
-	bt_second_hand.pressed = step != NULL  &&  step->buy_second_hand  &&  !bt_buy_new.pressed;
-	bt_second_hand.enable(step != NULL  &&  !bt_buy_new.pressed  &&  has_replace_row);
-	bt_second_hand.set_tooltip(bt_buy_new.pressed
-		? "Buy new vehicles is ticked, so second-hand vehicles cannot be bought."
-		: (step != NULL  &&  !has_replace_row
-			? "The step has no Replace row. A Cascade row never buys second-hand vehicles."
-			: "Replace rows buy a matching second-hand vehicle from another company before buying a new one. Cascade rows never buy second-hand vehicles."));
+	bt_buy_second_hand.enable(step != NULL  &&  has_replace_row);
+	bt_buy_second_hand.set_tooltip(step != NULL  &&  !has_replace_row
+		? "The step has no Replace row. A Cascade row never buys second-hand vehicles."
+		: "Replace rows buy a matching second-hand vehicle from another company before buying a new one. Cascade rows never buy second-hand vehicles.");
 
 	// The row action applies to the selected Consist row.
 	const bool has_row = step != NULL  &&  selected_row >= 0
 		&&  selected_row < (sint8)step->rows.get_count();
-	cb_row_action.enable(has_row);
-	cb_row_action.set_selection(has_row ? min(step->rows[selected_row].action, (uint8)4) : 0);
+	const uint8 row_action = has_row ? min(step->rows[selected_row].action, (uint8)4) : (uint8)4;
+	button_t *const action_buttons[5] = {
+		&bt_row_replace, &bt_row_cascade, &bt_row_release, &bt_row_retire, &bt_row_keep
+	};
+	for (uint8 i = 0; i < 5; i++)
+	{
+		action_buttons[i]->pressed = has_row  &&  row_action == i;
+		action_buttons[i]->enable(has_row);
+	}
+	bt_row_cascade.enable(has_row  &&  !step_is_last());
 
 	bt_add_step.enable(true);
 	bt_remove_step.enable(steps.get_count() > 1);
@@ -7630,7 +8059,7 @@ void fleet_plan_frame_t::update_preview()
 	if (second_hand_on_cascade)
 	{
 		lb_cost.buf().printf("\n");
-		lb_cost.buf().append(translator::translate("Cascade rows never buy second-hand vehicles; Allow second-hand purchases applies to the step's Replace rows."));
+		lb_cost.buf().append(translator::translate("Cascade rows never buy second-hand vehicles; Buy second-hand first applies to the step's Replace rows."));
 	}
 	if (lists_for_sale  &&  !other_buyer)
 	{
@@ -7746,43 +8175,62 @@ bool fleet_plan_frame_t::action_triggered(gui_action_creator_t *component, value
 	if (component == &bt_all_retire) { set_all_rows(3); return true; }
 	if (component == &bt_all_keep) { set_all_rows(4); return true; }
 
-	if (component == &bt_choose_line)
+	if (component == sel_line.get_choose_button())
 	{
 		if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count())
 		{
-			create_win(new fleet_plan_line_choice_frame_t(this, false), w_info, magic_none);
+			create_win(new fleet_picker_frame_t(
+				new fleet_line_picker_model_t(this, fleet_purpose_plan_line,
+					translator::translate("Choose a source line"), false, true, NULL, false, "Choose", 520),
+				false), w_info, magic_none);
 		}
 		return true;
 	}
-	if (component == &bt_choose_source)
+	if (component == sel_source.get_choose_button())
 	{
 		if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count())
 		{
-			create_win(new fleet_plan_type_choice_frame_t(this, false), w_info, magic_none);
+			create_win(new fleet_picker_frame_t(
+				new fleet_type_picker_model_t(this, fleet_purpose_plan_source_type,
+					translator::translate("Choose a source type"), false, true, invalid_wt,
+					false, NULL, "Any type"),
+				false), w_info, magic_none);
 		}
 		return true;
 	}
-	if (component == &bt_choose_target)
+	if (component == sel_target.get_choose_button())
 	{
 		if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count())
 		{
-			create_win(new fleet_plan_type_choice_frame_t(this, true), w_info, magic_none);
+			const vehicle_desc_t *const source = get_step_source();
+			create_win(new fleet_picker_frame_t(
+				new fleet_type_picker_model_t(this, fleet_purpose_plan_target_type,
+					translator::translate("Choose a replacement type"), true, source == NULL,
+					source != NULL ? source->get_waytype() : invalid_wt,
+					false, NULL, "Nothing"),
+				false), w_info, magic_none);
 		}
 		return true;
 	}
-	if (component == &bt_choose_depot)
+	if (component == sel_depot.get_choose_button())
 	{
 		if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count()  &&  !step_is_last())
 		{
-			create_win(new fleet_plan_depot_choice_frame_t(this), w_info, magic_none);
+			create_win(new fleet_picker_frame_t(
+				new fleet_depot_picker_model_t(this, fleet_purpose_plan_depot,
+					translator::translate("Choose a receiving depot"), receiving_depots, false),
+				false), w_info, magic_none);
 		}
 		return true;
 	}
-	if (component == &bt_choose_recipient)
+	if (component == sel_recipient.get_choose_button())
 	{
 		if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count())
 		{
-			create_win(new fleet_plan_line_choice_frame_t(this, true), w_info, magic_none);
+			create_win(new fleet_picker_frame_t(
+				new fleet_line_picker_model_t(this, fleet_purpose_plan_recipient,
+					translator::translate("Choose a recipient line"), true, false, NULL, false, "Choose", 520),
+				false), w_info, magic_none);
 		}
 		return true;
 	}
@@ -7806,40 +8254,54 @@ bool fleet_plan_frame_t::action_triggered(gui_action_creator_t *component, value
 	if (selected_step >= 0  &&  selected_step < (sint8)steps.get_count())
 	{
 		plan_step_t &step = steps[selected_step];
-		if (component == &cb_timing)
+		if (component == &bt_timing_manual)
 		{
-			const int selection = cb_timing.get_selection();
-			step.timing = selection == 2 ? replace_data_t::on_overhaul
-				: selection == 1 ? replace_data_t::on_maintenance
-				: replace_data_t::manual;
+			step.timing = replace_data_t::manual;
 		}
-		else if (component == &cb_disposal)
+		else if (component == &bt_timing_maintenance)
 		{
-			const int selection = cb_disposal.get_selection();
-			step.disposal = selection == 1 ? replace_data_t::disposal_retain
-				: selection == 2 ? replace_data_t::disposal_sale
-				: replace_data_t::disposal_scrap;
+			step.timing = replace_data_t::on_maintenance;
+		}
+		else if (component == &bt_timing_overhaul)
+		{
+			step.timing = replace_data_t::on_overhaul;
+		}
+		else if (component == &bt_disposal_scrap)
+		{
+			step.disposal = replace_data_t::disposal_scrap;
+		}
+		else if (component == &bt_disposal_retain)
+		{
+			step.disposal = replace_data_t::disposal_retain;
+		}
+		else if (component == &bt_disposal_sale)
+		{
+			step.disposal = replace_data_t::disposal_sale;
+		}
+		else if (component == &bt_buy_stock)
+		{
+			step.buy_new_vehicles = false;
+			step.buy_second_hand = false;
 		}
 		else if (component == &bt_buy_new)
 		{
-			step.buy_new_vehicles = !step.buy_new_vehicles;
-			if (step.buy_new_vehicles)
-			{
-				step.buy_second_hand = false;
-			}
+			step.buy_new_vehicles = true;
+			step.buy_second_hand = false;
 		}
-		else if (component == &bt_second_hand)
+		else if (component == &bt_buy_second_hand)
 		{
-			if (!step.buy_new_vehicles)
-			{
-				step.buy_second_hand = !step.buy_second_hand;
-			}
+			step.buy_new_vehicles = false;
+			step.buy_second_hand = true;
 		}
-		else if (component == &cb_row_action  &&  selected_row >= 0
-			&&  selected_row < (sint8)step.rows.get_count())
+		else if (selected_row >= 0  &&  selected_row < (sint8)step.rows.get_count()
+			&&  (component == &bt_row_replace  ||  component == &bt_row_cascade
+				||  component == &bt_row_release  ||  component == &bt_row_retire
+				||  component == &bt_row_keep))
 		{
-			const int selection = cb_row_action.get_selection();
-			step.rows[selected_row].action = selection >= 0  &&  selection < 5 ? (uint8)selection : 4;
+			step.rows[selected_row].action = component == &bt_row_replace ? 0
+				: component == &bt_row_cascade ? 1
+				: component == &bt_row_release ? 2
+				: component == &bt_row_retire ? 3 : 4;
 			// The last step has no later step, so its rows cannot cascade.
 			if (step_is_last()  &&  step.rows[selected_row].action == 1)
 			{
@@ -7858,9 +8320,11 @@ bool fleet_plan_frame_t::action_triggered(gui_action_creator_t *component, value
 
 fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type) :
 	gui_frame_t(translator::translate("Edit fleet policy"), player),
-	player(player), policy_nr(policy_nr), policy_type(policy_type),
+	player(player), policy_nr(policy_nr), policy_type(policy_type), instance_id(++next_policy_frame_instance),
+	sel_target(fleet_picker_vehicle_type, player->get_player_nr(), "No type selected"),
 	description_text(&description_buf), summary_text(&summary_buf), mode_hint_text(&mode_hint_buf)
 {
+	register_fleet_picker_host(this);
 	set_table_layout(1, 0);
 
 	// All controls are created here. Each policy adds only the controls that
@@ -7890,70 +8354,53 @@ fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, co
 	ni_availability.init(0, 0, 100, gui_numberinput_t::PLAIN, false, 3, true);
 	ni_mileage.init(0, 0, 2000000, gui_numberinput_t::PLAIN, false, 8, true);
 
-	static const char *const modes[] = { "Off", "Advise", "Draft", "Automatic" };
-	for (const char *const mode : modes)
-	{
-		cb_mode.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(mode), SYSCOL_TEXT);
-	}
-	cb_mode.set_width_fixed(true);
-	cb_mode.set_size(scr_size(fleet_combo_width(modes, lengthof(modes), 180), D_EDIT_HEIGHT));
+	init_option_button(bt_mode_off, "Off");
+	bt_mode_off.set_tooltip("Off: this policy does nothing.");
+	bt_mode_off.add_listener(this);
+	init_option_button(bt_mode_advise, "Advise");
+	bt_mode_advise.set_tooltip("Advise: this policy reports what it would do and changes nothing.");
+	bt_mode_advise.add_listener(this);
+	init_option_button(bt_mode_draft, "Draft");
+	bt_mode_draft.set_tooltip("Draft: this policy prepares a plan for review and changes nothing until the plan is confirmed.");
+	bt_mode_draft.add_listener(this);
+	init_option_button(bt_mode_automatic, "Automatic");
+	bt_mode_automatic.set_tooltip("Automatic: this policy acts without asking.");
+	bt_mode_automatic.add_listener(this);
 
-	static const char *const retirement_actions[] = {
-		"Replace the Consist's vehicles",
-		"Send the Consist to a depot and stop it loading"
-	};
-	for (const char *const action : retirement_actions)
-	{
-		cb_retirement_action.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(action), SYSCOL_TEXT);
-	}
-	cb_retirement_action.set_width_fixed(true);
-	cb_retirement_action.set_size(scr_size(
-		fleet_combo_width(retirement_actions, lengthof(retirement_actions), 390), D_EDIT_HEIGHT));
+	init_option_button(bt_retire_replace, "Replace vehicles");
+	bt_retire_replace.set_tooltip("Replace the Consist's vehicles when it next enters a depot.");
+	bt_retire_replace.add_listener(this);
+	init_option_button(bt_retire_depot, "Send to a depot");
+	bt_retire_depot.set_tooltip("Send the Consist to a depot and stop it loading so that its vehicles can be retired, scrapped or sold.");
+	bt_retire_depot.add_listener(this);
 
-	static const char *const match_options[] = { "Any one condition", "All conditions" };
-	for (const char *const option : match_options)
-	{
-		cb_service_match.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
-		cb_condition_match.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
-	}
-	cb_service_match.set_width_fixed(true);
-	cb_service_match.set_size(scr_size(
-		fleet_combo_width(match_options, lengthof(match_options), 160), D_EDIT_HEIGHT));
-	cb_condition_match.set_width_fixed(true);
-	cb_condition_match.set_size(scr_size(
-		fleet_combo_width(match_options, lengthof(match_options), 160), D_EDIT_HEIGHT));
+	init_option_button(bt_service_any, "Any one");
+	bt_service_any.set_tooltip("A vehicle matches when either routine maintenance or an overhaul is due.");
+	bt_service_any.add_listener(this);
+	init_option_button(bt_service_all, "All");
+	bt_service_all.set_tooltip("A vehicle matches only when routine maintenance and an overhaul are both due.");
+	bt_service_all.add_listener(this);
+	init_option_button(bt_condition_any, "Any one");
+	bt_condition_any.set_tooltip("A vehicle matches when either enabled condition is met.");
+	bt_condition_any.add_listener(this);
+	init_option_button(bt_condition_all, "All");
+	bt_condition_all.set_tooltip("A vehicle matches only when every enabled condition is met.");
+	bt_condition_all.add_listener(this);
 
-	static const char *const overhaul_options[] = {
-		"Always overhaul",
-		"Upgrade in place if available",
-		"Replace if the overhaul costs more than the vehicle's value",
-		"Choose the cheapest option"
-	};
-	for (const char *const option : overhaul_options)
-	{
-		cb_overhaul_option.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(option), SYSCOL_TEXT);
-	}
-	cb_overhaul_option.set_width_fixed(true);
-	cb_overhaul_option.set_size(scr_size(
-		fleet_combo_width(overhaul_options, lengthof(overhaul_options), 430), D_EDIT_HEIGHT));
+	init_option_button(bt_overhaul_always, "Always overhaul");
+	bt_overhaul_always.set_tooltip("When a vehicle is due for an overhaul, overhaul it normally.");
+	bt_overhaul_always.add_listener(this);
+	init_option_button(bt_overhaul_upgrade, "Upgrade in place");
+	bt_overhaul_upgrade.set_tooltip("Upgrade the vehicle in place when its type has an upgrade; otherwise overhaul it normally.");
+	bt_overhaul_upgrade.add_listener(this);
+	init_option_button(bt_overhaul_replace_costly, "Replace if costlier");
+	bt_overhaul_replace_costly.set_tooltip("Compare the overhaul cost with the vehicle's value and set a replacement recipe when the overhaul costs more.");
+	bt_overhaul_replace_costly.add_listener(this);
+	init_option_button(bt_overhaul_best_value, "Cheapest option");
+	bt_overhaul_best_value.set_tooltip("Compare the overhaul cost, the upgrade price and the replacement cost, and set the cheapest recipe.");
+	bt_overhaul_best_value.add_listener(this);
 
-	const player_t::fleet_policy_t *saved = player->find_fleet_policy(policy_nr,
-		policy_type != NULL ? policy_type->get_name() : "");
-	if (saved == NULL)
-	{
-		saved = player->find_fleet_policy(policy_nr, "");
-	}
-	const player_t::fleet_policy_t default_policy;
-	const player_t::fleet_policy_t &saved_policy = saved != NULL ? *saved : default_policy;
-	add_fleet_type_options(cb_target, NULL, target_types, true, saved_policy.target_type_name, "No type selected");
-	scr_coord_val target_width = 280;
-	for (const vehicle_desc_t *desc : target_types)
-	{
-		target_width = max(target_width,
-			(scr_coord_val)proportional_string_width(translator::translate(desc->get_name())) + 2 * D_ARROW_LEFT_WIDTH + 4 * D_H_SPACE);
-	}
-	cb_target.set_width_fixed(true);
-	cb_target.set_size(scr_size(target_width, D_EDIT_HEIGHT));
+	sel_target.add_listener(this);
 
 	// Header: the policy's name and a plain-language statement of its rule.
 	new_component<gui_label_t>(player_t::fleet_policy_names[policy_nr], SYSCOL_TEXT_TITLE);
@@ -8002,10 +8449,10 @@ fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, co
 		add_component(&bt_maintenance);
 		bt_overhaul.add_listener(this);
 		add_component(&bt_overhaul);
-		service_match_row = add_table(2, 1);
+		service_match_row = add_table(3, 1);
 		service_match_row->new_component<gui_label_t>("Service due: match");
-		cb_service_match.add_listener(this);
-		service_match_row->add_component(&cb_service_match);
+		service_match_row->add_component(&bt_service_any);
+		service_match_row->add_component(&bt_service_all);
 		end_table();
 
 		new_component<gui_label_t>("Vehicle condition");
@@ -8021,25 +8468,28 @@ fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, co
 		mileage_row->add_component(&ni_mileage);
 		mileage_row->new_component<gui_label_t>("km since new");
 		end_table();
-		condition_match_row = add_table(2, 1);
+		condition_match_row = add_table(3, 1);
 		condition_match_row->new_component<gui_label_t>("Vehicle condition: match");
-		cb_condition_match.add_listener(this);
-		condition_match_row->add_component(&cb_condition_match);
+		condition_match_row->add_component(&bt_condition_any);
+		condition_match_row->add_component(&bt_condition_all);
 		end_table();
 
 		new_component<gui_label_t>("Action for a matching Consist", SYSCOL_TEXT_TITLE);
-		cb_retirement_action.add_listener(this);
-		add_component(&cb_retirement_action);
+		gui_aligned_container_t *retirement_row = add_table(2, 1);
+		retirement_row->add_component(&bt_retire_replace);
+		retirement_row->add_component(&bt_retire_depot);
+		end_table();
 		replacement_row = add_table(2, 1);
 		replacement_row->new_component<gui_label_t>("Replacement vehicle type");
-		cb_target.add_listener(this);
-		replacement_row->add_component(&cb_target);
+		replacement_row->add_component(&sel_target);
 		end_table();
 
-		gui_aligned_container_t *mode_row = add_table(2, 1);
+		gui_aligned_container_t *mode_row = add_table(5, 1);
 		mode_row->new_component<gui_label_t>("Mode");
-		cb_mode.add_listener(this);
-		mode_row->add_component(&cb_mode);
+		mode_row->add_component(&bt_mode_off);
+		mode_row->add_component(&bt_mode_advise);
+		mode_row->add_component(&bt_mode_draft);
+		mode_row->add_component(&bt_mode_automatic);
 		end_table();
 		automatic_row = add_table(1, 1);
 		bt_confirm_automatic.add_listener(this);
@@ -8049,12 +8499,15 @@ fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, co
 	}
 	case 3:
 		new_component<gui_label_t>("When a vehicle is due for an overhaul", SYSCOL_TEXT_TITLE);
-		cb_overhaul_option.add_listener(this);
-		add_component(&cb_overhaul_option);
+		gui_aligned_container_t *overhaul_row = add_table(2, 2);
+		overhaul_row->add_component(&bt_overhaul_always);
+		overhaul_row->add_component(&bt_overhaul_upgrade);
+		overhaul_row->add_component(&bt_overhaul_replace_costly);
+		overhaul_row->add_component(&bt_overhaul_best_value);
+		end_table();
 		replacement_row = add_table(2, 1);
 		replacement_row->new_component<gui_label_t>("Replacement vehicle type");
-		cb_target.add_listener(this);
-		replacement_row->add_component(&cb_target);
+		replacement_row->add_component(&sel_target);
 		end_table();
 		bt_apply_automatic.add_listener(this);
 		add_component(&bt_apply_automatic);
@@ -8088,6 +8541,34 @@ fleet_policy_frame_t::fleet_policy_frame_t(player_t *player, uint8 policy_nr, co
 	reset_min_windowsize();
 }
 
+fleet_policy_frame_t::~fleet_policy_frame_t()
+{
+	unregister_fleet_picker_host(this);
+}
+
+void fleet_policy_frame_t::picker_vehicle_type_chosen(const vehicle_desc_t *desc, sint32 purpose)
+{
+	if (purpose != fleet_purpose_policy_target)
+	{
+		return;
+	}
+	policy_target = desc;
+	if (desc != NULL)
+	{
+		sel_target.set_type(desc);
+	}
+	else
+	{
+		sel_target.set_empty("No type selected");
+	}
+	refresh_ui();
+}
+
+const vehicle_desc_t *fleet_policy_frame_t::picker_current_type(sint32 purpose) const
+{
+	return purpose == fleet_purpose_policy_target ? policy_target : NULL;
+}
+
 void fleet_policy_frame_t::load_policy()
 {
 	const player_t::fleet_policy_t *saved = player->find_fleet_policy(policy_nr,
@@ -8104,18 +8585,24 @@ void fleet_policy_frame_t::load_policy()
 	{
 		const uint8 mode = policy.mode <= (uint8)player_t::fleet_policy_t::mode_automatic
 			? policy.mode : (uint8)player_t::fleet_policy_t::mode_off;
-		cb_mode.set_selection(mode);
+		bt_mode_off.pressed = mode == player_t::fleet_policy_t::mode_off;
+		bt_mode_advise.pressed = mode == player_t::fleet_policy_t::mode_advise;
+		bt_mode_draft.pressed = mode == player_t::fleet_policy_t::mode_draft;
+		bt_mode_automatic.pressed = mode == player_t::fleet_policy_t::mode_automatic;
 		bt_type_months.pressed = policy.retirement_type_months_enabled != 0;
 		ni_type_months.set_value(policy.retirement_type_months);
 		bt_maintenance.pressed = policy.service_maintenance != 0;
 		bt_overhaul.pressed = policy.service_overhaul != 0;
-		cb_service_match.set_selection(policy.service_any ? 0 : 1);
+		bt_service_any.pressed = policy.service_any != 0;
+		bt_service_all.pressed = policy.service_any == 0;
 		bt_availability.pressed = policy.condition_availability != 0;
 		ni_availability.set_value(policy.availability_threshold);
 		bt_mileage.pressed = policy.condition_mileage != 0;
 		ni_mileage.set_value(policy.mileage_threshold);
-		cb_condition_match.set_selection(policy.condition_any ? 0 : 1);
-		cb_retirement_action.set_selection(policy.retirement_action == player_t::fleet_policy_t::action_replace ? 0 : 1);
+		bt_condition_any.pressed = policy.condition_any != 0;
+		bt_condition_all.pressed = policy.condition_any == 0;
+		bt_retire_replace.pressed = policy.retirement_action == player_t::fleet_policy_t::action_replace;
+		bt_retire_depot.pressed = policy.retirement_action != player_t::fleet_policy_t::action_replace;
 		bt_confirm_automatic.pressed = policy.automatic_confirmed != 0;
 		break;
 	}
@@ -8123,18 +8610,23 @@ void fleet_policy_frame_t::load_policy()
 	{
 		const uint8 option = policy.overhaul_option <= (uint8)player_t::fleet_policy_t::overhaul_best_value
 			? policy.overhaul_option : (uint8)player_t::fleet_policy_t::overhaul_prefer;
-		cb_overhaul_option.set_selection(option);
+		bt_overhaul_always.pressed = option == player_t::fleet_policy_t::overhaul_prefer;
+		bt_overhaul_upgrade.pressed = option == player_t::fleet_policy_t::overhaul_upgrade;
+		bt_overhaul_replace_costly.pressed = option == player_t::fleet_policy_t::overhaul_replace_if_costly;
+		bt_overhaul_best_value.pressed = option == player_t::fleet_policy_t::overhaul_best_value;
 		bt_apply_automatic.pressed = policy.mode == player_t::fleet_policy_t::mode_automatic;
 		break;
 	}
 	}
-	for (uint32 i = 0; i < target_types.get_count(); i++)
+	policy_target = policy.target_type_name[0] != 0
+		? vehicle_builder_t::get_info(policy.target_type_name) : NULL;
+	if (policy_target != NULL)
 	{
-		if (policy.target_type_name[0] != 0  &&  strcmp(target_types[i]->get_name(), policy.target_type_name) == 0)
-		{
-			cb_target.set_selection(i + 1);
-			break;
-		}
+		sel_target.set_type(policy_target);
+	}
+	else
+	{
+		sel_target.set_empty("No type selected");
 	}
 }
 
@@ -8146,25 +8638,43 @@ uint8 fleet_policy_frame_t::selected_mode()
 		return bt_apply_automatic.pressed ? player_t::fleet_policy_t::mode_automatic : player_t::fleet_policy_t::mode_off;
 	case 2:
 	default:
-	{
-		const int selection = cb_mode.get_selection();
-		return selection >= 0  &&  selection <= (int)player_t::fleet_policy_t::mode_automatic
-			? (uint8)selection : (uint8)player_t::fleet_policy_t::mode_off;
-	}
+		if (bt_mode_advise.pressed)
+		{
+			return player_t::fleet_policy_t::mode_advise;
+		}
+		if (bt_mode_draft.pressed)
+		{
+			return player_t::fleet_policy_t::mode_draft;
+		}
+		if (bt_mode_automatic.pressed)
+		{
+			return player_t::fleet_policy_t::mode_automatic;
+		}
+		return player_t::fleet_policy_t::mode_off;
 	}
 }
 
 uint8 fleet_policy_frame_t::selected_retirement_action()
 {
-	return cb_retirement_action.get_selection() == 1
+	return bt_retire_depot.pressed
 		? player_t::fleet_policy_t::action_retire : player_t::fleet_policy_t::action_replace;
 }
 
 uint8 fleet_policy_frame_t::selected_overhaul_option()
 {
-	const int selection = cb_overhaul_option.get_selection();
-	return selection >= 0  &&  selection <= (int)player_t::fleet_policy_t::overhaul_best_value
-		? (uint8)selection : (uint8)player_t::fleet_policy_t::overhaul_prefer;
+	if (bt_overhaul_upgrade.pressed)
+	{
+		return player_t::fleet_policy_t::overhaul_upgrade;
+	}
+	if (bt_overhaul_replace_costly.pressed)
+	{
+		return player_t::fleet_policy_t::overhaul_replace_if_costly;
+	}
+	if (bt_overhaul_best_value.pressed)
+	{
+		return player_t::fleet_policy_t::overhaul_best_value;
+	}
+	return player_t::fleet_policy_t::overhaul_prefer;
 }
 
 bool fleet_policy_frame_t::has_condition()
@@ -8198,12 +8708,12 @@ void fleet_policy_frame_t::collect_policy(player_t::fleet_policy_t &policy)
 		policy.retirement_type_months = ni_type_months.get_value();
 		policy.service_maintenance = bt_maintenance.pressed;
 		policy.service_overhaul = bt_overhaul.pressed;
-		policy.service_any = cb_service_match.get_selection() == 0;
+		policy.service_any = bt_service_any.pressed;
 		policy.condition_availability = bt_availability.pressed;
 		policy.availability_threshold = ni_availability.get_value();
 		policy.condition_mileage = bt_mileage.pressed;
 		policy.mileage_threshold = ni_mileage.get_value();
-		policy.condition_any = cb_condition_match.get_selection() == 0;
+		policy.condition_any = bt_condition_any.pressed;
 		policy.retirement_action = selected_retirement_action();
 		policy.automatic_confirmed = bt_confirm_automatic.pressed;
 		break;
@@ -8213,14 +8723,10 @@ void fleet_policy_frame_t::collect_policy(player_t::fleet_policy_t &policy)
 		break;
 	}
 
-	if (needs_replacement_type())
+	if (needs_replacement_type()  &&  policy_target != NULL)
 	{
-		const int target = cb_target.get_selection();
-		if (target > 0  &&  target <= (int)target_types.get_count())
-		{
-			strncpy(policy.target_type_name, target_types[target - 1]->get_name(), lengthof(policy.target_type_name) - 1);
-			policy.target_type_name[lengthof(policy.target_type_name) - 1] = 0;
-		}
+		strncpy(policy.target_type_name, policy_target->get_name(), lengthof(policy.target_type_name) - 1);
+		policy.target_type_name[lengthof(policy.target_type_name) - 1] = 0;
 	}
 }
 
@@ -8280,7 +8786,7 @@ void fleet_policy_frame_t::update_summary()
 			{
 				if (bt_maintenance.pressed  &&  bt_overhaul.pressed)
 				{
-					summary_buf.append(cb_service_match.get_selection() == 0
+					summary_buf.append(bt_service_any.pressed
 						? translator::translate("  - routine maintenance or an overhaul is due\n")
 						: translator::translate("  - routine maintenance and an overhaul are both due\n"));
 				}
@@ -8293,7 +8799,7 @@ void fleet_policy_frame_t::update_summary()
 			}
 			if (bt_availability.pressed  &&  bt_mileage.pressed)
 			{
-				if (cb_condition_match.get_selection() == 0)
+				if (bt_condition_any.pressed)
 				{
 					summary_buf.printf(translator::translate("  - availability is below %u%% or mileage is above %u km\n"),
 						ni_availability.get_value(), ni_mileage.get_value());
@@ -8316,13 +8822,12 @@ void fleet_policy_frame_t::update_summary()
 
 		if (selected_retirement_action() == player_t::fleet_policy_t::action_replace)
 		{
-			const int target = cb_target.get_selection();
-			if (target > 0  &&  target <= (int)target_types.get_count())
+			if (policy_target != NULL)
 			{
 				summary_buf.printf(translator::translate(
 					"Action: replace the Consist's vehicles with %s when it next\n"
 					"enters a depot for maintenance.\n"),
-					translator::translate(target_types[target - 1]->get_name()));
+					translator::translate(policy_target->get_name()));
 			}
 			else
 			{
@@ -8382,14 +8887,13 @@ void fleet_policy_frame_t::update_summary()
 			break;
 		case player_t::fleet_policy_t::overhaul_replace_if_costly:
 		{
-			const int target = cb_target.get_selection();
-			if (target > 0  &&  target <= (int)target_types.get_count())
+			if (policy_target != NULL)
 			{
 				summary_buf.printf(translator::translate(
 					"When a vehicle is due for an overhaul, its overhaul cost is compared\n"
 					"with its value. If the overhaul costs more, a replacement recipe for\n"
 					"%s is set.\n"),
-					translator::translate(target_types[target - 1]->get_name()));
+					translator::translate(policy_target->get_name()));
 			}
 			else
 			{
@@ -8401,14 +8905,13 @@ void fleet_policy_frame_t::update_summary()
 		}
 		case player_t::fleet_policy_t::overhaul_best_value:
 		{
-			const int target = cb_target.get_selection();
-			if (target > 0  &&  target <= (int)target_types.get_count())
+			if (policy_target != NULL)
 			{
 				summary_buf.printf(translator::translate(
 					"When a vehicle is due for an overhaul, the overhaul cost, upgrade\n"
 					"price and replacement cost for %s are compared. The cheapest\n"
 					"recipe is set; if overhauling is cheapest, no recipe is set.\n"),
-					translator::translate(target_types[target - 1]->get_name()));
+					translator::translate(policy_target->get_name()));
 			}
 			else
 			{
@@ -8449,7 +8952,7 @@ void fleet_policy_frame_t::evaluate()
 		show_warning("Choose at least one condition before previewing this policy.");
 		return;
 	}
-	if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  cb_target.get_selection() <= 0)
+	if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  policy_target == NULL)
 	{
 		show_warning("Choose a replacement vehicle type before previewing this policy.");
 		return;
@@ -8497,7 +9000,7 @@ void fleet_policy_frame_t::apply()
 			show_warning("Choose at least one condition before saving this policy.");
 			return;
 		}
-		if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  cb_target.get_selection() <= 0)
+		if (selected_retirement_action() == player_t::fleet_policy_t::action_replace  &&  policy_target == NULL)
 		{
 			show_warning("Choose a replacement vehicle type before saving this policy.");
 			return;
@@ -8508,7 +9011,7 @@ void fleet_policy_frame_t::apply()
 			return;
 		}
 	}
-	if (policy_nr == 3  &&  needs_replacement_type()  &&  cb_target.get_selection() <= 0)
+	if (policy_nr == 3  &&  needs_replacement_type()  &&  policy_target == NULL)
 	{
 		show_warning("Choose a replacement vehicle type before saving this policy.");
 		return;
@@ -8529,9 +9032,7 @@ void fleet_policy_frame_t::apply()
 	}
 	collect_policy(edited);
 
-	const int target = cb_target.get_selection();
-	send_policy_action(player, policy_nr, edited,
-		target > 0  &&  target <= (int)target_types.get_count() ? target_types[target - 1] : NULL);
+	send_policy_action(player, policy_nr, edited, policy_target);
 	destroy_win(this);
 }
 
@@ -8552,210 +9053,74 @@ bool fleet_policy_frame_t::action_triggered(gui_action_creator_t *component, val
 		evaluate();
 		return true;
 	}
+	if (component == sel_target.get_choose_button())
+	{
+		create_win(new fleet_picker_frame_t(
+			new fleet_type_picker_model_t(this, fleet_purpose_policy_target,
+				translator::translate("Choose a replacement vehicle type"), true, true, invalid_wt,
+				true, policy_target != NULL ? policy_target->get_name() : NULL, "No type selected"),
+			false), w_info, magic_none);
+		return true;
+	}
+	button_t *const mode_buttons[4] = {
+		&bt_mode_off, &bt_mode_advise, &bt_mode_draft, &bt_mode_automatic
+	};
+	for (uint8 i = 0; i < 4; i++)
+	{
+		if (component == mode_buttons[i])
+		{
+			set_exclusive_button(mode_buttons, 4, i);
+			refresh_ui();
+			return true;
+		}
+	}
+	button_t *const retirement_buttons[2] = { &bt_retire_replace, &bt_retire_depot };
+	for (uint8 i = 0; i < 2; i++)
+	{
+		if (component == retirement_buttons[i])
+		{
+			set_exclusive_button(retirement_buttons, 2, i);
+			refresh_ui();
+			return true;
+		}
+	}
+	button_t *const service_buttons[2] = { &bt_service_any, &bt_service_all };
+	for (uint8 i = 0; i < 2; i++)
+	{
+		if (component == service_buttons[i])
+		{
+			set_exclusive_button(service_buttons, 2, i);
+			refresh_ui();
+			return true;
+		}
+	}
+	button_t *const condition_buttons[2] = { &bt_condition_any, &bt_condition_all };
+	for (uint8 i = 0; i < 2; i++)
+	{
+		if (component == condition_buttons[i])
+		{
+			set_exclusive_button(condition_buttons, 2, i);
+			refresh_ui();
+			return true;
+		}
+	}
+	button_t *const overhaul_buttons[4] = {
+		&bt_overhaul_always, &bt_overhaul_upgrade, &bt_overhaul_replace_costly, &bt_overhaul_best_value
+	};
+	for (uint8 i = 0; i < 4; i++)
+	{
+		if (component == overhaul_buttons[i])
+		{
+			set_exclusive_button(overhaul_buttons, 4, i);
+			refresh_ui();
+			return true;
+		}
+	}
 	if (component == &bt_type_months  ||  component == &bt_maintenance  ||  component == &bt_overhaul
 		||  component == &bt_availability  ||  component == &bt_mileage
-		||  component == &bt_apply_automatic  ||  component == &bt_confirm_automatic
-		||  component == &cb_mode  ||  component == &cb_target
-		||  component == &cb_retirement_action  ||  component == &cb_overhaul_option
-		||  component == &cb_service_match  ||  component == &cb_condition_match)
+		||  component == &bt_apply_automatic  ||  component == &bt_confirm_automatic)
 	{
 		refresh_ui();
-		return true;
-	}
-	return false;
-}
-
-fleet_policy_lines_frame_t::fleet_policy_lines_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type) :
-	gui_frame_t(translator::translate("Policy line scope"), player),
-	player(player), policy_nr(policy_nr), policy_type(policy_type)
-{
-	set_table_layout(1, 0);
-
-	gui_label_buf_t *title = new_component<gui_label_buf_t>(SYSCOL_TEXT_TITLE);
-	title->buf().printf(translator::translate("%s: %s"),
-		translator::translate(player_t::fleet_policy_names[policy_nr]),
-		policy_type != NULL ? translator::translate(policy_type->get_name()) : translator::translate("All types"));
-	title->update();
-
-	const player_t::fleet_policy_t *policy = policy_type != NULL
-		? player->find_fleet_policy(policy_nr, policy_type->get_name()) : NULL;
-	if (policy == NULL)
-	{
-		policy = player->find_fleet_policy(policy_nr, "");
-	}
-	const bool all_lines = policy == NULL  ||  policy->all_lines != 0;
-	if (!all_lines)
-	{
-		selected_line_ids = policy->line_ids;
-	}
-
-	bt_all_lines.init(button_t::square_automatic, "Apply to all lines");
-	bt_all_lines.pressed = all_lines;
-	bt_all_lines.set_tooltip("When this is ticked, the policy applies to every line. Clear it to choose lines from the list.");
-	bt_all_lines.add_listener(this);
-	add_component(&bt_all_lines);
-
-	list_page.set_table_layout(1, 0);
-	list_page.set_spacing(scr_size(0, 0));
-	list_header.set_table_layout(1, 1);
-	list_header.set_spacing(scr_size(0, 0));
-	list_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
-	gui_table_header_t *header = list_header.new_component<gui_table_header_t>(
-		translator::translate("Line"), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-	header->set_flexible(false, false);
-	set_fleet_header_width(*header, 300);
-	list_page.add_component(&list_header);
-	line_list.set_skin_type(gui_scrolled_list_t::listskin);
-	line_list.set_maximize(true);
-	line_list.set_checkered(true);
-	line_list.add_listener(this);
-	list_page.add_component(&line_list);
-	waytype_tabs.init_tabs(&list_page);
-	waytype_tabs.add_listener(this);
-	add_component(&waytype_tabs);
-
-	add_component(&lb_summary);
-
-	gui_aligned_container_t *buttons = add_table(2, 1);
-	bt_save.init(button_t::roundbox, "Save");
-	bt_save.set_tooltip("Save the line scope of this policy.");
-	bt_save.add_listener(this);
-	buttons->add_component(&bt_save);
-	bt_cancel.init(button_t::roundbox, "Cancel");
-	bt_cancel.set_tooltip("Close this window without changing the line scope.");
-	bt_cancel.add_listener(this);
-	buttons->add_component(&bt_cancel);
-	end_table();
-
-	player->simlinemgmt.get_lines(simline_t::line, &lines, 0, true);
-	fill_lines();
-	reset_min_windowsize();
-	set_windowsize(scr_size(max(get_min_windowsize().w, (scr_coord_val)460),
-		max(get_min_windowsize().h, (scr_coord_val)520)));
-}
-
-void fleet_policy_lines_frame_t::fill_lines()
-{
-	line_list.clear_elements();
-	const waytype_t active_waytype = waytype_tabs.get_active_tab_index() == 0
-		? ignore_wt : waytype_tabs.get_active_tab_waytype();
-	for (const linehandle_t line : lines)
-	{
-		if (!line.is_bound())
-		{
-			continue;
-		}
-		const waytype_t line_waytype = line->get_schedule() != NULL
-			? line->get_schedule()->get_waytype()
-			: simline_t::linetype_to_waytype(line->get_linetype());
-		if (active_waytype != ignore_wt  &&  line_waytype != active_waytype)
-		{
-			continue;
-		}
-		fleet_row_t *row = new fleet_row_t(1);
-		row->set_column_widths(policy_line_widths, 1);
-		row->line_id = line.get_id();
-		row->set_checked(bt_all_lines.pressed || selected_line_ids.is_contained(line.get_id()));
-		row->set_cell(0, line->get_name(), line->get_line_color());
-		line_list.take_component(row);
-	}
-	if (line_list.get_count() == 0)
-	{
-		fleet_row_t *row = new fleet_row_t(1);
-		row->set_cell(0, translator::translate("No lines of this waytype."));
-		line_list.take_component(row);
-	}
-	if (bt_all_lines.pressed)
-	{
-		lb_summary.buf().append(translator::translate("Scope: all lines"));
-	}
-	else
-	{
-		lb_summary.buf().printf(translator::translate("Scope: %u selected lines"), selected_line_ids.get_count());
-	}
-	lb_summary.update();
-	line_list.sort(0);
-}
-
-void fleet_policy_lines_frame_t::toggle_line(uint16 line_id)
-{
-	if (selected_line_ids.is_contained(line_id))
-	{
-		selected_line_ids.remove(line_id);
-	}
-	else
-	{
-		selected_line_ids.append(line_id);
-	}
-	fill_lines();
-}
-
-void fleet_policy_lines_frame_t::save_scope()
-{
-	const player_t::fleet_policy_t *saved = policy_type != NULL
-		? player->find_fleet_policy(policy_nr, policy_type->get_name()) : NULL;
-	if (saved == NULL)
-	{
-		saved = player->find_fleet_policy(policy_nr, "");
-	}
-	player_t::fleet_policy_t policy = saved != NULL ? *saved : player_t::fleet_policy_t();
-	policy.policy_nr = policy_nr;
-	if (policy_type != NULL)
-	{
-		strncpy(policy.type_name, policy_type->get_name(), lengthof(policy.type_name) - 1);
-		policy.type_name[lengthof(policy.type_name) - 1] = 0;
-	}
-	policy.all_lines = bt_all_lines.pressed ? 1 : 0;
-	policy.line_ids = selected_line_ids;
-	const vehicle_desc_t *const target = policy.target_type_name[0] != 0
-		? vehicle_builder_t::get_info(policy.target_type_name) : NULL;
-	send_policy_action(player, policy_nr, policy, target);
-	destroy_win(this);
-}
-
-bool fleet_policy_lines_frame_t::action_triggered(gui_action_creator_t *component, value_t)
-{
-	if (component == &bt_cancel)
-	{
-		destroy_win(this);
-		return true;
-	}
-	if (component == &bt_save)
-	{
-		save_scope();
-		return true;
-	}
-	if (component == &bt_all_lines)
-	{
-		fill_lines();
-		return true;
-	}
-	if (component == &waytype_tabs)
-	{
-		fill_lines();
-		return true;
-	}
-	if (component == &line_list)
-	{
-		const fleet_row_t *row = dynamic_cast<const fleet_row_t *>(line_list.get_selected_item());
-		if (row != NULL  &&  row->line_id != 0)
-		{
-			if (bt_all_lines.pressed)
-			{
-				// Leaving the universal scope starts from every line, so the
-				// clicked line is the one that the player is removing.
-				bt_all_lines.pressed = false;
-				selected_line_ids.clear();
-				for (const linehandle_t line : lines)
-				{
-					if (line.is_bound())
-					{
-						selected_line_ids.append(line.get_id());
-					}
-				}
-			}
-			toggle_line(row->line_id);
-		}
 		return true;
 	}
 	return false;

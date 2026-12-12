@@ -33,7 +33,7 @@ Clicking a vehicle in the <strong>Replacement consist:</strong> preview removes 
 
 <h1>Apply to</h1>
 <p>
-The four <strong>Apply to</strong> choices are mutually exclusive. <strong>This consist</strong> applies the replacement to the consist in the current preview. <strong>All lines</strong> applies it to every consist of the company. <strong>Specific line</strong> applies it to every consist of one line, and its <strong>Choose...</strong> button opens the line list. <strong>Specific consist</strong> applies it to one other consist, and its <strong>Choose...</strong> button opens the list of the other consists with their line, vehicle count and home depot. Both Choose buttons stay in place and are greyed out while their choice is not selected. The lists show only the lines or consists that the current replacement could affect; the <strong>Show all</strong> button lists every one. Clicking a column heading sorts the list by that column. The columns are sized to their longest entry, and a clipped name shows its full text in a tooltip. While Show all is ticked, a line or consist that the replacement could not affect is greyed out and cannot be chosen.
+The five <strong>Apply to</strong> choices are mutually exclusive. <strong>This consist</strong> applies the replacement to the consist in the current preview. <strong>Current line</strong> applies it to every consist on the line of the consist that the window opened with. <strong>All lines</strong> applies it to every consist of the company. <strong>Specific line</strong> applies it to every consist of one line. <strong>Specific consist</strong> applies it to one other consist. A line selector and a consist selector sit below the choices; each shows the chosen object's glyph or image and name, with a <strong>Choose line...</strong> or <strong>Choose consist...</strong> button that opens the matching list. Both selectors stay in place and their buttons are greyed out while their choice is not selected. The lists show only the lines or consists that the current replacement could affect; the <strong>Show all</strong> button lists every one. Clicking a column heading sorts the list by that column. The columns are sized to their longest entry, and a clipped name shows its full text in a tooltip. While Show all is ticked, a line or consist that the replacement could not affect is greyed out and cannot be chosen.
 </p>
 
 <h1>When</h1>
@@ -75,10 +75,13 @@ The <strong>Disposal options</strong> buttons choose what happens to a vehicle t
 
 <h1>Options</h1>
 <p>
-<strong>Buy new instead of using stock</strong>: matching loose vehicles in your depots are left unused, and the replacement buys new vehicles instead.
+The replacement vehicle source is three mutually exclusive buttons. <strong>Use depot stock first</strong> is the default: matching loose vehicles in your depots are used before new vehicles are bought.
 </p>
 <p>
-<strong>Allow second-hand purchases</strong>: when the replacement needs to buy a vehicle, it prefers a matching vehicle offered for sale by another company. It buys a complete set when the vehicle type requires companion vehicles. The button is disabled and its tooltip names the reason while no other company offers a suitable vehicle for the replacement.
+<strong>Buy new first</strong>: matching loose vehicles in your depots are left unused, and the replacement buys new vehicles instead.
+</p>
+<p>
+<strong>Buy second-hand first</strong>: when the replacement needs to buy a vehicle, it prefers a matching vehicle offered for sale by another company. It buys a complete set when the vehicle type requires companion vehicles. The button is disabled and its tooltip names the reason while no other company offers a suitable vehicle for the replacement or while Buy new first is selected.
 </p>
 <p>
 <strong>Use home depot</strong>: the consist is replaced at the depot recorded as its home depot, instead of the nearest depot. This keeps all consists of a cascade at the same depot. The name and position of the home depot appear next to the button.

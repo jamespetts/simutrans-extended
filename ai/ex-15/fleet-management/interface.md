@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ b439dd6f9e plus working-tree Fleet Management interface with four tabs, sortable lists, the split Fleet right pane and per-type policies, the icon-only Fleet Type column with a row-wide name tooltip and aligned count columns, the fixed-and-staff monthly and running-and-fuel per-kilometre cost columns, the sortable Fleet Item table, the compact specification that fits a 1400-pixel window, the policy Automatic control with the Current setting column, and the dialogue-button ellipsis convention (2026-12-12 working tree); Consist plan window with chooser windows, fixed list headers and the depot specification pane (2026-12-12 working tree)
+verified: ex-15 @ b439dd6f9e plus working-tree Fleet Management interface with four tabs, sortable lists, the split Fleet right pane and per-type policies, the icon-only Fleet Type column with a row-wide name tooltip and aligned count columns, the fixed-and-staff monthly and running-and-fuel per-kilometre cost columns, the sortable Fleet Item table, the compact specification that fits a 1400-pixel window, the policy Automatic control with the Current setting column, the dialogue-button ellipsis convention (2026-12-12 working tree), the shared `fleet_selector_t`, the single `fleet_picker_frame_t` with its per-object `fleet_picker_model_t` models and multi-select parameter, the filtered multi-line action and policy line scopes, the line and consist scope selectors in the Replace window, the action-specific `fleet_action_frame_t` forms, and the mutually exclusive button groups in the Replace, plan and policy editors (2026-12-12 working tree)
 ---
 # Fleet management: interface
 
@@ -13,8 +13,10 @@ the name, waytype and status filters, and a right pane split into the selected t
 and its policies below. The other three pages use the same row component for their lists and show a
 message when their list is empty. Fleet actions are buttons at the bottom of the Fleet page's right
 pane; every button has a tooltip and opens an action window. The action window is
-`fleet_action_frame_t`, which carries the target type or composition, line and depot selectors,
-timing and transport options, an affected-count and cost preview and warnings, then sends
+`fleet_action_frame_t`, which builds a form for the action: a line selector for an action that
+changes Consists, receiving-depot and recipient-line selectors for Release to pool, Use home
+depot for Send to depot, or timing, removal-disposal and home-depot controls for Upgrade where
+possible. It shows an affected-count and cost preview and warnings, then sends
 `TOOL_FLEET_ACTION`. The Maintenance page has Prioritise and Deprioritise buttons.
 
 ## Window set
@@ -212,9 +214,10 @@ mostly empty:
   states that a vehicle must be selected and the Replace button stays disabled. The page
   hosts the same depot interface as the composition page, `gui_convoy_assembler_t`, in
   single-type mode: the same vehicle list, filters, category tabs and specification pane.
-  A click on a vehicle chooses it as the replacement type, and a label above the interface
-  names the chosen type. A **Remove this type** checkbox removes the source set and leaves
-  the other vehicles. The target defaults to the first in-place upgrade of the front member
+  A click on a vehicle chooses it as the replacement type and selects **Replace with a
+  type**; a label above the interface names the chosen type. **Replace with a type** and
+  **Remove this type** are mutually exclusive buttons. **Remove this type** removes the
+  source set and leaves the other vehicles. The target defaults to the first in-place upgrade of the front member
   of the selected set; an entry point that names a target preselects that target instead.
   A line above the list states that the other vehicles stay as they are. The
   specification pane is the assembler's own `gui_vehicle_spec_scrollpane_t`, sized to its
@@ -257,21 +260,24 @@ mostly empty:
 The **Apply to** controls are five mutually exclusive buttons: **This consist** (when the
 window was opened from a Consist), **Current line**, **All lines**, **Specific line** and
 **Specific consist**. **Current line** covers every Consist on the line of the Consist the
-window opened with. The Specific line and Specific consist buttons each have a permanently
-visible **Choose...** button that opens `fleet_line_choice_frame_t` or
-`fleet_consist_choice_frame_t`. A
-**Choose...** button is enabled only while its scope button is selected, so the scope row
-does not move when the selection changes. Each chooser lists the lines with their Consist and
-vehicle counts, or the other Consists with their line, vehicle count and home depot. While a
-replacement is selected and **Show all** is off, the chooser lists only the lines or Consists
+window opened with. A line selector and a Consist selector sit in a separate row below the
+buttons. Each selector is a `fleet_selector_t`: it shows the line's colour plate (the
+`gui_line_lettercode_t` plate that carries the line colour and letter code) or the Consist's
+front-vehicle image, the object's name, and a button labelled **Choose line...** or
+**Choose consist...**. The two selectors stay in place; each picker button is enabled only
+while its scope button is selected, so the row does not move when the selection changes.
+The buttons open `fleet_picker_frame_t` with the line or Consist
+`fleet_picker_model_t`, which lists the lines with their Consist and vehicle
+counts, or the other Consists with their line, vehicle count and home depot. While a
+replacement is selected and **Show all** is off, the picker lists only the lines or Consists
 that the current replacement could affect, as `fleet_replace_frame_t::replacement_affects()`
 and `fleet_replace_frame_t::replacement_affects_line()` define it; with **Show all** ticked,
 or with no replacement selected, it lists every candidate. Each listed row can be selected
 while the Replace window is open, and selecting a row enables **Choose** [CODE
 `fleet_row_t::is_focusable()`; `fleet_row_t::get_focus()`]. Each header is a
 sort button; clicking it sorts by that column, and clicking it again reverses the order. The
-column widths are computed from the longest entry in the list, with a cap, and a clipped
-value carries its full text in a tooltip. The parent window always names the current scope
+column widths are fixed by `fleet_picker_frame_t::init_layout()`, and a clipped value
+carries its full text in a tooltip. The parent window always names the current scope
 below its **Apply to** row: the entry Consist, its line, **All lines**, or the chosen line
 or Consist [CODE `fleet_replace_frame_t::update_scope_controls()`]. Choosing a line or
 Consist changes the scope and the Consist whose composition the window shows; the chosen
@@ -316,12 +322,13 @@ sale** and **Scrap**. Retain is the default because it is the least destructive 
 reversible outcome. It keeps a removed vehicle in the depot for later use. Put up for
 sale lists it on the second-hand market at `vehicle_t::calc_sale_value()`; it remains owned
 and keeps its fixed cost until another company buys it. Scrap books
-`vehicle_t::calc_scrap_value()` and removes it. The other option checkboxes are **Buy new
-instead of using stock**, **Allow second-hand purchases** and **Use home depot**. The name
+`vehicle_t::calc_scrap_value()` and removes it. The vehicle source is three mutually
+exclusive buttons: **Use depot stock first** (the default), **Buy new first** and **Buy
+second-hand first**. **Use home depot** remains an independent checkbox. The name
 and position of the current preview Consist's home depot are shown next to Use home depot.
-Allow second-hand purchases is disabled and its tooltip states the reason while no other
-company offers a suitable vehicle, while no replacement is chosen, or while Buy new instead
-of using stock is selected [CODE `fleet_replace_frame_t::update_second_hand_availability()`;
+Buy second-hand first is disabled and its tooltip states the reason while no other
+company offers a suitable vehicle, while no replacement is chosen, or while Buy new first
+is selected [CODE `fleet_replace_frame_t::update_second_hand_availability()`;
 `can_buy_second_hand()`]. The cost line states the number of vehicles and Consists affected,
 the purchase, upgrade and sale amounts, the change in monthly fixed cost and the net cost.
 The Replace button is disabled while the source or target is unset on the type tab, the
@@ -344,7 +351,7 @@ The window covers the full function of the generic dialogue it replaced:
 | Type mapping on a line or all lines | Replace type tab, **Apply to** |
 | Clear or restore the replacement composition | **Clear** and **Reinstate current consist** |
 | Timing immediate, manual, maintenance, overhaul | **When** buttons; replenishment is added |
-| Retain, sale, scrap, buy-new, second-hand and home depot | **Disposal options** and option checkboxes |
+| Retain, sale, scrap, buy-new, second-hand and home depot | **Disposal options**, the three vehicle-source buttons and **Use home depot** |
 | Purchase, upgrade, sale, monthly fixed and net cost | Cost line |
 | Invalid removal, empty composition, no match, affordability | Warning line and disabled Replace |
 | One Consist preset from the Consist information window | **Apply to: This consist** |
@@ -356,12 +363,20 @@ capability depends on them.
 
 ## Other fleet actions
 
-The nine actions other than Replace and Cascade use one generic confirmation dialogue. It states what changes, what is
-affected, what it costs and any warnings. The dialogue stacks its parts in one column: the
-summary line, a two-column options table, the current Consist and the consist assembler where the
-action uses one, the option checkboxes, the cost line, the warnings and the Confirm and Cancel
-buttons. Converting these actions to action-specific forms that show only the selectors they use
-remains planned work [PROPOSED].
+The nine actions other than Replace and Cascade use `fleet_action_frame_t`. It states what
+changes, what is affected, what it costs and any warnings. The dialogue adds only the controls
+that the action uses: an action that changes Consists has a **Line** selector. That selector is
+multi-select: Ctrl+click toggles one line, Shift+click selects a range, and **All lines** covers
+the whole company. While **Show all** is off, its picker lists only the lines whose Consists
+contain the selected vehicle type. **Release to pool...** adds a **Receiving depot**
+selector and a **Recipient line** selector; **Send to depot...** adds **Use home depot**; and
+**Upgrade where possible...** adds the **When** buttons, the **Removed vehicles** buttons and
+**Use home depot**. The target-type selector, composition assembler, current-consist strip and
+the By type / By composition / Line composition Mode selector of the former generic dialogue are
+absent because none of these nine actions uses them; the timing and disposal controls appear only
+for Upgrade. The summary line, the selectors,
+the cost line, the warnings and the Confirm and Cancel buttons stack in one column [CODE
+`fleet_action_frame_t`; `fleet_action_frame_t::update_preview()`].
 
 The **Cascade...** button opens `fleet_plan_frame_t`, the Consist plan table. It holds one row per
 in-scope Consist with the actions **Replace**, **Cascade**, **Release to pool**, **Retire to depot**
@@ -373,12 +388,15 @@ one step block, the specification of the selected vehicle, the buttons that set 
 the cost line and the confirmation buttons. The step list and the Consist row list each have a fixed
 header and fixed column widths, and every vehicle type in them carries its base side-view image. The
 step block selects the source line, source type, replacement type, receiving depot and recipient
-line through chooser windows in the form of the Replace window's scope choosers, and holds the
-timing, the disposal of the vehicles that a Replace row removes, the **Buy new vehicles** and
-**Allow second-hand purchases** options, and the selected row's action. The specification pane uses
-the depot's own `gui_vehicle_spec_t` and `gui_vehicle_spec_scrollpane_t`. It is resizable in both
-directions; the two lists take the spare height so that the step block and buttons keep their
-natural height. The layout, the choosers and the execution limits of the disposal and purchase
+line through `fleet_selector_t` selectors. Their buttons open `fleet_picker_frame_t` with the
+line, vehicle-type or depot `fleet_picker_model_t`; the source type picker offers **Any type**
+and the replacement type picker offers **Nothing** as their empty rows. The timing, the
+disposal of the vehicles that a Replace row removes, the replacement vehicle source and the
+selected row's action are groups of mutually exclusive buttons. The vehicle source is **Use depot
+stock first** (the default), **Buy new first** or **Buy second-hand first**. The specification pane
+uses the depot's own `gui_vehicle_spec_t` and `gui_vehicle_spec_scrollpane_t`. It is resizable in
+both directions; the two lists take the spare height so that the step block and buttons keep their
+natural height. The layout, the pickers and the execution limits of the disposal and purchase
 options are in [fleet management: cascade](cascade.md#editor); the step fields are in
 [fleet management: Consist plan table](consist-action-list.md).
 

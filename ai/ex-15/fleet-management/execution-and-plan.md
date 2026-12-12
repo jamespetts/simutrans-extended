@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope); two-tab Replace window (2026-12-08 working tree); four-tab Fleet Management window with per-type policies in the Fleet right pane and a separate policy log window (2026-12-11 working tree); Consist plan window with chooser windows and step disposal and purchase options (2026-12-12 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope); two-tab Replace window (2026-12-08 working tree); four-tab Fleet Management window with per-type policies in the Fleet right pane and a separate policy log window (2026-12-11 working tree); Consist plan window with the single `fleet_picker_frame_t` and its models, and step disposal and vehicle-source options (2026-12-12 working tree)
 ---
 # Fleet management: execution and plan
 
@@ -28,14 +28,16 @@ command per row in display order, with the Consist id field restricting each com
 `fleet_plan_frame_t::check_flows()` compares the release and use depots of adjacent steps. Plans are
 one-shot.
 
-The Consist plan window selects a line, a vehicle type or a receiving depot through the file-local
-chooser windows `fleet_plan_line_choice_frame_t`, `fleet_plan_type_choice_frame_t` and
-`fleet_plan_depot_choice_frame_t`, and it shows the selected vehicle in the depot's `gui_vehicle_spec_t`.
-Each step carries a disposal for its Replace rows and the two purchase options, which the window
+The Consist plan window selects a line, a vehicle type or a receiving depot through the one
+`fleet_picker_frame_t` with the line, vehicle-type or depot `fleet_picker_model_t`, and it shows
+the selected vehicle in the depot's `gui_vehicle_spec_t`.
+Each step carries a disposal for its Replace rows and a replacement vehicle source, which the window
 sends as `fleet_flag_retain`, `fleet_flag_sell`, `fleet_flag_scrap`, `fleet_flag_force_new` and
-`fleet_flag_second_hand`. A Cascade row is action 1: `simtool.cc` fixes its disposal to
-`replace_data_t::disposal_retain` and clears `purchase_second_hand` for it, so the disposal and the
-second-hand option apply to a step's Replace rows only.
+`fleet_flag_second_hand`. **Use depot stock first** sends neither purchase flag, **Buy new first**
+sends `fleet_flag_force_new` and **Buy second-hand first** sends `fleet_flag_second_hand`. A Cascade
+row is action 1: `simtool.cc` fixes its disposal to `replace_data_t::disposal_retain` and clears
+`purchase_second_hand` for it, so the disposal and the second-hand option apply to a step's Replace
+rows only.
 
 ## Execution and synchronisation
 
@@ -96,7 +98,7 @@ until the next action.
   visit rather than fixed when the action is issued?
 - Should a future version add saved, named cascade plans? The current editor is one-shot.
 - Should `simtool.cc` honour `fleet_flag_second_hand` for a Cascade row? The plan window's
-  **Allow second-hand purchases** option therefore applies to the step's Replace rows only.
+  **Buy second-hand first** option therefore applies to the step's Replace rows only.
 - Should a Cascade row dispose of the vehicles that the next step cannot use? Action 1 currently
   retains every vehicle that the row removes.
 - Should `TOOL_FLEET_ACTION` gain an action that buys vehicles into a depot without replacing a

@@ -12,9 +12,12 @@
 #include "components/action_listener.h"
 #include "components/gui_aligned_container.h"
 #include "components/gui_button.h"
+#include "components/gui_colorbox.h"
 #include "components/gui_combobox.h"
 #include "components/gui_convoy_assembler.h"
+#include "components/gui_image.h"
 #include "components/gui_label.h"
+#include "components/gui_line_lettercode.h"
 #include "components/gui_numberinput.h"
 #include "components/gui_scrolled_list.h"
 #include "components/gui_tab_panel.h"
@@ -24,6 +27,7 @@
 #include "components/gui_waytype_tab_panel.h"
 #include "messagebox.h"
 
+#include "../linehandle_t.h"
 #include "../player/simplay.h"
 #include "../simconvoi.h"
 #include "../simtypes.h"
@@ -32,6 +36,7 @@
 
 class vehicle_desc_t;
 class vehicle_t;
+class depot_t;
 class loadsave_t;
 
 /**
@@ -40,6 +45,7 @@ class loadsave_t;
  * never keeps a vehicle pointer across refreshes.
  */
 class fleet_row_t : public gui_aligned_container_t, public gui_scrolled_list_t::scrollitem_t
+
 {
 	enum { max_columns = 16 };
 	gui_label_buf_t labels[max_columns];
@@ -133,9 +139,216 @@ private:
 	// Persistent highlight used by the policy line-scope dialogue, where
 	// several rows are selected at once.
 	bool checked = false;
-	// Greyed out and not selectable, used by the scope choosers while the
-	// Replace window that opened them has closed.
+	// Greyed out and not selectable, used by a picker's empty placeholder row.
 	bool disabled = false;
+};
+
+
+/** The player-owned object classes that a fleet picker can choose. */
+enum fleet_picker_kind_t
+{
+	fleet_picker_vehicle_type,
+	fleet_picker_consist,
+	fleet_picker_line,
+	fleet_picker_depot
+};
+
+
+/**
+ * The purpose for which a picker window was opened. A host can use one picker
+ * class for several fields and tells them apart by this value.
+ */
+enum fleet_picker_purpose_t
+{
+	fleet_purpose_none = 0,
+	fleet_purpose_scope_line,
+	fleet_purpose_scope_consist,
+	fleet_purpose_plan_line,
+	fleet_purpose_plan_source_type,
+	fleet_purpose_plan_target_type,
+	fleet_purpose_plan_depot,
+	fleet_purpose_plan_recipient,
+	fleet_purpose_policy_target,
+	fleet_purpose_policy_lines,
+	fleet_purpose_action_line,
+	fleet_purpose_action_depot,
+	fleet_purpose_action_recipient
+};
+
+
+/**
+ * A predicate that decides which lines a picker lists while its Show all
+ * control is off. Each caller supplies its own criterion: the Replace window
+ * accepts the lines that its replacement affects, the action window accepts
+ * the lines whose Consists contain the action's vehicle type, and the policy
+ * line scope accepts the lines that contain the policy's vehicle type.
+ */
+class fleet_line_filter_t
+{
+public:
+	virtual ~fleet_line_filter_t() {}
+	virtual bool is_active() const = 0;
+	virtual bool accepts(linehandle_t line) const = 0;
+};
+
+
+/** The same predicate interface for Consist pickers. */
+class fleet_consist_filter_t
+{
+public:
+	virtual ~fleet_consist_filter_t() {}
+	virtual bool is_active() const = 0;
+	virtual bool accepts(convoihandle_t cnv) const = 0;
+};
+
+
+/**
+ * Host of a fleet picker window. A picker reports the chosen object through
+ * the matching method, together with the purpose that the host supplied when
+ * it opened the picker. The default methods ignore a choice, so a host only
+ * implements the object classes that its windows use.
+ */
+class fleet_picker_host_t
+{
+public:
+	virtual ~fleet_picker_host_t() {}
+
+	virtual player_t *get_picker_player() const = 0;
+	virtual uint32 get_picker_instance_id() const = 0;
+
+	virtual void picker_vehicle_type_chosen(const vehicle_desc_t *, sint32) {}
+	virtual void picker_consist_chosen(convoihandle_t, sint32) {}
+	virtual void picker_depot_chosen(depot_t *, sint32) {}
+	// Lines are reported as a set because one line picker serves both
+	// single-line and multiple-line choices. all_lines means the picker's
+	// All lines row was chosen.
+	virtual void picker_lines_chosen(const vector_tpl<linehandle_t> &, bool, sint32) {}
+
+	// The current choice for one field, which the picker marks and selects.
+	virtual const vehicle_desc_t *picker_current_type(sint32) const { return NULL; }
+	virtual convoihandle_t picker_current_consist(sint32) const { return convoihandle_t(); }
+	virtual depot_t *picker_current_depot(sint32) const { return NULL; }
+	virtual void picker_current_lines(sint32, vector_tpl<linehandle_t> &, bool &) const {}
+};
+
+
+/**
+ * Everything that a fleet picker needs to know about the object class that it
+ * is choosing. There is one picker frame class; a model supplies the columns,
+ * the candidate rows, the current selection, the filter criterion and the
+ * report back to the host. The four models in gui/fleet_management_frame.cc
+ * cover vehicle types, Consists, lines and depots.
+ */
+class fleet_picker_model_t
+{
+public:
+	virtual ~fleet_picker_model_t() {}
+
+	virtual player_t *get_player() const = 0;
+	virtual const char *get_title() const = 0;
+	virtual const char *get_choose_text() const { return "Choose"; }
+	virtual uint8 get_column_count() const = 0;
+	virtual const char *get_column_title(uint8 column) const = 0;
+	virtual scr_coord_val get_column_width(uint8 column) const = 0;
+	virtual scr_coord_val get_minimum_width() const = 0;
+
+	// Show the Show all control when the model has a filter criterion.
+	virtual bool has_filter() const { return false; }
+	virtual const char *get_filter_tooltip() const { return "Tick to list every candidate. Clear to list only the applicable candidates."; }
+	// Show the waytype tab strip above the list.
+	virtual bool has_waytype_tabs() const { return false; }
+	// False when the host window that receives the choice has closed.
+	virtual bool is_host_live() const { return true; }
+
+	// Collect and sort the candidates for the current Show all state and
+	// active waytype (invalid_wt when the picker has no waytype tabs).
+	virtual void collect_candidates(bool show_all, waytype_t active_waytype) = 0;
+	virtual void sort_candidates(uint8 column, bool reverse) = 0;
+	// Fill one row per candidate and set each row's selected flag for the
+	// current choice. The picker supplies the shared column widths.
+	virtual void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) = 0;
+	// Report the selected row indices in the order that the list displays.
+	virtual void report(const vector_tpl<sint32> &selection) = 0;
+};
+
+
+/**
+ * The one fleet picker window. It owns the fixed column header, the optional
+ * Show all control, the optional waytype tab strip, the selectable list and
+ * the Choose and Cancel buttons. Multi-select is a parameter: when it is true
+ * the list accepts Ctrl+click and Shift+click and reports every selected row;
+ * when it is false a plain click selects one row and reports that row.
+ *
+ * The picker never dereferences a dead host: the model answers
+ * is_host_live() from the liveness record that the host registered when it
+ * opened the picker.
+ */
+class fleet_picker_frame_t : public gui_frame_t, protected action_listener_t
+{
+	fleet_picker_model_t *model;
+	gui_aligned_container_t list_page;
+	gui_waytype_tab_panel_t waytype_tabs;
+	gui_scrolled_list_t list;
+	gui_aligned_container_t header;
+	button_t bt_show_all, bt_choose, bt_cancel;
+	table_sort_button_t sort_headers[6];
+	scr_coord_val column_widths[6];
+	uint8 column_count = 0;
+	sint8 sort_column = -1;
+	bool sort_reverse = false;
+	bool show_all = false;
+	bool filter_available = false;
+	bool multi_select = false;
+	bool use_waytype_tabs = false;
+
+	void update_sort_headers();
+	void refresh_list();
+
+public:
+	fleet_picker_frame_t(fleet_picker_model_t *model, bool multi_select);
+	~fleet_picker_frame_t();
+
+	void draw(scr_coord pos, scr_size size) OVERRIDE;
+	bool action_triggered(gui_action_creator_t *, value_t) OVERRIDE;
+	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
+};
+
+
+/**
+ * One selected player-owned object in a fleet dialogue: a vehicle type or
+ * consist shows its image, a line shows its letter-code plate and a depot
+ * shows the depot glyph, followed by the object's name and a button that
+ * opens the matching picker. The frame owns the component; the button text
+ * names the object class that the picker chooses.
+ */
+class fleet_selector_t : public gui_aligned_container_t
+{
+	fleet_picker_kind_t kind;
+	gui_aligned_container_t glyphs;
+	gui_image_t image;
+	gui_line_lettercode_t line_code;
+	gui_depotbox_t depot_box;
+	gui_label_buf_t name;
+	cbuffer_t name_tooltip;
+	button_t bt_choose;
+
+	void set_name_text(const char *text);
+	void set_empty_text(const char *text);
+
+public:
+	fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text);
+
+	void add_listener(action_listener_t *listener) { bt_choose.add_listener(listener); }
+	gui_action_creator_t *get_choose_button() { return &bt_choose; }
+
+	void set_type(const vehicle_desc_t *desc);
+	void set_consist(convoihandle_t cnv);
+	void set_line(linehandle_t line);
+	void set_lines(const vector_tpl<linehandle_t> &lines, bool all_lines, const char *all_text);
+	void set_depot(depot_t *depot);
+	void set_empty(const char *text) { set_empty_text(text); }
+	void set_enabled(bool yesno) { bt_choose.enable(yesno); }
+	void set_tooltip(const char *text) { bt_choose.set_tooltip(text); }
 };
 
 /** Selectors and options for one synchronised fleet action. */
@@ -144,6 +357,7 @@ struct fleet_action_settings_t
 	const vehicle_desc_t *source = NULL;
 	const vehicle_desc_t *target = NULL;
 	uint16 line_id = 0;
+	vector_tpl<uint16> line_ids; // Action window line scope; empty means all lines.
 	koord3d depot_pos = koord3d::invalid;
 	uint8 flags = 0;
 	uint8 timing = 2; // replace_data_t::on_maintenance
@@ -187,6 +401,9 @@ public:
  */
 void open_fleet_substitution(player_t *player, const vehicle_desc_t *source, uint32 convoy_id, uint16 line_id);
 
+/** Opens the line-scope picker for one policy and vehicle type. */
+void open_fleet_policy_scope(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
+
 /**
  * Horizontal scroll pane for a consist preview image strip. The base class
  * sizes itself to the image list alone, so the horizontal scrollbar would be
@@ -215,55 +432,54 @@ public:
 
 /**
  * Confirmation dialogue for one Fleet Management action. It states what
- * changes, how many objects are affected, the cost and any warnings, and
- * carries the target type, scope, timing and transport options into the tool
- * command.
+ * changes, how many objects are affected, the cost and any warnings. The form
+ * is built for the action: a Consist action has a line selector, Release to
+ * pool adds receiving-depot and recipient-line selectors, Send to depot adds
+ * Use home depot, and Upgrade where possible adds the timing, removal-disposal
+ * and home-depot controls. The selectors use fleet_selector_t and
+ * fleet_picker_frame_t with its line or depot model.
  */
-class fleet_action_frame_t : public gui_frame_t, public gui_convoy_assembler_host_t, private action_listener_t
+class fleet_action_frame_t : public gui_frame_t, public fleet_picker_host_t, public fleet_line_filter_t, private action_listener_t
 {
 	player_t *player;
 	uint8 action;
 	fleet_action_settings_t settings;
-	convoihandle_t source_cnv;
-	uint16 traction_types = 0;
+	uint32 instance_id;
 
-	vector_tpl<const vehicle_desc_t *> target_types;
-	vector_tpl<linehandle_t> lines;
 	vector_tpl<depot_t *> depots;
+	vector_tpl<linehandle_t> action_lines;
+	bool action_all_lines = true;
+	linehandle_t action_recipient;
+	depot_t *action_depot = NULL;
 
-	gui_combobox_t cb_mode, cb_target, cb_line, cb_depot, cb_timing, cb_receiving, cb_recipient;
-	gui_label_t *lb_target_option = NULL;
-	gui_label_t *lb_receiving_option = NULL;
-	gui_label_t *lb_recipient_option = NULL;
-	gui_convoy_assembler_t convoy_assembler;
-	gui_scrollpane_t convoy_assembler_scroll;
-	vector_tpl<gui_image_list_t::image_data_t*> current_convoi_pics;
-	gui_image_list_t current_convoi;
-	fleet_consist_strip_scrollpane_t scrollx_convoi;
-	gui_label_buf_t lb_vehicle_count, lb_station_tiles;
-	gui_tile_occupancybar_t *current_tile_bar = NULL;
-	button_t bt_retain, bt_force_new, bt_home_depot;
+	fleet_selector_t sel_line, sel_depot, sel_recipient;
+	button_t bt_timing_manual, bt_timing_maintenance, bt_timing_overhaul;
+	button_t bt_disposal_retain, bt_disposal_sale, bt_disposal_scrap;
+	button_t bt_home_depot;
 	gui_label_buf_t lb_summary, lb_cost, lb_warnings;
 	button_t bt_confirm, bt_cancel;
 
-	void set_current_convoy();
-	void init_traction_types();
-	void update_mode_visibility();
 	void update_preview();
+	void update_timing_buttons();
+	void update_disposal_buttons();
 	uint8 selected_timing();
 	uint8 selected_flags();
 	koord3d selected_depot();
-	uint16 selected_line();
 	uint16 selected_recipient();
+	bool line_matches(convoihandle_t cnv) const;
 
 public:
 	fleet_action_frame_t(player_t *player, uint8 action, const fleet_action_settings_t &settings);
 	~fleet_action_frame_t();
 
-	convoihandle_t get_convoy() const OVERRIDE { return source_cnv; }
-	uint16 get_traction_types() const OVERRIDE { return traction_types; }
-	uint8 get_player_nr() const OVERRIDE { return player->get_player_nr(); }
-	void update_data() OVERRIDE { update_preview(); }
+	player_t *get_picker_player() const OVERRIDE { return player; }
+	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
+	void picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose) OVERRIDE;
+	void picker_depot_chosen(depot_t *depot, sint32 purpose) OVERRIDE;
+	bool is_active() const OVERRIDE;
+	bool accepts(linehandle_t line) const OVERRIDE;
+	void picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &lines, bool &all_lines) const OVERRIDE;
+	depot_t *picker_current_depot(sint32 purpose) const OVERRIDE;
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
@@ -304,7 +520,7 @@ public:
  * carries the scope, timing and transport options into the same synchronised
  * fleet tool command as the other fleet actions.
  */
-class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_host_t, private action_listener_t
+class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_host_t, public fleet_picker_host_t, public fleet_line_filter_t, public fleet_consist_filter_t, private action_listener_t
 {
 	player_t *player;
 	fleet_action_settings_t settings;
@@ -337,9 +553,10 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	// A click on a vehicle chooses it as the replacement type.
 	gui_convoy_assembler_t type_assembler;
 
-	// The scope choices are mutually exclusive controls rather than a
-	// dropdown. A specific line or consist is named by the matching Choose
-	// button and shown beside the controls.
+	// The scope choices are mutually exclusive buttons rather than a
+	// dropdown. The two named scopes each have a fleet_selector_t below the
+	// button row: a line plate or Consist image, the name and a Choose button
+	// that opens the shared line or Consist picker.
 	enum scope_mode_t
 	{
 		scope_this_consist = 0,
@@ -357,7 +574,7 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	convoihandle_t scope_line_cnv;
 
 	button_t bt_scope_this, bt_scope_current_line, bt_scope_all, bt_scope_line, bt_scope_consist;
-	button_t bt_choose_line, bt_choose_consist;
+	fleet_selector_t sel_line, sel_consist;
 	gui_label_buf_t lb_scope_choice;
 
 	// The type tab replaces one type chosen from the Current consist strip.
@@ -393,12 +610,12 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	gui_tile_occupancybar_t replace_tile_bar;
 	gui_label_buf_t lb_replace_note;
 
-	button_t bt_remove_type;
+	button_t bt_replace_type, bt_remove_type;
 	button_t bt_when_immediate, bt_when_manual, bt_when_maintenance, bt_when_overhaul, bt_when_replenish;
 	button_t bt_clear_composition, bt_reinstate_composition;
 	button_t bt_disposal_retain, bt_disposal_sale, bt_disposal_scrap;
-	button_t bt_force_new, bt_home_depot;
-	button_t bt_second_hand;
+	button_t bt_buy_stock, bt_buy_new, bt_buy_second_hand;
+	button_t bt_home_depot;
 	gui_label_buf_t lb_home_depot;
 	gui_label_buf_t lb_cost, lb_warnings;
 	button_t bt_confirm, bt_cancel;
@@ -492,6 +709,15 @@ public:
 
 	player_t *get_player() const { return player; }
 	uint32 get_instance_id() const { return instance_id; }
+	player_t *get_picker_player() const OVERRIDE { return player; }
+	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
+	void picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose) OVERRIDE;
+	void picker_consist_chosen(convoihandle_t cnv, sint32 purpose) OVERRIDE;
+	bool is_active() const OVERRIDE { return has_replacement_selection(); }
+	bool accepts(linehandle_t line) const OVERRIDE { return replacement_affects_line(line); }
+	bool accepts(convoihandle_t cnv) const OVERRIDE { return replacement_affects(cnv); }
+	convoihandle_t picker_current_consist(sint32 purpose) const OVERRIDE;
+	void picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &lines, bool &all_lines) const OVERRIDE;
 	convoihandle_t get_convoy() const OVERRIDE { return current_convoy(); }
 	uint16 get_traction_types() const OVERRIDE { return traction_types; }
 	uint8 get_player_nr() const OVERRIDE { return player->get_player_nr(); }
@@ -534,12 +760,12 @@ public:
  * that a Replace row removes and one action per Consist. Confirming the table
  * sends one tool command per row, in display order.
  *
- * The window opens the file-local chooser windows in gui/fleet_management_frame.cc
- * (fleet_plan_line_choice_frame_t, fleet_plan_depot_choice_frame_t and
- * fleet_plan_type_choice_frame_t) for the long selections, so a chooser reports
- * a choice through the set_step_* methods below.
+ * The window opens fleet_picker_frame_t with the line, vehicle-type or depot
+ * fleet_picker_model_t for the long selections, so a picker reports a choice
+ * through the picker_* methods and the set_step_* methods below. The step's
+ * fixed choices are mutually exclusive button groups.
  */
-class fleet_plan_frame_t : public gui_frame_t, private action_listener_t
+class fleet_plan_frame_t : public gui_frame_t, public fleet_picker_host_t, private action_listener_t
 {
 	struct plan_row_t
 	{
@@ -573,11 +799,11 @@ class fleet_plan_frame_t : public gui_frame_t, private action_listener_t
 	gui_scrolled_list_t step_list, row_list;
 	gui_aligned_container_t step_header, row_header;
 
-	button_t bt_choose_line, bt_choose_source, bt_choose_target, bt_choose_depot, bt_choose_recipient;
-	gui_combobox_t cb_timing, cb_disposal, cb_row_action;
-	button_t bt_buy_new, bt_second_hand;
-	gui_image_t img_source_type, img_target_type;
-	cbuffer_t tip_line, tip_source, tip_target, tip_recipient;
+	fleet_selector_t sel_line, sel_source, sel_target, sel_depot, sel_recipient;
+	button_t bt_timing_manual, bt_timing_maintenance, bt_timing_overhaul;
+	button_t bt_disposal_scrap, bt_disposal_retain, bt_disposal_sale;
+	button_t bt_row_replace, bt_row_cascade, bt_row_release, bt_row_retire, bt_row_keep;
+	button_t bt_buy_stock, bt_buy_new, bt_buy_second_hand;
 
 	button_t bt_add_step, bt_remove_step, bt_move_up, bt_move_down;
 	button_t bt_all_replace, bt_all_cascade, bt_all_release, bt_all_retire, bt_all_keep;
@@ -622,6 +848,14 @@ public:
 
 	player_t *get_player() const { return player; }
 	uint32 get_instance_id() const { return instance_id; }
+	player_t *get_picker_player() const OVERRIDE { return player; }
+	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
+	void picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose) OVERRIDE;
+	void picker_vehicle_type_chosen(const vehicle_desc_t *desc, sint32 purpose) OVERRIDE;
+	void picker_depot_chosen(depot_t *depot, sint32 purpose) OVERRIDE;
+	void picker_current_lines(sint32 purpose, vector_tpl<linehandle_t> &lines, bool &all_lines) const OVERRIDE;
+	const vehicle_desc_t *picker_current_type(sint32 purpose) const OVERRIDE;
+	depot_t *picker_current_depot(sint32 purpose) const OVERRIDE;
 
 	// Choices reported by the chooser windows for the selected step.
 	void set_step_line(linehandle_t line);
@@ -652,15 +886,21 @@ public:
  * description, only the settings the policy uses, and a live summary of the
  * rule that the current settings describe.
  */
-class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
+class fleet_policy_frame_t : public gui_frame_t, public fleet_picker_host_t, private action_listener_t
 {
 	player_t *player;
 	uint8 policy_nr = 0;
 	const vehicle_desc_t *policy_type = NULL;
-	vector_tpl<const vehicle_desc_t *> target_types;
+	const vehicle_desc_t *policy_target = NULL;
+	uint32 instance_id;
 
-	gui_combobox_t cb_mode, cb_target, cb_retirement_action;
-	gui_combobox_t cb_service_match, cb_condition_match, cb_overhaul_option;
+	fleet_selector_t sel_target;
+	button_t bt_mode_off, bt_mode_advise, bt_mode_draft, bt_mode_automatic;
+	button_t bt_retire_replace, bt_retire_depot;
+	button_t bt_service_any, bt_service_all;
+	button_t bt_condition_any, bt_condition_all;
+	button_t bt_overhaul_always, bt_overhaul_upgrade;
+	button_t bt_overhaul_replace_costly, bt_overhaul_best_value;
 	gui_numberinput_t ni_type_months, ni_availability, ni_mileage;
 	button_t bt_type_months, bt_maintenance, bt_overhaul;
 	button_t bt_availability, bt_mileage;
@@ -692,36 +932,12 @@ class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
 
 public:
 	fleet_policy_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
+	~fleet_policy_frame_t();
 
-	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
-	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
-};
-
-/**
- * Chooses the lines that one policy for one vehicle type applies to. The lines
- * are grouped by waytype in the usual tab strip. A click on a line toggles it,
- * and every selected line stays highlighted while the dialogue is open.
- */
-class fleet_policy_lines_frame_t : public gui_frame_t, private action_listener_t
-{
-	player_t *player;
-	uint8 policy_nr = 0;
-	const vehicle_desc_t *policy_type = NULL;
-	vector_tpl<linehandle_t> lines;
-	vector_tpl<uint16> selected_line_ids;
-
-	gui_waytype_tab_panel_t waytype_tabs;
-	gui_aligned_container_t list_page, list_header;
-	gui_scrolled_list_t line_list;
-	button_t bt_all_lines, bt_save, bt_cancel;
-	gui_label_buf_t lb_summary;
-
-	void fill_lines();
-	void toggle_line(uint16 line_id);
-	void save_scope();
-
-public:
-	fleet_policy_lines_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
+	player_t *get_picker_player() const OVERRIDE { return player; }
+	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
+	void picker_vehicle_type_chosen(const vehicle_desc_t *desc, sint32 purpose) OVERRIDE;
+	const vehicle_desc_t *picker_current_type(sint32 purpose) const OVERRIDE;
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }

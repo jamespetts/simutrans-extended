@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and purchase options, chooser windows and specification pane)
+verified: ex-15 working tree (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and vehicle-source options, the single `fleet_picker_frame_t` and its models, mutually exclusive button groups and specification pane)
 ---
 # Fleet management: proposed Consist plan table
 
@@ -219,8 +219,8 @@ nothing [CODE `simtool.cc`]. The replace and retire paths keep their existing de
 no-load and clear behaviour.
 
 The step's disposal becomes `fleet_flag_retain`, `fleet_flag_sell` or `fleet_flag_scrap`;
-`Buy new vehicles` adds `fleet_flag_force_new` and `Allow second-hand purchases` adds
-`fleet_flag_second_hand`. `TOOL_FLEET_ACTION` builds the same `replace_data_t` from those flags
+the **Buy new first** source button adds `fleet_flag_force_new` and **Buy second-hand first** adds
+`fleet_flag_second_hand`; **Use depot stock first** adds neither. `TOOL_FLEET_ACTION` builds the same `replace_data_t` from those flags
 that the Replace window builds. A Cascade row is action 1, for which `simtool.cc` sets
 `disposal_retain` and clears `purchase_second_hand`; the editor does not set
 `fleet_flag_second_hand` for a Cascade row and states the limit in the step block.
@@ -232,7 +232,7 @@ The plan preview separates the money:
 - **Replacement cost** for the **Replace** and **Cascade** rows, using the same calculation as
   `replace_frame_t::calc_total_cost()` and the value that the execution books for removed vehicles
   (zero for a retained vehicle, `calc_scrap_value()` for a scrap, or the asking price for a
-  second-hand listing); the step's **Buy new vehicles** and **Allow second-hand purchases** options
+  second-hand listing); the step's **Buy new first** and **Buy second-hand first** source choices
   are passed to `estimate_recipe()`, and a **Cascade** row is costed with retain and without
   second-hand, which is what `simtool.cc` does for action 1;
 - **Delivery charges** for the **Cascade** rows, from
