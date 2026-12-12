@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor and policy row checkboxes (2026-12-07); replacement stock search through `find_replacement_vehicle()` (2026-12-08 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree per-type policy records, line scope, policy log window and the Automatic checkbox with the Current setting column (2026-12-12 working tree)
 ---
 # Fleet management: policies
 
@@ -10,14 +10,17 @@ cascade chain is a requirement of the cascade feature itself, not a policy. `[CO
 against the checked-out code; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 
 Four `player_t::fleet_policy_t` definitions and a bounded policy log are saved from Extended save
-revision 29. `player_t::step_fleet_policies()` evaluates automatic policies on a fixed 128-step
-phase. The least-busy depot rule sets a due [Consist](../../glossary.md)'s home depot to the suitable depot on its line
-with the fewest waiting jobs. The retirement rule holds matching Consists for a depot. The Policies
-page lists the definitions and log. Two policies are toggled by a checkbox in their row, and
-`fleet_policy_frame_t` edits the settings of the two policies that have more than one setting.
-Every edit is sent through `TOOL_FLEET_ACTION`. The **Preview now** control in the Vehicle
-retirement editor evaluates its rule: Advise mode opens an alert with a Review plan button, and
-Draft mode opens the plan table with the matching Consists.
+revision 29. A policy record now carries the policy number, the vehicle type it applies to, and a
+line scope; those fields are saved from Extended save revision 40.
+`player_t::step_fleet_policies()` evaluates automatic policies on a fixed 128-step phase. The
+least-busy depot rule sets a due [Consist](../../glossary.md)'s home depot to the suitable depot
+on its line with the fewest waiting jobs. The retirement rule holds matching Consists for a depot.
+The Fleet tab's lower right pane lists the four policies for the selected type. Two policies are
+toggled by a checkbox in their row, and `fleet_policy_frame_t` edits the settings of the two
+policies that have more than one setting. Every edit is sent through `TOOL_FLEET_ACTION`. The
+**Preview now...** control in the Vehicle retirement editor evaluates its rule: Advise mode opens an
+alert with a **Review plan...** button, and Draft mode opens the plan table with the matching Consists.
+The saved policy log is shown by `fleet_policy_log_frame_t`.
 
 ## Policy shape
 
@@ -33,7 +36,7 @@ A policy never makes a hidden decision. It either advises, drafts a plan in the
 action is not a plan row, such as the least-busy depot choice, offers only the off and automatic
 forms. The three active modes are:
 
-- **Advise**: show an alert with the reason and a **Review plan** button.
+- **Advise**: show an alert with the reason and a **Review plan...** button.
 - **Draft**: place the plan in the Consist plan table for review; the player confirms it.
 - **Automatic**: apply the plan in the simulation step and record it in the policy log. This is
   opt-in for each policy.
@@ -42,6 +45,31 @@ The editor for a policy with settings states the rule in plain language with the
 filled in. Every value is a real quantity: a date, a counter, a queue length, a cost, an age or a
 stock count. There is no hidden score. Ties are broken by a stated rule, such as schedule order or
 the lowest Consist id, so the same state always gives the same result.
+
+## Type and line scope
+
+Each `player_t::fleet_policy_t` entry is a **policy record**. A policy record has two scope fields.
+`fleet_policy_t::type_name` names the vehicle type that the record applies to. An empty name is the global default; a non-empty name is a per-type record and
+takes precedence over the global default for that type. `fleet_policy_t::all_lines` selects the
+line scope: when it is set, the policy applies to every line; when it is clear,
+`fleet_policy_t::line_ids` holds the ids of the lines it applies to. A per-type record with a
+matching line id is the most specific record, followed by a per-type record for every line, then a
+global record for the matching line, then a global record for every line.
+`player_t::find_fleet_policy()` performs the lookup in that order.
+
+The Fleet tab always edits the record for the selected type. If no per-type record exists, the pane
+shows the global default and the first edit creates a per-type copy of it. A global record is
+therefore a default for types that have no record, not a rule that keeps applying after a type has
+its own record. `player_t::step_fleet_policies()` skips a global record for any type that has a
+per-type record, so turning a per-type policy off really turns it off for that type.
+
+The **Applies to** button in a policy row opens `fleet_policy_lines_frame_t`. The dialogue has the
+usual waytype tab strip, lists the player's lines for the active waytype, and highlights every line
+that the policy currently covers. A click on a line toggles it. The **Apply to all lines** checkbox
+switches between the universal scope and the selected-line scope; clicking a line while the checkbox
+is ticked changes to the selected-line scope with every line selected except the clicked one.
+**Save** sends the whole policy record through `TOOL_FLEET_ACTION`, so the line scope changes on
+every peer.
 
 ## 1. Least-busy depot maintenance (approved)
 
@@ -107,7 +135,7 @@ At least one group must be enabled. The player's example, "the next overhaul or 
 and the vehicle is over X total kilometres or below Y percent availability", is Group B with **any**
 (overhaul or maintenance) and Group C with **any** (mileage or availability). Group A is left off.
 
-**Action:** the policy's Preview now control drafts a plan for each matching Consist. Automatic mode
+**Action:** the policy's Preview now... control drafts a plan for each matching Consist. Automatic mode
 either sets a replacement recipe for **Replace**, or sends the Consist to a depot and stops it
 loading. The player chooses between these two actions and, for **Replace**, the replacement type in
 the policy.
@@ -134,9 +162,9 @@ any/all rule, and the drafted plan shows the affected Consists and vehicles.
 - **Replace**: the player-chosen replacement type's `vehicle_desc_t::get_value()` less the old
   vehicle's `vehicle_t::calc_scrap_value()` or `vehicle_t::calc_sale_value()`.
 
-The in-place upgrade uses the existing `convoi_t::replace_now()` path and therefore requires
-`replace_data_t::get_retain_in_depot()` to be false, as the replacement window does. The policy
-sets that option when it sets an upgrade recipe.
+The in-place upgrade uses the existing `convoi_t::replace_now()` path and therefore requires the
+disposal choice to be something other than Retain, as the replacement window does. The policy
+leaves the default Scrap choice in place when it sets an upgrade recipe.
 
 **Policy options:**
 
@@ -176,34 +204,41 @@ The chain is described in [fleet management: cascade](cascade.md#cascade-chain).
 reuse a saved chain to draft the next cascade automatically, but the manual chain is part of the
 cascade feature itself and is not a policy.
 
-## Policies tab
+## Type policy pane
 
-The tab has a policy table and a policy log. Each policy row has the policy name, a one-sentence
-description of what the rule does, its mode and a control. The control is a checkbox for the two
-policies whose only setting is a two-state choice, and a **Configure** button for the two policies
-with further settings. The four descriptions are:
+The lower half of the Fleet tab's right pane has one row for each of the four policies. Each row
+has the policy name, an **Applies to** button, its current setting and a control. The one-sentence
+description of what the rule does is the tooltip of the policy name, not a label beside it, so the
+scope and setting controls have room. The **Current setting** header's tooltip states that the
+checkbox or the **Configure...** button on the same row changes it. The four descriptions are:
 
 - Least-busy depot maintenance: "Sets the home depot of a due Consist to the least-busy suitable depot on its line."
 - Replacement stock preference: "Chooses whether replacements use depot stock or new vehicles."
 - Vehicle retirement: "Retires or replaces vehicles that pass the chosen age, mileage or availability limits."
 - Overhaul, upgrade or replace: "Chooses between an overhaul, an in-place upgrade and a replacement."
 
-The **Least-busy depot maintenance** row has the checkbox **Run automatically**. Ticking it stores
+The **Least-busy depot maintenance** row has the checkbox **Automatic**. Ticking it stores
 `mode_automatic` with `least_busy_depot = 1` and `automatic_confirmed = 1`; clearing it stores
-`mode_off` and `least_busy_depot = 0`. The mode column shows **Off** or **Automatic**.
+`mode_off` and `least_busy_depot = 0`. The **Current setting** column shows **Off** or
+**Automatic**, matching the checkbox label. The checkbox tooltip states that the selected line
+scope is kept when the policy is turned off and on.
 
 The **Replacement stock preference** row has the checkbox **Buy new first**. Ticking it stores
 `mode_automatic` with `prefer_new_stock = 1` and `automatic_confirmed = 1`; clearing it stores
-`mode_off` and `prefer_new_stock = 0`. The mode column shows **Stock first** when the box is clear
-and **New first** when it is ticked. Stock first is the default replacement behaviour.
+`mode_off` and `prefer_new_stock = 0`. The **Current setting** column shows **Stock first** when
+the box is clear and **New first** when it is ticked. Stock first is the default replacement
+behaviour.
 
 Both rows send `TOOL_FLEET_ACTION` when the checkbox changes; neither has a separate Save step.
+The record that the action sends names the selected type, so the change applies to that type only.
+The **Applies to** button in either row opens the line-scope dialogue described under
+[Type and line scope](#type-and-line-scope).
 
-The **Configure** button opens `fleet_policy_frame_t` for Vehicle retirement or Overhaul, upgrade or
-replace. The editor is built for one policy: it shows the policy name, a plain-language description
-and only the settings that policy uses. Every editor has a live **Policy summary** that restates the
-rule with the current values, a **Save** button that sends `TOOL_FLEET_ACTION`, and a **Cancel**
-button.
+The **Configure...** button opens `fleet_policy_frame_t` for Vehicle retirement or Overhaul, upgrade
+or replace. The editor is built for one policy: it shows the policy name, a plain-language
+description and only the settings that policy uses. Every editor has a live **Policy summary** that
+restates the rule with the current values, a **Save** button that sends `TOOL_FLEET_ACTION`, and a
+**Cancel** button.
 
 - **Vehicle retirement** shows the three condition groups, the action and the mode. The type group
   is `retirement_type_months_enabled` and `retirement_type_months`; the service group is
@@ -213,7 +248,7 @@ button.
   `retirement_action`; the editor presents `action_retire` as **Send the Consist to a depot and stop
   it loading** because `player_t::step_fleet_policies` holds the Consist at a depot for every
   disposal action. The mode combo stores `mode_off`, `mode_advise`, `mode_draft` or
-  `mode_automatic`; **Advise** and **Draft** act only when **Preview now** is pressed. **Automatic**
+  `mode_automatic`; **Advise** and **Draft** act only when **Preview now...** is pressed. **Automatic**
   requires the confirmation checkbox before the editor saves.
 - **Overhaul, upgrade or replace** stores `overhaul_option` and, for the two options that need one,
   the replacement type. **Apply this rule automatically** stores `mode_automatic` with
@@ -223,11 +258,12 @@ The replacement type list omits types for which `vehicle_desc_t::is_obsolete()` 
 current month, except for the type already saved in the policy, so that a saved policy keeps its
 target.
 
-The policy log table follows the policy table under its own header **Month**, **Policy**, **Reason**,
-**Result** and **Affected**. It lists the last runs newest first with the month, the policy, the
-reason stated by the policy, the result and the number of affected Consists or vehicles. The number
-of retained entries is the same small bound as the Disposal record. An empty log shows "No policy
-runs recorded."
+The **Policy log...** button at the bottom of the pane opens `fleet_policy_log_frame_t`. Its table
+has the header **Month**, **Policy**, **Reason**, **Result** and **Affected**. It lists the last runs
+newest first with the month, the policy, the reason stated by the policy, the result and the number
+of affected Consists or vehicles. The number of retained entries is the same small bound as the
+Disposal record. An empty log shows "No policy runs recorded." The log window replaces the log that
+the removed Policies tab held.
 
 ## What not to automate
 
@@ -247,6 +283,14 @@ produces a plan for the player to confirm, and the confirmed plan is an ordinary
 state, so it must be deterministic and independent of the active player's client or window state.
 The policy log records the last actions and their reasons, with the same save treatment as the
 Disposal record.
+
+The policy number, type name, all-lines flag and line-id list are written at the end of each
+`fleet_policy_t` record from Extended save revision 40. A save made before revision 40 has only the
+four global records, and the loader assigns their policy numbers from their index and gives them an
+empty type name and an all-lines scope. The save revision is in `simversion.h`; the serialisation
+rules are in [savegame versioning](../../savegame-versioning.md). Every edit travels through
+`TOOL_FLEET_ACTION` action 11, whose parameter carries the policy number, the type name, the
+all-lines flag and the comma-separated line ids, so every peer writes the same record.
 
 ## Open questions
 

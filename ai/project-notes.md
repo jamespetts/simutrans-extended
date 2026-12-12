@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree); headquarters depot allowance and revision 35 (2026-12-07 working tree); dividend policy bounds and revision 36 (2026-12-08 working tree); vessel-grouped displacement hull drag scaling (2026-12-08 working tree); in-engine AI replacement direction (2026-12-08 working tree)
+verified: ex-15 @ ad1815c (rest); ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripting note); revenue classification @ 872055d188 (2026-11-24); maintenance series split and toll/powerline indexing (2026-11-29); building and vehicle staff costs (2026-11-29); fuel accounting and accrual inclusion and multi-traction vehicles (2026-11-30 working tree); second-hand market and coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); per-mode replenishment counters and Replenishment Method (2026-12-02 working tree); equity finance state (2026-12-02 working tree); fleet management state (2026-12-02 working tree); fleet management action, plan and policy editors, composition editor, flow check and Lines expansion (2026-12-03 working tree); per-mode fuel remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel credit at revision 32 and single air-resistance source (2026-12-04 working tree); ex-15 @ 95dcd9caa5 plus working tree: one-force charge, fuel mass and reserves at revision 34, trailing drag at revision 33 and vehicle pak version 20 (2026-12-04); bridge way maintenance (2026-12-07 working tree); headquarters depot allowance and revision 35 (2026-12-07 working tree); dividend policy bounds and revision 36 (2026-12-08 working tree); vessel-grouped displacement hull drag scaling (2026-12-08 working tree); in-engine AI replacement direction (2026-12-08 working tree); industry density unit 1000 and Extended save revision 38 (2026-12-09 working tree); replacement disposal choices and second-hand purchase preference at Extended save revision 39 (2026-12-11 working tree)
 ---
 # Project general notes
 
@@ -32,7 +32,9 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
   type is packed into the job-state byte, and disposal records, policy definitions and the policy
   log belong to each player. `TOOL_FLEET_ACTION` carries selectors and one Consist id so that a
   plan row changes one Consist on every peer. Advise and Draft policies are evaluated only in the
-  interface; Automatic policies run in `player_t::step_fleet_policies()`. [fleet management](ex-15/fleet-management.md) [CODE 2026-12-03]
+  interface; Automatic policies run in `player_t::step_fleet_policies()`. The replacement disposal
+  choice and second-hand purchase preference are saved in `replace_data_t` at Extended save
+  revision 39. [fleet management](ex-15/fleet-management.md) [CODE 2026-12-11]
 - (ex-15 working tree) The per-mode fuel remainders (`vehicle_t::fuel_remainder_milli[]`)
   are saved at Extended save revision 30; a save at revision 29 or earlier loads them as zero.
   They are signed from revision 32: a negative value is a regenerative credit carried forward,
@@ -135,9 +137,9 @@ rule 3; extended by user statements. Each note ≤3 lines, with tags/anchors.
   (world/city/factory/halt/line/convoy/player/tiles/descriptors). The scenario host resumes
   suspended tool calls through `nwc_tool_t::callback_id`; schedule and consist-order data are
   script-accessible, while other Extended fields remain incomplete. [scripting-and-tests](scripting-and-tests.md).
-- The in-engine AI players and their unused Squirrel host are to be removed. The planned
-  replacement is an external MCP/LLM interface that can operate a competitor company or act as
-  a deputy manager. [bot-api](bot-api.md). [USER-DIRECTION:2026-12-08]
+- The in-engine AI planners are to be replaced by an external MCP/LLM controller. The AI types,
+  classes, save blocks and UI stay as save-compatible shells; the first release controls AI
+  Companies in single player, with the deputy manager later. [bot-api](bot-api.md). [USER-DIRECTION:2026-12-09]
 
 - User-facing text: `translator::translate("English literal")` — the key IS the English text; missing or format-mismatched
   translations silently fall back to it. Details: [translations](translations.md). [CODE master @ 84b8345a4]

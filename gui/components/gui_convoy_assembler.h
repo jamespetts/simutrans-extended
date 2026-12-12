@@ -66,6 +66,9 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	cbuffer_t fuel_rate_tooltip;
 
 	bool is_secondary_view = false;
+	// A host with a constrained width, such as the Fleet Management detail
+	// pane, can omit the depot's extra minimum-width margin.
+	bool compact_width = false;
 	button_t bt_main_view, bt_secondary_view;
 	void build_secondary_view(uint16 current_livery);
 
@@ -86,6 +89,16 @@ public:
 		second_hand_coupled_cost = coupled_cost; second_hand_coupled_count = coupled_count; stock_vehicle = stock;
 		update(action, resale_value, current_livery, availability);
 	}
+
+	// Omit the extra D_BUTTON_WIDTH minimum-width margin. The three-column
+	// layout and all content are unchanged; a constrained host fits without a
+	// horizontal scrollbar.
+	void set_compact_width(bool yesno) { compact_width = yesno; }
+
+	// Apply the margins for the current compact_width setting. A table layout
+	// clears a child's margins when the child is added, so a host that adds the
+	// specification directly to a table calls this after add_component().
+	void apply_margins();
 
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
 
@@ -128,10 +141,9 @@ public:
  * scrolling is disabled; the frame's minimum width is derived from the
  * specification content so the three columns fit instead of scrolling sideways.
  * The depot keeps the full reserve height. A host with more fixed controls
- * around the arranger, such as the Replace window, fits the viewport through
- * gui_convoy_assembler_t::fit_spec_viewport() so it keeps the reserve wherever
- * the screen allows it and shrinks only when the whole window would otherwise
- * grow past the screen.
+ * around the arranger, such as the Replace window, sets the viewport to the
+ * specification content through `gui_convoy_assembler_t::fit_spec_viewport()`,
+ * so the vehicle list receives the height that remains.
  */
 class gui_vehicle_spec_scrollpane_t : public gui_scrollpane_t
 {
@@ -154,19 +166,22 @@ public:
 	scr_size get_min_size() const OVERRIDE { return scr_size(comp->get_min_size().w + D_H_SPACE, fixed_height); }
 	scr_size get_max_size() const OVERRIDE { return scr_size(gui_scrollpane_t::get_max_size().w, fixed_height); }
 
-	/// Keep the reserve height when the available space allows it; otherwise
-	/// shrink to the available space, but never below four label lines so the
-	/// name, state and first figures row stay readable on the shortest screens.
-	void fit_height(scr_coord_val available)
-	{
-		fixed_height = min(reserve_height, max(available, D_LABEL_HEIGHT * 4));
-	}
+	/// The height the specification content needs, including the three
+	/// columns, the capacity block and the legend.
+	scr_coord_val get_content_height() const { return comp->get_min_size().h; }
+
+	/// Set the fixed viewport height. A host that surrounds the arranger with
+	/// its own controls uses this to size the pane to the specification
+	/// content, so the pane does not reserve space that the vehicle list can
+	/// use. A taller specification scrolls inside the fixed viewport.
+	void set_fixed_height(scr_coord_val height) { fixed_height = height; }
 };
 
 /**
- * Host for the replacement-mode assembler. The assembler uses these four
- * methods to read the source Consist, the player's depot traction types and
- * the owner number, and to ask the host to refresh its cost preview.
+ * Host for the replacement-mode assembler. The assembler uses these methods to
+ * read the source Consist, the player's depot traction types and the owner
+ * number, to ask the host to refresh its cost preview, and to report a vehicle
+ * chosen in single-type mode.
  */
 class gui_convoy_assembler_host_t
 {
@@ -186,6 +201,38 @@ public:
 	 * own strip to image_from_convoi_list() to keep the remove interaction.
 	 */
 	virtual bool show_composition_preview() const { return true; }
+
+	/**
+	 * Called instead of adding a vehicle to the composition when the assembler
+	 * runs in single-type mode. The Replace type tab uses this mode so that a
+	 * click on a vehicle in the depot-style list chooses that type.
+	 */
+	virtual void single_type_selected(const vehicle_desc_t *) {}
+};
+
+/**
+ * Tab panel for the assembler's vehicle lists. Its minimum height uses the
+ * active page's content height, not the tallest page's, so a tab with fewer
+ * listed vehicles leaves the spare height to the specification pane and the
+ * host window instead of padding the list with empty space.
+ */
+class convoy_assembler_tab_panel_t : public gui_tab_panel_t
+{
+public:
+	scr_size get_min_size() const OVERRIDE
+	{
+		const scr_size base = gui_tab_panel_t::get_min_size();
+		gui_component_t *const page = get_aktives_tab();
+		if (page == NULL)
+		{
+			return base;
+		}
+		const scr_size page_min = page->get_min_size();
+		// The vehicle tabs are text tabs, so their title row is one line.
+		const scr_coord_val title = max(gui_tab_panel_t::header_vsize,
+			(scr_coord_val)(LINESPACE + D_V_SPACE));
+		return scr_size(max(base.w, page_min.w), title + page_min.h);
+	}
 };
 
 /**
@@ -229,6 +276,12 @@ private:
 	class depot_frame_t *depot_frame;
 	gui_convoy_assembler_host_t *replace_frame;
 
+	// True when a click chooses one vehicle type instead of adding a vehicle to
+	// a composition. The Replace type tab uses this mode.
+	bool single_type_mode = false;
+	// Label of the vehicle action selector, hidden in single-type mode.
+	gui_label_t lb_action;
+
 	// [CONVOI]
 	vector_tpl<gui_image_list_t::image_data_t*> convoi_pics;
 	gui_image_list_t convoi;
@@ -264,7 +317,7 @@ private:
 
 
 	// [VEHICLE LIST]
-	gui_tab_panel_t tabs;
+	convoy_assembler_tab_panel_t tabs;
 	vector_tpl<gui_image_list_t::image_data_t*> pas_vec;
 	vector_tpl<gui_image_list_t::image_data_t*> pas2_vec;
 	vector_tpl<gui_image_list_t::image_data_t*> electrics_vec;
@@ -412,6 +465,14 @@ public:
 	void init(waytype_t wt, signed char player_nr, bool electrified = true);
 
 	/**
+	 * Choose a single vehicle type instead of building a composition. The
+	 * vehicle list, filters, tabs and specification pane remain the depot's
+	 * interface; a click on a vehicle reports the type to the host through
+	 * gui_convoy_assembler_host_t::single_type_selected(). Call before init().
+	 */
+	void set_single_type_mode(bool value) { single_type_mode = value; }
+
+	/**
 	 * Update texts, image lists and buttons according to the current state.
 	 */
 	// update [CONVOI] data
@@ -453,11 +514,12 @@ public:
 	void set_panel_width();
 
 	/**
-	 * Fit the specification viewport into the height the host can give the
-	 * arranger. The arranger's own controls and the vehicle list keep their
-	 * minimum heights; the viewport takes the rest, up to its full reserve
-	 * (see gui_vehicle_spec_scrollpane_t). Call again when the host layout or
-	 * the screen size changes.
+	 * Fit the specification viewport and the vehicle list into the height the
+	 * host can give the arranger. The specification keeps its content height
+	 * plus D_MARGIN_BOTTOM, capped so the vehicle list keeps one row; the
+	 * vehicle list takes the remaining height up to its content height and
+	 * scrolls when its content is taller. Call again when the host layout, the
+	 * list content or the screen size changes.
 	 */
 	void fit_spec_viewport(scr_coord_val available_height);
 

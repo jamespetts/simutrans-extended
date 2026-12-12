@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Fleet Management state including the single-window, two-tab Replace window (2026-12-09 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree Fleet Management state including the single-window, two-tab Replace window with disposal choices and coupled sets, the four-tab window with sortable tables and the split right pane, and per-type policy scope at save revision 40 (2026-12-11 working tree)
 ---
 # ex-15: fleet management
 
@@ -9,17 +9,26 @@ Consist List and the Available Vehicle List to Vehicle catalogue, the extension 
 fleet-wide type substitution, cascades, disposal records, user-set fleet policies, the consolidation
 of the vehicle replacement window into the fleet management window, and the depot identity change.
 The Fleet Management window is a primary window opened by the toolbar button and shortcut N. It has
-the Fleet, Maintenance, Lines, Disposals and Policies tabs, a saved disposal record and saved policy
-definitions, a fleet-wide substitution tool, release to pool, and generated depot identities. New
-saved data use Extended save revision 29. The Replace action opens the graphical Replace window as
-its own window, with side-by-side previews of the current Consist and the replacement, each with
-coupling colours, upgrade markers, counts and a tile occupancy bar. Two tabs provide the per-Consist
-type mapping and whole-composition editing with `gui_convoy_assembler_t`. The window has a This consist/All lines/line
-scope, five timing choices and the replacement options. The other actions use a generic
+the Fleet, Maintenance, Lines and Disposals tabs, a saved disposal record and saved per-type policy
+definitions, a fleet-wide substitution tool, release to pool, and generated depot identities. The
+Fleet tab's right pane holds the selected type's details above and its four policies below, with
+the fleet action buttons at the bottom. The Replace window and its `replace_data_t` records use
+Extended save revision 39; the policy type and line scope use revision 40. The Replace action
+opens the graphical Replace window as its own window, with side-by-side previews of the current
+Consist and the replacement, each with coupling colours, upgrade markers, counts and a tile
+occupancy bar. Two tabs provide the per-Consist type mapping and whole-composition editing with
+`gui_convoy_assembler_t`. The type is chosen by clicking a vehicle in the current preview; a
+compulsory coupled set is highlighted and replaced as one group. The scope choices are This
+consist, All lines, Specific line and Specific consist, the line and consist choices using
+separate chooser dialogues. The window has five timing choices, Retain/Put up for sale/Scrap
+disposal options, second-hand purchases, the home depot option with its name and position, and
+Clear and Reinstate current consist for the composition. The other actions use a generic
 confirmation dialogue. The Consist plan table holds ordered steps with one action per Consist and checks
-the depot flow between steps. The Policies tab toggles two policies with a checkbox control in their
-row and opens `fleet_policy_frame_t` for the two policies with further settings. The editor's
-Preview now control gives advice or places a draft plan into the table. `replace_frame_t` consumes a
+the depot flow between steps. The lower half of the Fleet tab's right pane toggles two policies with
+a checkbox control in their row, opens `fleet_policy_frame_t` for the two policies with further
+settings, and opens `fleet_policy_lines_frame_t` to choose whether each policy applies to every line
+or to selected lines. The policy log is a separate `fleet_policy_log_frame_t` window. The editor's
+Preview now... control gives advice or places a draft plan into the table. `replace_frame_t` consumes a
 saved record and destroys itself. Plans are one-shot and are not saved, so this part of the
 feature is functionally incomplete; the replacement window is
 removed unconditionally.
@@ -157,9 +166,10 @@ old vehicle [CODE]. Removing A is therefore a replacement with B absent.
 
 The action gives each affected Consist its own recipe with `replace_data_t::clone_for_convoy()`, so
 that one Consist's visit does not advance the recipe for another [CODE `dataobj/replace_data.h`].
-The fleet-wide action's default timing is `replace_data_t::on_maintenance`; the Consist and line
-entry points default to `replace_data_t::manual`, as the old replacement window did [CODE
-`open_fleet_substitution()`].
+The graphical Replace window defaults to `replace_data_t::immediate` for every entry point,
+including the Consist, line and Fleet tab presets [CODE `open_fleet_substitution()`;
+`fleet_management_frame_t::send_action()`]. The generic confirmation dialogue for other fleet
+actions keeps `replace_data_t::on_maintenance` as its default.
 
 ### Depot stock
 
@@ -195,17 +205,18 @@ the running Consists had been converted.
 
 A vehicle type may have compulsory coupling partners, so that a locomotive and its tender must run
 together. A substitution that changes one member and not the other produces an invalid Consist.
-The action preview identifies every compulsory coupled set that the substitution would break and
-offers to substitute the whole set [PROPOSED]. The runtime validity check
-(`convoi_t::check_validity()`) remains the final guard.
+The Replace type tab highlights the whole set that contains the clicked vehicle and replaces it as
+one group, and the tool command uses the same helper, `build_type_replacement_recipe()`, so the
+preview and the execution agree [CODE `simdepot.cc`; `fleet_management_frame.cc`;
+`simtool.cc`]. The runtime validity check (`convoi_t::check_validity()`) remains the final guard.
 
 ### Disposal default and in-place upgrades
 
-A plain Fleet Substitution keeps the current replacement behaviour: `retain_in_depot` is false, so
-`convoi_t::replace_now()` may upgrade a vehicle in place where an upgrade exists, and scraps the
-remaining old vehicles. Retention is switched on only when the substitution is a Cascade step,
-because retention exists to supply the next step. The player can switch retention on or off in
-either case. The reasoning and the control mapping are in
+A plain Fleet Substitution defaults to Retain, the least destructive and most reversible
+disposal choice. Because it retains, `convoi_t::replace_now()` does not upgrade a vehicle in
+place; it keeps the removed vehicles and buys any new vehicles. A Cascade step also retains,
+because retention supplies the next step. The player can choose Retain, Put up for sale or
+Scrap in either case. The reasoning and the control mapping are in
 [fleet management: replace window migration](fleet-management/replace-window-migration.md).
 
 ### Multi-Consist plan
@@ -237,9 +248,11 @@ The Fleet Management window supports user-set policies: visible rules with a tri
 action and a reason. A policy advises, drafts a plan in the Consist plan table, or applies the plan
 automatically. The approved policies are least-busy depot maintenance, replacement stock preference
 (stock first or new first), vehicle retirement on a player-set combination of type retirement,
-service state, availability and mileage, and overhaul/upgrade/replace. The depot backlog alert is a
-baseline feature, not a policy. The cascade chain is a requirement of the cascade feature itself.
-The policies, their triggers, their modes and the policy log are in
+service state, availability and mileage, and overhaul/upgrade/replace. Each policy belongs to one
+vehicle type; a global record is the default for types that have no record of their own. A policy
+applies either to every line or to a chosen set of lines. The depot backlog alert is a baseline
+feature, not a policy. The cascade chain is a requirement of the cascade feature itself. The
+policies, their triggers, their modes, their type and line scope and the policy log are in
 [fleet management: policies](fleet-management/policies.md).
 
 ## Required Fleet

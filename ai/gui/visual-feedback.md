@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6ca2532a46 plus working-tree UI automation hooks including SIMUTRANS_UI_SHOT_MOVE and Replace window capture notes (2026-12-09 working tree)
+verified: ex-15 @ b439dd6f9e plus working-tree UI automation hooks including the cursor-free SIMUTRANS_UI_SHOT_MOVE and Replace window capture notes (2026-12-12 working tree)
 ---
 # Visual feedback for GUI work
 
@@ -77,12 +77,13 @@ All variables are read in the simmain.cc main loop (`while (!env_t::quit_simutra
 - `SIMUTRANS_UI_SHOT_MOVE="x,y"` — optional. Window-relative point (same convention as
   `SIMUTRANS_UI_SHOT_CLICKS`, title bar included) where the mouse is placed without clicking,
   for capturing hover-driven UI such as the Replace window's preview-strip specifications.
-  The harness calls `move_pointer()`, which moves the real cursor, then pumps
-  `eventmanager->check_events()` with `dr_sleep(10)` between polls until `get_mouse_pos()`
-  reports the target: the mouse message that updates `sys_event` arrives asynchronously, so a
-  fixed number of immediate pumps would render with the stale position. Consumed once per
-  run. Prefer it over clicks wherever a click would change the state under test, for example
-  on the Replacement consist strip, where a click removes the vehicle.
+  The harness writes the point straight into `sys_event.mx` and `sys_event.my`, which
+  `get_mouse_pos()` reads, and leaves the real cursor alone: captures run while the player
+  uses the computer, and moving the cursor would interrupt the player's own mouse use. No OS event
+  poll runs between this write and the capture render, so the position survives to the
+  snapshot; a queued MOVE event alone would be overwritten by the next poll. Consumed once
+  per run. Prefer it over clicks wherever a click would change the state under test, for
+  example on the Replacement consist strip, where a click removes the vehicle.
 
 Clicks are processed synchronously before the snapshot in the same loop pass. Deferring the
 shot by one extra `interactive()` pass via `continue` does not work — `interactive()` returns
@@ -209,13 +210,14 @@ content, so re-derive y coordinates after layout changes.
   that calls `create_win(new fleet_replace_frame_t(owner, tab, settings), ...)` on the
   chosen consist; mark it TEST per [AGENTS rule 10](../../AGENTS.md) and remove it after the
   captures. The window sizes itself per tab (`fleet_replace_frame_t::fitted_tab_height()`):
-  the Replace type page opens at its content height and the Replace composition page at the
-  usable screen height, widened to the specification's three columns (1092 pixels in the
-  pak128.Britain-Ex theme). The composition page's specification viewport keeps the depot
-  reserve where the screen allows it (`fleet_replace_frame_t::fit_arranger_to_screen()`),
-  so capture on a tall screen (for example 2732x1536) to see the full specification without
-  a scrollbar; on short screens the viewport shrinks and scrolls internally while the
-  decision controls stay visible. A click sequence
+  both pages open at their content height, clamped to the usable screen, widened to the
+  specification's three columns (1092 pixels in the pak128.Britain-Ex theme). The
+  composition page's specification viewport is sized to the current specification content
+  plus `D_MARGIN_BOTTOM`, and the vehicle list takes the remaining height up to its content
+  height (`gui_convoy_assembler_t::fit_spec_viewport()`). On a tall screen the whole
+  specification is visible without a scrollbar; on a short screen the specification
+  viewport and the vehicle list scroll inside themselves while the decision controls stay
+  visible. A click sequence
   that first switches the window's tab and then clicks a control on the newly shown page
   does not reach that control in one run, while the same control click succeeds when the
   window opens on that page directly; capture each page in its own run and re-derive the

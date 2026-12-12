@@ -187,6 +187,9 @@ bool convoy_start_replacement_for_testing(convoi_t *cnv, const vehicle_desc_t *d
 	replace_data_t recipe;
 	recipe.set_replace_at((replace_data_t::replacement_time)replace_at);
 	recipe.set_autostart(autostart);
+	// The test replaces the Consist's stock, so it keeps the old explicit
+	// test outcome instead of the player-facing retain default.
+	recipe.set_disposal(replace_data_t::disposal_scrap);
 	recipe.add_vehicle(desc);
 
 	cbuffer_t buf;

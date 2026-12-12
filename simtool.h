@@ -1417,7 +1417,10 @@ public:
 enum fleet_action_flags_t {
 	fleet_flag_retain    = 1 << 0, // Keep removed vehicles in a depot.
 	fleet_flag_force_new = 1 << 1, // Do not use matching loose stock.
-	fleet_flag_home_depot = 1 << 2 // Use the Consist's home depot.
+	fleet_flag_home_depot = 1 << 2, // Use the Consist's home depot.
+	fleet_flag_sell      = 1 << 3, // List removed vehicles on the second-hand market.
+	fleet_flag_second_hand = 1 << 4, // Buy matching second-hand vehicles before new ones.
+	fleet_flag_scrap     = 1 << 5 // Scrap removed vehicles. With no disposal flag, retain is the default.
 };
 
 /**

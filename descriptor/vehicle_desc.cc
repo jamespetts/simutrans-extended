@@ -43,9 +43,14 @@ sint64 vehicle_desc_t::get_fixed_cost() const
 	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), fixed_cost, vehicle_maintenance);
 }
 
+sint64 vehicle_desc_t::get_value_without_simplified_maintenance() const
+{
+	return world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), obj_desc_transport_related_t::get_value(), vehicle_purchase);
+}
+
 sint64 vehicle_desc_t::get_value() const
 {
-	const sint64 base_value = world()->get_inflation_adjusted_price(world()->get_timeline_year_month(), obj_desc_transport_related_t::get_value(), vehicle_purchase);
+	const sint64 base_value = get_value_without_simplified_maintenance();
 
 	if (!world()->get_settings().get_simplified_maintenance())
 	{
@@ -429,6 +434,24 @@ sint64 vehicle_desc_t::get_fixed_cost(karte_t*) const
 sint64 vehicle_desc_t::get_adjusted_monthly_fixed_cost() const
 {
 	return world()->calc_adjusted_monthly_figure(calc_running_cost(get_fixed_cost()));
+}
+
+sint64 vehicle_desc_t::get_staff_cost(const karte_t *welt, sint32 monthyear) const
+{
+	// Staff wages are rounded up per staff type, matching convoi_t::get_salaries().
+	sint64 total = 0;
+	for (uint16 i = 0; i < MAX_STAFF_TYPES; i++)
+	{
+		const uint32 staff_hundredths_this_type = get_staff_hundredths((uint8)i);
+		const uint32 drivers_this_type = get_drivers((uint8)i);
+		if (staff_hundredths_this_type == 0  &&  drivers_this_type == 0)
+		{
+			continue;
+		}
+		const uint32 staff_this_type = ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
+		total += (sint64)welt->get_staff_salary(monthyear, (uint8)i) * staff_this_type;
+	}
+	return welt->calc_adjusted_monthly_figure(total);
 }
 
 uint32 vehicle_desc_t::get_max_loading_weight() const{

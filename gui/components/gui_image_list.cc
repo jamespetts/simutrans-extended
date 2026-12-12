@@ -67,24 +67,25 @@ void gui_image_list_t::draw(scr_coord parent_pos)
 {
 	const int columns = (size.w - 2 * BORDER) / grid.x;
 
-	// sel_index should come from infowin_event, but it is not sure?
-	int sel_index = index_at(parent_pos, get_mouse_pos().x, get_mouse_pos().y);
-
 	// Show available wagon types
 	int xmin = parent_pos.x + pos.x + BORDER;
 	int ymin = parent_pos.y + pos.y + BORDER;
 	int xmax = xmin + columns * grid.x;
 	int xpos = xmin;
 	int ypos = ymin;
-
-
-	if (focus >= 0) {
-		// This need to draw first because it will overlap the left vehicle
-		display_blend_wh_rgb(xpos + grid.x*focus + 1, ypos + 1, grid.x - 2, grid.y - 2, SYSCOL_UPGRADEABLE, 25);
-	}
+	int item_index = 0;
 
 	for(image_data_t* const& iptr : *images) {
 		image_data_t const& idata = *iptr;
+		if (idata.selected) {
+			// A persistent selection for a vehicle chosen in the current
+			// consist. Drawn before the image so the vehicle stays visible.
+			display_fillbox_wh_clip_rgb(xpos + 1, ypos + 1, grid.x - 2, grid.y - 2,
+				SYSCOL_LIST_BACKGROUND_SELECTED_F, true);
+		}
+		if (focus == item_index) {
+			display_blend_wh_rgb(xpos + 1, ypos + 1, grid.x - 2, grid.y - 2, SYSCOL_UPGRADEABLE, 25);
+		}
 		if(idata.count!=-32768) {
 
 			// display mark
@@ -93,9 +94,6 @@ void gui_image_list_t::draw(scr_coord parent_pos)
 			}
 			if(idata.rcolor!=EMPTY_IMAGE_BAR) {
 				display_veh_form_wh_clip_rgb(xpos+grid.x/2, ypos + grid.y - VEHICLE_BAR_HEIGHT-1, grid.x-grid.x/2-1, VEHICLE_BAR_HEIGHT, idata.rcolor, true, true,  idata.basic_coupling_constraint_next, idata.interactivity);
-			}
-			if (sel_index-- == 0) {
-				display_ddd_box_clip_rgb(xpos, ypos, grid.x, grid.y, color_idx_to_rgb(MN_GREY4), color_idx_to_rgb(MN_GREY0));
 			}
 
 			// Get image data
@@ -153,6 +151,7 @@ void gui_image_list_t::draw(scr_coord parent_pos)
 			xpos = xmin;
 			ypos += grid.y;
 		}
+		item_index++;
 	}
 }
 

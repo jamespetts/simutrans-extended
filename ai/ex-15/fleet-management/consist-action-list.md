@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; table and multi-step editor implemented)
+verified: ex-15 working tree (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and purchase options, chooser windows and specification pane)
 ---
 # Fleet management: proposed Consist plan table
 
@@ -44,10 +44,19 @@ replacement scope with one target, one timing and one default disposal:
 - **timing**: apply now, manual, at the next maintenance visit, or at the next overhaul visit;
 - **default disposal** for the old vehicles of a **Replace** row: scrap, list for sale (multiplayer
   only), or retain in the depot;
+- **purchases**: whether the step may take matching vehicles from depot stock, and whether its
+  **Replace** rows may buy a matching second-hand vehicle from another company before buying a new
+  one;
 - **cascade destination**, when the step feeds a later step: the next step's receiving depot, and
   the next step's line as the recipient of the retained vehicles;
 - **release destination**, when the step contains a **Release to pool** row: the receiving depot and
   the recipient line.
+
+The default disposal applies to the step's **Replace** rows. A **Cascade** row always retains the
+vehicles that it removes, and the tool command never buys second-hand vehicles for a Cascade row:
+`simtool.cc` fixes both for action 1. The editor therefore enables the disposal and second-hand
+controls only while the step has a Replace row, and states the limit in their tooltips and in the
+cost line [CODE `simtool.cc`; `fleet_plan_frame_t::refresh_editor()`].
 
 A one-step plan does the job of the old replacement window. A multi-step plan is a cascade. The
 steps are ordered, and the table shows the flow from one step to the next.
@@ -193,12 +202,12 @@ not express at all.
 ## Execution and determinism
 
 The plan carries one entry per in-scope Consist per step: the Consist id, the action and the step's
-target, disposal, timing, cascade destination and release destination. `fleet_plan_frame_t` sends
-the entries in step order and row display order, each as one `TOOL_FLEET_ACTION` command with the
-Consist id in its own field. Every peer applies the commands to the same Consist ids, so the plan
-does not depend on iteration order for correctness. A Consist that no longer exists is skipped and
-reported. A Consist already in a depot is skipped by **Replace**, **Cascade** and **Retire to
-depot**; a **Release to pool** row releases it immediately.
+target, disposal, timing, purchase options, cascade destination and release destination.
+`fleet_plan_frame_t` sends the entries in step order and row display order, each as one
+`TOOL_FLEET_ACTION` command with the Consist id in its own field. Every peer applies the commands to
+the same Consist ids, so the plan does not depend on iteration order for correctness. A Consist that
+no longer exists is skipped and reported. A Consist already in a depot is skipped by **Replace**,
+**Cascade** and **Retire to depot**; a **Release to pool** row releases it immediately.
 
 **Replace** uses the existing `TOOL_CHANGE_CONVOI` command `'R'` with the step's target recipe.
 **Cascade** uses `'R'` with the step's target recipe, the retaining `replace_data_t` and the
@@ -209,6 +218,13 @@ state set rather than toggled, so applying the plan twice does not reverse it. *
 nothing [CODE `simtool.cc`]. The replace and retire paths keep their existing depot-when-empty,
 no-load and clear behaviour.
 
+The step's disposal becomes `fleet_flag_retain`, `fleet_flag_sell` or `fleet_flag_scrap`;
+`Buy new vehicles` adds `fleet_flag_force_new` and `Allow second-hand purchases` adds
+`fleet_flag_second_hand`. `TOOL_FLEET_ACTION` builds the same `replace_data_t` from those flags
+that the Replace window builds. A Cascade row is action 1, for which `simtool.cc` sets
+`disposal_retain` and clears `purchase_second_hand`; the editor does not set
+`fleet_flag_second_hand` for a Cascade row and states the limit in the step block.
+
 ## Cost preview
 
 The plan preview separates the money:
@@ -216,7 +232,9 @@ The plan preview separates the money:
 - **Replacement cost** for the **Replace** and **Cascade** rows, using the same calculation as
   `replace_frame_t::calc_total_cost()` and the value that the execution books for removed vehicles
   (zero for a retained vehicle, `calc_scrap_value()` for a scrap, or the asking price for a
-  second-hand listing);
+  second-hand listing); the step's **Buy new vehicles** and **Allow second-hand purchases** options
+  are passed to `estimate_recipe()`, and a **Cascade** row is costed with retain and without
+  second-hand, which is what `simtool.cc` does for action 1;
 - **Delivery charges** for the **Cascade** rows, from
   `vehicle_t::calc_delivery_cost(release, receiving)` for each moved vehicle;
 - **Scrap proceeds** for the **Replace** rows whose default disposal is scrap;
@@ -259,7 +277,13 @@ sends the steps as one plan on confirmation.
 - Should **Release to pool** accept a specific Consist as the recipient as well as a line? The
   existing recipient fields support both; the editor uses a line.
 - Is **Retire to depot** the right meaning, or should the plan choose **Scrap** or **List for sale**
-  directly and apply it on arrival?
+  directly and apply it on arrival? The step disposal now chooses scrap, sale or retain for a
+  **Replace** row; a **Retire to depot** row still decides at the depot.
+- Should **simtool.cc** honour the second-hand flag for a **Cascade** row, or is a Cascade row's
+  stock deliberately limited to depot stock and new vehicles? Today action 1 clears
+  `purchase_second_hand`.
+- Should a **Cascade** row offer a disposal for the vehicles that the next step cannot use? Today
+  action 1 always retains every removed vehicle.
 - Should the range control be included, or are the All buttons and per-row choices enough?
 - Should the table also be shown in **By type** mode, where it would let the player exclude
   individual Consists from a fleet-wide substitution?

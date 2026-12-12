@@ -543,6 +543,18 @@ public:
 		uint8 automatic_confirmed = 0;
 		char target_type_name[256] = { 0 };
 
+		// Which of the four policy definitions this record holds. The first
+		// fleet_policy_count records of a save made before revision 40 are the
+		// four global definitions and take their policy number from the index.
+		uint8 policy_nr = 0;
+		// The vehicle type that this record applies to. Empty means every type;
+		// the empty-type record is the default that a per-type record copies.
+		char type_name[256] = { 0 };
+		// A policy applies to every line unless all_lines is cleared, in which
+		// case line_ids names the lines it applies to.
+		uint8 all_lines = 1;
+		vector_tpl<uint16> line_ids;
+
 		void rdwr(loadsave_t *file);
 	};
 
@@ -572,6 +584,18 @@ public:
 	const vector_tpl<fleet_policy_t>& get_fleet_policies() const { return fleet_policies; }
 	vector_tpl<fleet_policy_t>& get_fleet_policies() { return fleet_policies; }
 	const vector_tpl<policy_log_t>& get_policy_log() const { return policy_log; }
+	// Find the policy record for one definition and one vehicle type. The
+	// per-type record is preferred; an empty type name selects the global
+	// default. Returns NULL when no matching record exists.
+	const fleet_policy_t *find_fleet_policy(uint8 policy_nr, const char *type_name) const;
+	// The same lookup for a line-specific decision. A type-specific record
+	// with a matching line scope wins over a type-specific record for every
+	// line, which wins over a global record for the matching line, which wins
+	// over a global record for every line.
+	const fleet_policy_t *find_fleet_policy(uint8 policy_nr, const char *type_name, uint16 line_id) const;
+	// Return the record for a definition and type, creating a per-type copy of
+	// the global default when create is true and none exists.
+	fleet_policy_t *get_fleet_policy(uint8 policy_nr, const char *type_name, bool create);
 	void step_fleet_policies();
 
 private:

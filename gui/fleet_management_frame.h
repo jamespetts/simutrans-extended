@@ -18,6 +18,7 @@
 #include "components/gui_numberinput.h"
 #include "components/gui_scrolled_list.h"
 #include "components/gui_tab_panel.h"
+#include "components/gui_table.h"
 #include "components/gui_textarea.h"
 #include "components/gui_textinput.h"
 #include "components/gui_waytype_tab_panel.h"
@@ -30,6 +31,7 @@
 #include "../utils/cbuffer_t.h"
 
 class vehicle_desc_t;
+class vehicle_t;
 class loadsave_t;
 
 /**
@@ -41,6 +43,7 @@ class fleet_row_t : public gui_aligned_container_t, public gui_scrolled_list_t::
 {
 	enum { max_columns = 16 };
 	gui_label_buf_t labels[max_columns];
+	cbuffer_t cell_tooltips[max_columns];
 	cbuffer_t sort_text;
 	uint8 column_count;
 	bool fleet_columns = false;
@@ -53,26 +56,86 @@ public:
 
 	void set_cell(uint8 column, const char *value, PIXVAL color = SYSCOL_TEXT);
 	void set_cell(uint8 column, sint64 value, PIXVAL color = SYSCOL_TEXT);
+	// Attach a tooltip to an existing cell. The row copies the text, so a
+	// caller may pass a local buffer.
+	void set_cell_tooltip(uint8 column, const char *text)
+	{
+		if (column < column_count)
+		{
+			cell_tooltips[column].clear();
+			cell_tooltips[column].append(text);
+			labels[column].set_tooltip(cell_tooltips[column].get_str());
+		}
+	}
 
 	// The Fleet tab uses one shared width per column so that its rows line up
 	// with the header row. Other tabs keep their natural widths. The scrolled
-	// list already supplies the left margin, so the row itself has none.
-	void set_fleet_columns(scr_coord_val name_width) { fleet_columns = true; type_width = name_width; set_margin(scr_size(0, 0), scr_size(0, 0)); }
+	// list already supplies the left margin, so the row itself has none, and
+	// the columns have no spacing so that every column starts at the same
+	// offset as the header cell above it.
+	void set_fleet_columns(scr_coord_val name_width) { fleet_columns = true; type_width = name_width; set_margin(scr_size(0, D_V_SPACE), scr_size(0, 0)); set_spacing(scr_size(0, 0)); }
 
 	// Use a shared width array for the columns of a non-Fleet-tab table, so
 	// that its header row and its data rows line up.
-	void set_column_widths(const scr_coord_val *widths, uint8 count) { custom_widths = widths; custom_count = min(count, (uint8)max_columns); set_margin(scr_size(0, 0), scr_size(0, 0)); }
+	void set_column_widths(const scr_coord_val *widths, uint8 count) { custom_widths = widths; custom_count = min(count, (uint8)max_columns); set_margin(scr_size(0, D_V_SPACE), scr_size(0, 0)); set_spacing(scr_size(0, 0)); }
 
 	// Build the first Fleet tab column as the type's side-view image followed
 	// by its name. The image is omitted when the pakset has none.
 	void set_name_cell(const char *name, image_id img, uint8 owner);
 
+	// Build the first Fleet tab column as the type's side-view image alone.
+	// The name is not drawn; it becomes the tooltip of the image and of the
+	// cell. The Fleet tab type list uses this because the column is too narrow
+	// for both the image and a readable name. If the pakset has no image for
+	// the type, the name is drawn instead so that the row is not blank.
+	void set_icon_cell(const char *name, image_id img, uint8 owner);
+
+	// Build any column as a vehicle type's side-view image followed by its
+	// name, the same cell that set_name_cell builds for the first column. A
+	// table that names a vehicle type in more than one column uses this so
+	// that every type reference carries its image. Call the cells in column
+	// order: a cell with an image adds one nested table in place of one label.
+	void set_image_cell(uint8 column, const char *name, image_id img, uint8 owner);
+
 	char const* get_text() const OVERRIDE { return sort_text.get_str(); }
-	void draw(scr_coord pos) OVERRIDE { gui_aligned_container_t::draw(pos); }
+	// A list row is itself the focusable item, not a container of focusable
+	// children. gui_container_t::is_focusable() reports whether any child can
+	// take focus; the row's children are labels, which cannot, so that
+	// implementation reports false and gui_scrolled_list_t never records the
+	// row as selected. Use the focusable flag that gui_scrolled_list_t sets on
+	// a list row instead. A disabled row cannot take focus.
+	bool is_focusable() OVERRIDE { return !disabled  &&  gui_component_t::is_focusable(); }
+	gui_component_t *get_focus() OVERRIDE { return is_visible() ? this : NULL; }
+	void draw(scr_coord pos) OVERRIDE;
+
+	void set_checked(bool yesno) { checked = yesno; }
+	bool is_checked() const { return checked; }
+	void set_disabled(bool yesno);
+	bool is_disabled() const { return disabled; }
 
 	// Set for a Fleet Type row so that selecting a translated name resolves
 	// the descriptor without a name lookup.
 	const vehicle_desc_t *desc = NULL;
+	// Set for a line row in the policy line-scope dialogue.
+	uint16 line_id = 0;
+
+private:
+	// Shared implementation of set_name_cell(), set_icon_cell() and
+	// set_image_cell().
+	void add_image_label_cell(uint8 column, const char *name, image_id img, uint8 owner, bool sort_key, bool show_text);
+	// Text shown as the tooltip anywhere over the row. set_icon_cell() sets
+	// it so that the type name remains available when the type cell shows
+	// only the image. The key is the row's vehicle descriptor, which survives
+	// the row rebuilds that happen on every window refresh; using the row
+	// object itself as the key would restart the tooltip delay each time.
+	const char *row_tooltip = NULL;
+	const void *row_tooltip_key = NULL;
+	// Persistent highlight used by the policy line-scope dialogue, where
+	// several rows are selected at once.
+	bool checked = false;
+	// Greyed out and not selectable, used by the scope choosers while the
+	// Replace window that opened them has closed.
+	bool disabled = false;
 };
 
 /** Selectors and options for one synchronised fleet action. */
@@ -88,6 +151,9 @@ struct fleet_action_settings_t
 	uint32 convoy_id = 0; // Restricts a plan row to one Consist.
 	char extra[64] = { 0 }; // Policy settings, used by action 11.
 	char composition[512] = { 0 }; // Semicolon-separated vehicle names, action 12.
+	char policy_type[256] = { 0 }; // Vehicle-type scope of a policy, action 11. Empty means every type.
+	char policy_lines[2048] = { 0 }; // Comma-separated line ids of a policy, action 11. Empty means every line.
+	uint8 policy_all_lines = 1; // A policy with this set applies to every line.
 };
 
 /** A plan drafted by a policy for the player to review. It is client-local UI state. */
@@ -243,6 +309,7 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	player_t *player;
 	fleet_action_settings_t settings;
 	convoihandle_t source_cnv;
+	uint32 instance_id = 0;
 	uint16 traction_types = 0;
 	waytype_t waytype = road_wt;
 	bool way_electrified = true;
@@ -266,17 +333,42 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	// window's Replacement consist column shows them.
 	gui_convoy_assembler_t convoy_assembler;
 
-	// The specification pane of the Replace type tab, the same pane class the
-	// composition tab's assembler uses. It shows the source type until the
-	// mouse points at a vehicle in either preview strip.
-	gui_vehicle_spec_t type_spec;
-	gui_vehicle_spec_scrollpane_t type_spec_scroll;
-	const vehicle_desc_t *type_hover_desc = NULL;
-	const vehicle_t *type_hover_veh = NULL;
+	// The same depot interface on the Replace type tab, in single-type mode.
+	// A click on a vehicle chooses it as the replacement type.
+	gui_convoy_assembler_t type_assembler;
 
-	gui_combobox_t cb_target, cb_scope;
+	// The scope choices are mutually exclusive controls rather than a
+	// dropdown. A specific line or consist is named by the matching Choose
+	// button and shown beside the controls.
+	enum scope_mode_t
+	{
+		scope_this_consist = 0,
+		scope_current_line,
+		scope_all_lines,
+		scope_specific_line,
+		scope_specific_consist
+	};
+	scope_mode_t scope_mode = scope_all_lines;
+	linehandle_t scope_line;
+	convoihandle_t scope_cnv;
+	// The Consist whose composition the window shows while the scope names a
+	// line. The specific-consist scope shows scope_cnv, and every other scope
+	// shows source_cnv.
+	convoihandle_t scope_line_cnv;
 
-	// Current consist preview: images, counts and tile bar, in that order.
+	button_t bt_scope_this, bt_scope_current_line, bt_scope_all, bt_scope_line, bt_scope_consist;
+	button_t bt_choose_line, bt_choose_consist;
+	gui_label_buf_t lb_scope_choice;
+
+	// The type tab replaces one type chosen from the Current consist strip.
+	// The selection is the whole compulsory coupled set that contains the
+	// clicked vehicle, highlighted in that strip.
+	const vehicle_desc_t *selected_target = NULL;
+	vector_tpl<uint8> selected_source_positions;
+	gui_label_buf_t lb_type_selection_note;
+	gui_label_buf_t lb_target_type;
+
+	// The current consist preview: images, counts and tile bar, in that order.
 	vector_tpl<gui_image_list_t::image_data_t*> current_convoi_pics;
 	gui_image_list_t current_convoi;
 	fleet_consist_strip_scrollpane_t scrollx_convoi;
@@ -303,7 +395,11 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 
 	button_t bt_remove_type;
 	button_t bt_when_immediate, bt_when_manual, bt_when_maintenance, bt_when_overhaul, bt_when_replenish;
-	button_t bt_retain, bt_force_new, bt_home_depot;
+	button_t bt_clear_composition, bt_reinstate_composition;
+	button_t bt_disposal_retain, bt_disposal_sale, bt_disposal_scrap;
+	button_t bt_force_new, bt_home_depot;
+	button_t bt_second_hand;
+	gui_label_buf_t lb_home_depot;
 	gui_label_buf_t lb_cost, lb_warnings;
 	button_t bt_confirm, bt_cancel;
 	cbuffer_t title_buf;
@@ -317,7 +413,8 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	// descriptor list. Livery and reversal are copied from the consist at the
 	// same position where its vehicle has the same descriptor.
 	void build_convoi_pics(vector_tpl<gui_image_list_t::image_data_t*> &pics,
-		const vector_tpl<const vehicle_desc_t*> &descs, convoihandle_t livery_source);
+		const vector_tpl<const vehicle_desc_t*> &descs, convoihandle_t livery_source,
+		const vector_tpl<uint8> *selected = NULL);
 	// Rebuild the replacement preview images, counts and tile bar for the
 	// active tab, or show the note that names what is missing.
 	void update_replace_preview();
@@ -337,25 +434,49 @@ class fleet_replace_frame_t : public gui_frame_t, public gui_convoy_assembler_ho
 	void init_traction_types();
 	void update_timing_buttons();
 	void update_scope_hint();
+	void update_scope_controls();
 	void update_preview();
-	// The height the window is fitted to for the active tab: the type page
-	// fits its controls plus its fitted specification viewport, the
-	// composition page takes the whole available screen height so the purchase
-	// list and the specification share the height the screen allows.
+	// The Consist whose composition the window shows and edits: the chosen
+	// specific Consist, or the representative Consist of the scope.
+	convoihandle_t current_convoy() const;
+	// The line of the Consist the window was opened with. Unbound when that
+	// Consist has no line.
+	linehandle_t current_line() const;
+	// Build the recipe for the active tab from the current Consist, the
+	// selected source type and the selected target type.
+	vector_tpl<const vehicle_desc_t*> current_recipe(bool *changed = NULL);
+	// Select the compulsory coupled set that contains the vehicle at `index`
+	// in the Current consist strip and make its type the source type.
+	void select_source_vehicle(uint8 index);
+	// Rebuild selected_source_positions from settings.source in the given
+	// Consist without changing the chosen source or target type.
+	void select_source_positions_for_preview(convoihandle_t cnv);
+	// Rebuild the target controls, the selection note and the target default
+	// for the selected source type.
+	void update_type_selection();
+	void update_composition_buttons();
+	void update_home_depot_label();
+	// Disable the second-hand option and explain why when no matching listing
+	// is available.
+	void update_second_hand_availability();
+	bool can_buy_second_hand(const vector_tpl<const vehicle_desc_t*> &recipe) const;
+	uint8 selected_disposal();
+	void set_disposal(uint8 disposal);
+	// The height the window is fitted to: the active page's content minimum,
+	// clamped to the usable screen height, the same rule as the depot window.
+	// The active assembler's specification viewport is fitted to the screen
+	// beforehand by fit_assembler_to_screen().
 	scr_coord_val fitted_tab_height();
 	// Fit the window height to its content unless the player has resized it.
 	void refit_height();
-	// Fit the arranger's specification viewport to the screen height left
-	// over by the window's fixed controls, so the viewport keeps its full
-	// reserve wherever the screen allows it. Only meaningful while the
-	// composition page is active.
-	void fit_arranger_to_screen();
-	// The same fit for the specification viewport of the type page. Only
-	// meaningful while the type page is active.
-	void fit_type_spec_to_screen();
+	// Fit the specification viewport of one assembler into the height that the
+	// window's fixed controls leave. Used for the composition assembler and
+	// the type assembler, which share the same depot list and specification
+	// pane.
+	void fit_assembler_to_screen(gui_convoy_assembler_t &assembler);
 	// Resolve the vehicle under the mouse in the two preview strips, mark it
 	// in its strip, and feed it to the specification pane of the active page:
-	// the arranger's pane on the composition page, type_spec on the type page.
+	// the composition assembler's pane or the type assembler's pane.
 	// Called from draw() before the pages draw, so the pane shows the hovered
 	// vehicle in the same frame.
 	void update_hover_spec(scr_coord offset);
@@ -370,9 +491,22 @@ public:
 	~fleet_replace_frame_t();
 
 	player_t *get_player() const { return player; }
-	convoihandle_t get_convoy() const OVERRIDE { return source_cnv; }
+	uint32 get_instance_id() const { return instance_id; }
+	convoihandle_t get_convoy() const OVERRIDE { return current_convoy(); }
 	uint16 get_traction_types() const OVERRIDE { return traction_types; }
 	uint8 get_player_nr() const OVERRIDE { return player->get_player_nr(); }
+	// Set the target type chosen in the Replace type tab's assembler.
+	void set_target_type(const vehicle_desc_t *target);
+	void single_type_selected(const vehicle_desc_t *target) OVERRIDE { set_target_type(target); }
+	void set_scope_consist(convoihandle_t cnv);
+	void set_scope_line(linehandle_t line);
+	// True when the window holds a replacement that can affect a Consist. The
+	// scope choosers use it to decide whether to filter their lists.
+	bool has_replacement_selection() const;
+	// True when the current replacement would change this Consist. The scope
+	// choosers filter their lists with this and replacement_affects_line().
+	bool replacement_affects(convoihandle_t cnv) const;
+	bool replacement_affects_line(linehandle_t line) const;
 	// Called by the arranger after every composition change.
 	void update_data() OVERRIDE;
 	bool show_composition_preview() const OVERRIDE { return false; }
@@ -396,8 +530,14 @@ public:
 
 /**
  * The Consist plan table. A plan is an ordered list of steps; each step has a
- * source line, a target, a timing and one action per Consist. Confirming the
- * table sends one tool command per row, in display order.
+ * source line, a source type, a target, a timing, a disposal for the vehicles
+ * that a Replace row removes and one action per Consist. Confirming the table
+ * sends one tool command per row, in display order.
+ *
+ * The window opens the file-local chooser windows in gui/fleet_management_frame.cc
+ * (fleet_plan_line_choice_frame_t, fleet_plan_depot_choice_frame_t and
+ * fleet_plan_type_choice_frame_t) for the long selections, so a chooser reports
+ * a choice through the set_step_* methods below.
  */
 class fleet_plan_frame_t : public gui_frame_t, private action_listener_t
 {
@@ -414,41 +554,93 @@ class fleet_plan_frame_t : public gui_frame_t, private action_listener_t
 		const vehicle_desc_t *target = NULL;
 		koord3d receiving_depot = koord3d::invalid;
 		uint16 recipient_line = 0;
-		uint8 timing = 2;
+		uint8 timing = 2; // replace_data_t::on_maintenance
+		// What a Replace row does with the vehicles it removes. A Cascade row
+		// always retains them for the next step; simtool.cc fixes that.
+		uint8 disposal = 2; // replace_data_t::disposal_scrap
+		bool buy_new_vehicles = false; // Do not use matching depot stock.
+		bool buy_second_hand = false; // Replace rows buy stock from another company first.
 		bool detached = false;
 		vector_tpl<plan_row_t> rows;
 	};
 
 	player_t *player;
+	uint32 instance_id;
 	vector_tpl<plan_step_t> steps;
-	vector_tpl<const vehicle_desc_t *> target_types;
-	vector_tpl<const vehicle_desc_t *> step_target_types;
 	vector_tpl<linehandle_t> lines;
-	vector_tpl<depot_t *> depots;
 	vector_tpl<depot_t *> receiving_depots;
 
 	gui_scrolled_list_t step_list, row_list;
-	gui_combobox_t cb_step_line, cb_step_source, cb_step_target, cb_step_timing;
-	gui_combobox_t cb_receiving, cb_recipient, cb_row_action;
+	gui_aligned_container_t step_header, row_header;
+
+	button_t bt_choose_line, bt_choose_source, bt_choose_target, bt_choose_depot, bt_choose_recipient;
+	gui_combobox_t cb_timing, cb_disposal, cb_row_action;
+	button_t bt_buy_new, bt_second_hand;
+	gui_image_t img_source_type, img_target_type;
+	cbuffer_t tip_line, tip_source, tip_target, tip_recipient;
+
 	button_t bt_add_step, bt_remove_step, bt_move_up, bt_move_down;
 	button_t bt_all_replace, bt_all_cascade, bt_all_release, bt_all_retire, bt_all_keep;
 	button_t bt_confirm, bt_cancel;
-	gui_label_buf_t lb_flow, lb_flow_warning, lb_cost;
+
+	gui_label_buf_t lb_step_title, lb_flow, lb_flow_warning, lb_cost, lb_spec_title, lb_hint;
+	gui_vehicle_spec_t spec;
+	gui_vehicle_spec_scrollpane_t spec_scroll;
 
 	sint8 selected_step = -1;
 	sint8 selected_row = -1;
+	// The descriptor and vehicle instance that spec currently describes, so
+	// that the specification is rebuilt only when the selection changes.
+	const vehicle_desc_t *spec_desc = NULL;
+	const vehicle_t *spec_vehicle = NULL;
 
 	void collect_depots(const plan_step_t &step, vector_tpl<depot_t*> &out) const;
+	// Fill one step's rows from the player's Consists that match the step's
+	// line and source type. Actions of Consists that are already rows are kept.
+	void fill_step_rows(plan_step_t &step);
+	// A Cascade row needs a later step. Convert one to Replace when its step
+	// has become the last step, and clamp an unknown action.
+	void normalize_actions();
 	void check_flows();
 	void rebuild_lists();
-	void update_step_fields();
-	void set_all_rows(uint8 action);
+	void rebuild_step_rows();
+	void rebuild_row_rows();
+	// Write the step editor controls from the selected step: chooser button
+	// texts and images, timing and disposal selections, and the enabled state
+	// of every control that depends on the selection.
+	void refresh_editor();
+	void refresh_spec();
 	void update_preview();
 	void confirm_plan();
+	void set_all_rows(uint8 action);
+	const char *line_name(uint16 id) const;
 
 public:
 	fleet_plan_frame_t(player_t *player, const vehicle_desc_t *source, uint16 line_id);
 	fleet_plan_frame_t(player_t *player, const fleet_plan_draft_t &draft);
+	~fleet_plan_frame_t();
+
+	player_t *get_player() const { return player; }
+	uint32 get_instance_id() const { return instance_id; }
+
+	// Choices reported by the chooser windows for the selected step.
+	void set_step_line(linehandle_t line);
+	void set_step_source(const vehicle_desc_t *source);
+	void set_step_target(const vehicle_desc_t *target);
+	void set_step_depot(koord3d depot);
+	void set_step_recipient(uint16 line_id);
+
+	// The selected step's current choices, for a chooser to mark its row.
+	linehandle_t get_step_line() const;
+	const vehicle_desc_t *get_step_source() const;
+	const vehicle_desc_t *get_step_target() const;
+	koord3d get_step_depot() const;
+	uint16 get_step_recipient() const;
+	bool step_is_last() const;
+	// Candidate lists for the chooser windows.
+	void get_source_type_choices(vector_tpl<const vehicle_desc_t*> &out) const;
+	void get_target_type_choices(vector_tpl<const vehicle_desc_t*> &out) const;
+	const vector_tpl<depot_t *> &get_receiving_depot_choices() const { return receiving_depots; }
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
@@ -464,6 +656,7 @@ class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
 {
 	player_t *player;
 	uint8 policy_nr = 0;
+	const vehicle_desc_t *policy_type = NULL;
 	vector_tpl<const vehicle_desc_t *> target_types;
 
 	gui_combobox_t cb_mode, cb_target, cb_retirement_action;
@@ -498,7 +691,52 @@ class fleet_policy_frame_t : public gui_frame_t, private action_listener_t
 	bool needs_replacement_type();
 
 public:
-	fleet_policy_frame_t(player_t *player, uint8 policy_nr);
+	fleet_policy_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
+
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
+};
+
+/**
+ * Chooses the lines that one policy for one vehicle type applies to. The lines
+ * are grouped by waytype in the usual tab strip. A click on a line toggles it,
+ * and every selected line stays highlighted while the dialogue is open.
+ */
+class fleet_policy_lines_frame_t : public gui_frame_t, private action_listener_t
+{
+	player_t *player;
+	uint8 policy_nr = 0;
+	const vehicle_desc_t *policy_type = NULL;
+	vector_tpl<linehandle_t> lines;
+	vector_tpl<uint16> selected_line_ids;
+
+	gui_waytype_tab_panel_t waytype_tabs;
+	gui_aligned_container_t list_page, list_header;
+	gui_scrolled_list_t line_list;
+	button_t bt_all_lines, bt_save, bt_cancel;
+	gui_label_buf_t lb_summary;
+
+	void fill_lines();
+	void toggle_line(uint16 line_id);
+	void save_scope();
+
+public:
+	fleet_policy_lines_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
+
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
+};
+
+/** The saved policy log, shown in its own window after the Policies tab was removed. */
+class fleet_policy_log_frame_t : public gui_frame_t, private action_listener_t
+{
+	player_t *player;
+	gui_scrolled_list_t log_list;
+	gui_aligned_container_t log_header;
+	button_t bt_close;
+
+public:
+	fleet_policy_log_frame_t(player_t *player);
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
@@ -506,8 +744,8 @@ public:
 
 /**
  * The left column of the Fleet page. It keeps its natural width and takes any
- * spare height, so the type list and the action buttons stay in one column and
- * the detail pane receives the spare width.
+ * spare height, so the type list keeps one column and the right pane receives
+ * the spare width.
  */
 class fleet_left_pane_t : public gui_aligned_container_t
 {
@@ -538,9 +776,10 @@ private:
 
 	player_t *player;
 
-	// Tabs and pages.
+	// Tabs and pages. The Policies tab was removed; the four policies for the
+	// selected vehicle type sit in the lower half of the Fleet tab's right pane.
 	gui_tab_panel_t tabs;
-	gui_aligned_container_t page_fleet, page_maintenance, page_lines, page_disposals, page_policies;
+	gui_aligned_container_t page_fleet, page_maintenance, page_lines, page_disposals;
 
 	// Fleet page: filters, the type list and the selected type's detail.
 	gui_waytype_tab_panel_t waytype_tabs;
@@ -550,23 +789,47 @@ private:
 	gui_combobox_t status_filter;
 	gui_aligned_container_t fleet_list_page, fleet_header;
 	gui_scrolled_list_t type_list;
-	gui_aligned_container_t fleet_split, type_detail, type_spec;
+	gui_aligned_container_t fleet_split, type_detail;
+	gui_vehicle_spec_t type_vehicle_spec;
 	fleet_left_pane_t fleet_left;
-	gui_scrollpane_t type_detail_scroll;
-	gui_label_buf_t lb_fleet_summary;
-	button_t bt_replace, bt_send_depot, bt_scrap, bt_spec_toggle, bt_more_go;
-	gui_combobox_t more_actions;
-	bool show_spec = false;
-	scr_coord_val fleet_type_width = 220;
+	gui_aligned_container_t fleet_right, type_policies, policy_table, action_grid;
+	gui_scrollpane_t type_detail_scroll, policy_scroll;
+	gui_label_buf_t lb_fleet_summary, lb_type_policies;
+	button_t action_buttons[max_actions];
 
-	// Other tabs.
-	gui_scrolled_list_t maintenance_list, lines_list, for_sale_list, recent_disposals_list, policy_log_list;
-	gui_aligned_container_t maintenance_header, lines_header, for_sale_header, recent_disposals_header, policy_log_header;
-	gui_label_buf_t lb_maintenance_summary, lb_lines_summary, lb_disposals_summary, lb_policies_summary;
-	gui_aligned_container_t policies_table;
+	// Column sorting. Each table has one selected column and a direction.
+	table_sort_button_t fleet_sort_headers[6];
+	table_sort_button_t item_sort_headers[6];
+	// Width of the Fleet tab's Type column. It follows the widest side-view
+	// image among the visible Fleet Types and is raised to the width that the
+	// "Type" sort header itself needs. Zero means that no fleet has been read
+	// yet; build_fleet_header() then uses the default width.
+	scr_coord_val fleet_type_column_width = 0;
+	table_sort_button_t maintenance_sort_headers[6];
+	table_sort_button_t for_sale_sort_headers[4];
+	table_sort_button_t recent_disposal_sort_headers[7];
+	uint8 fleet_sort_column = 0;
+	uint8 item_sort_column = 0;
+	uint8 maintenance_sort_column = 0;
+	uint8 for_sale_sort_column = 0;
+	uint8 recent_disposal_sort_column = 0;
+	bool fleet_sort_reverse = false;
+	bool item_sort_reverse = false;
+	bool maintenance_sort_reverse = false;
+	bool for_sale_sort_reverse = false;
+	bool recent_disposal_sort_reverse = false;
+
+	// Lower half of the right pane: one row per policy for the selected type.
 	button_t policy_toggle[toggled_policy_count];
 	button_t policy_config[player_t::fleet_policy_count];
+	button_t policy_scope[player_t::fleet_policy_count];
 	gui_label_buf_t policy_mode_labels[player_t::fleet_policy_count];
+	button_t bt_policy_log;
+
+	// Other tabs.
+	gui_scrolled_list_t maintenance_list, lines_list, for_sale_list, recent_disposals_list;
+	gui_aligned_container_t maintenance_header, lines_header, for_sale_header, recent_disposals_header;
+	gui_label_buf_t lb_maintenance_summary, lb_maintenance_cost, lb_lines_summary, lb_disposals_summary;
 	button_t bt_prioritise, bt_deprioritise;
 	vector_tpl<job_ref_t> job_refs;
 	vector_tpl<linehandle_t> line_refs;
@@ -578,21 +841,25 @@ private:
 	// Refresh timing. The inventory is recomputed at most once per second.
 	sint32 last_refresh = -1;
 	const vehicle_desc_t *selected_type = NULL;
+	// The descriptor and vehicle instance currently shown by type_vehicle_spec,
+	// so a once-per-second rebuild does not reset its view controls.
+	const vehicle_desc_t *detail_spec_desc = NULL;
+	const vehicle_t *detail_spec_vehicle = NULL;
 
 	void fill_fleet();
 	void build_fleet_header();
 	void fill_type_detail();
-	void fill_type_spec(const vehicle_desc_t *desc);
+	void fill_type_policies();
 	void fill_line_detail();
 	void fill_maintenance();
 	void fill_lines();
 	void fill_disposals();
-	void fill_policies();
 	void fill_all();
 	void select_type(const vehicle_desc_t *desc);
 	void send_action(uint8 action);
 	void open_plan(const vehicle_desc_t *source);
 	void open_policy_editor(uint8 policy_nr);
+	void open_policy_scope(uint8 policy_nr);
 	void prioritise(bool up);
 
 public:

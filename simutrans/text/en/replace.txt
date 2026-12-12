@@ -3,89 +3,88 @@
 <h1><strong>Replacing Vehicles</strong></h1>
 
 <p>
-The <strong>Replace</strong> window is used to replace multiple <a href="convoiinfo.txt">consists</a> automatically. The replace vehicles window is accessed by clicking on a consist in the world map, and clicking on the "replace" button in the consist's information window.
+The <strong>Replace</strong> window replaces the vehicles of a <a href="convoiinfo.txt">consist</a>. Open it with the <strong>Replace</strong> button in the consist information window, with <strong>Replace vehicles</strong> in <a href="linemanagement.txt">Line Management</a>, or with <strong>Replace...</strong> in <a href="fleet_management.txt">Fleet Management</a>. The window is described below for the consist and line entry points. Fleet Management is described in its own help page.
 </p>
 <p>
-The <strong>Replace</strong> window can be <a href="mouse.txt">re-sized</a> (click on down-arrow on titlebar of controls to return to original size).
+The top of the window compares two consists side by side. <strong>Current consist:</strong> shows the consist that the window was opened from, or the consist chosen under <strong>Apply to</strong>, with a colour bar that shows whether adjacent vehicles can couple. <strong>Replacement consist:</strong> shows the vehicles that the replacement would produce. Each preview has its own vehicle count, station tile count and length bar. A consist longer than its preview scrolls sideways inside it.
 </p>
 <p>
-At the top of the <strong>Replace</strong> window, the current<a href="convoiinfo.txt">Consist</a> is shown, along with some information about that consist, such as its maximum speed, the number of vehicles, etc.
+Pointing at a vehicle in either preview highlights it and shows its specification below the preview. A vehicle of the current consist shows its condition, including odometer, overhauls and remaining range. A vehicle of the replacement shows the specification of a new purchase.
+</p>
+
+<h1>Replace type</h1>
+<p>
+<strong>Replace type</strong> replaces one vehicle type with another and keeps the other vehicles in each selected consist. Click a vehicle in the current consist preview to select the type to replace. The selected vehicle is highlighted, together with every vehicle that must run with it, such as a steam locomotive and its tender. The whole group is replaced as one group.
 </p>
 <p>
-Immediately beneath that, underneath the words <strong>To be replaced by:</strong>, the consist with which the current consist will be replaced is shown. By default, it shows a replica of the existing consist. To clear it, click <strong>Clear</strong>. Vehicles can be added by clicking on the appropriate vehicles in the middle part of the window. Vehicles can be removed by clicking on the vehicles in question underneath <strong>To be replaced by:</strong>. This part works in much the same way as the <a href="depot.txt">depot</a> window.
+<strong>Replace this type with</strong> is the same depot vehicle list as the Replace composition tab. Clicking a vehicle in that list chooses it as the replacement type, and the chosen type is named above the list. The chosen type replaces the selected group. If the chosen type has its own required companion vehicles, the replacement includes them.
 </p>
 <p>
-A consist that is set to be replaced has the "replace" button depressed with the text "replacing" instead of "replace". Clicking on the button when it says "replacing" allows the editing or cancelling of the current replace operation.
+<strong>Remove this type</strong> removes the selected group from each selected consist and leaves the other vehicles. The window warns when a removal would leave a consist with no vehicles. While no vehicle is selected in the current consist preview, a line above the controls states that a vehicle must be selected and the <strong>Replace</strong> button stays unavailable.
+</p>
+
+<h1>Replace composition</h1>
+<p>
+<strong>Replace composition</strong> replaces the whole consist with a new composition. The tab uses the same vehicle selection controls as the <a href="depot.txt">depot</a> window. The Vehicles selector offers Append, Insert and Upgrade. Append adds the clicked vehicle at the end of the composition. Insert adds it at the front. Upgrade replaces a vehicle in the composition when that vehicle's type names the clicked type as its upgrade. The mouse over a purchasable vehicle shows its specification.
 </p>
 <p>
-<em>Finance</em><br>
-When any vehicles are selected, the cost or revenue from the operation is shown in the middle left of the window. This number might be positive, indicating that the vehicles that are to be sold are worth more than the vehicles that will be bought, or negative, indicating that the vehicles that will be bought cost more than the value of the vehicles to be sold. 
+Clicking a vehicle in the <strong>Replacement consist:</strong> preview removes it from the composition. <strong>Clear</strong> removes every vehicle from the replacement composition. <strong>Reinstate current consist</strong> copies the current consist into the replacement composition.
+</p>
+
+<h1>Apply to</h1>
+<p>
+The four <strong>Apply to</strong> choices are mutually exclusive. <strong>This consist</strong> applies the replacement to the consist in the current preview. <strong>All lines</strong> applies it to every consist of the company. <strong>Specific line</strong> applies it to every consist of one line, and its <strong>Choose...</strong> button opens the line list. <strong>Specific consist</strong> applies it to one other consist, and its <strong>Choose...</strong> button opens the list of the other consists with their line, vehicle count and home depot. Both Choose buttons stay in place and are greyed out while their choice is not selected. The lists show only the lines or consists that the current replacement could affect; the <strong>Show all</strong> button lists every one. Clicking a column heading sorts the list by that column. The columns are sized to their longest entry, and a clipped name shows its full text in a tooltip. While Show all is ticked, a line or consist that the replacement could not affect is greyed out and cannot be chosen.
+</p>
+
+<h1>When</h1>
+<p>
+<strong>When</strong> chooses when the replacement happens. The choices are mutually exclusive. <strong>Immediately</strong> is the default.
 </p>
 <p>
-<em>What to replace</em><br>
-By default, only the current consist is replaced. However, there are two other options: <strong>Replace all in line</strong>, which will replace all consists identical to the presently selected one in the current line, and <strong>Replace all</strong>, which will replace all consists identical to the present one, whether they are in the same line or not. These options can be found towards the middle-left of the dialogue box.
+<strong>Immediately</strong>: the selected consists go to a depot when they are empty and are replaced there.
 </p>
 <p>
-<em>Full replace</em><br>
-This button starts an immediate replacement: the consist goes to a depot when it is empty, the vehicles are replaced there, and the consist restarts when the replacement is finished. The setting under <strong>Replace when</strong> does not apply.
+<strong>Manually</strong>: a consist is replaced when you next send it to a depot.
 </p>
 <p>
-<em>Replace but stay</em><br>
-This button starts an immediate replacement: the consist goes to a depot when it is empty, the vehicles are replaced there, and the consist stays in the depot when the replacement is finished. The setting under <strong>Replace when</strong> does not apply.
+<strong>On maintenance</strong>: a consist is replaced when it next visits a depot for maintenance. Maintenance is routine depot work that keeps the vehicles in condition.
 </p>
 <p>
-<em>Mark for replacing</em><br>
-This button marks the consist for replacement when the event selected under <strong>Replace when</strong> happens.
+<strong>On overhaul</strong>: a consist is replaced when it next visits a depot for an overhaul. An overhaul is major depot work, and it happens when at least one vehicle is due for an overhaul.
 </p>
 <p>
-<em>Replace when</em><br>
-These buttons choose when a consist marked with <strong>Mark for replacing</strong> is replaced.
+<strong>On replenishment</strong>: the next replenishment point starts the replacement. A replenishment point is a depot, or a stop with a building that restores the vehicles' range. At a depot, the exchange happens there. At a stop, the consist finishes unloading, takes on no new load, and continues to the next depot, where the exchange happens. A consist without a range limit never replenishes, so this choice is unavailable for it.
 </p>
 <p>
-<strong>Manually</strong>: the consist is replaced when you next send it to a depot.
+Maintenance and overhaul are unavailable while the game uses simplified maintenance mode, because that mode suppresses those depot visits. Their buttons are disabled and their tooltips state the reason.
+</p>
+
+<h1>Disposal options</h1>
+<p>
+The <strong>Disposal options</strong> buttons choose what happens to a vehicle that the replacement removes from its consist. The choices are mutually exclusive. <strong>Retain</strong> is the default choice, because it is the least destructive and most reversible outcome.
 </p>
 <p>
-<strong>On replenishment</strong>: the next replenishment point starts the replacement. A replenishment point is a depot, or a stop with a building that restores the vehicles' range. At a depot, the exchange happens there. At a stop, the consist finishes unloading, takes on no new load, and continues to the next depot, where the exchange happens. A consist without a range limit never replenishes, so this option is unavailable for it.
+<strong>Retain</strong>: the vehicle stays in the depot where the replacement happens, for later use. A retained vehicle is not upgraded in place, because the cascade that would use it needs the vehicle itself.
 </p>
 <p>
-Maintenance is routine depot work that keeps the vehicles in condition. An overhaul is major depot work, and it happens when at least one vehicle is due for an overhaul.
+<strong>Put up for sale</strong>: the vehicle is offered for sale to other companies at its sale value. It remains your property and keeps its monthly fixed cost until another company buys it. The proceeds arrive when it sells.
 </p>
 <p>
-<strong>On maintenance</strong>: the consist is replaced when it next visits a depot for maintenance.
+<strong>Scrap</strong>: the vehicle is scrapped and its scrap value is booked.
+</p>
+
+<h1>Options</h1>
+<p>
+<strong>Buy new instead of using stock</strong>: matching loose vehicles in your depots are left unused, and the replacement buys new vehicles instead.
 </p>
 <p>
-<strong>On overhaul</strong>: the consist is replaced when it next visits a depot for an overhaul.
+<strong>Allow second-hand purchases</strong>: when the replacement needs to buy a vehicle, it prefers a matching vehicle offered for sale by another company. It buys a complete set when the vehicle type requires companion vehicles. The button is disabled and its tooltip names the reason while no other company offers a suitable vehicle for the replacement.
 </p>
 <p>
-<em>Clear</em>
-<br>
-Clears the vehicles displayed in the "to be replaced with" section, and also cancels all pending replace operations on the current consist and any consist whose replace operation was set automatically with that of the current consist using the "replace all" or the "replace all in line" options.
+<strong>Use home depot</strong>: the consist is replaced at the depot recorded as its home depot, instead of the nearest depot. This keeps all consists of a cascade at the same depot. The name and position of the home depot appear next to the button.
 </p>
+
+<h1>Cost and confirmation</h1>
 <p>
-<em>Replace all in line</em>
-<br>
-When this is selected, all identical consists in the same line are replaced, rather than just this consist.
-</p>
-<p>
-<em>Replace all</em>
-<br>
-When this is selected, all identical consists are replaced, whether or not they are in the same line. Identical means the same vehicle types, in any order.
-</p>
-<p>
-<em>Retain in depot</em>
-<br>
-When this is selected, vehicles in the existing consist not used in the new consist will not be sold or upgraded to new vehicles, but retained in the depot where the replacing takes place for future use, for example, in a cascade.
-</p>
-<p>
-<em>Use home depot</em>
-<br>
-When this is selected, the consist is replaced at its home depot instead of the nearest depot. This keeps all consists of a cascade at the same depot.
-</p>
-<p>
-<em>Use existing vehicles</em>
-<br>
-When this is selected, any existing vehicles in the depot that are available will be used to make up the new consist. Deselect this to preserve the vehicles that are already present in the depot.
-</p>
-<p>
-The <strong>Replace Cycle</strong> allows for, for example, every other vehicle in a line to be replaced.
+The cost line states how many vehicles and consists the replacement affects, the purchase, upgrade and sale amounts, the change in monthly fixed cost and the net cost. The lines below it name any circumstance that blocks the replacement, such as the company being unable to afford the cost. <strong>Replace</strong> sends the replacement. <strong>Cancel</strong> closes the window without sending it.
 </p>

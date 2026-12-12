@@ -8,6 +8,7 @@
 
 
 #include "tpl/slist_tpl.h"
+#include "tpl/vector_tpl.h"
 #include "obj/gebaeude.h"
 #include "convoihandle_t.h"
 #include "simline.h"
@@ -19,6 +20,7 @@ class vehicle_desc_t;
 class gui_convoy_assembler;
 class player_t;
 class depot_t;
+class convoi_t;
 
 enum second_hand_source_t
 {
@@ -34,6 +36,26 @@ enum second_hand_source_t
  * chain is the same whichever of its members is passed in.
  */
 void get_compulsory_coupling_chain(const vehicle_desc_t *desc, slist_tpl<const vehicle_desc_t *> &chain);
+
+/**
+ * Build the composition a type replacement produces for one Consist. The whole
+ * compulsory coupled set that contains `source` is replaced by the whole
+ * compulsory coupled set that contains `target`, in front-to-rear order. A set
+ * is replaced only when every member is present in the Consist, so a steam
+ * locomotive and its tender never replace one another separately. A null
+ * `target` removes the source set. When `changed` is not null, it receives
+ * whether the recipe differs from the Consist's current composition.
+ */
+vector_tpl<const vehicle_desc_t *> build_type_replacement_recipe(const convoi_t *cnv,
+	const vehicle_desc_t *source, const vehicle_desc_t *target, bool *changed = NULL);
+
+/**
+ * Fill `positions` with the indices of the compulsory coupled set that contains
+ * the vehicle at `index`, in Consist order. The set is returned only when every
+ * member is present as one contiguous run; otherwise `positions` holds only
+ * `index`.
+ */
+void get_compulsory_coupling_positions(const convoi_t *cnv, uint8 index, vector_tpl<uint8> &positions);
 
 /**
  * One vehicle offered for sale by a player. The market owns the vehicle while

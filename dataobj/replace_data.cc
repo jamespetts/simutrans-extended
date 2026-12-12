@@ -25,7 +25,8 @@ replace_data_t::replace_data_t()
 replace_data_t::replace_data_t(const replace_data_t* copy_from)
 {
 	autostart = copy_from->get_autostart();
-	retain_in_depot = copy_from->get_retain_in_depot();
+	disposal = copy_from->get_disposal();
+	purchase_second_hand = copy_from->get_purchase_second_hand();
 	use_home_depot = copy_from->get_use_home_depot();
 	allow_using_existing_vehicles = copy_from->get_allow_using_existing_vehicles();
 	replace_at = copy_from->get_replace_at();
@@ -68,7 +69,7 @@ void replace_data_t::sprintf_replace(cbuffer_t &buf) const
 {
 	// First of all, general information
 	buf.append_bool(autostart);
-	buf.append_bool(retain_in_depot);
+	buf.append_bool(get_retain_in_depot());
 	buf.append_bool(use_home_depot);
 	buf.append_bool(allow_using_existing_vehicles);
 	buf.append_fixed(replace_at);
@@ -87,7 +88,7 @@ void replace_data_t::sprintf_replace(cbuffer_t &buf) const
 	// Terminating character, then the Cascade delivery depot. Older readers
 	// stop at the terminating character and ignore the coordinates.
 	buf.append("~");
-	buf.printf("|%i,%i,%i", receiving_depot.x, receiving_depot.y, receiving_depot.z);
+	buf.printf("|%i,%i,%i|%u|%u", receiving_depot.x, receiving_depot.y, receiving_depot.z, disposal, purchase_second_hand ? 1 : 0);
 }
 
 
@@ -96,9 +97,15 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 	const char* p = ptr;
 	// First, get the general settings.
 	autostart = cbuffer_t::decode_bool(p);
-	retain_in_depot = cbuffer_t::decode_bool(p);
+	const bool retain = cbuffer_t::decode_bool(p);
 	use_home_depot = cbuffer_t::decode_bool(p);
 	allow_using_existing_vehicles = cbuffer_t::decode_bool(p);
+	// The disposal choice and the second-hand preference follow the delivery
+	// depot below. A string written before they existed keeps the old rule:
+	// a retained vehicle is retained and every other removed vehicle is
+	// scrapped.
+	disposal = retain ? disposal_retain : disposal_scrap;
+	purchase_second_hand = false;
 	// sprintf_replace() writes replace_at as a fixed three-character field.
 	replace_at = cbuffer_t::decode_uint8(p);
 
@@ -159,14 +166,27 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 	}
 	// The Cascade delivery depot follows the terminating character. Recipes
 	// written by older versions have no coordinates and keep no delivery.
+	// The disposal choice and the second-hand preference follow the
+	// coordinates in recipes written by the current version.
 	receiving_depot = koord3d::invalid;
 	if (*p == '|')
 	{
 		p++;
 		int x = 0, y = 0, z = 0;
-		if (sscanf(p, "%i,%i,%i", &x, &y, &z) == 3)
+		unsigned int parsed_disposal = disposal_scrap;
+		unsigned int parsed_second_hand = 0;
+		const int parsed = sscanf(p, "%i,%i,%i|%u|%u", &x, &y, &z, &parsed_disposal, &parsed_second_hand);
+		if (parsed >= 3)
 		{
 			receiving_depot = koord3d((sint16)x, (sint16)y, (sint8)z);
+		}
+		if (parsed >= 4)
+		{
+			disposal = parsed_disposal <= disposal_scrap ? parsed_disposal : disposal_scrap;
+		}
+		if (parsed >= 5)
+		{
+			purchase_second_hand = parsed_second_hand != 0;
 		}
 	}
 	return true;
@@ -181,7 +201,8 @@ replace_data_t::~replace_data_t()
 void replace_data_t::rdwr(loadsave_t *file)
 {
 	file->rdwr_bool(autostart);
-	file->rdwr_bool(retain_in_depot);
+	bool retain = get_retain_in_depot();
+	file->rdwr_bool(retain);
 	file->rdwr_bool(use_home_depot);
 	file->rdwr_bool(allow_using_existing_vehicles);
 
@@ -235,6 +256,20 @@ void replace_data_t::rdwr(loadsave_t *file)
 	else if (file->is_loading())
 	{
 		receiving_depot = koord3d::invalid;
+	}
+	// The disposal choice and the second-hand preference became part of the
+	// record at Extended save revision 39. A save written before that revision
+	// keeps the old rule: a retained vehicle is retained and every other
+	// removed vehicle is scrapped.
+	if (file->is_version_ex_atleast(15, 39))
+	{
+		file->rdwr_byte(disposal);
+		file->rdwr_bool(purchase_second_hand);
+	}
+	else if (file->is_loading())
+	{
+		disposal = retain ? disposal_retain : disposal_scrap;
+		purchase_second_hand = false;
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 19e718142c plus working tree (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09 working tree)
+verified: ex-15 @ 19e718142c plus working tree (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09 working tree); disposal choices, second-hand purchase and coupled-set replacement (2026-12-11 working tree)
 ---
 # Depot consist formation: replacement integration
 
@@ -11,15 +11,17 @@ verified against the checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN
 ## The existing replacer
 
 `replace_data_t` (dataobj/replace_data.h) holds the player-facing replacement recipe: a list of
-replacement `vehicle_desc_t` pointers, the `replacement_time` enum, `retain_in_depot`,
-`use_home_depot`, `allow_using_existing_vehicles`, `autostart` and `number_of_convoys` [CODE].
+replacement `vehicle_desc_t` pointers, the `replacement_time` enum, the `disposal_t` choice,
+`purchase_second_hand`, `use_home_depot`, `allow_using_existing_vehicles`, `autostart` and
+`number_of_convoys` [CODE].
 `gui/replace_frame.cc` reads a saved window record only; the Replace window
 (`fleet_replace_frame_t` in `gui/fleet_management_frame.cc`) is the authoring interface [CODE].
 `convoi_t::replace_now()` (simconvoi.cc) executes
 the recipe: it reuses matching vehicles already in the Convoy, takes matching loose vehicles from
 the depot the Consist has entered with the file-local `find_replacement_vehicle()` in
 `simconvoi.cc`, which applies the same availability rules as Depot Assembly, upgrades in place when
-possible, buys new stock with `depot_t::buy_vehicle()`, sells or retains the old vehicles, rebuilds
+possible, buys new stock with `depot_t::buy_vehicle()` or a matching second-hand set, disposes of the
+old vehicles according to the `disposal_t` choice, rebuilds
 the Convoy in place,
 recalculates categories and clears `replace_data_t` [CODE].
 
@@ -56,7 +58,8 @@ Available Vehicles.
 
 The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `simconvoi.cc`]:
 
-- vehicles are sold unless `replace_data_t::get_retain_in_depot()` is true;
+- a vehicle is scrapped unless the disposal choice is Retain or Put up for sale;
+- a vehicle put up for sale becomes a `second_hand_listing_t` at its sale value;
 - retained vehicles go to `depot_t::vehicles` with a recipient for the same line or Convoy;
 - `replace_data_t::get_allow_using_existing_vehicles()` lets the assembly take matching vehicles
   from the Depot Vehicle Pool before buying new. `find_replacement_vehicle()` calls

@@ -2083,6 +2083,130 @@ static vehicle_t* find_replacement_vehicle(depot_t *dep, const vehicle_desc_t *d
 	return found;
 }
 
+// Buy a complete compulsory coupled set from the second-hand market for a
+// replacement recipe. The set must match the recipe from `start` onwards, so
+// the replacement receives exactly the vehicles it asked for and never a
+// locomotive without its tender. Returns true and sets `bought` to the number
+// of recipe entries consumed when the set was bought.
+static bool buy_second_hand_replacement_set(player_t *buyer, depot_t *dep,
+	const vector_tpl<const vehicle_desc_t*> *recipe, uint32 start, uint32 &bought,
+	vector_tpl<vehicle_t*> &new_vehicles)
+{
+	bought = 0;
+	second_hand_market_t *const market = world()->get_second_hand_market();
+	if (market == NULL  ||  start >= recipe->get_count())
+	{
+		return false;
+	}
+	slist_tpl<const vehicle_desc_t *> chain;
+	get_compulsory_coupling_chain(recipe->get_element(start), chain);
+	const uint32 chain_count = chain.get_count();
+	if (chain_count == 0  ||  start + chain_count > recipe->get_count())
+	{
+		return false;
+	}
+	for (uint32 i = 0; i < chain_count; i++)
+	{
+		if (recipe->get_element(start + i) != chain.at(i))
+		{
+			return false;
+		}
+	}
+
+	for (second_hand_listing_t *const candidate : market->get_listings())
+	{
+		if (candidate->vehicle == NULL  ||  candidate->vehicle->get_desc() != chain.at(0)
+			||  candidate->seller_nr == buyer->get_player_nr()
+			||  world()->get_player(candidate->seller_nr) == NULL)
+		{
+			continue;
+		}
+		vector_tpl<second_hand_listing_t *> coupled;
+		if (!market->get_coupled_listings(candidate, coupled)  ||  coupled.get_count() != chain_count)
+		{
+			continue;
+		}
+		bool valid = true;
+		sint64 total = 0;
+		for (uint32 i = 0; valid  &&  i < chain_count; i++)
+		{
+			vehicle_t *const vehicle = coupled[i]->vehicle;
+			if (vehicle == NULL  ||  vehicle->get_desc() != chain.at(i))
+			{
+				valid = false;
+				break;
+			}
+			const vehicle_desc_t *const desc = vehicle->get_desc();
+			if (desc->get_waytype() != dep->get_wegtyp()
+				|| (desc->get_power() > 0  &&  (desc->get_traction_type() & dep->get_traction_types()) == 0))
+			{
+				valid = false;
+				break;
+			}
+			total += coupled[i]->price;
+			total += vehicle->calc_delivery_cost(coupled[i]->origin_depot, dep->get_pos());
+			if (vehicle->get_is_mothballed())
+			{
+				total += world()->calc_adjusted_monthly_figure(vehicle->get_fixed_cost(world()));
+			}
+		}
+		if (!valid  ||  !buyer->can_afford(total))
+		{
+			continue;
+		}
+
+		for (uint32 i = 0; i < chain_count; i++)
+		{
+			second_hand_listing_t *const listing = coupled[i];
+			vehicle_t *const vehicle = listing->vehicle;
+			player_t *const seller = world()->get_player(listing->seller_nr);
+			const vehicle_desc_t *const desc = vehicle->get_desc();
+			const sint64 sale_price = listing->price;
+			const sint64 delivery_cost = vehicle->calc_delivery_cost(listing->origin_depot, dep->get_pos());
+
+			vehicle->set_owner(buyer);
+			if (vehicle->get_is_mothballed())
+			{
+				// A mothballed vehicle returns to service on purchase, as in an
+				// ordinary second-hand purchase; the buyer pays one month's
+				// fixed maintenance for the transition.
+				vehicle->un_mothball();
+			}
+			vehicle->set_pos(dep->get_pos());
+			vehicle->set_second_hand_purchase(sale_price, seller->get_player_nr(), listing->origin_depot);
+
+			buyer->book_new_vehicle(-sale_price, dep->get_pos().get_2d(), desc->get_waytype());
+			buyer->book_vehicle_number(1, desc->get_waytype());
+			seller->book_new_vehicle(sale_price, dep->get_pos().get_2d(), desc->get_waytype());
+			seller->book_vehicle_number(-1, desc->get_waytype());
+			seller->append_disposal_record(desc, 1, player_t::disposal_record_t::outcome_sold,
+				buyer->get_player_nr(), sale_price, listing->origin_depot);
+			if (delivery_cost > 0)
+			{
+				buyer->book_running_costs(-delivery_cost, desc->get_waytype());
+			}
+
+			cbuffer_t message;
+			char price[128];
+			money_to_string(price, (double)sale_price / 100.0);
+			message.printf(translator::translate("%s sold %s to %s for %s."),
+				seller->get_name(), translator::translate(desc->get_name()), buyer->get_name(), price);
+			world()->get_message()->add_message(message, dep->get_pos().get_2d(), message_t::general,
+				color_idx_to_rgb(seller->get_player_color1() + env_t::gui_player_color_dark));
+
+			new_vehicles.append(vehicle);
+		}
+		for (second_hand_listing_t *const listing : coupled)
+		{
+			market->remove_listing(listing, false);
+		}
+		bought = chain_count;
+		return true;
+	}
+	return false;
+}
+
+
 bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 {
 	bool autostart = false;
@@ -2123,9 +2247,14 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 			vector_tpl<vehicle_t*> new_vehicles;
 			vehicle_t* veh = NULL;
 			const sint64 now = welt->get_ticks();
-			// Acquire the new one
-			for (auto replacing_vehicle : *replace->get_replacing_vehicles())
+			const vector_tpl<const vehicle_desc_t*> *const replacing = replace->get_replacing_vehicles();
+			// Acquire the new one. A second-hand purchase can supply a whole
+			// compulsory coupled set, so the index is advanced by the number of
+			// recipe entries that the purchase consumed.
+			uint32 replace_index = 0;
+			while (replace_index < replacing->get_count())
 			{
+				const vehicle_desc_t *const replacing_vehicle = replacing->get_element(replace_index);
 				veh = NULL;
 				// First - check whether there are any of the required vehicles already
 				// in the convoy (free)
@@ -2173,9 +2302,21 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 				}
 			end_loop:
 
+				if (veh == NULL && replace->get_purchase_second_hand())
+				{
+					// Fourth - prefer a complete compulsory set that another
+					// company has listed on the second-hand market.
+					uint32 bought = 0;
+					if (buy_second_hand_replacement_set(owner, dep, replacing, replace_index, bought, new_vehicles))
+					{
+						replace_index += bought;
+						continue;
+					}
+				}
+
 				if (veh == NULL)
 				{
-					// Fourth - if all else fails, buy from new (expensive).
+					// Fifth - if all else fails, buy from new (expensive).
 					veh = dep->buy_vehicle(replacing_vehicle, livery_scheme_index);
 				}
 
@@ -2188,13 +2329,41 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 				{
 					new_vehicles.append(veh);
 				}
-
+				replace_index++;
 			}
 
 			//First, delete the existing convoy
+			const uint8 disposal = replace->get_disposal();
 			for (sint8 a = vehicle_count - 1; a >= 0; a--)
 			{
-				if (!replace->get_retain_in_depot())
+				if (disposal == replace_data_t::disposal_sale)
+				{
+					// A vehicle put up for sale leaves the Consist and becomes a
+					// market listing. It remains the company's asset and keeps
+					// incurring its fixed cost until another company buys it.
+					vehicle_t *const old_veh = remove_vehicle_at(a);
+					old_veh->discard_cargo();
+					old_veh->set_leading(false);
+					old_veh->set_last(false);
+					second_hand_market_t *const market = welt->get_second_hand_market();
+					if (market != NULL)
+					{
+						old_veh->set_pos(koord3d::invalid);
+						old_veh->clear_second_hand_purchase();
+						market->list_vehicle(old_veh, owner, old_veh->calc_sale_value(), dep->get_pos(), second_hand_player, 0);
+					}
+					else
+					{
+						// The market always exists in a loaded world; fall back to
+						// scrapping rather than leaking the vehicle if it does not.
+						const sint64 value = old_veh->calc_scrap_value();
+						waytype_t wt = old_veh->get_desc()->get_waytype();
+						owner->book_new_vehicle(value, dep->get_pos().get_2d(), wt);
+						owner->book_vehicle_number(-1, wt);
+						delete old_veh;
+					}
+				}
+				else if (disposal == replace_data_t::disposal_scrap)
 				{
 					//Sell any vehicles not upgraded or kept for scrap.
 					sint64 value = vehicle[a]->calc_scrap_value();

@@ -144,10 +144,10 @@ A. Carlotti has proposed an improved system for gradients here, the substance of
 
 ## Cost of capital
 
-Functionally complete for human players. AI borrowing is not a 15.x beta target. The existing
-in-engine AI players are not suitable and are to be removed; the planned replacement is an
-external MCP/LLM interface that can operate a competitor company or act as a deputy manager
-([bot-api](bot-api.md)).
+Functionally complete for human players. AI borrowing is not a 15.x beta target. The internal AI
+planners are not suitable and are to be replaced by an external MCP/LLM controller. The existing
+AI player types, classes, save blocks and UI remain; the first release controls AI Companies in
+single player, and a deputy manager is a later release ([bot-api](bot-api.md)).
 
 Long-term financing for human players is implemented in ex-15: bank loans and bonds, a
 Credit Rating, a Term-Debt Limit, an Asset Ledger, a Tax Written-Down Pool and
@@ -167,13 +167,14 @@ Outstanding:
   bounds.
 
 
-## Replace the in-engine AI players with an MCP/LLM company controller
+## Replace the in-engine AI planners with an MCP/LLM AI Company controller
 
-The in-engine AI players are not viable for Simutrans-Extended and are to be removed. The
-replacement is an external interface, exposed through the Model Context Protocol (MCP), that
-lets a large language model operate a competitor company or act as a deputy manager for a
-human player. This is not a 15.x beta target, and no release is assigned. Design and staged
-route: [bot-api](bot-api.md).
+The in-engine AI planners are not viable for Simutrans-Extended and are to be replaced. The
+existing AI player types, classes, save blocks and UI remain as save-compatible shells. The
+replacement is an external interface, exposed through the Model Context Protocol (MCP), that lets
+a large language model control an AI Company in single player; a deputy manager for a human
+player's company is a later release. This is not a 15.x beta target, and no release is assigned.
+Design and work plan: [bot-api](bot-api.md).
 
 
 ## Waiting time limits and stop facilities

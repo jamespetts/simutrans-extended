@@ -150,6 +150,120 @@ void get_compulsory_coupling_chain(const vehicle_desc_t *desc, slist_tpl<const v
 }
 
 
+vector_tpl<const vehicle_desc_t *> build_type_replacement_recipe(const convoi_t *cnv,
+	const vehicle_desc_t *source, const vehicle_desc_t *target, bool *changed)
+{
+	vector_tpl<const vehicle_desc_t *> recipe;
+	if (changed != NULL)
+	{
+		*changed = false;
+	}
+	if (cnv == NULL)
+	{
+		return recipe;
+	}
+
+	if (source == NULL)
+	{
+		// A source that names no type replaces the whole composition.
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			if (target != NULL)
+			{
+				recipe.append(target);
+			}
+		}
+	}
+	else
+	{
+		slist_tpl<const vehicle_desc_t *> source_chain;
+		get_compulsory_coupling_chain(source, source_chain);
+		slist_tpl<const vehicle_desc_t *> target_chain;
+		if (target != NULL)
+		{
+			get_compulsory_coupling_chain(target, target_chain);
+		}
+		const uint8 source_count = (uint8)source_chain.get_count();
+		const uint8 target_count = (uint8)target_chain.get_count();
+		uint8 i = 0;
+		while (i < cnv->get_vehicle_count())
+		{
+			bool matches = source_count > 0  &&  i + source_count <= cnv->get_vehicle_count();
+			for (uint8 j = 0; matches  &&  j < source_count; j++)
+			{
+				matches = cnv->get_vehicle(i + j)->get_desc() == source_chain.at(j);
+			}
+			if (matches)
+			{
+				// Replace the whole compulsory set. A target type that itself
+				// belongs to a compulsory set brings its companions with it.
+				for (uint8 j = 0; j < target_count; j++)
+				{
+					recipe.append(target_chain.at(j));
+				}
+				i += source_count;
+			}
+			else
+			{
+				recipe.append(cnv->get_vehicle(i)->get_desc());
+				i++;
+			}
+		}
+	}
+
+	if (changed != NULL)
+	{
+		if (recipe.get_count() != cnv->get_vehicle_count())
+		{
+			*changed = true;
+		}
+		else
+		{
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+			{
+				if (recipe[i] != cnv->get_vehicle(i)->get_desc())
+				{
+					*changed = true;
+					break;
+				}
+			}
+		}
+	}
+	return recipe;
+}
+
+
+void get_compulsory_coupling_positions(const convoi_t *cnv, uint8 index, vector_tpl<uint8> &positions)
+{
+	positions.clear();
+	if (cnv == NULL  ||  index >= cnv->get_vehicle_count())
+	{
+		return;
+	}
+	const vehicle_desc_t *const desc = cnv->get_vehicle(index)->get_desc();
+	slist_tpl<const vehicle_desc_t *> chain;
+	get_compulsory_coupling_chain(desc, chain);
+	const uint8 chain_count = (uint8)chain.get_count();
+	for (uint8 start = 0; chain_count > 0  &&  start + chain_count <= cnv->get_vehicle_count(); start++)
+	{
+		bool matches = index >= start  &&  index < start + chain_count;
+		for (uint8 j = 0; matches  &&  j < chain_count; j++)
+		{
+			matches = cnv->get_vehicle(start + j)->get_desc() == chain.at(j);
+		}
+		if (matches)
+		{
+			for (uint8 j = 0; j < chain_count; j++)
+			{
+				positions.append(start + j);
+			}
+			return;
+		}
+	}
+	positions.append(index);
+}
+
+
 second_hand_listing_t::second_hand_listing_t() :
 	vehicle(NULL),
 	id(0),

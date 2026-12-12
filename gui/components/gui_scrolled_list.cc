@@ -228,12 +228,18 @@ void gui_scrolled_list_t::set_size(scr_size size)
 void gui_scrolled_list_t::reset_container_size()
 {
 	// reset element positioning
-	container.set_margin( scr_size( D_H_SPACE, 0 ), scr_size( D_H_SPACE, 0 ) );
+	// The list skin draws a border around the client area. Inset the rows
+	// horizontally so that a row background, including the checkered
+	// background drawn by the container, cannot paint over the side borders,
+	// and vertically so that the first and last row backgrounds stay clear of
+	// the top and bottom borders at the ends of the content.
+	container.set_margin( scr_size( D_H_SPACE, D_V_SPACE ), scr_size( D_H_SPACE, D_V_SPACE ) );
 	container.set_spacing( scr_size( D_H_SPACE, 0 ) );
 
 	scr_size csize = container.get_min_size();
 
 	container.set_size( csize );
+	container.clear_list_dirty();
 }
 
 

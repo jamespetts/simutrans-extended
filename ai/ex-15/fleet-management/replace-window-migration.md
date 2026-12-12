@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree, single-window Replace window and loader-only old replacement window (2026-12-09 working tree)
+verified: ex-15 working tree, single-window Replace window with disposal choices, second-hand purchases and compulsory coupled sets, and loader-only old replacement window (2026-12-11 working tree)
 ---
 # Fleet management: replace window migration
 
@@ -44,9 +44,11 @@ section describes the generic dialogue and the mapping from the old replacement 
 ### By type
 
 One row per Fleet Type. The player sets a target type, or "nothing", for each source type, and
-chooses the scope and the surfaces. This is the fleet-wide mode described in
-[fleet management](../fleet-management.md#fleet-substitution). It cannot change the number of
-vehicles in a Consist, because each source row maps to one target.
+chooses the scope. This is the fleet-wide mode described in
+[fleet management](../fleet-management.md#fleet-substitution). A type that belongs to a
+compulsory coupled set is replaced together with its companions, and a chosen target type
+brings its own companions, so replacing such a set can change the number of vehicles in the
+Consist.
 
 ### By composition
 
@@ -60,9 +62,10 @@ in the action dialogue:
 - the **current Consist** is shown above the assembler as side-view images with the
   coupling-validity colours, upgrade markers, vehicle count, station-tile count and the
   `gui_tile_occupancybar_t` length bar, built by `fleet_action_frame_t::set_current_convoy()`;
-- the scope options are **Only this Consist**, **all Consists of the company with the same
-  composition**, and **all Consists of the line with the same composition**, matching the old
-  `only_this_convoy`, `same_consist_for_player` and `same_consist_for_this_line` modes;
+- the Replace window's scope choices are **This consist**, **All lines**, **Specific line**
+  and **Specific consist**, with the line and consist choices using separate chooser
+  dialogues. The generic action dialogue keeps its own scope selector for the other actions
+  that use a composition;
 - the **Consist plan table** in `fleet_plan_frame_t` replaces the old Replace cycle. Each in-scope
   Consist has one action from that table (Replace, Cascade, Release to pool, Retire to depot or
   Keep). It opens from the **Cascade...** button;
@@ -92,15 +95,16 @@ Every old feature is checked against the consolidated design:
 | Full vehicle assembler with filters and prices | `gui_convoy_assembler_t` in **By composition** and **Line composition** modes |
 | Traction-type filter from the player's depots | Applied in both composition modes by `fleet_action_frame_t::init_traction_types()` |
 | Electrification filter from the Consist or line | Applied in both composition modes from the source Consist's tile |
-| **Full replace**, **Replace but stay**, **Mark for replacing** | Preserved as the three action buttons with the same labels |
-| Only this Consist / all same-composition Consists / all same-composition Consists on the line | Preserved as **By composition** scopes |
-| Replace all Consists on a line with one composition | Preserved as **Line composition** mode |
+| **Full replace**, **Replace but stay**, **Mark for replacing** | Replaced by the single **Replace** button with the **When** timing. The replacement restarts the Consist when it is complete; a separate hold-in-depot outcome is not offered |
+| Only this Consist / all same-composition Consists / all same-composition Consists on the line | Preserved as **This consist**, **All lines**, **Specific line** and **Specific consist** |
+| Replace all Consists on a line with one composition | Preserved as **Specific line** |
 | Replace / sell / skip cycle | Replaced by the **Consist plan table**; see [the Consist plan table](consist-action-list.md) |
-| Retain in depot, Use home depot, Use existing vehicles | Preserved as the `fleet_flag_retain`, `fleet_flag_home_depot` and `fleet_flag_force_new` options |
+| Retain in depot, Use home depot, Use existing vehicles | Preserved as the `fleet_flag_retain`, `fleet_flag_home_depot` and `fleet_flag_force_new` options; Retain is one of the **Disposal options** |
+| New disposal choice and second-hand purchase | Persisted in `replace_data_t` at Extended save revision 39 |
 | Replace manually / On maintenance / On overhaul | Preserved as timing options in `fleet_action_frame_t::cb_timing` |
 | Maintenance and overhaul timing disabled in simplified maintenance mode | Preserved, with the same tooltip |
-| Net cost preview, including kept vehicles, upgrades and removed vehicles | `fleet_action_frame_t::update_preview()` shows purchases, in-place upgrades, delivery charges, scrap proceeds and the monthly fixed-cost change |
-| Reset, Clear, Details | Not implemented. The assembler is preset from the source Consist when the window opens, and the specification pane shows the figures that the old Details button exposed. |
+| Net cost preview, including kept vehicles, upgrades and removed vehicles | `fleet_replace_frame_t::update_preview()` shows purchases, in-place upgrades, delivery charges, scrap proceeds, second-hand prices and the monthly fixed-cost change |
+| Reset, Clear, Details | **Clear** and **Reinstate current consist** are implemented on the Replace composition tab; the specification pane shows the figures that the old Details button exposed |
 | Affordability check before marking | Preserved; the preview checks the scope total and each execution checks again |
 | Consist already in a depot is skipped | Preserved; the dialogue reports the skipped Consist |
 | Window state restored after save and load | The confirmed recipe is saved on the Consist. An unconfirmed draft in the dialogue is not restored [OPEN] |
@@ -113,11 +117,12 @@ third. The cycle is replaced by the **Consist plan table** proposal in
 committed.
 
 The cost preview keeps the old calculation for kept vehicles, in-place upgrades and new purchases.
-For removed vehicles it uses the value that the execution actually books: zero for a retained
-vehicle, `calc_scrap_value()` for a scrap, or the asking price for a second-hand listing. The old
-preview used `vehicle_t::calc_sale_value()` for every removed vehicle, including a retained one,
-which could overstate the refund [CODE `replace_frame_t::calc_total_cost()`;
-`convoi_t::replace_now()`].
+For removed vehicles it books the value that the execution actually books: zero for a retained
+vehicle, `vehicle_t::calc_scrap_value()` for a scrap, and zero for a vehicle put up for sale until
+another company buys it. A second-hand purchase is priced at the listing price plus its delivery
+cost instead of the new price. The old preview used `vehicle_t::calc_sale_value()` for every removed
+vehicle, including a retained one, which could overstate the refund [CODE
+`replace_frame_t::calc_total_cost()`; `convoi_t::replace_now()`; `estimate_recipe()`].
 
 ## Entry points and presets
 
@@ -137,21 +142,22 @@ preset to All lines or a named line.
 
 | Existing control (`replace_frame_t`) | Fleet Substitution equivalent |
 |---|---|
-| `cb_replace_target` mode `only_this_convoy` | Consist information preset: the one Consist |
-| `cb_replace_target` mode `same_consist_for_player` | Fleet tab preset: every Consist that contains the selected type |
-| `cb_replace_target` mode `same_consist_for_this_line` | Line preset: every Consist of the line that contains the selected type |
-| `cb_replace_target` mode `all_convoys_of_this_line` | Line Management preset: every Consist of the line |
+| `cb_replace_target` mode `only_this_convoy` | **Apply to: This consist** |
+| `cb_replace_target` mode `same_consist_for_player` | **Apply to: All lines** |
+| `cb_replace_target` mode `same_consist_for_this_line` | **Apply to: Specific line** |
+| `cb_replace_target` mode `all_convoys_of_this_line` | **Apply to: Specific line** |
 | `gui_convoy_assembler_t` target composition | The same component, hosted by `fleet_replace_frame_t` |
+| `cb_target` target type dropdown | The same `gui_convoy_assembler_t` in single-type mode on the Replace type tab; a click chooses the type |
 | `numinp[state_replace]`, `numinp[state_sell]`, `numinp[state_skip]` | Consist plan table in `fleet_plan_frame_t` |
-| `bt_autostart` (**Full replace**) | Action: send to depot, replace, restart |
-| `bt_depot` (**Replace but stay**) | Action: send to depot, replace, hold |
-| `bt_mark` (**Mark for replacing**) | Action: mark with the selected timing, do not send now |
+| `bt_autostart` (**Full replace**) | The **Replace** action with **When: Immediately** |
+| `bt_depot` (**Replace but stay**) | Not offered as a separate outcome; the new Consist restarts after the replacement |
+| `bt_mark` (**Mark for replacing**) | The **Replace** action with a timing other than Immediately; the Consist is not sent now |
 | `bt_replace_at_manual`, `bt_replace_at_maintenance`, `bt_replace_at_overhaul` | Timing: manual, at the next maintenance visit, at the next overhaul visit |
-| `bt_retain_in_depot` | Disposal: retain |
-| `bt_use_home_depot` | Option: use the home depot |
+| `bt_retain_in_depot` | **Disposal options: Retain** |
+| `bt_use_home_depot` | Option: use the home depot, with its name and position beside the button |
 | `bt_allow_using_existing_vehicles` | Option: use existing stock |
-| `bt_reset` | Reset the target rows to the current composition [PROPOSED: the assembler is preset from the source Consist when the window opens] |
-| `bt_clear` | Clear the replacement recipe from the Consist (`convoi_t` tool `'X'`) [PROPOSED] |
+| `bt_reset` | **Reinstate current consist** on the Replace composition tab |
+| `bt_clear` | **Clear** on the Replace composition tab; the replacement recipe is cleared from the Consist with `convoi_t` tool `'X'` [PROPOSED] |
 | `lb_money` and `calc_total_cost()` | The action dialogue's cost preview |
 | `bt_details` | The **Details** button beside the current Consist images [PROPOSED: the specification pane shows the same figures] |
 
@@ -164,41 +170,72 @@ for Replace composition. On every peer the tool builds a `replace_data_t` and ca
 command `'R'`. An immediate replacement then sends the Consist to a depot when it is empty and
 stops it loading, so the depot-when-empty and no-load behaviour is unchanged [CODE `simtool.cc`].
 
-The old window coerces `immediate` and `automatic` to `manual`, so a newly opened replacement
-defaults to manual and replaces when the Consist is next sent to a depot. The Consist information
-and Line Management entry points keep that default. A substitution opened from the Fleet tab
-defaults to `on_maintenance`, as the parent document describes. When simplified maintenance mode
-is on, either default becomes `manual`, because a maintenance or overhaul visit cannot happen while
-the mode suppresses it; the window therefore opens with a usable timing instead of a disabled one.
+The Replace window opens with **Immediately** selected for every entry point: the selected
+Consists go to a depot when they are empty and are replaced there. The player can choose
+another timing. When simplified maintenance mode is on, the **On maintenance** and **On
+overhaul** choices are disabled, because those visits cannot happen while the mode suppresses
+them; the window still opens with the usable Immediate choice.
 
 In simplified maintenance mode, the old window disables the **On maintenance** and **On overhaul**
 timing choices with the tooltip "Disabled in simplified maintenance mode." [CODE
 `replace_frame_t::update_replace_at_buttons()`; `settings_t::get_simplified_maintenance()`]. The
 substitution dialogue keeps that rule.
 
-## Retention and in-place upgrades
+## Disposal and in-place upgrades
 
-`convoi_t::replace_now()` uses an in-place upgrade only when
-`replace_data_t::get_retain_in_depot()` is false, because a retained vehicle is needed for a
-cascade [CODE comment in `simconvoi.cc`]. Retention therefore has a real cost: a plain replacement
-that retains buys new vehicles where it could have upgraded in place.
+`replace_data_t` owns the disposal choice in one `disposal` field. `get_retain_in_depot()`
+reports whether that choice is `disposal_retain`, so the existing callers keep their
+behaviour [CODE `replace_data.h`].
 
-The default follows whether the player asked for a cascade:
+`convoi_t::replace_now()` uses an in-place upgrade only when the disposal choice is not
+Retain, because a retained vehicle is needed for a cascade [CODE comment in
+`simconvoi.cc`]. Retention therefore has a real cost: a plain replacement that retains buys
+new vehicles where it could have upgraded in place. A vehicle that is upgraded in place is
+not left for sale or scrap, so the disposal choice applies to the vehicles that remain after
+the in-place upgrades.
 
-- a plain Fleet Substitution keeps the current default of `retain_in_depot` false, so it upgrades in
-  place where it can and scraps the remaining old vehicles;
-- a Cascade step sets `retain_in_depot` to true, because retention is the operation that supplies
-  the next step;
-- the player can switch retention on or off in either case, and the preview shows the cost
-  difference between the upgrade in place and the purchase of new vehicles.
+The default is Retain:
 
-This keeps the existing replacement behaviour for a player who did not ask for a cascade, and it
-does not charge that player for a capability that only a cascade uses.
+- Retain is the least destructive and most reversible outcome, so a plain Fleet
+  Substitution retains the removed vehicles. Because it retains, it does not upgrade in
+  place, and may buy new vehicles where an upgrade was available;
+- a Cascade step also retains, because retention supplies the next step;
+- the player can choose Retain, Put up for sale or Scrap in either case, and the preview
+  shows the cost difference between the upgrade in place and the purchase of new vehicles.
+
+This keeps the existing replacement behaviour for a player who did not ask for a cascade, and
+it does not charge that player for a capability that only a cascade uses.
+
+## Coupled sets
+
+A compulsory coupled set is a group of vehicle types that must run together, such as a
+steam locomotive and its tender. `get_compulsory_coupling_chain()` returns the set in
+front-to-rear order [CODE `simdepot.h`]. `build_type_replacement_recipe()` replaces a
+complete set with the complete set of the chosen target type, and leaves a partial set
+unchanged. `get_compulsory_coupling_positions()` returns the image positions of the set that
+contains a clicked vehicle, so the Current consist strip highlights the whole set. The
+Replace type preview, the tool command and the execution all use the same helper, so the
+group that the window shows is the group that `convoi_t::replace_now()` receives [CODE
+`simtool.cc` action 0; `fleet_replace_frame_t::update_replace_preview()`].
+
+## Second-hand purchases
+
+The **Allow second-hand purchases** option sets `replace_data_t::purchase_second_hand`.
+When a replacement needs to buy a target type, `convoi_t::replace_now()` first looks for a
+complete compulsory set of that type offered by another company on the second-hand market.
+It buys the set at the listing prices, pays the delivery cost and transfers the vehicles to
+the buyer, using the same accounting as the depot window's second-hand purchase [CODE
+`buy_second_hand_replacement_set()`]. The option is unavailable when no complete matching
+set is offered, and while **Buy new instead of using stock** is selected.
 
 ## Savegame and window compatibility
 
 `replace_data_t` is saved on each Consist and executes without the window, so removing the window
-does not lose a pending replacement. One compatibility point remains:
+does not lose a pending replacement. The disposal choice and the second-hand preference are
+saved in the Consist's `replace_data_t` record from Extended save revision 39. A save written
+before revision 39 loads with the old rule: a retained vehicle is retained and every other
+removed vehicle is scrapped [CODE `replace_data_t::rdwr()`; `simversion.h`]. One window
+compatibility point remains:
 
 - `rdwr_all_win()` restores a window whose `get_rdwr_id()` is `magic_replace + cnv_id` or
   `magic_replace_line + line_id` by constructing `replace_frame_t()` and reading its `rdwr()` record

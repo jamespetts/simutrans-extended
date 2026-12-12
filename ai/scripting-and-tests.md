@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree); automated-test auto-quit and depot headquarters setup (2026-12-09 working tree); industry density contribution case and suite 88/88 (2026-12-09 working tree)
 ---
 # Scripting & tests
 
@@ -15,18 +15,21 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `script_loader_t::start_vm` loads `simutrans/script/script_base.nut`, loads a host-specific base
   file, then calls
   `register_export_function(vm, is_scenario)` to register the C++ API.
-- Two host modes exist in the API registration: scenario (`is_scenario = true`,
-  `scenario_base.nut`, hosted by `scenario_t`) and AI (`is_scenario = false`, `ai_base.nut`,
-  intended for an AI player). The in-engine AI player system is to be removed; the AI host
-  mode will be removed with it unless the MCP layer reuses it. The planned replacement is the
-  external MCP/LLM interface in [bot-api](bot-api.md). Only the scenario host is wired:
+- Two host modes exist in the current API registration: scenario (`is_scenario = true`,
+  `scenario_base.nut`, hosted by `scenario_t`) and player-scoped (`is_scenario = false`,
+  `ai_base.nut`, written for an AI player). The in-engine AI player classes are retained as
+  save-compatible shells; their planners are replaced by the external controller. The
+  player-scoped VM is retained as the controller VM for the external MCP/LLM interface; the
+  planned controller registration adds a capability filter
+  ([bot-api/squirrel-reuse](bot-api/squirrel-reuse.md)). Only the scenario host is wired today:
   `scenario_t::load_script` starts the VM, `scenario_t::step`/`new_month`/`new_year` queue calls,
   `dynamic_string` serves results to clients, and `nwc_scenario_t` carries scenario
   requests/results over the network.
-- No caller starts the AI VM: `simutrans/script/ai_base.nut` defines `start`, `step`,
-  `resume_game`, `new_month` and `new_year`, and `register_export_function(vm, false)` registers
-  `player.self()`, but no code calls `start_vm("ai_base.nut", ..., false)`. The AI VM therefore
-  has no runtime coverage and belongs to the system to be removed.
+- No caller starts the player-scoped VM today: `simutrans/script/ai_base.nut` defines `start`,
+  `step`, `resume_game`, `new_month` and `new_year`, and `register_export_function(vm, false)`
+  registers `player.self()`, but no code calls `start_vm("ai_base.nut", ..., false)`. The planned
+  controller runtime is its first caller, so the mode has no runtime coverage until the
+  controller tests exercise it.
 - `script/export_objs.cc` registers the modules: city, control, convoy, factory, goods
   descriptors, GUI, halt, line, map objects, player, schedule, settings, simple values, string
   methods, tiles, world, pathfinding and commands.
@@ -218,9 +221,13 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `convoi_t::get_average_round_trip_time` averages [EXECUTION-VERIFIED:2026-11-27]. Service
   frequency is defined in
   [routing-and-scheduling/schedule-spacing](routing-and-scheduling/schedule-spacing.md#service-frequency-and-statistics).
-- The AI host mode is designed but unused. It belongs to the in-engine AI player system that is
-  to be removed; expect latent assumptions (global `welt`, null scenario, GUI calls,
-  `get_my_player` returning null) if it is exercised before removal.
+- The player-scoped host mode has no caller today. It was written for an AI player and has not
+  been exercised; the controller runtime is its first user. The current non-scenario registration
+  includes debug, GUI and direct-mutator functions that a controller must not have, so the
+  controller registration adds a capability filter
+  ([bot-api/squirrel-reuse](bot-api/squirrel-reuse.md)). Expect latent assumptions (global
+  `welt`, null scenario, GUI calls, `get_my_player` returning null) until the controller tests
+  exercise the mode.
 
 ## Scripted tool completion
 

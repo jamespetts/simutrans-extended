@@ -188,7 +188,10 @@ public:
 	template<class C, class A1, class A2, class A3, class A4, class A5>
 	void new_component(const A1& a1, const A2& a2, const A3& a3, const A4& a4, const A5& a5) { container.new_component<C>(a1, a2, a3, a4, a5)->set_focusable(true); }
 
-	void take_component(gui_component_t* comp) { container.take_component(comp, 1); }
+	// A component taken into the list is a list row, so mark it focusable in
+	// the same way as the new_component() helpers above. Selection is read from
+	// the focused row, so a row that is not focusable can never be selected.
+	void take_component(gui_component_t* comp) { comp->set_focusable(true); container.take_component(comp, 1); }
 
 	/**
 	 * Sorts the list.

@@ -10616,10 +10616,10 @@ bool tool_fleet_action_t::init(player_t *player)
 
 	// Split the selectors. Every peer parses the same string and evaluates the
 	// selectors over its own world, so the affected objects are identical.
-	char field[13][256];
+	char field[16][2048];
 	uint8 field_count = 0;
 	const char *cursor = default_param;
-	while (*cursor != 0  &&  field_count < 13)
+	while (*cursor != 0  &&  field_count < 16)
 	{
 		const char *separator = strchr(cursor, '|');
 		const size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
@@ -10657,11 +10657,17 @@ bool tool_fleet_action_t::init(player_t *player)
 	const uint8 timing = field_count > 7 ? (uint8)atoi(field[7]) : replace_data_t::on_maintenance;
 	const uint16 recipient_line = field_count > 8 ? (uint16)atoi(field[8]) : 0;
 	const uint32 convoy_id = field_count > 11 ? (uint32)atoi(field[11]) : 0;
-	// Replacement stock preference is a standing company preference. An action
-	// that explicitly asks for new vehicles overrides the preference.
-	const bool prefer_new_stock = owner->get_fleet_policies().get_count() > 1
-		&& owner->get_fleet_policies()[1].mode != player_t::fleet_policy_t::mode_off
-		&& owner->get_fleet_policies()[1].prefer_new_stock != 0;
+	// Replacement stock preference is a standing preference that can be
+	// scoped to a vehicle type and to lines. An action that explicitly asks for
+	// new vehicles overrides the preference.
+	const char *const policy_type_name = field_count > 13 ? field[13] : "";
+	const char *const policy_line_list = field_count > 14 ? field[14] : "";
+	const uint8 policy_all_lines = field_count > 15 ? (uint8)atoi(field[15]) : 1;
+	const player_t::fleet_policy_t *const stock_policy = owner->find_fleet_policy(1,
+		source != NULL ? source->get_name() : "", line_id);
+	const bool prefer_new_stock = stock_policy != NULL
+		&& stock_policy->mode != player_t::fleet_policy_t::mode_off
+		&& stock_policy->prefer_new_stock != 0;
 
 	// A fleet policy edit is carried in the tenth field. It changes saved
 	// player state, so it runs here on every peer from the same values.
@@ -10674,10 +10680,14 @@ bool tool_fleet_action_t::init(player_t *player)
 			&values[5], &values[6], &values[7], &values[8], &values[9],
 			&values[10], &values[11], &values[12], &values[13], &values[14],
 			&values[15], &values[16]);
-		if (parsed == 17  &&  values[0] >= 0  &&  values[0] < player_t::fleet_policy_count
-			&&  owner->get_fleet_policies().get_count() > (uint32)values[0])
+		if (parsed == 17  &&  values[0] >= 0  &&  values[0] < player_t::fleet_policy_count)
 		{
-			player_t::fleet_policy_t &policy = owner->get_fleet_policies()[values[0]];
+			player_t::fleet_policy_t *const policy_ptr = owner->get_fleet_policy(values[0], policy_type_name, true);
+			if (policy_ptr == NULL)
+			{
+				return false;
+			}
+			player_t::fleet_policy_t &policy = *policy_ptr;
 			policy.mode = values[1];
 			policy.least_busy_depot = values[2] != 0;
 			policy.prefer_new_stock = values[3] != 0;
@@ -10702,6 +10712,22 @@ bool tool_fleet_action_t::init(player_t *player)
 			else
 			{
 				policy.target_type_name[0] = 0;
+			}
+			policy.all_lines = policy_all_lines != 0;
+			policy.line_ids.clear();
+			if (!policy.all_lines)
+			{
+				const char *line_cursor = policy_line_list;
+				while (*line_cursor != 0)
+				{
+					policy.line_ids.append((uint16)atoi(line_cursor));
+					const char *comma = strchr(line_cursor, ',');
+					if (comma == NULL)
+					{
+						break;
+					}
+					line_cursor = comma + 1;
+				}
 			}
 			owner->append_policy_log(values[0], 1,
 				translator::translate(player_t::fleet_policy_names[values[0]]), translator::translate("Policy updated"));
@@ -10754,6 +10780,11 @@ bool tool_fleet_action_t::init(player_t *player)
 					recipe.add_vehicle(desc);
 				}
 				recipe.set_retain_in_depot((flags & fleet_flag_retain) != 0);
+				recipe.set_disposal((flags & fleet_flag_retain) != 0 ? replace_data_t::disposal_retain
+					: (flags & fleet_flag_sell) != 0 ? replace_data_t::disposal_sale
+					: (flags & fleet_flag_scrap) != 0 ? replace_data_t::disposal_scrap
+					: replace_data_t::disposal_retain);
+				recipe.set_purchase_second_hand((flags & fleet_flag_second_hand) != 0 && (flags & fleet_flag_force_new) == 0);
 				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
 				recipe.set_use_home_depot((flags & fleet_flag_home_depot) != 0);
 				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
@@ -10808,21 +10839,41 @@ bool tool_fleet_action_t::init(player_t *player)
 				}
 				replace_data_t recipe;
 				const vehicle_desc_t *upgrade_target = target;
-				if (action == 10  &&  source != NULL  &&  source->get_upgrades_count() > 0)
+				if (action == 10)
 				{
-					upgrade_target = source->get_upgrades(0);
-				}
-				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
-				{
-					const vehicle_desc_t *desc = cnv->get_vehicle(i)->get_desc();
-					if (desc == source  ||  (action == 10 && desc->get_upgrades_count() > 0))
+					if (source != NULL  &&  source->get_upgrades_count() > 0)
 					{
-						if (upgrade_target != NULL)
+						upgrade_target = source->get_upgrades(0);
+					}
+					for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+					{
+						const vehicle_desc_t *desc = cnv->get_vehicle(i)->get_desc();
+						if (desc == source  ||  desc->get_upgrades_count() > 0)
 						{
-							recipe.add_vehicle(upgrade_target);
+							if (upgrade_target != NULL)
+							{
+								recipe.add_vehicle(upgrade_target);
+							}
+						}
+						else
+						{
+							recipe.add_vehicle(desc);
 						}
 					}
-					else
+				}
+				else
+				{
+					// A compulsory coupled set (for example a steam locomotive
+					// and its tender) is replaced as one group.
+					bool changed = false;
+					const vector_tpl<const vehicle_desc_t*> replacement =
+						build_type_replacement_recipe(cnv.get_rep(), source, target, &changed);
+					if (!changed)
+					{
+						failures++;
+						break;
+					}
+					for (const vehicle_desc_t *const desc : replacement)
 					{
 						recipe.add_vehicle(desc);
 					}
@@ -10832,9 +10883,14 @@ bool tool_fleet_action_t::init(player_t *player)
 					failures++;
 					break;
 				}
-				recipe.set_retain_in_depot(action == 1 || (flags & 1) != 0);
+				recipe.set_disposal(action == 1 ? replace_data_t::disposal_retain
+					: (flags & fleet_flag_retain) != 0 ? replace_data_t::disposal_retain
+					: (flags & fleet_flag_sell) != 0 ? replace_data_t::disposal_sale
+					: (flags & fleet_flag_scrap) != 0 ? replace_data_t::disposal_scrap
+					: replace_data_t::disposal_retain);
+				recipe.set_purchase_second_hand(action != 1 && (flags & fleet_flag_second_hand) != 0 && (flags & fleet_flag_force_new) == 0);
 				recipe.set_allow_using_existing_vehicles(!prefer_new_stock && (flags & fleet_flag_force_new) == 0);
-				recipe.set_use_home_depot((flags & 4) != 0);
+				recipe.set_use_home_depot((flags & fleet_flag_home_depot) != 0);
 				recipe.set_replace_at(timing <= replace_data_t::automatic ? (replace_data_t::replacement_time)timing : replace_data_t::on_maintenance);
 				recipe.set_receiving_depot(action == 1 ? depot_pos : koord3d::invalid);
 				cbuffer_t buf;
@@ -10870,6 +10926,9 @@ bool tool_fleet_action_t::init(player_t *player)
 						recipe.add_vehicle(cnv->get_vehicle(i)->get_desc());
 					}
 				}
+				// Scrap all removes the selected type, so the removed vehicles
+				// are scrapped explicitly rather than using the retain default.
+				recipe.set_disposal(replace_data_t::disposal_scrap);
 				cbuffer_t buf;
 				recipe.sprintf_replace(buf);
 				cnv->call_convoi_tool('R', buf);

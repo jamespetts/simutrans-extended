@@ -132,6 +132,7 @@ public:
 
 class table_sort_button_t : public button_t {
 	bool reversed = false;
+	gui_label_t::align_t text_align = gui_label_t::centered;
 
 public:
 	table_sort_button_t() {
@@ -139,6 +140,10 @@ public:
 	}
 
 	void set_reverse(bool yesno = false) { reversed=yesno; }
+	// The default is centred, as the Vehicle catalogue uses it. A table whose
+	// data cells are left-aligned sets left so that the header text starts at
+	// the same offset as the data text.
+	void set_text_align(gui_label_t::align_t align) { text_align = align; }
 
 	// set text and set size (including sort arrow space)
 	void set_text(const char * text) OVERRIDE;

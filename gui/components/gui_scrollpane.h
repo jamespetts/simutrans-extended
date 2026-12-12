@@ -70,6 +70,13 @@ public:
 	void set_min_height(scr_coord_val height) { min_height = height; }
 
 	/**
+	 * Set the maximum height of the scrolled component used when computing
+	 * this pane's minimum size. A component whose content is taller than this
+	 * height scrolls vertically inside the pane instead of growing it.
+	 */
+	void set_max_height(scr_coord_val height) { max_height = height; }
+
+	/**
 	 * This method MUST be used to set the size of scrollpanes.
 	 */
 	void set_size(scr_size size) OVERRIDE;

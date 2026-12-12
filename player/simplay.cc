@@ -113,7 +113,9 @@ player_t::player_t(uint8 nr) :
 
 	for (uint8 i = 0; i < fleet_policy_count; i++)
 	{
-		fleet_policies.append(fleet_policy_t());
+		fleet_policy_t policy;
+		policy.policy_nr = i;
+		fleet_policies.append(policy);
 	}
 }
 
@@ -446,13 +448,15 @@ void player_t::step_fleet_policies()
 		return;
 	}
 
-	for (uint8 policy_nr = 0; policy_nr < fleet_policies.get_count(); policy_nr++)
+	for (uint32 policy_index = 0; policy_index < fleet_policies.get_count(); policy_index++)
 	{
-		const fleet_policy_t &policy = fleet_policies[policy_nr];
-		if (policy.mode != fleet_policy_t::mode_automatic  ||  !policy.automatic_confirmed)
+		const fleet_policy_t &policy = fleet_policies[policy_index];
+		if (policy.mode != fleet_policy_t::mode_automatic  ||  !policy.automatic_confirmed
+			||  policy.policy_nr >= fleet_policy_count)
 		{
 			continue;
 		}
+		const uint8 policy_nr = policy.policy_nr;
 
 		if (policy_nr == 0  &&  policy.least_busy_depot)
 		{
@@ -469,7 +473,8 @@ void player_t::step_fleet_policies()
 			}
 			for (const linehandle_t line : lines)
 			{
-				if (line->count_convoys() < 2  ||  line->get_schedule() == NULL)
+				if (line->count_convoys() < 2  ||  line->get_schedule() == NULL
+					||  (policy.all_lines == 0  &&  !policy.line_ids.is_contained(line.get_id())))
 				{
 					continue;
 				}
@@ -495,7 +500,27 @@ void player_t::step_fleet_policies()
 					for (uint32 i = 0; i < line->count_convoys(); i++)
 					{
 						convoihandle_t cnv = line->get_convoy(i);
-						if (cnv.is_bound()  &&  cnv->get_vehicle_count() > 0
+						if (!cnv.is_bound())
+						{
+							continue;
+						}
+						bool matches_type = false;
+						for (uint8 v = 0; !matches_type  &&  v < cnv->get_vehicle_count(); v++)
+						{
+							const vehicle_desc_t *const desc = cnv->get_vehicle(v)->get_desc();
+							if (policy.type_name[0] == 0)
+							{
+								// The global default covers only types that have
+								// no per-type record for this policy.
+								matches_type = find_fleet_policy(policy_nr, desc->get_name()) == NULL;
+							}
+							else
+							{
+								matches_type = strcmp(desc->get_name(), policy.type_name) == 0;
+							}
+						}
+						if (cnv->get_vehicle_count() > 0
+							&&  matches_type
 							&&  !cnv->front()->has_depot_job()
 					&&  (cnv->front()->is_maintenance_needed() || cnv->front()->is_overhaul_due())
 							&&  best->is_suitable_for(cnv->front()))
@@ -520,7 +545,12 @@ void player_t::step_fleet_policies()
 			{
 				if (!cnv.is_bound()  ||  cnv->get_owner() != this  ||  cnv->get_vehicle_count() == 0
 					||  cnv->front()->has_depot_job() ||  cnv->get_state() == convoi_t::INITIAL
-					||  cnv->get_depot_when_empty())
+					||  cnv->get_depot_when_empty() ||  cnv->get_replace() != NULL)
+				{
+					continue;
+				}
+				if (policy.all_lines == 0  &&  (!cnv->get_line().is_bound()
+					||  !policy.line_ids.is_contained(cnv->get_line().get_id())))
 				{
 					continue;
 				}
@@ -528,6 +558,18 @@ void player_t::step_fleet_policies()
 				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 				{
 					vehicle_t *const v = cnv->get_vehicle(i);
+					if (policy.type_name[0] != 0)
+					{
+						if (strcmp(v->get_desc()->get_name(), policy.type_name) != 0)
+						{
+							continue;
+						}
+					}
+					else if (find_fleet_policy(policy_nr, v->get_desc()->get_name()) != NULL)
+					{
+						// A per-type record replaces the global default.
+						continue;
+					}
 					bool type_group = true;
 					if (policy.retirement_type_months_enabled)
 					{
@@ -594,10 +636,28 @@ void player_t::step_fleet_policies()
 				{
 					continue;
 				}
+				if (policy.all_lines == 0  &&  (!cnv->get_line().is_bound()
+					||  !policy.line_ids.is_contained(cnv->get_line().get_id())))
+				{
+					continue;
+				}
 				bool due = false;
 				for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 				{
-					due = due || cnv->get_vehicle(i)->is_overhaul_due();
+					const vehicle_t *const v = cnv->get_vehicle(i);
+					if (policy.type_name[0] != 0)
+					{
+						if (strcmp(v->get_desc()->get_name(), policy.type_name) != 0)
+						{
+							continue;
+						}
+					}
+					else if (find_fleet_policy(policy_nr, v->get_desc()->get_name()) != NULL)
+					{
+						// A per-type record replaces the global default.
+						continue;
+					}
+					due = due || v->is_overhaul_due();
 				}
 				if (!due)
 				{
@@ -1187,6 +1247,91 @@ const char* const player_t::fleet_policy_names[player_t::fleet_policy_count] =
 	"Overhaul, upgrade or replace"
 };
 
+
+const player_t::fleet_policy_t *player_t::find_fleet_policy(uint8 policy_nr, const char *type_name) const
+{
+	const char *const wanted = type_name != NULL ? type_name : "";
+	for (const fleet_policy_t &policy : fleet_policies)
+	{
+		if (policy.policy_nr == policy_nr  &&  strcmp(policy.type_name, wanted) == 0)
+		{
+			return &policy;
+		}
+	}
+	return NULL;
+}
+
+
+const player_t::fleet_policy_t *player_t::find_fleet_policy(uint8 policy_nr, const char *type_name, uint16 line_id) const
+{
+	const char *const wanted = type_name != NULL ? type_name : "";
+	const fleet_policy_t *type_universal = NULL;
+	const fleet_policy_t *global_line = NULL;
+	const fleet_policy_t *global_universal = NULL;
+	for (const fleet_policy_t &policy : fleet_policies)
+	{
+		if (policy.policy_nr != policy_nr)
+		{
+			continue;
+		}
+		const bool type_matches = strcmp(policy.type_name, wanted) == 0;
+		const bool global = policy.type_name[0] == 0;
+		if (policy.all_lines == 0  &&  line_id != 0  &&  policy.line_ids.is_contained(line_id))
+		{
+			if (type_matches)
+			{
+				return &policy;
+			}
+			if (global  &&  global_line == NULL)
+			{
+				global_line = &policy;
+			}
+		}
+		else if (policy.all_lines != 0)
+		{
+			if (type_matches)
+			{
+				type_universal = &policy;
+			}
+			else if (global)
+			{
+				global_universal = &policy;
+			}
+		}
+	}
+	if (type_universal != NULL)
+	{
+		return type_universal;
+	}
+	return global_line != NULL ? global_line : global_universal;
+}
+
+
+player_t::fleet_policy_t *player_t::get_fleet_policy(uint8 policy_nr, const char *type_name, bool create)
+{
+	const char *const wanted = type_name != NULL ? type_name : "";
+	for (fleet_policy_t &policy : fleet_policies)
+	{
+		if (policy.policy_nr == policy_nr  &&  strcmp(policy.type_name, wanted) == 0)
+		{
+			return &policy;
+		}
+	}
+	if (!create)
+	{
+		return NULL;
+	}
+	const fleet_policy_t *const base = find_fleet_policy(policy_nr, "");
+	fleet_policy_t policy = base != NULL ? *base : fleet_policy_t();
+	policy.policy_nr = policy_nr;
+	policy.all_lines = 1;
+	policy.line_ids.clear();
+	strncpy(policy.type_name, wanted, lengthof(policy.type_name) - 1);
+	policy.type_name[lengthof(policy.type_name) - 1] = 0;
+	fleet_policies.append(policy);
+	return &fleet_policies.back();
+}
+
 void player_t::disposal_record_t::rdwr(loadsave_t *file)
 {
 	file->rdwr_long(month);
@@ -1222,6 +1367,33 @@ void player_t::fleet_policy_t::rdwr(loadsave_t *file)
 	file->rdwr_byte(overhaul_option);
 	file->rdwr_byte(automatic_confirmed);
 	file->rdwr_str(target_type_name, (sint32)lengthof(target_type_name));
+
+	if (file->is_version_ex_atleast(15, 40))
+	{
+		file->rdwr_byte(policy_nr);
+		file->rdwr_str(type_name, (sint32)lengthof(type_name));
+		file->rdwr_byte(all_lines);
+		uint32 count = all_lines != 0 ? 0 : line_ids.get_count();
+		file->rdwr_long(count);
+		if (file->is_loading())
+		{
+			line_ids.clear();
+			for (uint32 i = 0; i < count; i++)
+			{
+				uint16 line_id = 0;
+				file->rdwr_short(line_id);
+				line_ids.append(line_id);
+			}
+		}
+		else
+		{
+			for (uint32 i = 0; i < count; i++)
+			{
+				uint16 line_id = line_ids[i];
+				file->rdwr_short(line_id);
+			}
+		}
+	}
 }
 
 
@@ -1515,6 +1687,12 @@ DBG_DEBUG("player_t::rdwr()","player %i: loading %i halts.",welt->sp2num( this )
 		}
 
 		count = fleet_policies.get_count();
+		if (file->is_saving()  &&  !file->is_version_ex_atleast(15, 40))
+		{
+			// The older format has only the four global definitions and no
+			// type or line scope. Per-type records cannot be represented.
+			count = min(count, (uint32)fleet_policy_count);
+		}
 		file->rdwr_long(count);
 		if (file->is_loading())
 		{
@@ -1527,7 +1705,21 @@ DBG_DEBUG("player_t::rdwr()","player %i: loading %i halts.",welt->sp2num( this )
 			}
 			while (fleet_policies.get_count() < fleet_policy_count)
 			{
-				fleet_policies.append(fleet_policy_t());
+				fleet_policy_t default_policy;
+				default_policy.policy_nr = (uint8)fleet_policies.get_count();
+				fleet_policies.append(default_policy);
+			}
+			// A save made before revision 40 stores only the four global
+			// definitions, with no policy number or type scope in the record.
+			if (!file->is_version_ex_atleast(15, 40))
+			{
+				for (uint8 i = 0; i < fleet_policy_count  &&  i < fleet_policies.get_count(); i++)
+				{
+					fleet_policies[i].policy_nr = i;
+					fleet_policies[i].type_name[0] = 0;
+					fleet_policies[i].all_lines = 1;
+					fleet_policies[i].line_ids.clear();
+				}
 			}
 		}
 		else

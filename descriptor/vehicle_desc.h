@@ -968,6 +968,11 @@ public:
 	sint64 get_fixed_cost() const;
 	sint64 get_fixed_cost(class karte_t *welt) const;  // Overloaded method - includes increase for obsolescence.
 	sint64 get_adjusted_monthly_fixed_cost() const; // includes increase for obsolescence and adjustment for monthly figures
+	// Monthly wages of the staff that one vehicle of this type needs, including
+	// drivers, at the salaries for monthyear and adjusted for the monthly
+	// figure convention. The vehicle specification and the Fleet tab both use
+	// this figure.
+	sint64 get_staff_cost(const class karte_t *welt, sint32 monthyear) const;
 	sint16 get_sound() const { return sound; }
 	bool is_bidirectional() const { return bidirectional; }
 	// Time-based comfort in tenths of minutes. An explicit pakset value wins;
@@ -1108,6 +1113,10 @@ public:
 
 	// Overrides from the object base for inflation
 	sint64 get_value() const;
+	// The same value without the cover charge that simplified maintenance
+	// adds for the time a vehicle spends being maintained. The Maintenance tab
+	// uses the difference between this figure and get_value().
+	sint64 get_value_without_simplified_maintenance() const;
 	sint64 get_base_price() const;
 
 	// Returns the type if available, otherwise returns NULL

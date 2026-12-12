@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree GUI state including the single-window Replace window with the depot-parity specification viewport on both tabs, hover-driven preview specifications and mandatory visual verification of UI design (2026-12-09 working tree)
+verified: ex-15 @ b439dd6f9e plus working-tree GUI state including the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, and mandatory visual verification of UI design (2026-12-12 working tree)
 ---
 # GUI
 
@@ -58,6 +58,11 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   parent overwrites the child's `pos`/`size` on resize, so adding the same widget (e.g. a
   shared note label) to two containers corrupts geometry in one view — use a separate
   instance per container [CODE ex-15 @ d6bf8f3e7: gui/prices_frame.cc `note_table`/`note_chart`].
+- `gui_scrolled_list_t::reset_container_size()` gives its row container `D_H_SPACE` horizontal and
+  `D_V_SPACE` vertical margins. The horizontal inset keeps a checkered or selected row background
+  off the list skin's left and right borders at every scroll position. The vertical inset reserves
+  the same clearance at the start and end of the content, so the first and last row backgrounds do
+  not cover the top or bottom border when the list is scrolled fully to that end.
 
 ## Frames, windows and widgets
 
@@ -69,11 +74,24 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   `magic_fleet_management + player_nr`, and saves its size, active tab, waytype tab, status filter
   and name filter. The Fleet and Lines tabs use a two-pane master-detail layout: a `gui_scrolled_list_t`
   of rows on the left and a scrolling detail container on the right. The Fleet rows are `fleet_row_t`
-  objects under a fixed `fleet_header`; the header and rows share one set of fixed column widths.
-  Fleet actions are three buttons and a "More actions" selector. The action window is
-  `fleet_action_frame_t`, the Consist plan table is `fleet_plan_frame_t`, and the policy editor for
-  the two policies with further settings is `fleet_policy_frame_t`. The other two policies are
-  toggled by a checkbox in their row of the Policies tab. `fleet_plan_frame_t` is resizable in both
+  objects under a fixed `fleet_header`; the header and rows share one set of column widths, and the
+  Type column width is the widest visible type image, raised to the width that the Type sort header
+  needs. The Type cell shows only the vehicle image; the translated type name is the tooltip of the
+  whole row.
+  The Fleet tab's right pane holds the selected type's details, its four policies and the eleven
+  fleet action buttons. The type detail reuses `gui_vehicle_spec_t` with
+  `set_compact_width(true)`: the technical, price and operational columns sit side by side, with the
+  MUST USE and MAY USE constraints below the operational rows in the right column. Compact mode
+  keeps every glyph column that the depot window shows (electric traction uses the small electricity
+  bolt) and omits the per-grade staff rows, the extra minimum-width margin and the longest label
+  wording; the depot window keeps the full three-column form. The detail adds the specification at
+  its full height so the detail pane scrolls as one page. The column headers of the Fleet,
+  Maintenance, Disposals and Fleet Item tables are sortable. The action window is
+  `fleet_action_frame_t`, the Consist plan table is
+  `fleet_plan_frame_t`, and the policy editor for the two policies with further settings is
+  `fleet_policy_frame_t`. The other two policies are toggled by a checkbox in their row of the
+  Fleet tab's lower policy pane; `fleet_policy_lines_frame_t` edits a policy's line scope and
+  `fleet_policy_log_frame_t` shows the saved log. `fleet_plan_frame_t` is resizable in both
   directions and stacks its parts in one column; its two scrolling lists are held in
   `fleet_plan_lists_t`, which accepts any height so that the lists take the spare height and the
   controls below them keep their natural height. `fleet_action_frame_t` hosts
@@ -82,13 +100,19 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   composition summary (`cont_convoi_spec`) and capacity pane (`scrolly_convoi_capacity`).
   The specification viewport `scroll_vspec` (`gui_vehicle_spec_scrollpane_t`) keeps the
   depot's reserve height (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`)
-  and does not scroll horizontally; the host window's minimum width derives from the
-  specification's three columns. A host with more fixed controls than the depot window
-  calls `gui_convoy_assembler_t::fit_spec_viewport()` to fit the viewport to the screen
-  height those controls leave: it keeps the full reserve wherever the screen allows it and
-  shrinks only on a screen too short for both the reserve and the host's controls, down to
-  a floor of four label lines, scrolling vertically inside itself only when the
-  specification is taller than the viewport.
+  in the depot and action windows, and does not scroll horizontally; the host window's
+  minimum width derives from the specification's three columns. The Replace window has more
+  fixed controls than the depot window, so
+  `gui_convoy_assembler_t::fit_spec_viewport()` sizes the viewport to the current
+  specification content plus `D_MARGIN_BOTTOM`, capped by the height that the fixed
+  controls leave for a one-row vehicle list, with a floor of four label lines. The vehicle
+  list takes the remaining height, up to its content height. When its content is taller
+  than that space, the list keeps a one-row minimum and scrolls vertically inside it. The
+  vehicle tab panel (`convoy_assembler_tab_panel_t`) reports the active tab's content
+  height, and the assembler notifies the host after a list rebuild or a tab change, so
+  filtering the list or switching tabs refits the window. The
+  window opens at the resulting total height, clamped to the usable screen, so the
+  specification and the vehicle list use their content heights instead of a fixed reserve.
   The Replace window (`fleet_replace_frame_t`) is one window:
   it previews the current consist and the replacement consist side by side, each with its
   own counts and tile occupancy bar (while no replacement is chosen, the current strip
@@ -103,8 +127,9 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   shows its specification exactly as hovering the depot's formation strip does.
   The window layout is described in
   [fleet management: interface](ex-15/fleet-management/interface.md#replace-window).
-  The type detail built by `fleet_management_frame_t::fill_type_spec`
-  lists the fuel rate, the fuel cost per kilometre including fuel duty, an
+  The specification that `fleet_management_frame_t::fill_type_detail` adds to the Fleet type
+  detail, and the depot's specification (`gui_vehicle_spec_t`), list the fuel rate, the fuel cost
+  per kilometre including fuel duty, an
   `of which fuel duty` row, auxiliary fuel cost per hour (the tooltip explains
   the cost basis) and regenerative braking for a single-mode vehicle. For a
   multi-mode vehicle, the traction-mode table has one row per mode with the

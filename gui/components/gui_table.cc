@@ -119,7 +119,9 @@ void table_sort_button_t::draw(scr_coord offset)
 	scr_rect area_text = area - gui_theme_t::gui_button_text_offset_right;
 	area_text.set_pos(gui_theme_t::gui_button_text_offset + area.get_pos()-scr_coord(2,0));
 	if(  text  ) {
-		display_proportional_ellipsis_rgb( area_text, translated_text, ALIGN_CENTER_H | ALIGN_CENTER_V | DT_CLIP, text_color, true );
+		const int align_flag = text_align == gui_label_t::left ? ALIGN_LEFT
+			: (text_align == gui_label_t::right ? ALIGN_RIGHT : ALIGN_CENTER_H);
+		display_proportional_ellipsis_rgb( area_text, translated_text, align_flag | ALIGN_CENTER_V | DT_CLIP, text_color, true );
 	}
 	if (pressed) {
 		// draw an arrow

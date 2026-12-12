@@ -1967,24 +1967,20 @@ int simu_main(int argc, char** argv)
 			if(  !ui_shot_move_done  &&  getenv("SIMUTRANS_UI_SHOT_MOVE") != NULL  ) {
 				// Place the mouse at a window-relative position from
 				// SIMUTRANS_UI_SHOT_MOVE ("x,y") without clicking, so hover-driven
-				// UI can be captured. move_pointer() moves the real cursor, so
-				// every later mouse poll (and get_mouse_pos()) reports it; a
-				// queued MOVE event alone would be overwritten by the next poll.
+				// UI can be captured. Write the position straight into sys_event,
+				// which get_mouse_pos() reads: moving the real cursor would interrupt
+				// the player's own mouse use, and a queued MOVE event alone would
+				// be overwritten by the next OS poll. No OS poll runs between here
+				// and the capture render below, so the value survives to the snapshot.
 				gui_frame_t* const topw = top;
 				if(  topw != NULL  ) {
 					int x = 0, y = 0;
 					if(  sscanf(getenv("SIMUTRANS_UI_SHOT_MOVE"), "%i,%i", &x, &y) == 2  ) {
 						const scr_coord wpos = win_get_pos(topw);
 						const scr_coord p(scr_coord_val(wpos.x + x), scr_coord_val(wpos.y + y));
-						move_pointer(p.x, p.y);
-						// SetCursorPos is asynchronous: the WM_MOUSEMOVE that updates
-						// sys_event arrives a few milliseconds later. Pump until the
-						// position registers, so the rendered frame sees the hover.
-						for(  int i = 0;  i < 100  &&  (get_mouse_pos().x != p.x  ||  get_mouse_pos().y != p.y);  i++  ) {
-							dr_sleep(10);
-							eventmanager->check_events();
-						}
-						printf("UI-AUTO: mouse moved to %i,%i on top window %p (%s); get_mouse_pos now %i,%i\n", x, y, (void*)topw, topw->get_name(), get_mouse_pos().x, get_mouse_pos().y);
+						sys_event.mx = p.x;
+						sys_event.my = p.y;
+						printf("UI-AUTO: mouse set to %i,%i on top window %p (%s); get_mouse_pos now %i,%i\n", x, y, (void*)topw, topw->get_name(), get_mouse_pos().x, get_mouse_pos().y);
 						fflush(stdout);
 					}
 				}

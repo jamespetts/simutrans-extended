@@ -83,6 +83,11 @@ public:
 	 */
 	void set_focus( gui_component_t *comp_focus );
 
+	// A list that has just rebuilt its children is safe to hit-test again.
+	// Without this, the first event after a rebuild is discarded by
+	// gui_container_t::infowin_event()'s list_dirty guard.
+	void clear_list_dirty() { list_dirty = false; }
+
 	/**
 	 * returns element that has the focus
 	 * that is: go down the hierarchy as much as possible

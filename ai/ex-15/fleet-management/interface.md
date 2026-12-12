@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Fleet Management interface including the single-window Replace window with the depot-parity specification viewport on both tabs, the full-width current preview while no replacement is chosen, and hover-driven specifications from the preview strips (2026-12-09 working tree)
+verified: ex-15 @ b439dd6f9e plus working-tree Fleet Management interface with four tabs, sortable lists, the split Fleet right pane and per-type policies, the icon-only Fleet Type column with a row-wide name tooltip and aligned count columns, the fixed-and-staff monthly and running-and-fuel per-kilometre cost columns, the sortable Fleet Item table, the compact specification that fits a 1400-pixel window, the policy Automatic control with the Current setting column, and the dialogue-button ellipsis convention (2026-12-12 working tree); Consist plan window with chooser windows, fixed list headers and the depot specification pane (2026-12-12 working tree)
 ---
 # Fleet management: interface
 
@@ -8,15 +8,14 @@ Parent: [fleet management](../fleet-management.md). This document describes the 
 columns and action dialogues for the fleet management design. `[CODE]` is verified against the
 checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 
-The Fleet Management frame and its five pages are implemented. The Fleet page has the type list,
-name, waytype and status filters, the selected type's detail and Fleet Item rows. The four other
-pages use the same row component for their lists and show a message when their list is empty. Fleet
-actions are chosen from an action selector and opened with its Go button; the action window is
+The Fleet Management frame and its four pages are implemented. The Fleet page has the type list,
+the name, waytype and status filters, and a right pane split into the selected type's details above
+and its policies below. The other three pages use the same row component for their lists and show a
+message when their list is empty. Fleet actions are buttons at the bottom of the Fleet page's right
+pane; every button has a tooltip and opens an action window. The action window is
 `fleet_action_frame_t`, which carries the target type or composition, line and depot selectors,
 timing and transport options, an affected-count and cost preview and warnings, then sends
-`TOOL_FLEET_ACTION`. The Maintenance page has Prioritise and Deprioritise buttons; the Policies page
-toggles two policies with a checkbox control in their row and opens `fleet_policy_frame_t` for the
-two policies with further settings.
+`TOOL_FLEET_ACTION`. The Maintenance page has Prioritise and Deprioritise buttons.
 
 ## Window set
 
@@ -38,8 +37,10 @@ restored with the other windows through `get_rdwr_id()` and `rdwr()`; the mechan
 the filter settings. It does not save the selected Fleet Type, because that type may be disposed of
 while the window is closed.
 
-The window has five tabs: Fleet, Maintenance, Lines, Disposals and Policies. The Policies tab is
-described in [fleet management: policies](policies.md#policies-tab).
+The window has four tabs: Fleet, Maintenance, Lines and Disposals. The per-type policies that the
+removed Policies tab held are in the lower half of the Fleet tab's right pane, and the policy log is
+a separate `fleet_policy_log_frame_t` window. Both are described in
+[fleet management: policies](policies.md#type-policy-pane).
 
 ## Entry points
 
@@ -59,15 +60,23 @@ Consist information window's **Replace** button already reads **Replacing** when
 ## Shared layout
 
 The window uses the existing table and tab layout: a `gui_tab_panel_t` with one page per tab, the
-theme margins `D_MARGIN_LEFT`, `D_MARGIN_RIGHT` and `D_V_SPACE`, and the existing compact header
-component `gui_table_header_t`. Counts use `gui_label_buf_t` with the theme colours. A status
+theme margins `D_MARGIN_LEFT`, `D_MARGIN_RIGHT` and `D_V_SPACE`, the existing compact header
+component `gui_table_header_t` for a fixed header, and `table_sort_button_t` for a sortable one.
+Counts use `gui_label_buf_t` with the theme colours. A status
 count of zero uses `SYSCOL_TEXT_INACTIVE`. A count that needs attention uses the same colour that
 the Depot stock state box uses for that state [CODE `gui/depot_frame.cc`].
 
 The window is resizable in both directions. The Fleet and Lines tabs split into a left list and a
-right detail pane. The left pane keeps the width that its columns need; the detail pane takes the
-spare width. The list and the detail each scroll vertically. The Maintenance, Disposals and Policies
-tabs use the full width.
+right detail pane. The left pane keeps the width that its columns need; the right pane takes the
+spare width. The list and the detail each scroll vertically. On the Fleet tab the right pane has
+three stacked regions: the selected type's existing details in the upper half, its policies in the
+lower half, and the eleven fleet action buttons in a fixed grid at the bottom. The Maintenance and
+Disposals tabs use the full width.
+
+Every column header in the Fleet, Maintenance and Disposals tables is a
+`table_sort_button_t`. A first click sorts by that column and a second click reverses the order. The
+pressed header draws the sort arrow. The header text is left-aligned, and the data cells use the same
+fixed width and the same left text origin, so a header and its data cannot drift apart.
 
 ## Fleet tab
 
@@ -75,50 +84,73 @@ The Fleet page has two panes. The left pane lists the active player's Fleet Type
 
 | Column | Value |
 |---|---|
-| Type | The vehicle's base side-view image and the translated `vehicle_desc_t` name. |
+| Type | The vehicle's base side-view image. The translated `vehicle_desc_t` name is not drawn; it is the tooltip of the whole row. A pakset with no image for the type shows the name instead, so the row is never blank. |
 | Owned | The number of Fleet Items of the type. |
 | In service | Fleet Items with Fleet Status **In service**. |
-| Attention | The number of Fleet Items for which `vehicle_t::is_maintenance_needed()` or `vehicle_t::is_overhaul_due()` is true, in the critical colour when above zero. |
-| Cost/month | The sum of `world()->calc_adjusted_monthly_figure(vehicle_t::get_fixed_cost(world()))` over the Fleet Items. |
+| Due | The number of Fleet Items for which `vehicle_t::is_maintenance_needed()` or `vehicle_t::is_overhaul_due()` is true, in the critical colour when above zero. |
+| Cost/month | The sum of the monthly `vehicle_t::get_fixed_cost(world())` and the monthly staff cost from `vehicle_desc_t::get_staff_cost()` over the Fleet Items. |
+| Cost/km | The sum over the Fleet Items of `vehicle_t::get_running_cost(world())` and the fuel cost per kilometre from the type's fuel price, fuel duty and reference fuel consumption at the design speed of its first traction mode. |
 
-The header row and the data rows use the same fixed widths: Type 220 pixels, Owned 60, In service 70, Attention 90 and Cost/month 90. The Attention header carries the explanation "Vehicles due for maintenance or an overhaul" as a tooltip. A player with no vehicles sees an empty list.
+The Type column is as wide as the widest side-view image among the types that are listed, plus `D_H_SPACE`, unless the **Type** sort header itself needs more width. The count columns are fixed: Owned 60 pixels, In service 55, Due 50, Cost/month 70 and Cost/km 70. The headers use the abbreviated forms **Type**, **Owned**, **In svc**, **Due**, **Cost/mo** and **Cost/km** so that a sortable header never truncates; every header carries a tooltip that names the quantity it shows. Every column header is left-aligned and sortable. A player with no vehicles sees an empty list.
+
+The header and the rows share one origin and one width per column. The list page has no horizontal margin, because the marginless list starts at the page's left edge while a margin would move the header to the right. Each row has no spacing between its columns, and its first cell is exactly the Type column width: the type image takes its natural width and the label takes the rest. An image at least as wide as the column is omitted and the name takes the full column, so no image can widen the first cell and shift the count columns. The scrolled-list row container is inset by `D_H_SPACE` horizontally and `D_V_SPACE` vertically, so a checkered or selected row background does not cover the list skin's side borders and the top and bottom borders remain visible at the start and end of the content. The once-per-second rebuild replaces every row object; the `win_set_tooltip` call for the type name uses the row's `vehicle_desc_t` as its owner rather than the row object, so the tooltip delay does not restart on each rebuild.
 
 ### Type detail
 
-Selecting a type fills the right pane. The pane scrolls vertically and contains, in order:
+Selecting a type fills the upper half of the right pane. That half scrolls vertically and contains, in order:
 
-- The type name.
+- The type's base side-view image and translated name.
+- The depot specification component `gui_vehicle_spec_t`, showing the same figures,
+  glyphs, staff breakdown, price, fuel, capacity and condition rows as the depot window. The
+  Fleet tab sets `gui_vehicle_spec_t::set_compact_width(true)`. Compact mode keeps the three-column
+  layout: technical data, prices and operational data sit side by side, with the MUST USE and MAY USE
+  constraints below the operational rows in the right column. It keeps every glyph column that the
+  depot window shows (price, maintenance, fuel, staff, overhaul, availability, replenishment and
+  range); electric traction uses the same small electricity bolt as the depot header. Compact mode
+  also omits the component's extra `D_BUTTON_WIDTH` minimum-width margin and the per-grade staff
+  rows (the total staff cost remains), and it abbreviates the longest row labels. The depot window
+  keeps the full labels, per-grade staff rows and its own margins. The specification is added to the detail table at its full height. The detail pane scrolls
+  as one page, so the specification never has an inner scrollbar.
+- A **Vehicles** table with one row per Fleet Item: Where (the Consist name, or the depot identity when loose), Fleet status, Age, Odometer, Since overhaul and Job. The Job column is empty when the Fleet Item has no depot job. Its six column headers are sort buttons; a first click sorts by that column and a second click reverses the order. Each header's tooltip names the quantity that the column shows.
 - A plain-language count of where its vehicles are, for example "7 owned: 6 in service, 1 stored".
-- A **Fleet status** table with one row for each Fleet Status and its count. A count of zero is shown in the inactive colour.
+- **Owned value** (`Owned` multiplied by `vehicle_desc_t::get_value()`), **Monthly fixed cost**, **Monthly staff cost**, **Average age** and **Upgrade**. The staff cost is the fleet total of the per-vehicle figure that `vehicle_desc_t::get_staff_cost()` returns and that the specification shows for one vehicle. The Upgrade value names the target type and the number of owned vehicles when `vehicle_desc_t::get_upgrades_count()` is above zero [CODE `vehicle_t::get_auto_upgrade()`].
+- A **Fleet status** breakdown in four columns, so the eight statuses occupy two rows rather than eight.
 - **Lines** and **Depots** labels that name the lines and depots that use the type, or "none".
-- **Owned value** (`Owned` multiplied by `vehicle_desc_t::get_value()`), **Monthly fixed cost**, **Average age** and **Upgrade**. The Upgrade value names the target type and the number of owned vehicles when `vehicle_desc_t::get_upgrades_count()` is above zero [CODE `vehicle_t::get_auto_upgrade()`].
-- A **Vehicles** table with one row per Fleet Item: Where (the Consist name, or the depot identity when loose), Fleet status, Age, Odometer, Since overhaul and Job. The Job column is empty when the Fleet Item has no depot job.
-- A **Show specification** toggle and the compact specification table from
-  `fleet_management_frame_t::fill_type_spec`: price, maintenance per km, fixed maintenance per month, fuel, staff, overhaul, availability, range, speed, weight, power and one row per traction mode.
 
-The detail pane does not use `gui_vehicle_spec_t`, because that component's empty state carries the depot window's specification/livery switch and its coupling and availability legend.
+The vehicle table uses the width of the detail pane: Where 500 pixels, Fleet status 120, Age 50, Odometer 90, Since overhaul 100 and Job 140.
+
+### Type policies
+
+The lower part of the right pane lists the four policies for the selected type. It keeps its
+content height and gives the remaining height to the type detail, so it does not leave an empty
+half-pane. It is described in [fleet management: policies](policies.md#type-policy-pane).
 
 ### Actions
 
-Three buttons sit under the type list: **Replace...**, **Send to depot** and **Scrap...**. A **More actions:** selector and its **Go** button list the remaining eight actions: **Cascade...**, **Withdraw all**, **List all for sale**, **Retire all**, **Release to pool**, **Mothball stored**, **Overhaul due** and **Upgrade where possible**. The buttons and the selector are disabled until a type is selected.
+Eleven action buttons sit in a fixed grid at the very bottom of the right pane: **Replace type...**,
+**Cascade...**, **Withdraw all...**, **Scrap all...**, **List all for sale...**, **Retire all...**,
+**Release to pool...**, **Mothball stored...**, **Overhaul due...**, **Send to depot...** and
+**Upgrade where possible...**. A button whose label ends with three dots opens a further window
+that asks for the details of the action; a button without three dots acts immediately. Each button
+has a tooltip that states what it does. The buttons are disabled until a type is selected.
 
-- **Replace...** opens a Fleet Substitution with the selected type as the source. This is the same dialogue that the Consist information **Replace** and Line Management **Replace vehicles** buttons open, with a different preset scope and initial tab.
+- **Replace type...** opens a Fleet Substitution with the selected type as the source. This is the same dialogue that the Consist information **Replace** and Line Management **Replace vehicles** buttons open, with a different preset scope and initial tab.
 - **Cascade...** opens the Consist plan table with the chain editor at the top. The selected type presets the first step; the player adds the remaining steps and the receiving depots before filling in the per-Consist actions.
-- **Send to depot** sends every Consist that contains the type to a depot without holding it.
-- **Scrap...** sends every Consist that contains the type to a depot and scraps the type on arrival; loose vehicles of the type are scrapped immediately.
-- **Withdraw all** sends every Consist that contains the type to a depot and holds it there, without disposing of the vehicles.
-- **List all for sale** lists loose vehicles of the type on the second-hand market. It is available only in a multiplayer game and only when at least one loose vehicle of the type exists; a Consist must be sent to a depot first.
-- **Retire all** sends every Consist that contains the type to a depot when it is empty and stops it loading, without choosing a disposal outcome.
-- **Release to pool** sends every Consist that contains the type to a named depot, decomposes it there and sets the recipient of its vehicles to a named line.
-- **Mothball stored** mothballs every loose Fleet Item of the type in the scope.
-- **Overhaul due** sends every Consist that contains a Fleet Item of the type that is due for an overhaul to a depot, and prioritises the resulting depot jobs.
-- **Upgrade where possible** orders an in-place upgrade for every Fleet Item that has one; the upgrade is applied at the Fleet Item's next depot visit.
+- **Send to depot...** sends every Consist that contains the type to a depot without holding it.
+- **Scrap all...** sends every Consist that contains the type to a depot and scraps the type on arrival; loose vehicles of the type are scrapped immediately.
+- **Withdraw all...** sends every Consist that contains the type to a depot and holds it there, without disposing of the vehicles.
+- **List all for sale...** lists loose vehicles of the type on the second-hand market. It is available only in a multiplayer game and only when at least one loose vehicle of the type exists; a Consist must be sent to a depot first.
+- **Retire all...** sends every Consist that contains the type to a depot when it is empty and stops it loading, without choosing a disposal outcome.
+- **Release to pool...** sends every Consist that contains the type to a named depot, decomposes it there and sets the recipient of its vehicles to a named line.
+- **Mothball stored...** mothballs every loose Fleet Item of the type in the scope.
+- **Overhaul due...** sends every Consist that contains a Fleet Item of the type that is due for an overhaul to a depot, and prioritises the resulting depot jobs.
+- **Upgrade where possible...** orders an in-place upgrade for every Fleet Item that has one; the upgrade is applied at the Fleet Item's next depot visit.
 
 An action that is impossible for the selection is planned to be disabled, with a tooltip that names the reason, for example "The selected type is not stored loose in any depot" [PROPOSED].
 
 ## Replace window
 
-**Replace...** opens the graphical Replace window, `fleet_replace_frame_t`. It is one window
+**Replace type...** opens the graphical Replace window, `fleet_replace_frame_t`. It is one window
 that holds the whole decision: the comparison preview, the mode tabs, the vehicle purchase
 list on the Replace composition tab, the scope, the timing, the options, the cost, the
 warnings and the action buttons. The scope, timing, options, cost, warnings and buttons stay
@@ -145,8 +177,11 @@ below the images
 covers the vehicle bars and a strip keeps the same height whether or not it scrolls. On
 the Replace composition tab a click on a vehicle in the Replacement consist strip
 removes that vehicle from the composition, the same interaction as a click on the depot
-window's formation strip; on the Replace type tab the strip shows the computed mapping and
-ignores clicks.
+window's formation strip. On the Replace type tab a click on a vehicle in the Current
+consist strip selects it as the vehicle to replace: the clicked vehicle and every
+vehicle that forms its [compulsory coupled set](replace-window-migration.md#coupled-sets)
+are drawn with the selection background, and the whole set is replaced as one group [CODE
+`fleet_replace_frame_t::select_source_vehicle()`; `get_compulsory_coupling_positions()`].
 
 Pointing at a vehicle in either preview strip highlights that vehicle in its strip and shows
 its specification in the specification pane of the active page: the pane below the type
@@ -159,7 +194,11 @@ the purchase list exactly as the depot window's pane does.
 `fleet_replace_frame_t::update_hover_spec()` resolves the hovered image each frame from the
 mouse position and the strip's scroll offset, and passes the vehicle to the assembler through
 `gui_convoy_assembler_t::set_host_strip_hover()`, which feeds the same specification path the
-depot's formation strip feeds.
+depot's formation strip feeds. Each strip's hit test is restricted to its scroll pane's
+viewport: `gui_image_list_t::index_at()` measures hits against the list's full content width,
+which extends past the viewport when the consist overflows it. The restriction assigns a
+hover over the Replacement consist column to that column even while the current consist
+overflows its own viewport.
 
 Below the preview, `fleet_replace_tab_panel_t` holds the two mode pages. It derives from
 `gui_tab_panel_t` and computes its minimum size from the active page only, because the two
@@ -167,17 +206,26 @@ pages have very different heights and a minimum covering both would leave the sh
 mostly empty:
 
 - **Replace type** maps one source type to one target type in each selected Consist. The
-  other vehicles in the Consist keep their own types. The target list starts with **Choose
-  a type**; a separate **Remove this type** checkbox removes the source type and leaves the
-  other vehicles, and disables the target list while pressed. The source type's first
-  in-place upgrade is preselected when one is available; an entry point that names a target
-  preselects that target instead. The page ends with a line stating that the other vehicles
-  stay as they are, followed by the same specification pane classes the composition page
-  uses (`gui_vehicle_spec_t` inside `gui_vehicle_spec_scrollpane_t`), fitted to the screen by
-  `fleet_replace_frame_t::fit_type_spec_to_screen()` under the same reserve, shrink and floor
-  rules as `fit_arranger_to_screen()`.
+  other vehicles in the Consist keep their own types. The source type is chosen by
+  clicking a vehicle in the Current consist strip, which highlights the whole compulsory
+  coupled set that contains it. Until a vehicle is selected, a line above the controls
+  states that a vehicle must be selected and the Replace button stays disabled. The page
+  hosts the same depot interface as the composition page, `gui_convoy_assembler_t`, in
+  single-type mode: the same vehicle list, filters, category tabs and specification pane.
+  A click on a vehicle chooses it as the replacement type, and a label above the interface
+  names the chosen type. A **Remove this type** checkbox removes the source set and leaves
+  the other vehicles. The target defaults to the first in-place upgrade of the front member
+  of the selected set; an entry point that names a target preselects that target instead.
+  A line above the list states that the other vehicles stay as they are. The
+  specification pane is the assembler's own `gui_vehicle_spec_scrollpane_t`, sized to its
+  content by `fleet_replace_frame_t::fit_assembler_to_screen()` under the same content,
+  cap and scroll rules as the composition page [CODE
+  `fleet_replace_frame_t::update_type_selection()`;
+  `gui_convoy_assembler_t::set_single_type_mode()`].
 - **Replace composition** replaces the whole Consist with a composition edited on the page
-  itself. The page hosts the consist assembler `gui_convoy_assembler_t` directly, as
+  itself. The page begins with the **Clear** button, which empties the replacement
+  composition, and the **Reinstate current consist** button, which copies the current
+  Consist into it. The page hosts the consist assembler `gui_convoy_assembler_t` directly, as
   `depot_frame_t` does: the vehicle action selector (Append, Insert and Upgrade; the Sell
   action is offered only in the depot window), the name and commodity filters, the category
   tabs and the vehicle purchase list. A click on a vehicle in the list adds it to the
@@ -187,72 +235,116 @@ mostly empty:
   column already shows the composition: the host interface method
   `gui_convoy_assembler_host_t::show_composition_preview()` returns false for this frame,
   and the assembler sets its formation section invisible. The specification viewport is the
-  depot's `gui_vehicle_spec_scrollpane_t`: its reserve height
-  (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`) shows the whole
-  specification, including the capacity and loading-time rows, without scrolling, and
-  horizontal scrolling is disabled, so the window's minimum width derives from the
-  specification's three columns. Because the Replace window has more fixed controls than
-  the depot window, `fleet_replace_frame_t::fit_arranger_to_screen()` gives
-  `gui_convoy_assembler_t::fit_spec_viewport()` the screen height left over by those
-  controls: the viewport keeps the full reserve wherever the screen allows it and shrinks
-  only on a screen too short for both the reserve and the decision controls, down to a
-  floor of four label lines (name, state and first figures row). It scrolls vertically
-  inside itself only when the specification is taller than the viewport; the decision
-  controls stay visible. On a screen too short even
-  for that floor, the window content overflows past the window's bottom edge, as the depot
-  window's content does. Every change to the
+  depot's `gui_vehicle_spec_scrollpane_t`, with horizontal scrolling disabled, so the
+  window's minimum width derives from the specification's three columns. Because the
+  Replace window has more fixed controls than the depot window,
+  `fleet_replace_frame_t::fit_assembler_to_screen()` calls
+  `gui_convoy_assembler_t::fit_spec_viewport()` with the height that those controls leave.
+  The viewport is sized to the current specification content plus `D_MARGIN_BOTTOM`, capped
+  by the height that leaves a one-row vehicle list, with a floor of four label lines (name,
+  state and first figures row); a specification taller than the viewport scrolls vertically
+  inside it. The vehicle list takes the remaining height up to its content height and
+  scrolls vertically when its content is taller. The window opens at the resulting total
+  height, clamped to the usable screen. On a screen too short even for the four-line floor
+  and one vehicle row, the window content overflows past the window's bottom edge, as the
+  depot window's content does. Every change to the
   composition reaches the window through the assembler
   host callback `update_data()`, which calls
   `fleet_replace_frame_t::set_replacement_composition()` with the assembler's vehicle list
   and composition preview images and then refreshes the cost; the preview, counts, tile bar
   and cost follow immediately. The window's Replace button is the single commit point.
 
-The **Apply to** selector chooses **This consist** (when the window was opened from a
-Consist), **All lines**, or a named line. On the Replace type tab the action covers every
-selected Consist that contains the source type. On the Replace composition tab it covers
-every selected Consist. The selector's tooltip states which rule the active tab uses.
+The **Apply to** controls are five mutually exclusive buttons: **This consist** (when the
+window was opened from a Consist), **Current line**, **All lines**, **Specific line** and
+**Specific consist**. **Current line** covers every Consist on the line of the Consist the
+window opened with. The Specific line and Specific consist buttons each have a permanently
+visible **Choose...** button that opens `fleet_line_choice_frame_t` or
+`fleet_consist_choice_frame_t`. A
+**Choose...** button is enabled only while its scope button is selected, so the scope row
+does not move when the selection changes. Each chooser lists the lines with their Consist and
+vehicle counts, or the other Consists with their line, vehicle count and home depot. While a
+replacement is selected and **Show all** is off, the chooser lists only the lines or Consists
+that the current replacement could affect, as `fleet_replace_frame_t::replacement_affects()`
+and `fleet_replace_frame_t::replacement_affects_line()` define it; with **Show all** ticked,
+or with no replacement selected, it lists every candidate. Each listed row can be selected
+while the Replace window is open, and selecting a row enables **Choose** [CODE
+`fleet_row_t::is_focusable()`; `fleet_row_t::get_focus()`]. Each header is a
+sort button; clicking it sorts by that column, and clicking it again reverses the order. The
+column widths are computed from the longest entry in the list, with a cap, and a clipped
+value carries its full text in a tooltip. The parent window always names the current scope
+below its **Apply to** row: the entry Consist, its line, **All lines**, or the chosen line
+or Consist [CODE `fleet_replace_frame_t::update_scope_controls()`]. Choosing a line or
+Consist changes the scope and the Consist whose composition the window shows; the chosen
+source and target types, the replacement composition, the disposal options and the timing
+stay as they are [CODE `fleet_replace_frame_t::set_scope_line()`;
+`fleet_replace_frame_t::set_scope_consist()`]. A scope that names a line or Consist with no
+choice made leaves the Replace button disabled and the warning line names the missing
+choice; a scope with no Consist that the replacement would change leaves the Replace button
+disabled and the warning line states that the replacement would change no Consist in that
+scope. On the Replace type tab the action covers every selected Consist that contains the
+source type. On the Replace composition tab it covers every selected Consist [CODE
+`fleet_replace_frame_t::replacement_affects()`;
+`fleet_replace_frame_t::replacement_affects_line()`].
 
 The window opens at max(940, its content minimum width) pixels, clamped to the display
 width less 20 pixels. On both pages the minimum width comes from the three columns of the
 page's specification pane, the same rule as the depot window; on a display narrower
 than those columns, they extend past the window edge exactly as they do in the depot
-window. The height follows `fleet_replace_frame_t::fitted_tab_height()`: the Replace type
-page opens at its content height, its controls plus the specification viewport at its fitted
-height, and the Replace composition page opens at the usable screen height (the display
-height minus the game menu bar and status bar, the same usable
-height that `gui_frame_t::get_limited_min_windowsize()` and `create_win()` enforce), so the
-vehicle list fills the height the controls and the viewport leave. While the player
+window. The height follows `fleet_replace_frame_t::fitted_tab_height()`: both pages open at
+their content minimum height, clamped to the usable screen height (the display height minus
+the game menu bar and status bar, the same usable height that
+`gui_frame_t::get_limited_min_windowsize()` and `create_win()` enforce). The content minimum
+is the controls plus the specification viewport at its content height plus the vehicle list
+at its content height. When that total would exceed the usable screen, the vehicle list is
+capped to the height that remains and scrolls vertically. The window therefore opens at the
+height its content needs, and the vehicle list grows when the player resizes the frame, up
+to its content height. While the player
 has not resized the window, `fleet_replace_frame_t::refit_height()` refits the height on
 every tab change and content change, for example when the warning line count changes. A
 window the player has resized keeps the chosen height, raised to the active page's minimum
 when the player switches to a taller page. The frame is resizable in both directions.
 
 The **When** buttons are mutually exclusive: **Immediately**, **Manually**, **On
-maintenance**, **On overhaul** and **On replenishment**. The replenishment timing is defined
+maintenance**, **On overhaul** and **On replenishment**. The window opens with **Immediately**
+selected. The replenishment timing is defined
 in [range stops and replenishment](../range-stops-replenishment.md); the player help page
 `simutrans/text/en/replace.txt` describes all five. The maintenance and overhaul buttons are
 disabled while `settings_t::get_simplified_maintenance()` is true.
 
-The option checkboxes are **Retain in depot**, **Buy new instead of using stock** and **Use
-home depot**. The cost line states the number of vehicles and Consists affected, the
-purchase, upgrade and sale amounts, the change in monthly fixed cost and the net cost. The
-Replace button is disabled while the target is unset, the composition is empty, a removal
-would leave a Consist with no vehicles, a target type equals the source type, no Consist
-matches the scope, or the company cannot afford the net cost. The replacement sends one tool
-command: action 0 for Replace type and action 12 for Replace composition.
+The **Disposal options** are three mutually exclusive buttons: **Retain**, **Put up for
+sale** and **Scrap**. Retain is the default because it is the least destructive and most
+reversible outcome. It keeps a removed vehicle in the depot for later use. Put up for
+sale lists it on the second-hand market at `vehicle_t::calc_sale_value()`; it remains owned
+and keeps its fixed cost until another company buys it. Scrap books
+`vehicle_t::calc_scrap_value()` and removes it. The other option checkboxes are **Buy new
+instead of using stock**, **Allow second-hand purchases** and **Use home depot**. The name
+and position of the current preview Consist's home depot are shown next to Use home depot.
+Allow second-hand purchases is disabled and its tooltip states the reason while no other
+company offers a suitable vehicle, while no replacement is chosen, or while Buy new instead
+of using stock is selected [CODE `fleet_replace_frame_t::update_second_hand_availability()`;
+`can_buy_second_hand()`]. The cost line states the number of vehicles and Consists affected,
+the purchase, upgrade and sale amounts, the change in monthly fixed cost and the net cost.
+The Replace button is disabled while the source or target is unset on the type tab, the
+composition is empty, a removal would leave a Consist with no vehicles, no Consist matches
+the scope, a named line or Consist has not been chosen, or the company cannot afford the net
+cost. The replacement sends one tool command: action 0 for Replace type and action 12 for
+Replace composition.
 
 The window covers the full function of the generic dialogue it replaced:
 
 | Function | Replace window |
 |---|---|
-| Type to type, keeping each Consist's other vehicles | Replace type tab, `build_type_recipe()` |
+| Type to type, keeping each Consist's other vehicles | Replace type tab, `build_type_replacement_recipe()` |
+| Select the source type and its compulsory coupled set | Click a vehicle in the Current consist strip |
 | Remove a type, keeping the rest | Replace type tab, **Remove this type** |
 | Whole composition for one Consist | Replace composition tab, **This consist** scope |
-| Whole composition for every Consist of a line | Replace composition tab, named line scope |
+| Whole composition for every Consist of a line | Replace composition tab, **Specific line** scope |
 | Whole composition for every Consist of the company | Replace composition tab, **All lines** |
+| Whole composition for one other Consist | Replace composition tab, **Specific consist** scope |
 | Type mapping on a line or all lines | Replace type tab, **Apply to** |
+| Clear or restore the replacement composition | **Clear** and **Reinstate current consist** |
 | Timing immediate, manual, maintenance, overhaul | **When** buttons; replenishment is added |
-| Retain, buy-new preference, home depot | Option checkboxes |
+| Retain, sale, scrap, buy-new, second-hand and home depot | **Disposal options** and option checkboxes |
 | Purchase, upgrade, sale, monthly fixed and net cost | Cost line |
 | Invalid removal, empty composition, no match, affordability | Warning line and disabled Replace |
 | One Consist preset from the Consist information window | **Apply to: This consist** |
@@ -276,10 +368,18 @@ in-scope Consist with the actions **Replace**, **Cascade**, **Release to pool**,
 and **Keep**, and an ordered list of steps for a cascade. The flow check lists the release depots
 and the next step's use depots and marks a step with a detached flow. The receiving-depot picker for
 a step is restricted to the next step's use depots. The window stacks its parts in one column: the
-flow summary and the detached-flow warning, the step list and Consist row list side by side, the
-step selectors, the step buttons, the buttons that set every row's action, the cost line and the
-confirmation buttons. It is resizable in both directions; the two lists take the spare height so
-that the selectors and buttons keep their natural height. See
+flow summary and the detached-flow warning, the step list and the Consist row list side by side,
+one step block, the specification of the selected vehicle, the buttons that set every row's action,
+the cost line and the confirmation buttons. The step list and the Consist row list each have a fixed
+header and fixed column widths, and every vehicle type in them carries its base side-view image. The
+step block selects the source line, source type, replacement type, receiving depot and recipient
+line through chooser windows in the form of the Replace window's scope choosers, and holds the
+timing, the disposal of the vehicles that a Replace row removes, the **Buy new vehicles** and
+**Allow second-hand purchases** options, and the selected row's action. The specification pane uses
+the depot's own `gui_vehicle_spec_t` and `gui_vehicle_spec_scrollpane_t`. It is resizable in both
+directions; the two lists take the spare height so that the step block and buttons keep their
+natural height. The layout, the choosers and the execution limits of the disposal and purchase
+options are in [fleet management: cascade](cascade.md#editor); the step fields are in
 [fleet management: Consist plan table](consist-action-list.md).
 
 ## Maintenance tab
@@ -299,16 +399,26 @@ per depot and one row per job:
   `Loose`. The job state from `vehicle_t::get_depot_job_state()` is included in the waiting,
   in-progress and completed summary counts.
 
-The rows are ordered by depot position and then by queue position. In simplified maintenance mode
-the job rows are replaced by the notice "Maintenance queue disabled in simplified maintenance
-mode." and the depot summary keeps the loose vehicle count [CODE
-`settings_t::get_simplified_maintenance()`]. A player with no depot jobs sees "No depot jobs."
+The six column headers are sortable. The first click sorts by that column and the second reverses
+the order. A selected row stays selected across the once-per-second rebuild, so the queue-order
+buttons keep a target. The initial sort is by the Type column; the player can re-sort by any other
+column.
+
+In simplified maintenance mode the tab replaces the queue notice with the capital cost that
+simplified maintenance adds to the fleet. The figure is the sum over the player's vehicles of
+`vehicle_desc_t::get_value() - vehicle_desc_t::get_value_without_simplified_maintenance()`: the
+normal model values a vehicle at its purchase price, while the simplified model values it at
+100 / starting availability of that price, because the normal model buys cover for the time a
+vehicle spends being maintained [CODE `vehicle_desc.cpp`; `fleet_management_frame_t::fill_maintenance()`].
+The same figure is shown in normal maintenance mode for comparison. A player with no depot jobs
+sees "No depot jobs."
 
 The least-busy suitable alternative and the backlog flag on the Maintenance page are planned. The
 Depot List shows the waiting count and capacity with a warning colour and tooltip.
 
 The tab has **Prioritise** and **Deprioritise** buttons that send the existing
-`TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'` for the selected Consist's job
+`TOOL_CHANGE_DEPOT` subcommands `'p'` and `'P'` for the selected row's job. The buttons are disabled
+in simplified maintenance mode, where no queue exists
 [CODE `depot_t::prioritise_for_maintenance()` and `depot_t::depriortise_for_maintenance()`].
 
 ## Lines tab
@@ -327,7 +437,9 @@ Selecting a line fills the right pane. A line with no Depot Consist Order shows 
 
 ## Disposals tab
 
-The tab has two sections, each with its own header and empty-state message:
+The tab has two sections, each with its own header and empty-state message. Both headers are
+sortable by every column, with the same first-click-sorts and second-click-reverses behaviour as
+the Fleet tab:
 
 - **For sale**: Month, Type, Asking price and Depot for each of the player's `second_hand_listing_t` entries. An empty section says "No vehicles are offered for sale."
 - **Recent disposals**: Month, Type, Count, Outcome, Amount, Depot and Buyer for the Disposal records. An empty section says "No vehicles have been disposed of recently." The table keeps the most recent 16 records per player (`player_t::max_disposal_records`).

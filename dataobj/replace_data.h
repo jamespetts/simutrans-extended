@@ -28,6 +28,16 @@ public:
 		automatic			// Set by the code to replace forthwith once one of the above conditions should have been fulfilled.
 	};
 
+	/**
+	 * What happens to a vehicle that the replacement removes from its Consist.
+	 */
+	enum disposal_t
+	{
+		disposal_retain,	// Keep the vehicle in the depot for later use.
+		disposal_sale,		// List the vehicle on the second-hand market.
+		disposal_scrap		// Scrap the vehicle and book its scrap value.
+	};
+
 private:
 	/**
 	* The replacing vehicles, if any
@@ -46,13 +56,19 @@ private:
 	bool autostart = true;
 
 	/**
-	 * If this is true, vehicles will be retained in the depot
-	 * when replaced (if they are not used in the new convoy);
-	 * otherwise, they are either upgraded (if possible), or
-	 * otherwise sold.
+	 * What happens to a vehicle that the replacement removes from its Consist.
+	 * Retain is the default because it is the least destructive and most
+	 * reversible outcome. This is the single owner of the disposal choice;
+	 * get_retain_in_depot() reports whether that choice is disposal_retain.
 	 * @author: jamespetts, March 2010
 	 */
-	bool retain_in_depot = false;
+	uint8 disposal = disposal_retain;
+
+	/**
+	 * If this is true, the replacement prefers a matching vehicle listed on
+	 * the second-hand market to buying a new one.
+	 */
+	bool purchase_second_hand = false;
 
 	/**
 	 * If this is true, the convoy will go, if it can, to its
@@ -94,8 +110,14 @@ public:
 	bool get_autostart() const { return autostart; }
 	void set_autostart(bool new_autostart) { autostart=new_autostart; }
 
-	bool get_retain_in_depot() const { return retain_in_depot; }
-	void set_retain_in_depot(bool value) { retain_in_depot = value; }
+	bool get_retain_in_depot() const { return disposal == disposal_retain; }
+	void set_retain_in_depot(bool value) { disposal = value ? disposal_retain : disposal_scrap; }
+
+	uint8 get_disposal() const { return disposal; }
+	void set_disposal(uint8 value) { disposal = value <= (uint8)disposal_scrap ? value : (uint8)disposal_scrap; }
+
+	bool get_purchase_second_hand() const { return purchase_second_hand; }
+	void set_purchase_second_hand(bool value) { purchase_second_hand = value; }
 
 	bool get_use_home_depot() const { return use_home_depot; }
 	void set_use_home_depot(bool value) { use_home_depot = value; }

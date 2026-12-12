@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented); replacement stock search moved to `find_replacement_vehicle()` (2026-12-08 working tree)
+verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented); replacement stock search moved to `find_replacement_vehicle()` (2026-12-08 working tree); Consist plan window rebuilt with fixed-width list headers, chooser windows, the depot specification pane, step disposal and purchase options (2026-12-12 working tree)
 ---
 # Fleet management: cascade
 
@@ -158,18 +158,83 @@ reuses those counts rather than a separate counter.
 
 The cascade editor is `fleet_plan_frame_t`, the multi-step form of the
 [Consist plan table](consist-action-list.md). It holds an ordered list of steps, each with a source
-line, target and timing, a receiving depot and a recipient line, and one action per Consist row.
-The editor is a resizable window. It stacks the flow summary above the step list and the Consist row
-list, which sit side by side, and the step selectors and action buttons below the lists. The lists
-take the spare height when the window is resized, so the selectors and buttons keep their natural
-height. The flow summary shows each step's source line, receiving depot, recipient line and row
-count. The depot flow check reports detached flows before confirmation.
+line, source type, replacement type, timing, a receiving depot, a recipient line, a disposal for the
+vehicles that a Replace row removes, and one action per Consist row.
+
+The editor is a resizable window that stacks its parts in one column:
+
+- the flow summary, one line per step, and the detached-flow warning below it;
+- the step list and the Consist row list side by side, each with a fixed-width header above a
+  vertically scrolling list; the two lists take the spare height when the window is resized;
+- one step block, described below;
+- the specification of the selected vehicle in `gui_vehicle_spec_t` inside
+  `gui_vehicle_spec_scrollpane_t`;
+- the buttons that set every row of the selected step to one action;
+- the cost line and the warnings;
+- Confirm and Cancel.
+
+The step list has four fixed-width, left-aligned columns: Step, Source line, Source type and
+Replacement. The Source type and Replacement cells carry the type's base side-view image before its
+name, through `fleet_row_t::set_image_cell()`. The Consist row list has five fixed-width columns:
+Row, Consist, Vehicles, Action and Old vehicles go to. The Consist cell carries the base image of
+the Consist's first vehicle, through `fleet_row_t::set_image_cell()`. The Old vehicles go to cell
+states the outcome that the row sends: the step's disposal for a Replace row, the next step and its
+receiving depot for a Cascade row, the release depot and recipient line for a Release to pool row, or
+`A depot` for a Retire to depot row.
+
+The step block is a three-row grid of labelled controls. The source line, source type, replacement type,
+receiving depot and recipient line each have a `Choose...` button that opens a file-local chooser
+window: `fleet_plan_line_choice_frame_t` for a line, `fleet_plan_type_choice_frame_t` for a vehicle
+type and `fleet_plan_depot_choice_frame_t` for a receiving depot. Every chooser has a fixed-width
+header, a scrolling list, `Choose` and `Cancel`, and it marks the current choice; the type chooser
+shows each type's base image and its waytype, speed, price and introduction date. The timing, the
+disposal of the vehicles that a Replace row removes and the selected row's action are combo boxes,
+because each has at most five fixed entries. The `Buy new vehicles` checkbox sets
+`fleet_flag_force_new`, so the step does not use matching depot stock.
+`Allow second-hand purchases` sets `fleet_flag_second_hand` for the step's Replace rows.
+
+The specification pane shows the selected Consist row's vehicle of the step's source type, with the
+condition rows that `gui_vehicle_spec_t` supplies for an existing vehicle. With no row selected it
+shows the replacement type as a new purchase. The pane has a fixed height and a vertical scrollbar;
+it is hidden while there is no vehicle to describe.
 
 `fleet_plan_frame_t::update_preview()` shows the purchase cost, delivery charges, scrap proceeds and
 the change in monthly fixed maintenance per step and for the whole plan, together with the action
-counts. The editor sends the steps as tool commands in step order when the player confirms.
+counts. It also states each of these limits that applies to the plan: a row whose Consist no longer
+exists is skipped; a step with a Replace or Cascade row but neither a source type nor a replacement
+type changes nothing and disables Confirm; Confirm stays disabled while the company cannot afford
+the net cost; and a vehicle put up for sale has no buyer while the game has no other company. The
+editor sends the steps as tool commands in step order when the player confirms.
+
+The choosers are file-local classes in `gui/fleet_management_frame.cc`, because the Replace window's
+scope choosers report to a `fleet_replace_frame_t`. The step list, the Consist row list and the
+choosers use `fleet_row_t`, and the specification uses the depot's own `gui_vehicle_spec_t`, so no
+table or specification component is built twice [CODE `gui/fleet_management_frame.cc`;
+`gui/components/gui_convoy_assembler.h`].
+
+## Execution limits of the editor's options
+
+- A **Cascade** row always retains the vehicles that it removes, and the tool command never buys
+  second-hand vehicles for it: `simtool.cc` sets the disposal to
+  `replace_data_t::disposal_retain` for action 1. The step's disposal therefore applies to its
+  Replace rows only, and `Allow second-hand purchases` applies to its Replace rows only. The editor
+  states both limits in the tooltip of the control and in the cost line while the plan contains a
+  Cascade row with the second-hand option set [CODE `simtool.cc`, `fleet_plan_frame_t::update_preview()`].
+- A Replace row on the last step is the only way to scrap or list the vehicles that leave the end of
+  the cascade; a Release to pool row keeps them owned. A listed vehicle stays owned and keeps its
+  fixed cost until another company buys it [CODE `simconvoi.cc`, `vehicle_t::calc_sale_value()`].
+- The receiving depot chooser lists only the depots that the next step searches, because
+  `convoi_t::replace_now()` searches only the depot where the next replacement happens. The last
+  step has no later step, so its receiving depot control is disabled [OPEN: should a non-final step
+  with no Cascade row keep the control enabled for a plan that the player is still building?].
 
 ## Open questions
 
 - Should a detached flow block confirmation until the player chooses leave-in-place or a receiving
   depot, or may the player confirm with the default and accept the shortfall?
+- Should `simtool.cc` honour `fleet_flag_second_hand` for a Cascade row, or is a Cascade row's stock
+  deliberately limited to depot stock and new vehicles?
+- Should a Cascade row offer a disposal for the vehicles that the next step cannot use?
+- Should a step be able to buy new vehicles into a depot without replacing a Consist? Today the only
+  execution path that buys a vehicle is a replacement, so a new vehicle enters the fleet as the
+  replacement type of a Replace or Cascade row [OPEN `TOOL_FLEET_ACTION` has no purchase-only action].
