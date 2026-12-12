@@ -8762,7 +8762,7 @@ bool fleet_policy_lines_frame_t::action_triggered(gui_action_creator_t *componen
 }
 
 fleet_policy_log_frame_t::fleet_policy_log_frame_t(player_t *player) :
-	gui_frame_t(translator::translate("Policy log"), player), player(player)
+	gui_frame_t(translator::translate("Policy log"), player)
 {
 	set_table_layout(1, 0);
 	static const scr_coord_val widths[5] = { 70, 220, 360, 220, 80 };

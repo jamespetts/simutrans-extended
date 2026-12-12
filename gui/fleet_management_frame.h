@@ -730,7 +730,6 @@ public:
 /** The saved policy log, shown in its own window after the Policies tab was removed. */
 class fleet_policy_log_frame_t : public gui_frame_t, private action_listener_t
 {
-	player_t *player;
 	gui_scrolled_list_t log_list;
 	gui_aligned_container_t log_header;
 	button_t bt_close;
