@@ -1193,6 +1193,8 @@ void player_t::complete_liquidation()
 									if (mothballed_type && way->get_waytype())
 									{
 										way->set_desc(mothballed_type);
+										// set_desc() changes the descriptor but not the cached image.
+										way->calc_image();
 									}
 									else
 									{

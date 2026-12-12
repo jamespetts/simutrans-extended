@@ -1580,6 +1580,8 @@ bool weg_t::renew()
 		sint64 renewal_cost;
 		const sint64 improvement_cost = way_builder_t::split_way_replacement_cost(desc, new_way, price, renewal_cost);
 		set_desc(new_way);
+		// set_desc() changes the descriptor but not the cached image.
+		calc_image();
 		success = true;
 		if(owner)
 		{
@@ -1613,6 +1615,8 @@ bool weg_t::renew()
 			default_way_is_better_than_current_way &= way_desc->get_max_axle_load() >= desc->get_max_axle_load();
 		}
 		set_desc(way_desc && (!owner || default_way_is_better_than_current_way) ? way_desc : desc);
+		// set_desc() changes the descriptor but not the cached image.
+		calc_image();
 		success = true;
 	}
 
@@ -1637,6 +1641,8 @@ void weg_t::degrade()
 				const grund_t* gr = welt->lookup(get_pos());
 				const way_desc_t* way_desc = gr ? gr->get_default_road(this) : NULL;
 				set_desc(way_desc ? way_desc : desc);
+				// set_desc() changes the descriptor but not the cached image.
+				calc_image();
 			}
 			else
 			{
