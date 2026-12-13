@@ -25,6 +25,15 @@ function start()
 	// scale stored in the fixture save.
 	check(set_meters_per_tile_for_testing(125), "setting 125 m/tile was refused")
 
+	// The 1907 train-driver staff.tab value is 83,200 Simucents. The fixture
+	// save runs at 20 bits/month, so calc_adjusted_monthly_figure applies
+	// 2^(20-18) = 4 and divides by 1000/125 = 8, giving 41,600. The pakset's
+	// 22 bits/month would give 166,400. karte_t::set_scale() must not apply a
+	// second distance conversion to the salary table.
+	local salary_125 = get_adjusted_staff_salary_for_testing(1907 * 12, 0)
+	print("SCALE-CHANGE 125 staff0 monthly=" + salary_125)
+	check(salary_125 == 41600, "1907 train-driver monthly salary should be 41600 Simucents at 20 bits/month, got " + salary_125)
+
 	local w = way_desc_x("wssri")
 	local l = way_desc_x("wssr_light")
 
@@ -46,6 +55,10 @@ function start()
 	check(p_maint_125 > 0, "brickarch pier maintenance is zero at 125 m/tile")
 
 	check(set_meters_per_tile_for_testing(120), "setting 120 m/tile was refused")
+
+	local salary_120 = get_adjusted_staff_salary_for_testing(1907 * 12, 0)
+	print("SCALE-CHANGE 120 staff0 monthly=" + salary_120)
+	check(salary_120 == salary_125, "staff salary changed with the distance scale")
 
 	local w_cost_120 = w.get_cost()
 	local w_maint_120 = w.get_maintenance()
@@ -73,6 +86,10 @@ function start()
 	check(p_maint_120 < p_maint_125, "brickarch pier maintenance did not fall at 120 m/tile")
 
 	check(set_meters_per_tile_for_testing(125), "restoring 125 m/tile was refused")
+
+	local salary_125b = get_adjusted_staff_salary_for_testing(1907 * 12, 0)
+	print("SCALE-CHANGE 125b staff0 monthly=" + salary_125b)
+	check(salary_125b == salary_125, "staff salary was not restored at 125 m/tile")
 
 	local w_cost_125b = w.get_cost()
 	local w_maint_125b = w.get_maintenance()

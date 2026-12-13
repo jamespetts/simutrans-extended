@@ -173,6 +173,16 @@ static sint64 get_vehicle_max_overhaul_cost_for_testing(const char *name)
 	return desc ? desc->get_max_overhaul_cost() : 0;
 }
 
+// TESTING: scenario-only test hook. Returns the monthly staff salary after the
+// same calc_adjusted_monthly_figure conversion used by convoi_t::get_salaries
+// and finance_t::get_staff_costs_with_bits. The scale-change scenario uses it
+// to assert that karte_t::set_scale() does not apply a second distance
+// conversion to karte_t::salaries.
+static sint64 get_adjusted_staff_salary_for_testing(sint32 monthyear, uint8 staff_type)
+{
+	return welt->calc_adjusted_monthly_figure(welt->get_staff_salary(monthyear, staff_type));
+}
+
 
 static plainstring double_to_string(double f, sint32 decimals)
 {
@@ -453,6 +463,18 @@ void export_scenario(HSQUIRRELVM vm)
 	 * @ingroup scen_only
 	 */
 	register_method(vm, &get_vehicle_max_overhaul_cost_for_testing, "get_vehicle_max_overhaul_cost_for_testing");
+
+	/**
+	 * Scenario-only test hook. Returns the monthly salary of a staff type after
+	 * `karte_t::calc_adjusted_monthly_figure`, the conversion used by
+	 * `convoi_t::get_salaries` and `finance_t::get_staff_costs_with_bits`.
+	 * @param monthyear month in the game's year*12 representation
+	 * @param staff_type staff grade index
+	 * @returns adjusted monthly salary in Simucents
+	 * @note Only available in scenario mode.
+	 * @ingroup scen_only
+	 */
+	register_method(vm, &get_adjusted_staff_salary_for_testing, "get_adjusted_staff_salary_for_testing");
 
 	/**
 	 * Table with methods to forbid and allow tools.
