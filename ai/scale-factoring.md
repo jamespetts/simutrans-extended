@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29); subsea maintenance tooltip lines (2026-12-07)
+verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29); subsea maintenance tooltip lines (2026-12-07); salary conversion removed and salary scaling documented as calc_adjusted_monthly_figure only @ ex-15 3ef76abeb4 (2026-12-13)
 ---
 # Scale factoring (months and tiles)
 
@@ -101,9 +101,9 @@ estimate sums `tunnel_builder_t::get_total_maintenance()` over the route;
 
 `karte_t::set_scale` (simworld.cc) passes `settings_t::get_meters_per_tile()` to every such
 table, including `pier_builder_t::set_scale`, which iterates the private
-`pier_builder_t::desc_table`; it also passes the factor to `settings_t`'s scale-derived
-reverse times and to the staff salary table [CODE simworld.cc:3519, 2a60e66159 plus
-working-tree pier scaling]. It runs from the `karte_t` constructor, from
+`pier_builder_t::desc_table`; it also updates `settings_t`'s scale-derived reverse times
+[CODE simworld.cc:3519, 2a60e66159 plus working-tree pier scaling]. It runs from the
+`karte_t` constructor, from
 `karte_t::init` after the new world's settings are assigned, from `karte_t::rdwr_gamestate`
 after the save's settings and the load-time simuconf overrides, and from
 `settings_t::set_meters_per_tile` when the changed object is the live world's settings (the
@@ -112,13 +112,13 @@ dataobj/settings.cc:3828, 2a60e66159]. The last path also covers the settings wi
 "Simuconf.tab" and "Default.sve" buttons, which replace the live settings in place, and the
 window's close action [CODE gui/settings_frame.cc:159,185, 2a60e66159].
 
-The salary table is the only value that `karte_t::set_scale` converts in place from its
-current value instead of from a stored base value. `karte_t::set_scale` therefore records
-the factor it last used and converts salaries only when the factor changes; repeated calls
-at the same factor leave them alone [CODE simworld.cc:3598-3620, 2a60e66159]. Vehicle and
-building staff both read the same converted table; building headcounts are not scaled
-because they are counts rather than prices [CODE ex-15 plus working-tree building staff
-costs, 2026-11-29].
+`karte_t::set_scale` does not convert the salary table. `karte_t::salaries` stores the
+monthly Simucents defined in `simutrans/pak128.Britain-Ex/config/staff.tab`; each salary
+consumer applies `karte_t::calc_adjusted_monthly_figure` once to convert a stored salary
+to a monthly charge. Vehicle staff use `convoi_t::get_salaries`; building staff use
+`finance_t::get_staff_costs_with_bits`. Building headcounts are not scaled because they
+are counts rather than prices [CODE ex-15 @ 3ef76abeb4;
+simutrans/pak128.Britain-Ex/config/staff.tab header, 2026-12-13].
 
 The engine's start-up search for a demo game (`simu_main`, section "search for demo games")
 loads `env_t::data_dir + env_t::objfilename + "demo.sve"` before the main menu
