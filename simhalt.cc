@@ -5844,7 +5844,9 @@ void haltestelle_t::display_status(sint16 xpos, sint16 ypos)
 				count++;
 				break;
 			case 1: // category
-				for (uint8 i = 0; i < goods_manager_t::get_max_catg_index(); i++) {
+				// Start at 2: indices 0 and 1 are the passenger and mail
+				// categories, which the blocks above already count.
+				for (uint8 i = 2; i < goods_manager_t::get_max_catg_index(); i++) {
 					if (goods_manager_t::get_info_catg_index(i) == goods_manager_t::none) {
 						continue;
 					}
@@ -5993,7 +5995,11 @@ void haltestelle_t::display_status(sint16 xpos, sint16 ypos)
 		xpos += D_WAITINGBAR_WIDTH;
 	}
 	// draw goods category bar
-	else if (env_t::freight_waiting_bar_level == 1 /* category */) {
+	// A halt keeps its cargo category arrays after its last freight-capable
+	// tile is removed, so gibt_ab() can still report a category while ware
+	// handling is disabled. Gate this loop on get_ware_enabled() to match the
+	// count above.
+	else if (env_t::freight_waiting_bar_level == 1 /* category */ && get_ware_enabled()) {
 		for (uint8 i = 2; i < goods_manager_t::get_max_catg_index(); i++) {
 			if (goods_manager_t::get_info_catg_index(i) == goods_manager_t::none) {
 				continue;
