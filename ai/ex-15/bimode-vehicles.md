@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree; convoi detail active-mode status and engine functional-completeness classification, 2026-12-08 working tree)
+verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree; convoi detail active-mode status and engine functional-completeness classification, 2026-12-08 working tree; legacy `fuel_per_km` charge description corrected at 5461113ee4, 2026-12-13)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -272,9 +272,9 @@ calibration_speed=225, 160, 200
   non-electrified gap is coverable by the sum of a vehicle's consumable ranges.
 - `vehicle_t::calc_fuel_consumption(steps)` charges the active mode. A mode with a
   non-zero `fuel_per_kwh` uses the work-based charge in
-  [fuel consumption model](fuel-consumption-model.md); a mode with zero uses the legacy
-  `fuel_per_km`, `calibration_speed` and `cut_off_speed` charge. The work-based charge
-  uses the `convoy_t::fuel_step_t` that `convoy_t::calc_move` stores for the movement
+  [fuel consumption model](fuel-consumption-model.md); a mode with zero `fuel_per_kwh` and a
+  non-zero `fuel_per_km` uses the `fuel_per_km` charge at the mode's design speed. The
+  work-based charge uses the `convoy_t::fuel_step_t` that `convoy_t::calc_move` stores for the movement
   step, the active mode's `fuel_per_kwh`, `aux_fuel_per_hour` and
   `regen_braking_percent`, and the vehicle's share of the consist's tractive force.
   It keeps a separate signed accumulator for each mode in

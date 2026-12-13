@@ -2348,9 +2348,21 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					gui_table_cell_buf_t *fuel_rate_cell = new_component<gui_table_cell_buf_t>();
 
-					fuel_rate_cell->buf().printf("%u %s/km", veh_type->get_reference_fuel_per_km(mode), vehicle_desc_t::get_fuel_unit_name(mode_type));
+					const uint32 reference_fuel = veh_type->get_reference_fuel_per_km(mode);
 
-					fuel_rate_cell->set_color(veh_type->get_reference_fuel_per_km(mode) > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
+					if (reference_fuel > 0) {
+
+						fuel_rate_cell->buf().printf("%u %s/km", reference_fuel, vehicle_desc_t::get_fuel_unit_name(mode_type));
+
+					}
+
+					else {
+
+						fuel_rate_cell->buf().append("-");
+
+					}
+
+					fuel_rate_cell->set_color(reference_fuel > 0 ? SYSCOL_TEXT : SYSCOL_TEXT_WEAK);
 
 					fuel_rate_cell->update();
 

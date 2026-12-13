@@ -582,7 +582,7 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 			spec_header->set_tooltip(translator::translate("Fuel drawn per hour for idling and standing loads, costed at the mode's fuel price including fuel duty."));
 		}
 		if (i == SPEC_RATED_SPEED) {
-			spec_header->set_tooltip(translator::translate("The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using its first traction mode."));
+			spec_header->set_tooltip(translator::translate("The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using the traction mode shown for the vehicle."));
 		}
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 

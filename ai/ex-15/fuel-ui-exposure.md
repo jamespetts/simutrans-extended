@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); prices window Recent and All time spans before the game start (2026-12-08 working tree)
+verified: ex-15 @ 5461113ee4 plus working-tree multi-mode fuel-row audit (2026-12-13); earlier content at 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); prices window Recent and All time spans before the game start (2026-12-08 working tree)
 ---
 # Fuel UI exposure
 
@@ -268,8 +268,9 @@ of the fuel drawn per hour at the mode's fuel price including fuel duty.
 - **Depot specification, multi-mode.** The traction-mode table has the columns **Mode**,
   **Power / tractive effort**, **Max. speed**, **Range**, **Fuel rate**, **Fuel cost**,
   **Fuel duty**, **Auxiliary fuel cost** and **Regenerative braking**. The fuel rate uses
-  `g/km` for steam. The auxiliary fuel cost is money per hour; its tooltip states the cost
-  basis.
+  `g/km` for steam. A mode whose reference fuel per kilometre is zero shows `-` in the
+  **Fuel rate** column, matching the **Fuel rate** row in the single-mode specification. The
+  auxiliary fuel cost is money per hour; its tooltip states the cost basis.
 - **Consist details specification table.** The **Main** view adds the rows **Auxiliary fuel
   cost per hour** and **Regenerative braking** (`get_regen_braking_percent(mode)`). The
   auxiliary fuel cost uses the same formula as the depot prices column; its header tooltip
@@ -332,7 +333,9 @@ of the fuel drawn per hour at the mode's fuel price including fuel duty.
 - The depot specification shows the fuel rate, auxiliary fuel cost per hour, regenerative
   braking and fuel cost at the mode's design speed. A multi-mode vehicle shows one row per
   mode with the fuel rate, auxiliary fuel cost and regenerative braking columns; steam rates
-  use `g/km`.
+  use `g/km`, and a mode whose reference fuel per kilometre is zero shows `-` in the
+  **Fuel rate** column. The consist details rated-speed tooltip names the traction mode shown
+  for the vehicle.
 - The consist details table shows the active traction mode, the ` (n/total)` label and the
   auxiliary fuel cost and regenerative braking rows; a mode change refreshes the table. The
   window opens at a height that shows the Details tab rows when that tab is active.
