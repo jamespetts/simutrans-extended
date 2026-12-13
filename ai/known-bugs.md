@@ -190,11 +190,6 @@ Rank on discovery; re-rank on triage.
   vs Option B: two-phase parallel compute/apply (keeps parallelism but is complicated by
   `calc_image()`'s own neighbour reads, which would need snapshot plumbing or a serial apply).
 
-### Way maintenance accounting defects (GitHub issue 689 triage) — priority 1
-
-- Symptom: [GitHub issue 689](https://github.com/jamespetts/simutrans-extended/issues/689) reports billion-scale "Infrastructure maintenance" bills after using intercity roads, bankrupting companies; the reporter should re-test on a current build before the issue is closed.
-- Ruled out by the triage: renewal price formula as the billion-scale source, `finish_rd` load multiplicity, tolls (separate `ATV_TOLL_*` category).
-
 ### Service-frequency cache keys keep only the low 8 bits of the halt ID on master — priority 2
 
 - `haltestelle_t::service_frequency_specifier` (simhalt.h) stores the destination halt ID in
@@ -309,9 +304,6 @@ confirms they affect current builds in live games.
 
 | [[assert] factorylist_stats_t.cc assert(max_capacity>0)](https://forum.simutrans.com/index.php/topic,21535.0.html) | 2022 | |
 | [Crashes related to road vehicle routing](https://forum.simutrans.com/index.php/topic,21491.0.html) | 2022 | |
-
-| [ex-15] billion-scale infrastructure maintenance billing (not a forum report: GitHub issue 689 triage) | — | detailed entry above; reporter re-test needed |
-
 
 ## P2 — medium
 
