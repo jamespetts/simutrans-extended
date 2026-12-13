@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b5b6c1b5da (ex-15 code-inspection entries re-checked 2026-12-13; forum-derived rows unchecked); master rows @ 5ff46acbe4
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4
 ---
 # Known bugs (open only)
 
@@ -290,7 +290,6 @@ confirms they affect current builds in live games.
 
 | Forum report | Last active | Notes |
 |---|---|---|
-| Scripted vehicle descriptor names are invalid on ex-15 (not a forum report: runtime-test triage) | — | [EXECUTION-VERIFIED:2026-11-13] Immediately after loading an otherwise no-tool scripted probe, every sampled entry from `vehicle_desc_x.get_available_vehicles(wt_rail)` returned the same invalid, non-UTF-8 byte sequence from `get_name()`, despite different descriptor power and length values; `is_equal` still distinguished descriptor pointers. The cause is unresolved. Script-side vehicle-name comparisons and diagnostics are unreliable; direct C++ descriptor-name use was not shown to be affected. |
 | Newly created convoys can read an uninitialised arrival time on master (not a forum report: code inspection 2026-11-13) | — | `convoi_t::init()` does not initialise `convoi_t::arrival_time`; `convoi_t::check_departure()` and the `EDIT_SCHEDULE` path read that member, so a newly created convoy that reaches either path before `laden()` assigns it has undefined behaviour [CODE master @ 5ff46acbe4] |
 | `meters_per_tile` changes do not invalidate saved route data (not a forum report: code inspection 2026-11-11) | — | detailed entry above; load-time simuconf override leaves the path explorer tables at the old scale; the settings-window reset and close call `karte_t::set_scale()`, which re-derives descriptors but does not refresh the path explorer route tables, and a reset can change the scale to the `settings_t` default (250 m/tile) when the simuconf sets neither `meters_per_tile` nor `distance_per_tile`; possible remedy is to disallow changing the scale for an existing world |
 | Service-frequency cache keys keep only the low 8 bits of the halt ID on master (not a forum report: code inspection) | — | detailed entry above; colliding destination IDs produce incorrect waiting-time fallbacks and query-order-dependent route results |
