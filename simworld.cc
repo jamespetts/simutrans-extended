@@ -3620,9 +3620,9 @@ void karte_t::set_scale()
 
 	if(salaries_scale_factor != scale_factor)
 	{
-		for (auto salary : salaries)
+		for (auto &salary : salaries)
 		{
-			for (auto specific_salary : salary.value)
+			for (auto &specific_salary : salary.value)
 			{
 				sint64 mod_salary = set_scale_generic<sint64>(specific_salary.salary, scale_factor);
 				if (specific_salary.salary > 0 && mod_salary == 0)
@@ -4341,7 +4341,7 @@ DBG_MESSAGE( "karte_t::rotate90()", "called" );
 	}
 
 	// rotate label texts
-	for(auto l : labels)
+	for(auto &l : labels)
 	{
 		l.rotate90(cached_size.x);
 	}
