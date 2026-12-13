@@ -32,6 +32,11 @@
 //                        the full range, so it must skip the stop.
 //   forced:              the stop carries force_range_stop; the convoy must
 //                        replenish even though its full range would pass.
+//   simplified:          simplified maintenance is on. The schedule has one
+//                        halt and a waypoint, and no depot. The convoy starts
+//                        with half its range and must restore the full range at
+//                        the halt without entering REPLENISHING or a depot
+//                        state.
 //
 // The case prints RUNTIME CASE <name> PASS or FAIL. The runner treats the
 // process as finished when either marker appears.
@@ -44,12 +49,15 @@ scenario.author = "Simutrans-Extended automated tests"
 scenario.version = "0.1"
 
 local case_name = ::case_kind
+local SIMPLIFIED = case_name == "simplified"
 
 local DEPOT_POS = coord3d(1, 2, 0)
 local STOP_POS = coord3d(10, 2, 0)
-local WAY_END_POS = coord3d(10, 2, 0)
+local WAYPOINT_POS = coord3d(5, 2, 0)
+local WAY_END_POS = STOP_POS
 local STOP_ENTRY_ID = 11
 local DEPOT_ENTRY_ID = 12
+local WAYPOINT_ENTRY_ID = 13
 
 local NEEDS_REPLENISHMENT = case_name == "auto-needs" || case_name == "conditional-needs" || case_name == "forced"
 local CONDITIONAL = case_name == "conditional-needs" || case_name == "conditional-pass"
@@ -69,6 +77,7 @@ local fixture = {
 	steps = 0,
 	saw_stop = false,
 	saw_replenishing = false,
+	left_depot = false,
 	first_wait = 0,
 	last_wait = 0,
 	left_stop = false
@@ -171,8 +180,9 @@ function make_entry(pos, unique_entry_id)
 // A powered road vehicle with a non-zero descriptor range and no successor
 // requirement. The range is needed because the selection reads the remaining
 // range, not a cached test value.
-function select_vehicle()
+function select_vehicle(smallest_range)
 {
+	local best = null
 	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_road))
 	{
 		if (desc.get_range() == 0) { continue }
@@ -180,9 +190,11 @@ function select_vehicle()
 		if (desc.needs_electrification()) { continue }
 		if (desc.get_successors().len() > 0) { continue }
 		if (!desc.can_be_first() || !desc.can_be_last()) { continue }
-		return desc
+		if (!smallest_range) { return desc }
+		if (desc.get_range() < 10) { continue }
+		if (best == null || desc.get_range() < best.get_range()) { best = desc }
 	}
-	return null
+	return best
 }
 
 
@@ -218,8 +230,9 @@ function setup()
 	local station = select_replenishing_station()
 	if (!check(station != null, "no road station with replenish_enable is available at the fixture date")) { return false }
 	if (!check_tool(command_x(tool_build_station).work(pl, STOP_POS, station.get_name()), "build the replenishing stop")) { return false }
+	if (SIMPLIFIED && !check(set_simplified_maintenance_for_testing(true), "enable simplified maintenance")) { return false }
 
-	local vehicle = select_vehicle()
+	local vehicle = select_vehicle(SIMPLIFIED)
 	if (!check(vehicle != null, "no powered road vehicle with a non-zero range is available")) { return false }
 
 	local before = convoy_ids()
@@ -229,24 +242,46 @@ function setup()
 	fixture.convoy_id = cnv.id
 	fixture.range = vehicle.get_range()
 
-	// Full range for the pass cases, zero remaining range for the need cases.
-	local distance = NEEDS_REPLENISHMENT ? fixture.range : 0
-	if (!check(cnv.set_replenishment_distance_for_testing(0, distance), "set the distance since the last replenishment")) { return false }
-
+	if (!SIMPLIFIED)
+	{
+		// Full range for the pass cases, zero remaining range for the need cases.
+		local distance = NEEDS_REPLENISHMENT ? fixture.range : 0
+		if (!check(cnv.set_replenishment_distance_for_testing(0, distance), "set the distance since the last replenishment")) { return false }
+	}
 	local stop_entry = make_entry(STOP_POS, STOP_ENTRY_ID)
 	stop_entry.conditional_skip = CONDITIONAL
 	stop_entry.force_range_stop = FORCED
-	local depot_entry = make_entry(DEPOT_POS, DEPOT_ENTRY_ID)
-	depot_entry.reverse = 1
-
-	local schedule = schedule_x(wt_road, [stop_entry, depot_entry])
+	local schedule = null
+	local expected_entries = 2
+	if (SIMPLIFIED)
+	{
+		// A legacy-style schedule with no depot entry. The waypoint keeps the
+		// schedule valid without adding a second halt.
+		schedule = schedule_x(wt_road, [stop_entry, make_entry(WAYPOINT_POS, WAYPOINT_ENTRY_ID)])
+	}
+	else
+	{
+		local depot_entry = make_entry(DEPOT_POS, DEPOT_ENTRY_ID)
+		depot_entry.reverse = 1
+		schedule = schedule_x(wt_road, [stop_entry, depot_entry])
+	}
 	if (!check_tool(cnv.change_schedule(pl, schedule), "commit the convoy schedule")) { return false }
 	local back = cnv.get_schedule()
-	if (!check(back != null && back.entries.len() == 2, "the committed schedule has " + (back == null ? 0 : back.entries.len()) + " entries, expected 2")) { return false }
+	if (!check(back != null && back.entries.len() == expected_entries,
+		"the committed schedule has " + (back == null ? 0 : back.entries.len()) + " entries, expected " + expected_entries)) { return false }
 	if (!check(back.entries[0].force_range_stop == FORCED, "the stop entry's force_range_stop flag is not " + FORCED)) { return false }
 	if (!check(back.entries[0].conditional_skip == CONDITIONAL, "the stop entry's conditional_skip flag is not " + CONDITIONAL)) { return false }
 
 	if (!check_tool(depot.start_convoy(pl, cnv), "start the convoy")) { return false }
+
+	if (SIMPLIFIED)
+	{
+		// Start the first leg with half the range left. The depot departure
+		// refuels the consist; this setting makes the first halt the point
+		// that must restore the range.
+		local distance = fixture.range - (fixture.range / 2)
+		if (!check(cnv.set_replenishment_distance_for_testing(0, distance), "set the distance since the last replenishment")) { return false }
+	}
 
 	fixture.stage = "observing"
 	return true
@@ -275,6 +310,44 @@ function observe()
 		return
 	}
 	local this_at_stop = at_stop(cnv.get_pos())
+
+	if (SIMPLIFIED)
+	{
+		local state = cnv.get_state()
+		if (state == convoy_state_replenishing)
+		{
+			fail("the convoy entered REPLENISHING at a halt in simplified maintenance mode")
+			return
+		}
+		if (state == convoy_state_out_of_range)
+		{
+			fail("the convoy entered OUT_OF_RANGE before reaching the first halt")
+			return
+		}
+		if (!fixture.left_depot)
+		{
+			if (state == convoy_state_initial)
+			{
+				return
+			}
+			fixture.left_depot = true
+		}
+		if (state == convoy_state_initial || state == convoy_state_maintenance || state == convoy_state_overhaul)
+		{
+			fail("the convoy reached a depot state in simplified maintenance mode: " + state)
+			return
+		}
+		if (this_at_stop && state != convoy_state_driving)
+		{
+			if (!check(cnv.get_min_remaining_range() == fixture.range,
+				"the first halt did not restore the range: " + cnv.get_min_remaining_range() + " km of " + fixture.range + " km remain"))
+			{
+				return
+			}
+			pass()
+		}
+		return
+	}
 
 	// A conditional stop with no replenishment need is skipped before the
 	// convoy reaches it. The schedule cursor advances to the depot entry.

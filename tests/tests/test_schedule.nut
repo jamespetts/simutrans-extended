@@ -1251,6 +1251,83 @@ function test_schedule_replenishment_range_guard()
 	RESET_ALL_PLAYER_FUNDS()
 }
 
+// Simplified maintenance treats every halt as a replenishment point, so a
+// schedule with no depot is accepted when every halt-to-halt leg is within the
+// convoy's range and refused when a leg exceeds it. The test does not start the
+// convoy.
+function test_schedule_simplified_maintenance_replenishment()
+{
+	local pl = player_x(0)
+	RESET_ALL_PLAYER_FUNDS()
+	local rail_desc = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	ASSERT_TRUE(rail_desc != null)
+	ASSERT_EQUAL(command_x.build_way(pl, coord3d(10, 10, 0), coord3d(10, 40, 0), rail_desc, true), null)
+	ASSERT_EQUAL(command_x.build_depot(pl, coord3d(10, 10, 0), get_depot_by_wt(wt_rail)), null)
+
+	local station_desc = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	ASSERT_TRUE(station_desc != null)
+	ASSERT_EQUAL(command_x(tool_build_station).work(pl, coord3d(10, 20, 0), station_desc.get_name()), null)
+	ASSERT_EQUAL(command_x(tool_build_station).work(pl, coord3d(10, 40, 0), station_desc.get_name()), null)
+
+	local depot = depot_x(10, 10, 0)
+	ASSERT_TRUE(depot != null)
+
+	local vehicles = vehicle_desc_x.get_available_vehicles(wt_rail)
+	local loco = null
+	local coach = null
+	foreach (a in vehicles) {
+		if (!a.can_be_first() || a.get_power() == 0) { continue }
+		foreach (b in vehicles) {
+			if (vehicle_desc_x.is_coupling_allowed(a, b) && b.can_be_last()) {
+				loco = a
+				coach = b
+				break
+			}
+		}
+		if (loco != null) { break }
+	}
+	ASSERT_TRUE(loco != null)
+	ASSERT_TRUE(coach != null)
+
+	ASSERT_TRUE(depot.append_vehicle(pl, convoy_x(0), loco))
+	local cnv = depot.get_convoy_list()[0]
+	ASSERT_TRUE(cnv != null)
+	ASSERT_TRUE(depot.append_vehicle(pl, cnv, coach))
+
+	local first = schedule_entry_x(coord3d(10, 20, 0), 0, 0)
+	local second = schedule_entry_x(coord3d(10, 40, 0), 0, 0)
+	local schedule = schedule_x(wt_rail, [first, second])
+
+	// The gap from the second station back to the first is twenty tiles, which
+	// is 2.5 km at the test pakset's 125 m/tile. A 1 km range refuses it.
+	ASSERT_TRUE(cnv.set_min_range_for_testing(1))
+	ASSERT_EQUAL(set_simplified_maintenance_for_testing(true), true)
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule), true)
+	local refused_after = cnv.get_schedule()
+	ASSERT_TRUE(refused_after == null || refused_after.entries.len() != 2)
+
+	// A 4 km range covers every halt-to-halt leg, so the no-depot schedule is
+	// accepted. The accepted schedule proves that the halts are replenishment
+	// points in this mode.
+	ASSERT_TRUE(cnv.set_min_range_for_testing(4))
+	ASSERT_EQUAL(cnv.change_schedule(pl, schedule), true)
+	local back = cnv.get_schedule()
+	ASSERT_EQUAL(back.entries.len(), 2)
+	ASSERT_EQUAL(back.entries[0].y, 20)
+	ASSERT_EQUAL(back.entries[1].y, 40)
+
+	ASSERT_EQUAL(set_simplified_maintenance_for_testing(false), true)
+	ASSERT_TRUE(cnv.set_min_range_for_testing(0))
+
+	ASSERT_EQUAL(cnv.destroy(pl), true)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(10, 10, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(10, 20, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remover).work(pl, coord3d(10, 40, 0)), null)
+	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(10, 10, 0), coord3d(10, 40, 0), "" + wt_rail), null)
+	RESET_ALL_PLAYER_FUNDS()
+}
+
+
 // One slot with an explicit category. A null specific vehicle creates a
 // category-only slot, which is enough for the carried-category table and has no
 // class requirement.

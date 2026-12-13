@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree); automated-test auto-quit and depot headquarters setup (2026-12-09 working tree); industry density contribution case and suite 88/88 (2026-12-09 working tree)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree); automated-test auto-quit and depot headquarters setup (2026-12-09 working tree); industry density contribution case and suite 88/88 (2026-12-09 working tree); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13 working tree)
 ---
 # Scripting & tests
 
@@ -91,9 +91,11 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   same network circumstances. The scenario-only global
   `set_simplified_maintenance_for_testing(value)` toggles
   `settings_t::simplified_maintenance`; pre-15 saves load with that setting
-  forced true, and it suppresses every `convoi_t::is_maintenance_needed()`
-  result, so a case that exercises the conditional-depot decision must turn it
-  off.
+  forced true. The mode suppresses every `convoi_t::is_maintenance_needed()`
+  result and treats every halt as a replenishment point, so a case that
+  exercises the conditional-depot decision must turn it off. The
+  `replenishment-cases/simplified` case turns it on to check halt
+  replenishment without a depot.
   The pending-runtime `maintenance-dwell` case uses these fields. It sets the `reverse`
   field of its depot schedule entry to 1; without that value the case's convoy passed the
   depot tile and looped between the stop and the depot instead of entering it. The
@@ -466,6 +468,9 @@ importing Standard-only mechanics. Remaining work includes:
   `world.get_actual_industry_density()` equals the sum over `factory_list_x()`, and builds and
   removes a consumer-only factory to check the exact contribution delta. It also checks the target
   formula when the map has citizens and a nonzero proportion.
+- The fixture save predates Extended 15, so loading it forces simplified maintenance.
+  `run_all_tests()` clears the setting with `set_simplified_maintenance_for_testing(false)` so
+  the suite tests the normal maintenance and replenishment model unless a test enables the mode.
 - The suite covers way, halt, factory, player, terraform, schedules and consist orders, and
   other subsystems; `tests/all_tests.nut` is the authority for the current test list. The test
   runner reports the first `TEST FAILED:` result and stops because subsequent tests would see the
@@ -550,8 +555,9 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
 - [staff-costs](scripting-and-tests/staff-costs.md) — read when running, extending or debugging the
   building staff cost test, its synthetic building pak or its accumulator assertions.
 - [replenishment](scripting-and-tests/replenishment.md) — read when running, extending or debugging
-  the automatic replenishment, dwell, conditional-skip and forced-stop runtime cases
-  (`replenishment-cases/`) or the schedule commit guard test.
+  the automatic replenishment, dwell, conditional-skip, forced-stop and simplified-maintenance
+  runtime cases (`replenishment-cases/`) or the schedule commit guard and simplified-maintenance
+  schedule tests.
 - [equity-finance](scripting-and-tests/equity-finance.md) — read when running, extending or
   debugging the outside-capital initial-state case or the remaining dividend and rating
   acceptance cases.

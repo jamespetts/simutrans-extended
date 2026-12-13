@@ -2353,16 +2353,23 @@ void schedule_list_gui_t::update_depots_tab(bool update_controls)
 			}
 			else if (c->get_state() == convoi_t::INITIAL && c->get_arrival_time() != WAIT_INFINITE && c->get_limiting_replenishment_time() > 0)
 			{
-				const sint64 required = welt->get_seconds_to_ticks(c->get_limiting_replenishment_time());
-				const sint64 elapsed = now - c->get_arrival_time();
-				if (required > elapsed)
+				if (welt->get_settings().get_simplified_maintenance())
 				{
-					welt->sprintf_ticks(remaining_text, sizeof(remaining_text), required - elapsed);
-					time->buf().printf(translator::translate("Replenishes in %s"), remaining_text);
+					time->buf().append(translator::translate("Ready"));
 				}
 				else
 				{
-					time->buf().append(translator::translate("Ready"));
+					const sint64 required = welt->get_seconds_to_ticks(c->get_limiting_replenishment_time());
+					const sint64 elapsed = now - c->get_arrival_time();
+					if (required > elapsed)
+					{
+						welt->sprintf_ticks(remaining_text, sizeof(remaining_text), required - elapsed);
+						time->buf().printf(translator::translate("Replenishes in %s"), remaining_text);
+					}
+					else
+					{
+						time->buf().append(translator::translate("Ready"));
+					}
 				}
 			}
 			else

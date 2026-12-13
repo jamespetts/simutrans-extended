@@ -7470,6 +7470,8 @@ Replace when the consist next visits a depot for maintenance.
 Replace when the consist next visits a depot for maintenance.
 Replace when the consist next visits a depot for an overhaul.
 Replace when the consist next visits a depot for an overhaul.
+Choose a timing other than maintenance, overhaul or replenishment.
+Choose a timing other than maintenance, overhaul or replenishment.
 This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished.
 This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished.
 Automatic range stops need the range of a consist. This line has no consist, so the schedule shows no automatic range stops.
@@ -7480,6 +7482,10 @@ The consists on this line have different ranges. The range shown and the automat
 The consists on this line have different ranges. The range shown and the automatic range stops are those of the most restrictive consist.
 (advisory)
 (advisory)
+Range stops have no effect in simplified maintenance mode; clear the flag to remove it.
+Range stops have no effect in simplified maintenance mode; clear the flag to remove it.
+In simplified maintenance mode, every stop replenishes range. This is the maximum distance between consecutive stops.
+In simplified maintenance mode, every stop replenishes range. This is the maximum distance between consecutive stops.
 Select all
 Select all
 Select none

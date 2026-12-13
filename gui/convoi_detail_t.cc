@@ -565,6 +565,7 @@ void gui_convoy_spec_table_t::update()
 
 void gui_convoy_spec_table_t::insert_spec_rows()
 {
+	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
 	for (uint8 i=SPECS_DETAIL_START; i < SPECS_DETAIL_END; i++) {
 		if (i==SPEC_LENGTH) {
 			continue;
@@ -583,6 +584,10 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 		}
 		if (i == SPEC_RATED_SPEED) {
 			spec_header->set_tooltip(translator::translate("The speed the vehicle can sustain while hauling the heaviest load it can start from rest on level track at full power. It is calculated for the vehicle alone, using the traction mode shown for the vehicle."));
+		}
+		if (i == SPEC_REPLENSHMENT_SEC && simplified_maintenance) {
+			spec_header->set_color(SYSCOL_TEXT_INACTIVE);
+			spec_header->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
 		}
 		for (uint8 j=0; j < cnv->get_vehicle_count(); j++) {
 
@@ -642,7 +647,11 @@ void gui_convoy_spec_table_t::insert_spec_rows()
 					}
 					break;
 				case SPEC_REPLENSHMENT_SEC:
-					if( veh_type->get_range(mode)!=0 ) {
+					if (simplified_maintenance) {
+						lb->buf().append("-");
+						lb->set_color(SYSCOL_TEXT_INACTIVE);
+					}
+					else if( veh_type->get_range(mode)!=0 ) {
 						char time_as_clock[32];
 						world()->sprintf_time_secs(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
 						lb->buf().append(time_as_clock);

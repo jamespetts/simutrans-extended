@@ -56,7 +56,7 @@ The five <strong>Apply to</strong> choices are mutually exclusive. <strong>This 
 <strong>On replenishment</strong>: the next replenishment point starts the replacement. A replenishment point is a depot, or a stop with a building that restores the vehicles' range. At a depot, the exchange happens there. At a stop, the consist finishes unloading, takes on no new load, and continues to the next depot, where the exchange happens. A consist without a range limit never replenishes, so this choice is unavailable for it.
 </p>
 <p>
-Maintenance and overhaul are unavailable while the game uses simplified maintenance mode, because that mode suppresses those depot visits. Their buttons are disabled and their tooltips state the reason.
+Simplified maintenance mode is a game setting that removes the need to send vehicles to depots for maintenance, overhauls or range replenishment. That mode replenishes range at every stop, so it has no separate replenishment event. Maintenance, overhaul and replenishment are unavailable while the game uses simplified maintenance mode. Their buttons are disabled and their tooltips state the reason.
 </p>
 
 <h1>Disposal options</h1>

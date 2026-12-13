@@ -3250,12 +3250,14 @@ fleet_replace_frame_t::fleet_replace_frame_t(player_t *player, uint8 initial_mod
 	}
 
 	// Maintenance and overhaul visits cannot happen while simplified
-	// maintenance mode suppresses them, so a default that names either one
-	// falls back to the manual timing. The window then opens with a usable
-	// choice instead of a disabled one.
+	// maintenance mode suppresses them, and that mode has no replenishment
+	// event at a stop, so a default that names any of those timings falls back
+	// to the manual timing. The window then opens with a usable choice instead
+	// of a disabled one.
 	if (world()->get_settings().get_simplified_maintenance()
 		&& (this->settings.timing == replace_data_t::on_maintenance
-			|| this->settings.timing == replace_data_t::on_overhaul))
+			|| this->settings.timing == replace_data_t::on_overhaul
+			|| this->settings.timing == replace_data_t::on_replenish))
 	{
 		this->settings.timing = replace_data_t::manual;
 	}
@@ -4630,15 +4632,18 @@ void fleet_replace_frame_t::update_timing_buttons()
 	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
 	bt_when_maintenance.enable(!simplified_maintenance);
 	bt_when_overhaul.enable(!simplified_maintenance);
+	bt_when_replenish.enable(!simplified_maintenance);
 	if (simplified_maintenance)
 	{
 		bt_when_maintenance.set_tooltip("Disabled in simplified maintenance mode.");
 		bt_when_overhaul.set_tooltip("Disabled in simplified maintenance mode.");
+		bt_when_replenish.set_tooltip("Disabled in simplified maintenance mode.");
 	}
 	else
 	{
 		bt_when_maintenance.set_tooltip("Replace when each selected consist next visits a depot for maintenance.");
 		bt_when_overhaul.set_tooltip("Replace when each selected consist next visits a depot for an overhaul.");
+		bt_when_replenish.set_tooltip("Replace at the next replenishment point. At a stop, the consist continues to the next depot.");
 	}
 }
 
@@ -4663,11 +4668,12 @@ void fleet_replace_frame_t::update_scope_hint()
 
 uint8 fleet_replace_frame_t::selected_timing()
 {
+	const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
 	if (bt_when_immediate.pressed) return replace_data_t::immediate;
 	if (bt_when_manual.pressed) return replace_data_t::manual;
-	if (bt_when_overhaul.pressed) return replace_data_t::on_overhaul;
-	if (bt_when_replenish.pressed) return replace_data_t::on_replenish;
-	return replace_data_t::on_maintenance;
+	if (bt_when_overhaul.pressed && !simplified_maintenance) return replace_data_t::on_overhaul;
+	if (bt_when_replenish.pressed) return simplified_maintenance ? replace_data_t::manual : replace_data_t::on_replenish;
+	return simplified_maintenance ? replace_data_t::manual : replace_data_t::on_maintenance;
 }
 
 uint8 fleet_replace_frame_t::selected_flags()
@@ -4886,9 +4892,10 @@ void fleet_replace_frame_t::update_preview()
 	}
 	if (world()->get_settings().get_simplified_maintenance()
 		&& (settings.timing == replace_data_t::on_maintenance
-			|| settings.timing == replace_data_t::on_overhaul))
+			|| settings.timing == replace_data_t::on_overhaul
+			|| settings.timing == replace_data_t::on_replenish))
 	{
-		warnings.append(translator::translate("Choose a timing other than maintenance or overhaul."));
+		warnings.append(translator::translate("Choose a timing other than maintenance, overhaul or replenishment."));
 		warnings.append("\n");
 		invalid_consists++;
 	}

@@ -1109,7 +1109,7 @@ void depot_t::convoi_arrived(convoihandle_t acnv, uint16 flags, bool loading)
 		const uint8 replace_at = rpl->get_replace_at();
 		replace_visit = replace_at == replace_data_t::immediate
 			|| replace_at == replace_data_t::automatic
-			|| replace_at == replace_data_t::on_replenish
+			|| (replace_at == replace_data_t::on_replenish && !welt->get_settings().get_simplified_maintenance())
 			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_maintenance)
 			|| ((flags & schedule_entry_t::maintain_or_overhaul) && replace_at == replace_data_t::on_overhaul && !vehicles_to_overhaul.empty());
 	}
@@ -2825,8 +2825,10 @@ void depot_t::queue_pool_vehicle_maintenance(vehicle_t *v, sint64 duration)
 		// A vehicle moved to the Depot Vehicle Pool without maintenance work
 		// still needs its replenishment time in the depot. Record the
 		// completion time in depot_release_time, which is otherwise unused
-		// while the vehicle has no depot job.
-		const sint64 replenishment = v->get_replenishment_duration();
+		// while the vehicle has no depot job. Simplified maintenance
+		// replenishes at every halt, so the vehicle is available immediately.
+		const sint64 replenishment = welt->get_settings().get_simplified_maintenance()
+			? 0 : v->get_replenishment_duration();
 		if (replenishment > 0)
 		{
 			v->set_depot_release_time(welt->get_ticks() + replenishment);

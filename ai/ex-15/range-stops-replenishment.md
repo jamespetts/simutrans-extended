@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree); replacement on replenishment and the single-window Replace window authoring surface (2026-12-08/2026-12-09 working tree)
+verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree); replacement on replenishment and the single-window Replace window authoring surface (2026-12-08/2026-12-09 working tree); simplified-maintenance halt replenishment, over-range halt-leg check and tests @ 5461113ee4 plus working tree (2026-12-13)
 ---
 # ex-15 range stops and replenishment
 
@@ -41,7 +41,9 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   `schedule_entry_t::conditional_skip` flag is set. The convoy takes the visit
   when it needs maintenance or replenishment there.
 - **Replenishment point** is a depot entry, including a conditional depot
-  entry, or a halt with a matching replenishment facility.
+  entry, or a halt with a matching replenishment facility. In simplified
+  maintenance mode every halt is a replenishment point and no depot is one; see
+  [Simplified maintenance](#simplified-maintenance).
 - **Replenishment facility** is a halt containing a building whose descriptor has
   `building_desc_t::replenish_enable()` and whose
   `building_desc_t::get_finance_waytype()` equals the convoy's waytype.
@@ -86,11 +88,14 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   selection remains true while the convoy is at the stop.
 - A forced range stop whose ranged vehicles are all already replenished has
   nothing to restore and starts no dwell.
-- A depot is a replenishment point. A maintenance or overhaul visit lasts at
-  least the limiting replenishment time; a storage visit restores the counters on
-  departure; a conditional depot entry taken for range is a maintenance visit.
-  An ordinary scheduled depot entry also restores the counters when the next leg
-  exceeds the remaining range; it has no separate dwell.
+- A depot is a replenishment point in normal maintenance. A maintenance or
+  overhaul visit lasts at least the limiting replenishment time; a storage visit
+  restores the counters on departure; a conditional depot entry taken for range
+  is a maintenance visit. An ordinary scheduled depot entry also restores the
+  counters when the next leg exceeds the remaining range; it has no separate
+  dwell. In simplified maintenance mode a depot is an ordinary stop and every
+  halt replenishes range without a dwell; see
+  [Simplified maintenance](#simplified-maintenance).
 
 ### Facilities and failure
 
@@ -134,7 +139,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - A schedule must not contain a gap between replenishment points greater than the
   smallest limiting full range among the convoys that serve it.
 - The check uses the full range, because the schedule is a plan and the convoy
-  replenishes at each replenishment point.
+  replenishes at each replenishment point. In simplified maintenance mode every
+  halt is a replenishment point, so the check measures each leg between
+  consecutive halts and a schedule with no depot is valid when every leg is
+  within range.
 - The check runs when a line or convoy schedule is committed, when a convoy is
   assigned to a line, when a convoy's vehicles change, on replacement, and on
   depot assembly.
@@ -144,8 +152,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - A consist order is validated before it is committed. The resulting convoy must
   be able to reach the next replenishment point. At a stop with a matching
   facility or at a depot, the comparison uses the full range; at a stop without
-  one, it uses the remaining range. A refused order leaves every vehicle where it
-  was and emits a `message_t::warnings` message.
+  one, it uses the remaining range. In simplified maintenance mode every halt
+  is a replenishment point, so the comparison uses the full range at every halt
+  and measures the leg to the next halt. A refused order leaves every vehicle
+  where it was and emits a `message_t::warnings` message.
 
 ### Depot replenishment
 
@@ -171,6 +181,34 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   its limiting replenishment time and, for a storage visit, the time remaining
   before its range is restored.
 
+### Simplified maintenance
+
+When `settings_t::get_simplified_maintenance()` is true, range replenishment is
+implicit at every halt:
+
+- `schedule_t::is_replenishment_point()` returns true for every halt and false
+  for every depot. A depot is an ordinary stop in this mode.
+- `convoi_t::hat_gehalten()` calls `convoi_t::complete_replenishment()` once on
+  arrival at each halt. That call resets every ranged vehicle's per-mode
+  counters and loads fuel for the next leg between halts.
+- `convoi_t::laden()` does not enter `convoi_t::REPLENISHING`, so there is no
+  replenishment dwell. A leg longer than the range remains a schedule defect:
+  `convoi_t::prepare_for_routing()` reports it as `convoi_t::OUT_OF_RANGE`.
+- `convoi_t::start()` replenishes a stored consist on departure without the
+  storage replenishment wait. `depot_t::queue_pool_vehicle_maintenance()` sets
+  no `vehicle_t::depot_release_time` for a vehicle moved to the Depot Vehicle
+  Pool.
+- `schedule_t::check_replenishment_range()` applies the per-leg range check to
+  each leg between consecutive halts. The check therefore accepts a schedule
+  with no depot, and the per-leg range limit remains in force.
+- `replace_data_t::on_replenish` is unavailable. `depot_t::convoi_arrived()`
+  ignores a loaded order with that timing, and the Replace windows fall back to
+  manual timing. The trigger is disabled because the mode has no replenishment
+  event.
+- The fuel mass remains a live quantity: the tank is reloaded for each leg
+  instead of draining to empty and remaining empty. A pre-revision-34 vehicle
+  starts empty and takes its first load at its first halt.
+
 ### Replacement on replenishment
 
 - `replace_data_t::on_replenish` defers the vehicle exchange to a depot. At the
@@ -179,7 +217,9 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   continues to unload, then goes to the next depot on its schedule.
   `replace_data_t::get_use_home_depot()` forces the home depot; otherwise the
   existing `convoi_t::go_to_depot()` search falls back to the nearest suitable
-  depot and then `home_depot`.
+  depot and then `home_depot`. Simplified maintenance has no replenishment
+  event, so `depot_t::convoi_arrived()` ignores this timing and the Replace
+  windows disable it in that mode.
 - `convoi_t::replace_now()` uses the depot the convoy is in, not `home_depot`.
   The completion message uses that depot.
 - `depot_t::convoi_arrived()` handles `on_replenish` without requiring the
@@ -341,19 +381,47 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   remaining before its range is restored. `depot_stock_frame_t` shows a loose
   vehicle with a future `depot_release_time` as "Replenishing range".
 
+### Simplified maintenance runtime
+
+- `schedule_t::is_replenishment_point()` returns true for every halt and false
+  for every depot while `settings_t::get_simplified_maintenance()` is true.
+- `convoi_t::hat_gehalten()` calls `convoi_t::complete_replenishment()` once on
+  the first arrival at each halt when the consist has a limited range.
+- `convoi_t::laden()` skips the `REPLENISHING` transition in this mode.
+- `convoi_t::start()` resets the range counters of a stored consist on departure
+  and the existing departure refuel loads the next leg; there is no storage
+  wait.
+- `depot_t::queue_pool_vehicle_maintenance()` leaves
+  `vehicle_t::depot_release_time` clear for a pool vehicle, so the vehicle is
+  available immediately.
+- `depot_t::convoi_arrived()` treats `replace_data_t::on_replenish` as
+  unavailable.
+- The depot specification and the consist details specification grey the
+  replenishment-time row and its header. The schedule window hides the
+  automatic and forced range-stop markers and disables the forced range stop
+  control; a forced flag already stored on a schedule remains clearable. The
+  minimum-range label explains that range limits the distance between
+  consecutive stops.
+
 ### Verification
 
 The active suite checks the `force_range_stop` field, the `OUT_OF_RANGE` and
 `REPLENISHING` constants, and the schedule commit guard
 (`test_schedule_replenishment_range_guard`), including the acceptance of a
-conditional depot entry as a replenishment point
-[EXECUTION-VERIFIED:2026-12-02, 87 of 87 tests]. The pending-runtime fixture
-(`tests/pending-runtime/replenishment-cases/`) covers automatic selection, the
-dwell and counter reset, the no-replenishment path, the conditional-skip
-interaction and forced stops; details:
+conditional depot entry as a replenishment point. It also runs
+`test_schedule_simplified_maintenance_replenishment`, which checks that a
+no-depot schedule with two halts is accepted when every halt-to-halt leg is
+within range and refused when a leg exceeds it
+[EXECUTION-VERIFIED:2026-12-13, 89 of 89 tests, Profile x64]. The pending-runtime
+fixture (`tests/pending-runtime/replenishment-cases/`) covers automatic
+selection, the dwell and counter reset, the no-replenishment path, the
+conditional-skip interaction, forced stops and the `simplified` case, which
+checks implicit halt replenishment without `REPLENISHING` or a depot visit
+[EXECUTION-VERIFIED:2026-12-13, `simplified` case PASS]; details:
 [replenishment test doc](../scripting-and-tests/replenishment.md). It does not
 cover mixed-range consists, facility failure, out-of-range recovery, depot
-replenishment timing, replacement, save/reload or two-process determinism. The
+replenishment timing, replacement, the simplified-mode storage departure and
+Depot Vehicle Pool release timing, save/reload or two-process determinism. The
 conditional depot replenishment decision, and the automatic and forced schedule
 markers, have no runtime test.
 
@@ -361,7 +429,8 @@ markers, have no runtime test.
 
 1. Add behavioural tests for mixed-range consists, facility failure,
    re-combination, depot timing, the conditional depot replenishment decision,
-   replacement (including replacement on replenishment), save/reload and
+   replacement (including replacement on replenishment), the simplified-mode
+   storage departure and Depot Vehicle Pool release timing, save/reload and
    two-process determinism.
 
 ## Open questions

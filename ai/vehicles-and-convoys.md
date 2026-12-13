@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09); simplified-maintenance halt replenishment (2026-12-13 working tree)
 ---
 # Vehicles, consists & convoys
 
@@ -24,7 +24,9 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 ## Mirrored schedules and skipped depots (ex-15)
 
 - `convoi_t::advance_schedule` skips `conditional_skip` entries. A depot entry is taken when the
-  convoy needs maintenance or range replenishment.
+  convoy needs maintenance or range replenishment. In simplified maintenance mode every halt is a
+  replenishment point and a depot entry is not taken for range; see
+  [range-stops-replenishment](ex-15/range-stops-replenishment.md#simplified-maintenance).
 - `convoi_t::turn_at_skipped_depot()` (top of `hat_gehalten`) handles skipped depots at the **start or end of a
   mirrored schedule only**: if all entries up to the turning point are skipped depots, it sets `reverse_schedule` to
   the post-turn direction, so the current stop acts as the schedule end and is served once. It needs 3+ entries and

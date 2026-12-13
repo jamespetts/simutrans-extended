@@ -382,10 +382,18 @@ void replace_frame_t::update_replace_at_buttons()
 	// replace_data_t::manual in this window: the order is sent when the player
 	// presses "Mark for replacing", and the consist then replaces according to
 	// the selected timing.
+	const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
 	replace_data_t::replacement_time replace_at = (replace_data_t::replacement_time)rpl->get_replace_at();
 	if(  replace_at != replace_data_t::on_replenish
 		&&  replace_at != replace_data_t::on_maintenance
 		&&  replace_at != replace_data_t::on_overhaul  ) {
+		replace_at = replace_data_t::manual;
+		rpl->set_replace_at(replace_at);
+	}
+	if (simplified_maintenance && replace_at == replace_data_t::on_replenish) {
+		// Simplified maintenance has no replenishment event at a stop, so the
+		// replenishment timing falls back to manual. The runtime also ignores
+		// on_replenish in this mode.
 		replace_at = replace_data_t::manual;
 		rpl->set_replace_at(replace_at);
 	}
@@ -395,7 +403,6 @@ void replace_frame_t::update_replace_at_buttons()
 	bt_replace_at_maintenance.pressed = replace_at == replace_data_t::on_maintenance;
 	bt_replace_at_overhaul.pressed = replace_at == replace_data_t::on_overhaul;
 
-	const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
 	bt_replace_at_maintenance.enable(!simplified_maintenance);
 	bt_replace_at_overhaul.enable(!simplified_maintenance);
 
@@ -415,8 +422,11 @@ void replace_frame_t::update_replace_at_buttons()
 	// trigger cannot fire. In line-replacement mode there is no single consist
 	// to test; the line's consists may have a range limit.
 	const bool range_limited = cnv.is_bound() && cnv->has_limited_range();
-	bt_replace_at_replenish.enable(!cnv.is_bound() || range_limited);
-	if(  cnv.is_bound() && !range_limited  ) {
+	bt_replace_at_replenish.enable(!simplified_maintenance && (!cnv.is_bound() || range_limited));
+	if (simplified_maintenance) {
+		bt_replace_at_replenish.set_tooltip("Disabled in simplified maintenance mode.");
+	}
+	else if(  cnv.is_bound() && !range_limited  ) {
 		bt_replace_at_replenish.set_tooltip("This consist has no range limit, so it never replenishes.");
 	}
 	else {

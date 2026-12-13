@@ -1159,7 +1159,8 @@ new_height_map_conversion = 0
 disable_make_way_public = 0
 
 # This determines whether vehicles need to visit depots periodically.
-# If enabled (1), the vehicles do not need to visit depots periodically.
+# If enabled (1), the vehicles do not need to visit depots periodically:
+# maintenance and overhaul are abstracted, and every stop replenishes range.
 # 
 # This is enabled by default when loading older saved games in which
 # periodic depot vists were neither necessary nor possible, irrespective

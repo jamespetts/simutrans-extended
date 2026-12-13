@@ -1,12 +1,13 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree, 2026-12-02 (conditional depot entries as replenishment points; schedule guard acceptance); plain scheduled depot visit coverage gap (2026-12-07 working tree)
+verified: ex-15 @ 5461113ee4 plus working tree, 2026-12-13 (simplified-maintenance halt replenishment; over-range halt-leg refusal; pending-runtime simplified case)
 ---
 # Replenishment scripting and tests
 
 **Covers:** `tests/pending-runtime/replenishment-harness.nut`,
 `tests/pending-runtime/replenishment-cases/`, `scripts/run-pending-runtime-tests.sh`,
-`tests/tests/test_schedule.nut` (`test_schedule_replenishment_range_guard`),
+`tests/tests/test_schedule.nut` (`test_schedule_replenishment_range_guard`,
+`test_schedule_simplified_maintenance_replenishment`),
 `script/api/api_convoy.cc`, `script/api/api_obj_desc.cc`, `script/api/api_halt.cc`
 and `simutrans/script/script_base.nut` (`vehicle_slot_x`). Parent:
 [scripting-and-tests](../scripting-and-tests.md). Feature and runtime:
@@ -29,12 +30,17 @@ fixture, observes the running simulation once per sync step through
 
 ## Scope
 
-The active Squirrel suite (`tests/all_tests.nut`) contains one replenishment
-test: `test_schedule_replenishment_range_guard` in
-`tests/tests/test_schedule.nut`. It asserts that a schedule with no
-replenishment point is refused for a non-zero range and accepted for a zero
-range, and that a conditional depot entry is accepted as a replenishment point
-for a range that covers the depot-to-depot loop. It does not run a convoy.
+The active Squirrel suite (`tests/all_tests.nut`) contains two replenishment
+tests in `tests/tests/test_schedule.nut`. `test_schedule_replenishment_range_guard`
+asserts that a schedule with no replenishment point is refused for a non-zero
+range and accepted for a zero range, and that a conditional depot entry is
+accepted as a replenishment point for a range that covers the depot-to-depot
+loop. `test_schedule_simplified_maintenance_replenishment` enables simplified
+maintenance and asserts that a schedule with two halts and no depot is refused
+when a halt-to-halt leg exceeds the range and accepted when every leg is within
+range. Neither test runs a convoy. The suite clears the simplified mode before
+each run because the fixture save predates Extended 15 and loading it forces the
+mode on.
 
 The runtime behaviour needs a moving convoy, so it lives in the separate
 pending-runtime fixture. That fixture is not part of the active suite and no CI
@@ -62,6 +68,16 @@ for `REPLENISHING`, `convoy_x.get_service_wait_ticks()` for the dwell and
 `convoy_x.get_min_remaining_range()` for the counter reset. It does not use the
 `vehicle_slot_x` snapshot.
 
+The `simplified` case uses the same depot and terminal stop at (10, 2). It
+enables `settings_t::simplified_maintenance` through the scenario-only
+`set_simplified_maintenance_for_testing(true)` function, commits a schedule with
+one halt and a waypoint and no depot, and starts the convoy with half its range.
+At the halt,
+`convoi_t::hat_gehalten()` must restore the full range without entering
+`REPLENISHING` or a depot state. The over-range halt-leg refusal is covered by
+the active `test_schedule_simplified_maintenance_replenishment` test, not by
+this runtime case.
+
 ## Cases
 
 An **ordinary stop** is a stop entry without `conditional_skip` or
@@ -75,6 +91,7 @@ An **ordinary stop** is a stop entry without `conditional_skip` or
 | `conditional-needs` | zero remaining range, conditionally skipped stop, empty convoy | The convoy does not skip the stop; it enters `REPLENISHING` and restores its range. |
 | `conditional-pass` | full range, conditionally skipped stop, empty convoy | The convoy skips the stop and advances its schedule cursor to the depot entry without entering `REPLENISHING`. |
 | `forced` | full range, `force_range_stop` set | The convoy enters `REPLENISHING` and restores its range despite the automatic distance rule. |
+| `simplified` | simplified maintenance on; one halt; no depot; half range | The convoy reaches the halt, restores its full range, and never enters `REPLENISHING` or a depot state. |
 
 ## Running
 
@@ -95,15 +112,22 @@ under the pakset's `scenario/pending-runtime-<case>/` directory and removes it
 after the run. On Windows, `stop_game()` calls `taskkill.exe` so that the game
 window closes when the case ends; a POSIX `kill` alone does not close it.
 
+## Verification
+
+The active suite passes 89 of 89 tests with the Profile x64 build on
+2026-12-13. The pending-runtime `simplified` case passes with the same build.
+[EXECUTION-VERIFIED:2026-12-13]
+
 ## Not covered
 
 The fixture does not cover mixed-range consists, per-mode counters, the
 electrified-way recharge of battery and fuel cell modes, facility failure,
 out-of-range recovery, a plain scheduled depot visit, depot replenishment
 timing, the conditional depot replenishment decision, replacement on
-replenishment, save/reload or two-process determinism. Depot storage
+replenishment, the simplified-mode storage departure and Depot Vehicle Pool
+release timing, save/reload or two-process determinism. Depot storage
 replenishment timing, the plain scheduled depot visit and the conditional depot
 replenishment decision are implemented but have no runtime case; replacement on
-replenishment has no trigger code yet.
+replenishment is implemented but has no runtime case.
 The remaining implementation work is listed in
 [ex-15/range-stops-replenishment](../ex-15/range-stops-replenishment.md#implementation-plan).

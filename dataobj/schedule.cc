@@ -1085,6 +1085,13 @@ bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t
 		return false;
 	}
 	const schedule_entry_t &entry = entries[index];
+	if (world()->get_settings().get_simplified_maintenance())
+	{
+		// Simplified maintenance replenishes every halt without a depot visit.
+		// A visit to a halt replenishes the range and loads fuel for the next
+		// leg in convoi_t::hat_gehalten(); a depot is an ordinary stop.
+		return haltestelle_t::get_halt(entry.pos, player).is_bound();
+	}
 	const grund_t *gr = world()->lookup(entry.pos);
 	if (gr != NULL && gr->get_depot() != NULL)
 	{

@@ -766,11 +766,12 @@ void schedule_gui_stats_t::apply_referring_summaries()
 void schedule_gui_stats_t::update_range_stop_markers()
 {
 	const uint8 count = schedule->get_count();
+	const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
 	// One flag per schedule entry; count is a uint8, so 256 elements cover
 	// every valid index.
 	bool automatic[256] = { false };
 
-	if (range_stop_full_km != 0 && count != 0) {
+	if (!simplified_maintenance && range_stop_full_km != 0 && count != 0) {
 		const waytype_t wt = schedule->get_waytype();
 		// The Expanded Sequence is the schedule visits with the return leg of
 		// a mirrored schedule listed separately. One traversal returns to the
@@ -807,7 +808,8 @@ void schedule_gui_stats_t::update_range_stop_markers()
 		row_count = count;
 	}
 	for (uint i = 0; i < row_count; i++) {
-		entries[i]->set_range_stop_marker(automatic[i], schedule->entries[i].is_flag_set(schedule_entry_t::force_range_stop));
+		entries[i]->set_range_stop_marker(!simplified_maintenance && automatic[i],
+			!simplified_maintenance && schedule->entries[i].is_flag_set(schedule_entry_t::force_range_stop));
 	}
 }
 
@@ -938,7 +940,8 @@ void schedule_gui_t::apply_line_state(linehandle_t line)
 		min_range = min(min_range, cnv->get_min_range());
 	}
 	stats->range_limit = min_range;
-	img_refuel.set_visible(min_range && min_range != UINT16_MAX);
+	img_refuel.set_visible(min_range && min_range != UINT16_MAX
+		&& !welt->get_settings().get_simplified_maintenance());
 
 	if (min_range && min_range != UINT16_MAX) {
 		lb_min_range.buf().printf("%u km", min_range);
@@ -949,6 +952,13 @@ void schedule_gui_t::apply_line_state(linehandle_t line)
 
 void schedule_gui_t::update_range_stop_note()
 {
+	if (welt->get_settings().get_simplified_maintenance())
+	{
+		img_refuel.set_visible(false);
+		lb_range_stop_note.set_visible(false);
+		lb_min_range.set_tooltip(translator::translate("In simplified maintenance mode, every stop replenishes range. This is the maximum distance between consecutive stops."));
+		return;
+	}
 	const linehandle_t line = get_line();
 	const bool line_view = !cnv.is_bound() && line.is_bound();
 	if (line_view && line->count_convoys() == 0) {
@@ -981,6 +991,7 @@ void schedule_gui_t::update_range_stop_note()
 	}
 	lb_range_stop_note.set_visible(false);
 	lb_min_range.set_tooltip(NULL);
+	img_refuel.set_visible(min_range && min_range != UINT16_MAX);
 }
 
 
@@ -2410,18 +2421,31 @@ void schedule_gui_t::update_selection()
 			}
 			lb_consist_order_modified.set_visible(schedule->orders.get(schedule->entries[schedule->get_current_stop()].unique_entry_id).get_count());
 			bt_lay_over.enable(halt->can_lay_over());
+			const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
 			const bool halt_can_replenish = halt->can_replenish(schedule->get_waytype());
 			const bool forced_range_stop = schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop);
-			// Keep the control enabled for an existing flag so that the player
-			// can clear it after the facility has been removed.
-			bt_range_stop.enable(halt_can_replenish || forced_range_stop);
-			if (halt_can_replenish || forced_range_stop)
+			if (simplified_maintenance)
 			{
-				bt_range_stop.set_tooltip("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop");
+				// Every halt replenishes range in this mode, so a range stop
+				// has no effect. Keep an existing flag clearable.
+				bt_range_stop.enable(forced_range_stop);
+				bt_range_stop.set_tooltip(forced_range_stop
+					? "Range stops have no effect in simplified maintenance mode; clear the flag to remove it."
+					: "Disabled in simplified maintenance mode.");
 			}
 			else
 			{
-				bt_range_stop.set_tooltip("This stop has no building that replenishes this transport type.");
+				// Keep the control enabled for an existing flag so that the player
+				// can clear it after the facility has been removed.
+				bt_range_stop.enable(halt_can_replenish || forced_range_stop);
+				if (halt_can_replenish || forced_range_stop)
+				{
+					bt_range_stop.set_tooltip("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop");
+				}
+				else
+				{
+					bt_range_stop.set_tooltip("This stop has no building that replenishes this transport type.");
+				}
 			}
 			if (forced_range_stop)
 			{

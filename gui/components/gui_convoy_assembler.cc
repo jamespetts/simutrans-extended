@@ -822,7 +822,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 								add_interval_symbol(skinverwaltung_t::vehicle_replenishment);
 
-								new_component<gui_table_header_t>(compact_width ? "Replenish:" : "replenishment_seconds", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								gui_table_header_t *replenishment_header = new_component<gui_table_header_t>(compact_width ? "Replenish:" : "replenishment_seconds", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 
 								td = new_component<gui_table_cell_buf_t>();
 
@@ -831,6 +831,18 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								world()->sprintf_time_secs(time_as_clock, sizeof(time_as_clock), veh_type->get_replenishment_seconds());
 
 								td->buf().printf("%s", time_as_clock);
+
+								if (simplified_maintenance) {
+
+									replenishment_header->set_color(SYSCOL_TEXT_INACTIVE);
+
+									replenishment_header->set_tooltip(simplified_tooltip);
+
+									td->set_color(SYSCOL_TEXT_INACTIVE);
+
+									td->set_tooltip(simplified_tooltip);
+
+								}
 
 								td->update();
 
@@ -3238,9 +3250,27 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 
 					cont_convoi_spec.add_component(&lb_convoi_range);
 
-					add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
+					gui_table_header_t *replenishment_header = add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
 
-					lb_convoi_replenishment.set_tooltip(translator::translate("The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit."));
+					const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+
+					if (simplified_maintenance) {
+
+						replenishment_header->set_color(SYSCOL_TEXT_INACTIVE);
+
+						replenishment_header->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+
+						lb_convoi_replenishment.set_color(SYSCOL_TEXT_INACTIVE);
+
+						lb_convoi_replenishment.set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+
+					}
+
+					else {
+
+						lb_convoi_replenishment.set_tooltip(translator::translate("The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit."));
+
+					}
 
 					cont_convoi_spec.add_component(&lb_convoi_replenishment);
 
@@ -6066,6 +6096,8 @@ void gui_convoy_assembler_t::update_convoi()
 
 		if (has_ranged_vehicle) {
 
+			const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+
 			uint16 remaining_range = min_range;
 
 			bool stored = false;
@@ -6100,29 +6132,39 @@ void gui_convoy_assembler_t::update_convoi()
 
 			lb_convoi_range.buf().printf("%u / %u km", remaining_range, min_range);
 
-			char max_replenishment_text[32];
+			if (simplified_maintenance) {
 
-			world()->sprintf_time_secs(max_replenishment_text, sizeof(max_replenishment_text), max_replenishment_time);
-
-			if (stored && replenishment_remaining > 0) {
-
-				char remaining_text[64];
-
-				world()->sprintf_ticks(remaining_text, sizeof(remaining_text), replenishment_remaining);
-
-				lb_convoi_replenishment.buf().printf("%s (%s left)", max_replenishment_text, remaining_text);
-
-			}
-
-			else if (stored) {
-
-				lb_convoi_replenishment.buf().printf("%s (%s)", max_replenishment_text, translator::translate("Ready"));
+				lb_convoi_replenishment.buf().append("-");
 
 			}
 
 			else {
 
-				lb_convoi_replenishment.buf().printf("%s", max_replenishment_text);
+				char max_replenishment_text[32];
+
+				world()->sprintf_time_secs(max_replenishment_text, sizeof(max_replenishment_text), max_replenishment_time);
+
+				if (stored && replenishment_remaining > 0) {
+
+					char remaining_text[64];
+
+					world()->sprintf_ticks(remaining_text, sizeof(remaining_text), replenishment_remaining);
+
+					lb_convoi_replenishment.buf().printf("%s (%s left)", max_replenishment_text, remaining_text);
+
+				}
+
+				else if (stored) {
+
+					lb_convoi_replenishment.buf().printf("%s (%s)", max_replenishment_text, translator::translate("Ready"));
+
+				}
+
+				else {
+
+					lb_convoi_replenishment.buf().printf("%s", max_replenishment_text);
+
+				}
 
 			}
 

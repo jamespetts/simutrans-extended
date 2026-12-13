@@ -3864,44 +3864,60 @@ void convoi_t::start(depot_t* dep)
 	{
 		const bool leaving_depot = state == INITIAL;
 		bool refuel_at_departure = leaving_depot;
-		if (state == INITIAL && arrival_time != WAIT_INFINITE)
+		if (state == INITIAL)
 		{
-			// A storage visit replenishes the range of every ranged vehicle
-			// once the consist has remained in the depot for the limiting
-			// replenishment time. Starting earlier leaves the counters
-			// unchanged and reports the remaining range.
-			const uint32 replenishment_seconds = get_limiting_replenishment_time();
-			if (replenishment_seconds > 0)
+			if (welt->get_settings().get_simplified_maintenance())
 			{
-				bool any_needs_replenishment = false;
+				// Simplified maintenance replenishes a consist on depot
+				// departure: every halt in service replenishes range, so a
+				// depot wait would serve no purpose.
 				for (uint8 i = 0; i < vehicle_count; i++)
 				{
-					if (vehicle[i]->needs_replenishment())
+					if (vehicle[i]->has_limited_range())
 					{
-						any_needs_replenishment = true;
-						break;
+						vehicle[i]->reset_replenishment();
 					}
 				}
-
-				const sint64 now = welt->get_ticks();
-				const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
-				if (any_needs_replenishment && now - arrival_time < required)
+			}
+			else if (arrival_time != WAIT_INFINITE)
+			{
+				// A storage visit replenishes the range of every ranged vehicle
+				// once the consist has remained in the depot for the limiting
+				// replenishment time. Starting earlier leaves the counters
+				// unchanged and reports the remaining range.
+				const uint32 replenishment_seconds = get_limiting_replenishment_time();
+				if (replenishment_seconds > 0)
 				{
-					// The visit is too short to replenish, so it does not
-					// refuel either: the fuel mass stays with the range state.
-					refuel_at_departure = false;
-					cbuffer_t buf;
-					buf.printf(translator::translate("Consist %s leaves the depot before its range is fully replenished; %u km of range remain."), get_name(), get_min_remaining_range());
-					const koord3d message_pos = dep ? dep->get_pos() : front()->get_pos();
-					welt->get_message()->add_message(buf, message_pos.get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
-				}
-				else if (any_needs_replenishment)
-				{
+					bool any_needs_replenishment = false;
 					for (uint8 i = 0; i < vehicle_count; i++)
 					{
-						if (vehicle[i]->has_limited_range())
+						if (vehicle[i]->needs_replenishment())
 						{
-							vehicle[i]->reset_replenishment();
+							any_needs_replenishment = true;
+							break;
+						}
+					}
+
+					const sint64 now = welt->get_ticks();
+					const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
+					if (any_needs_replenishment && now - arrival_time < required)
+					{
+						// The visit is too short to replenish, so it does not
+						// refuel either: the fuel mass stays with the range state.
+						refuel_at_departure = false;
+						cbuffer_t buf;
+						buf.printf(translator::translate("Consist %s leaves the depot before its range is fully replenished; %u km of range remain."), get_name(), get_min_remaining_range());
+						const koord3d message_pos = dep ? dep->get_pos() : front()->get_pos();
+						welt->get_message()->add_message(buf, message_pos.get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
+					}
+					else if (any_needs_replenishment)
+					{
+						for (uint8 i = 0; i < vehicle_count; i++)
+						{
+							if (vehicle[i]->has_limited_range())
+							{
+								vehicle[i]->reset_replenishment();
+							}
 						}
 					}
 				}
@@ -7176,7 +7192,12 @@ void convoi_t::laden() //"load" (Babelfish)
 
 	// Replenishment runs alongside loading: the stop lasts at least the
 	// limiting replenishment time, and the ordinary loading rules still apply.
-	if (state == LOADING && needs_replenishment_here())
+	// Simplified maintenance replenishes at arrival and has no replenishment
+	// dwell; a leg longer than the range is a schedule defect that
+	// convoi_t::prepare_for_routing() reports.
+	if (state == LOADING
+		&& !welt->get_settings().get_simplified_maintenance()
+		&& needs_replenishment_here())
 	{
 		const uint32 replenishment_seconds = get_limiting_replenishment_time();
 		if (replenishment_seconds > 0)
@@ -8045,6 +8066,15 @@ void convoi_t::hat_gehalten(halthandle_t halt)
 	const uint16 old_last_stop_id = last_stop_id;
 	last_stop_id = halt.get_id();
 	const bool first_run = old_last_stop_id != last_stop_id;
+
+	if (first_run && welt->get_settings().get_simplified_maintenance() && has_limited_range())
+	{
+		// Simplified maintenance treats every stop as a replenishment point:
+		// reset the per-mode range counters and load the fuel for the next leg
+		// without a dwell or a depot visit. schedule_t::is_replenishment_point()
+		// excludes depots in this mode, so the next leg ends at the next halt.
+		complete_replenishment();
+	}
 
 	halt->update_alternative_seats(self);
 	// only load vehicles in station

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0c644ab457
+verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13)
 ---
 # GUI
 
@@ -310,11 +310,11 @@ list has no instance and shows only the descriptor values.
 
 When `settings_t::get_simplified_maintenance()` is true, the availability row
 shows the disabled notice instead of the availability bar, and the overhaul
-interval rows, maintenance interval, minimum availability, initial overhaul
-cost, last overhaul, Next overhaul rows, since-last-maintenance and
-Overhaul due cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in
-simplified maintenance mode." Replenishment rows remain active because replenishment is
-independent of maintenance.
+interval rows, maintenance interval, replenishment time, minimum availability,
+initial overhaul cost, last overhaul, Next overhaul rows, since-last-maintenance
+and Overhaul due cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in
+simplified maintenance mode." The range and since-last-replenishment rows remain
+active because range still limits the distance between consecutive stops.
 
 For a consist in the depot, the `Range` row shows
 `convoi_t::get_min_remaining_range()` and `convoi_t::get_min_range()` as
@@ -326,7 +326,9 @@ in that clock format. For a consist in
 `convoi_t::INITIAL` with a recorded `convoi_t::arrival_time`, the row also shows
 the time remaining before its range is restored, or "Ready". The Range tooltip
 states that the remaining value is the range the consist would have if started
-now.
+now. In simplified maintenance mode the replenishment-time row shows "-" and is
+inactive, and a stored consist shows "Ready" because `convoi_t::start()`
+replenishes it immediately.
 
 `gui_availability_bar_t` (gui/components/gui_speedbar.*) fills the whole track
 to the supplied availability percentage in one colour: red below 25 percent,
@@ -375,7 +377,9 @@ specification table also shows the selected convoy's remaining range
 (`convoi_t::get_min_remaining_range()`), the smallest non-zero
 `vehicle_desc_t::get_range()` in the convoy, and its limiting replenishment time
 (`convoi_t::get_limiting_replenishment_time()`) when the convoy contains a
-vehicle with a non-zero range. The term limiting replenishment time is defined
+vehicle with a non-zero range. In simplified maintenance mode the replenishment
+time header and value are inactive and the value shows "-"; the range row stays
+active. The term limiting replenishment time is defined
 in [range-stops-replenishment](ex-15/range-stops-replenishment.md).
 
 ### Assembled consist summary symbols
@@ -691,6 +695,16 @@ in place of the range label, with a tooltip explaining why. A line whose consist
 have different minimum ranges displays "(advisory)" beside the range label and a
 tooltip stating that the markers use the most restrictive consist. Forced
 markers remain visible in both views.
+
+When `settings_t::get_simplified_maintenance()` is true,
+`schedule_gui_stats_t::update_range_stop_markers()` hides both automatic and
+forced markers, and the forced range stop control is disabled with the tooltip
+"Disabled in simplified maintenance mode." A forced flag that a stored schedule
+already carries remains clearable with the tooltip "Range stops have no effect in
+simplified maintenance mode; clear the flag to remove it." The minimum-range
+label stays visible with a tooltip stating that every stop replenishes range and
+that the value is the maximum distance between consecutive stops. The refuelling
+icon beside the label is hidden.
 
 ## Schedule referring list
 

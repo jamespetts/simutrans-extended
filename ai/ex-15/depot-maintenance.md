@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08); replacement on replenishment (2026-12-08 working tree); single-window Replace window authoring surface (2026-12-09 working tree)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 plus working tree (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d plus working tree (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30 working tree); availability time-share maintenance formula (2026-11-30 working tree); single overhaul due test and Flight-cycle terminology (2026-11-30 working tree); time-based and flight-cycle overhaul-limit display (2026-11-30 working tree); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30 working tree); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30 working tree); second-hand market (2026-11-30 working tree); depot-order composition and two-train test status (2026-12-01 working tree); replacement execution from convoi_t::step() and disposal open questions (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); overhaul alert message @ e3990e001d plus working tree (2026-12-08); replacement on replenishment (2026-12-08 working tree); single-window Replace window authoring surface (2026-12-09 working tree); simplified-maintenance replenishment at every stop (2026-12-13 working tree)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -102,7 +102,9 @@ Replacement scheduling is also separate: see the vehicle-replacer section in
   unless the convoy needs maintenance or range replenishment. When simplified
   maintenance is disabled, new schedules created from a depot append such an
   entry automatically. A schedule is not required to contain a depot; urgent
-  maintenance covers a convoy without one. The replenishment rules are in
+  maintenance covers a convoy without one. In simplified maintenance mode a
+  depot is not a replenishment point, so a conditional depot entry is never
+  taken for range. The replenishment rules are in
   [range-stops-replenishment](range-stops-replenishment.md).
 - Arrival at a conditionally skipped depot entry sets
   `maintain_or_overhaul` in the temporary visit flags through
@@ -342,6 +344,17 @@ to make it internally consistent. When the setting is true:
   `convoi_t::is_overhaul_due()` return false.
 - `convoi_t::create_schedule()` and the depot line-creation path do not append
   the automatic conditional depot entry.
+- Range replenishment is part of the same abstraction. `schedule_t::is_replenishment_point()`
+  treats every halt as a replenishment point and treats no depot as one. On arrival at a
+  halt, `convoi_t::hat_gehalten()` calls `convoi_t::complete_replenishment()`, which resets
+  every ranged vehicle's per-mode counters and loads fuel for the next leg between halts.
+  `convoi_t::laden()` does not enter `convoi_t::REPLENISHING`. `convoi_t::start()`
+  replenishes a stored consist on departure without the storage wait. The per-leg range
+  check in `convoi_t::prepare_for_routing()` remains, so a vehicle cannot serve a leg longer
+  than its descriptor range; `schedule_t::check_replenishment_range()` applies the same
+  rule to each leg between halts when a schedule is committed. The terms **Replenishment**
+  and **Replenishment point** are defined in
+  [range-stops-replenishment](range-stops-replenishment.md#terms).
 - `vehicle_t::get_availability()` and `air_vehicle_t::get_availability()` return
   the descriptor's starting availability; `vehicle_t::get_running_cost()`
   returns the descriptor's base running cost; and
@@ -364,25 +377,30 @@ to make it internally consistent. When the setting is true:
   `simuconf.tab` containing `simplified_maintenance = 0` cannot turn the mode off
   for such a save. Their existing vehicles are valued by the multiplier whenever
   `vehicle_desc_t::get_value()` is called, so their sale and asset values change.
-  This is the legacy-save policy.
+  Every halt replenishes range in this mode, so a legacy schedule needs no depot
+  for maintenance or for replenishment. This is the legacy-save policy.
 
   The line management Fleet tab disables the per-line depot maintenance limit
   and shows the notice "Overhaul tracking is disabled in simplified maintenance
   mode." in place of the vehicles-due-for-overhaul list. The Depots tab disables
   the overhaul grouping percentage and replaces the depot queue summary with the
   notice "Maintenance queue disabled in simplified maintenance mode." The
-  replacement window disables the `on_maintenance` and `on_overhaul` timing
-  choices. The depot vehicle specification greys the availability row, the
-  overhaul and maintenance intervals, the minimum availability, the initial
-  overhaul cost, the last-overhaul and since-maintenance condition rows and the
-  Overhaul due row; the availability bar is replaced by the disabled notice.
-  Replenishment rows stay active because replenishment is independent of
-  maintenance. The **Depot stock** window greys its Availability and Since
-  overhaul columns, shows "n/a" for availability and capacity, greys the
+  replacement windows disable the `on_maintenance`, `on_overhaul` and
+  `on_replenish` timing choices; a loaded replenishment timing falls back to
+  manual. The depot vehicle specification greys the
+  availability row, the overhaul and maintenance intervals, the replenishment
+  time, the minimum availability, the initial overhaul cost, the last-overhaul
+  and since-maintenance condition rows and the Overhaul due row; the
+  availability bar is replaced by the disabled notice. The range rows remain
+  active because range still limits the distance between consecutive stops.
+  The schedule window disables the forced range stop control and hides the
+  automatic range-stop markers; a forced flag that a schedule already carries
+  remains clearable. The **Depot stock** window greys its Availability and
+  Since overhaul columns, shows "n/a" for availability and capacity, greys the
   maintenance-queue headers and replaces the empty queue text with "Maintenance
-  queue disabled in simplified maintenance mode." The mothball control, the
-  State box and replenishment states remain active. Every disabled display has
-  the tooltip "Disabled in simplified maintenance mode."
+  queue disabled in simplified maintenance mode." The mothball control and the
+  State box remain active. Every disabled display has the tooltip "Disabled in
+  simplified maintenance mode."
 
 The mode is therefore cheaper to operate but more expensive to buy. It is not
 precisely economically comparable to full maintenance, and play-testing is

@@ -33,6 +33,11 @@ function run_all_tests()
 	num_tests_done = 0
 	error_msg = null
 
+	// The fixture save predates Extended 15, so loading it forces simplified
+	// maintenance. The suite tests the normal maintenance and replenishment
+	// model unless a test enables the simplified mode itself.
+	set_simplified_maintenance_for_testing(false)
+
 	print("============================================================")
 	print("== Running tests ... =======================================")
 	print("============================================================")
