@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ a0814bcc94 (rest); fuel-row entry removed at 5461113ee4; master rows @ 5ff46acbe4; forum-derived rows unchecked
+verified: ex-15 @ b5b6c1b5da (ex-15 code-inspection entries re-checked 2026-12-13; forum-derived rows unchecked); master rows @ 5ff46acbe4
 ---
 # Known bugs (open only)
 
@@ -72,12 +72,13 @@ Rank on discovery; re-rank on triage.
 - Every road-building/removal tool path (`wegbauer.cc`, `tunnelbauer.cc`, `brueckenbauer.cc`,
   several sites in `simtool.cc`, one in `simcity.cc`) calls
   `karte_t::set_recheck_road_connexions()`, but nothing ever reads the flag: its only other
-  occurrences are the clear in `new_month()` and its (unconditional) rdwr in simworld.cc.
+  occurrences are the clear in `new_month()` and its unconditional save and load `rdwr_bool`
+  calls in simworld.cc.
   The intended "re-check private car routes
   promptly after the road network changes" trigger therefore never fires; recorded private
   car route data instead persists until the natural refresh cycle completes
-  [CODE private-car-mt-network working tree @ 7d459990a+, found 2026-09-15 during the
-  private-car route-recording redesign review; the flag sites are identical on master].
+  [CODE ex-15 @ b5b6c1b5da; the calls to `karte_t::set_recheck_road_connexions()` are identical
+  on master @ 5ff46acbe4].
 - Consequence: after road construction or removal, stale private-car route entries persist
   until the current refresh cycle finishes (up to a full cycle, or two for complete purging).
   Moving cars detect deleted ways at drive time and fall back to wandering, so the visible
@@ -104,10 +105,10 @@ Rank on discovery; re-rank on triage.
 ### Halt connexions skipped on load when goods categories change on master — priority 2
 
 - `haltestelle_t::rdwr` (simhalt.cc) sets `path_explorer_t::set_must_refresh_on_loading()`
-  when the saved `iteration_limit` differs from the current pakset (simhalt.cc:4689-4694).
-  The comment at `:4691-4692` states the data must still be read to advance the file
-  position, but the loading branch at `:4757-4788` skips `rdwr_long(connexions_map_count)`
-  and all entry reads when the flag is set [CODE master @ 0e5d0be48].
+  when the saved `iteration_limit` differs from the current pakset. The comment states the data
+  must still be read to advance the file position, but the loading branch reads
+  `connexions_map_count` and the connexion entries only when
+  `path_explorer_t::get_must_refresh_on_loading()` is false [CODE master @ 5ff46acbe4].
 - Consequence: file position desynchronises for all data after halts (convoys, players,
   finance history, path explorer, private-car queue) whenever the pakset's goods
   categories or classes changed since saving. Symmetric across peers with identical
@@ -116,9 +117,10 @@ Rank on discovery; re-rank on triage.
 ### Depot assembly ignores the Recipient — priority 2
 
 - `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build the available
-  list from `depot_t::vehicles` and filter an incomplete depot job, a future
-  `vehicle_t::depot_release_time`, and the mothballed flag (simdepot.cc) [CODE ex-15 @ 63356d0e89
-  plus working tree]. They do not filter `vehicle_t::loose_recipient_id`.
+  list from `depot_t::vehicles` through `depot_t::vehicle_is_available_for_depot_assembly()`, which
+  rejects an incomplete depot job, a future `vehicle_t::depot_release_time`, and a mothballed
+  vehicle (simdepot.cc) [CODE ex-15 @ b5b6c1b5da]. The helper does not filter
+  `vehicle_t::loose_recipient_id`.
 - Consequence: a vehicle whose `vehicle_t::loose_recipient_id` reserves it to another line or
   Convoy can be selected into a Depot Consist Order.
   `convoi_t::get_recombination_available_vehicles()` applies the recipient filter to the stop's
@@ -149,15 +151,15 @@ Rank on discovery; re-rank on triage.
 
 ### recalc_transitions climate-byte data race (TSan mapgen) — priority 3
 
-- `karte_t::recalc_transitions_loop` run under `world_xy_loop` reads neighbouring tiles'
-  `planquadrat_t::climate_data` byte via `get_climate()` (simplan.h:129, neighbour read at
-  simworld.cc:10764) while another slice's worker read-modify-writes the same byte via
-  `set_climate_transition_flag()` (simplan.h:147, own-tile write at simworld.cc:10794);
-  `grund_t::calc_image()`'s neighbour-climate reads (boden/grund.cc:1217) share the exposure.
-  Root cause: climate (bits 0–2), transition flag (bit 3) and corners (bits 4–7) share one
-  `uint8` (simplan.h:49), so the row-slice callback writes state other slices read —
-  violating the map-loop invariant (→ [threading](threading.md)). Same code on both branches
-  [CODE ex-15 @ cafd18e1e; CODE master @ 0e5d0be48].
+- `karte_t::recalc_transitions_loop` calls `karte_t::recalc_transitions` under `world_xy_loop`;
+  `karte_t::recalc_transitions` reads neighbouring tiles' `planquadrat_t::climate_data` byte via
+  `get_climate()` (simplan.h:129, neighbour read at simworld.cc:11571) while another slice's worker
+  read-modify-writes the same byte via `set_climate_transition_flag()` (simplan.h:146, own-tile
+  write at simworld.cc:11601); `grund_t::calc_image()`'s neighbour-climate reads
+  (boden/grund.cc:1264) share the exposure. Root cause: climate (bits 0-2), transition flag (bit 3)
+  and corners (bits 4-7) share one `uint8` (simplan.h:49), so the `world_xy_loop` callback writes
+  state other slices read — violating the map-loop invariant (→ [threading](threading.md)). Same
+  code on both branches [CODE ex-15 @ b5b6c1b5da; CODE master @ 0e5d0be48].
 - Observed as an intermittent TSan-smoke failure (mapgen `small-s5` abort after 3 race
   reports; neighbouring runs with identical code go green — timing-dependent row-boundary
   overlap). Value-benign in practice: the writer preserves the climate bits, per-tile results
@@ -165,8 +167,8 @@ Rank on discovery; re-rank on triage.
   in the callback); non-sanitizer builds are unaffected. Only the non-blocking TSan job fails.
 - Open questions: (1) whether to fix at all — removes UB and CI noise, but the defect is
   benign and the failing gate is non-blocking; (2) if so, how — Option A: serialize the two
-  `world_xy_loop(&karte_t::recalc_transitions_loop, 0)` calls (simworld.cc:3139 new-world
-  path, simworld.cc:9915 old-save load path; ~5 lines, strictly fewer threaded moving parts)
+  `world_xy_loop(&karte_t::recalc_transitions_loop, 0)` calls (simworld.cc:3344 new-world
+  path, simworld.cc:10652 old-save load path; ~5 lines, strictly fewer threaded moving parts)
   vs Option B: two-phase parallel compute/apply (keeps parallelism but is complicated by
   `calc_image()`'s own neighbour reads, which would need snapshot plumbing or a serial apply).
 
@@ -194,7 +196,7 @@ Rank on discovery; re-rank on triage.
   `karte_t::rdwr_gamestate` applies it after `settings.rdwr(file)`. `karte_t::rdwr_gamestate`
   then calls `karte_t::set_scale()` unconditionally, and `settings_t::set_meters_per_tile`
   notifies the live world, so the process-global object descriptors and settings-derived
-  values follow the loaded scale [CODE ex-15 @ 2a60e66159]. Descriptor scaling:
+  values follow the loaded scale [CODE ex-15 @ b5b6c1b5da]. Descriptor scaling:
   [scale-factoring](scale-factoring.md#descriptor-scaling). `set_scale()` does not, however,
   request a path-explorer refresh.
 - The path explorer tables are loaded later by `path_explorer_t::rdwr` and are reused as-is
@@ -203,10 +205,10 @@ Rank on discovery; re-rank on triage.
   `walking_time_tenths_from_distance`, journey times from the connexion rebuild), so they stay
   at that scale. The comfort-routing load hook compares only the comfort model, so a
   scale-only override does not trigger it
-  [CODE ex-15 @ 8a2d2b988 plus working-tree comfort-routing changes].
+  [CODE ex-15 @ b5b6c1b5da].
 - The settings window's "Simuconf.tab" and "Default.sve" resets replace the live settings and
   then call `karte_t::set_scale()` (as does the window's close action), so the descriptors are
-  re-derived when the reset changes `meters_per_tile` [CODE ex-15 @ 2a60e66159]. A reset can
+  re-derived when the reset changes `meters_per_tile` [CODE ex-15 @ b5b6c1b5da]. A reset can
   still change the scale to the `settings_t` constructor default 250 when the simuconf does
   not set `meters_per_tile` or `distance_per_tile`; the descriptors follow, but the route
   tables do not.
@@ -290,11 +292,14 @@ confirms they affect current builds in live games.
 |---|---|---|
 | Scripted vehicle descriptor names are invalid on ex-15 (not a forum report: runtime-test triage) | — | [EXECUTION-VERIFIED:2026-11-13] Immediately after loading an otherwise no-tool scripted probe, every sampled entry from `vehicle_desc_x.get_available_vehicles(wt_rail)` returned the same invalid, non-UTF-8 byte sequence from `get_name()`, despite different descriptor power and length values; `is_equal` still distinguished descriptor pointers. The cause is unresolved. Script-side vehicle-name comparisons and diagnostics are unreliable; direct C++ descriptor-name use was not shown to be affected. |
 | Newly created convoys can read an uninitialised arrival time on master (not a forum report: code inspection 2026-11-13) | — | `convoi_t::init()` does not initialise `convoi_t::arrival_time`; `convoi_t::check_departure()` and the `EDIT_SCHEDULE` path read that member, so a newly created convoy that reaches either path before `laden()` assigns it has undefined behaviour [CODE master @ 5ff46acbe4] |
-| `meters_per_tile` changes do not invalidate saved route data (not a forum report: code inspection 2026-11-11) | — | detailed entry above; load-time simuconf override leaves the path explorer tables at the old scale; the settings-window "Simuconf.tab" reset also skips `karte_t::set_scale()` and can reset the scale to the `settings_t` default (250 m/tile); possible remedy is to disallow changing the scale for an existing world |
+| `meters_per_tile` changes do not invalidate saved route data (not a forum report: code inspection 2026-11-11) | — | detailed entry above; load-time simuconf override leaves the path explorer tables at the old scale; the settings-window reset and close call `karte_t::set_scale()`, which re-derives descriptors but does not refresh the path explorer route tables, and a reset can change the scale to the `settings_t` default (250 m/tile) when the simuconf sets neither `meters_per_tile` nor `distance_per_tile`; possible remedy is to disallow changing the scale for an existing world |
 | Service-frequency cache keys keep only the low 8 bits of the halt ID on master (not a forum report: code inspection) | — | detailed entry above; colliding destination IDs produce incorrect waiting-time fallbacks and query-order-dependent route results |
 | Halt connexions skipped on load when goods categories change on master (not a forum report: code inspection 2026-09-30) | — | detailed entry above; load corruption when pakset categories change; symmetric, not a join vector |
 | threads = 1 crashes multi-threaded builds on master (divide by zero) (not a forum report: found during determinism triage 2026-09-13) | — | detailed entry above; master only; non-default config only |
 | Industry density cap fails open when actual exceeds target on master (not a forum report: code inspection 2026-12-08) | — | master only: unsigned subtraction `get_target_industry_density() - get_actual_industry_density()` wraps in `factory_builder_t::increase_industry_density`, so `do_not_add_beyond_target_density` stops bounding; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
+| Await gaps around map operations on master (not a forum report: code triage) | — | detailed entry above; `karte_t::enlarge_map` does not await the convoy or passenger/mail threads before reallocating the map arrays, and `karte_t::update_map` performs no awaits; single-player crash/corruption risk |
+| Depot assembly ignores the Recipient (not a forum report: code inspection) | — | detailed entry above; `depot_t::vehicle_is_available_for_depot_assembly()` does not apply the Recipient rule, so a vehicle reserved to another line or Convoy can be selected into a Depot Consist Order; definitions → [depot-consist-formation](ex-15/depot-consist-formation.md) |
+| Server ignores nettool shutdown for 30+ minutes on the gargantuan fixture (not a forum report: execution 2026-09-10) | — | detailed entry above; nettool reports success but the loopback server keeps simulating for 34+ minutes; blocks clean-exit automation on that save |
 | [Bug with replacing signals](https://forum.simutrans.com/index.php/topic,23958.0.html) | 2026 | |
 | [48,000 jobs and no production](https://forum.simutrans.com/index.php/topic,23771.0.html) | 2026 | industry simulation |
 | ["Passengers intended for a building that has been deleted" warning](https://forum.simutrans.com/index.php/topic,23862.0.html) | 2026 | |
@@ -351,10 +356,9 @@ confirms they affect current builds in live games.
 | Forum report | Last active | Notes |
 |---|---|---|
 | `float32e8_t` numeric edge cases (not a forum report: code inspection 2026-11-24) | — | detailed entry above; negative shift in `exp2()` on master, non-canonical zero from `operator /`, and exponent narrowing with corrupt saved exponents; no demonstrated trigger with valid pak/save values |
-| Full Squirrel suite stops at `test_depot_build_invalid_on_depot` (not a forum report: test run 2026-12-08) | — | `tests/tests/test_depot.nut` builds one road depot at (4,2), then expects the second build on the same tile to return `"Cannot built depot here!"`; the [Headquarters depot allowance](ex-15/headquarters-depot-allowance.md) rejects the second build with the depot-limit message instead. The test needs enough allowance or an assertion that accepts either rejection message. |
-| Toolbar scroll arrows are not clickable (not a forum report: third-party usability transcript) | — | `gui/tool_selector.cc`: `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`, `arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img`; `tool_selector_t::infowin_event` handles dragging and icon hits only, so a click on an arrow activates the icon under it, and wheel events are not handled. Workaround: drag the toolbar. Proposed change and context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ 97029f453] |
-| Settings dialogue labels are raw configuration keys (not a forum report: third-party usability transcript) | — | `gui/settings_stats.h`: `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR` call `gui_label_t::set_text_pointer`, which does not translate; many keys (e.g. `frames_per_second`, `max_route_steps`) have no entry in `simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so they are displayed verbatim. `gui_numberinput_t::draw` adds only a numeric-range tooltip. Display/localisation only. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ 97029f453] |
-| Depot auto-continuous-removal preview may use the wrong last-vehicle length (not a forum report: code inspection 2026-11-09) | — | gui/components/gui_convoy_assembler.cc, update_vehicle_info_text(): when the auto-removed block reaches the end of the consist, `new_last_veh_length` is taken from `count-2` (or `count-1`) rather than from the vehicle before the block, so the automatic end margin in the preview is wrong; the code carries a TODO for this case. Display-only. [CODE master @ 48b0fbf4a] |
+| `recheck_road_connexions` flag is written but never read (not a forum report: code inspection 2026-09-15) | — | detailed entry above; road construction and removal never trigger the early private-car route refresh, so stale route entries persist until the normal refresh cycle |
+| Toolbar scroll arrows are not clickable (not a forum report: third-party usability transcript) | — | `gui/tool_selector.cc`: `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`, `arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img`; `tool_selector_t::infowin_event` handles dragging and icon hits only, so a click on an arrow activates the icon under it, and wheel events are not handled. Workaround: drag the toolbar. Proposed change and context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
+| Settings dialogue labels are raw configuration keys (not a forum report: third-party usability transcript) | — | `gui/settings_stats.h`: `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR` call `gui_label_t::set_text_pointer`, which does not translate; many keys (e.g. `frames_per_second`, `max_route_steps`) have no entry in `simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so they are displayed verbatim. `gui_numberinput_t::draw` adds only a numeric-range tooltip. Display/localisation only. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
 | recalc_transitions climate-byte data race (not a forum report: TSan CI triage) | — | detailed entry above; both branches; intermittent non-blocking-TSan failure only, value-benign, cannot deadlock; whether/how to fix open |
 | Walking connexion replaced by a slower line connexion on master (not a forum report: code inspection) | - | The halt's runtime `connexions_map` deduplication compares `journey_time` alone, so a line whose ride is shorter than the walk replaces the walking connexion even when waiting makes it slower door to door; `get_preferred_line` and `starte_mit_route` then make passengers wait for the line. [CODE master @ 6194cd341]; gameplay impact not measured |
 | MSVC "single threaded" configurations compile multi-threaded code (not a forum report) | — | found by code inspection 2026-09-06 [CODE master @ 78a4bb3b9]: Simutrans-Extended.vcxproj "Release (single threaded)\|x64" defines `MULTI_THREAD=0`, "Debug (single threaded new)\|x64" defines plain `MULTI_THREAD`; all guards are `#ifdef`, so both build MT code — misleads debugging/bisection. Details → [threading](threading.md) |
@@ -369,14 +373,13 @@ confirms they affect current builds in live games.
 | [Unable to compile Extended in Arch's MinGW cross-compilation toolchain](https://forum.simutrans.com/index.php/topic,21401.0.html) | 2022 | likely stale — CI MinGW builds pass; verify |
 | [The lines of the combobox collapse and overlap in one line](https://forum.simutrans.com/index.php/topic,21776.0.html) | 2022 | |
 | [Line Management Charts — wrong maximum numbers](https://forum.simutrans.com/index.php/topic,21691.0.html) | 2022 | |
-
-| Upgrade-cost display monthly-scales one-off costs (not a forum report: code inspection 2026-10-03) | — | gui/way_info.cc:579,585 applies `calc_adjusted_monthly_figure` to one-off construction costs while the booking paths do not monthly-scale them, so displayed upgrade costs mismatch actual charges [CODE ex-15 @ 0f0ba6efa] |
+| Upgrade-cost display monthly-scales one-off costs (not a forum report: code inspection 2026-10-03) | — | `gui/way_info.cc:585,591` applies `calc_adjusted_monthly_figure` to one-off construction costs while the booking paths do not monthly-scale them, so displayed upgrade costs mismatch actual charges [CODE ex-15 @ b5b6c1b5da] |
 
 ## P4 — very low / backlog
 
 | Forum report | Last active | Notes |
 |---|---|---|
-| Clicking the already-active player repeats the activation message and re-runs the selected tool's exit/init (not a forum report: third-party usability transcript) | — | `simworld.cc`: `karte_t::switch_active_player` has no same-player early return, so selecting the current company emits `Now active as %s.` and calls `selected_tool[active_player_nr]->exit()` then `init()`; cosmetic message plus avoidable tool reset. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ 97029f453] |
+| Clicking the already-active player repeats the activation message and re-runs the selected tool's exit/init (not a forum report: third-party usability transcript) | — | `simworld.cc`: `karte_t::switch_active_player` has no same-player early return, so selecting the current company emits `Now active as %s.` and calls `selected_tool[active_player_nr]->exit()` then `init()`; cosmetic message plus avoidable tool reset. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
 | [Heavy steel elevated support icon flickers on zooming](https://forum.simutrans.com/index.php/topic,22186.0.html) | 2023 | |
 | [Duplicate drawing in the depot dialog](https://forum.simutrans.com/index.php/topic,21214.0.html) | 2022 | |
 | [Date format setting is not reflected in some dialogs](https://forum.simutrans.com/index.php/topic,21502.0.html) | 2022 | |
@@ -386,8 +389,8 @@ confirms they affect current builds in live games.
 | Dead/broken container utilities in tpl/ (not a forum report: code inspection 2026-09-07) | — | koord_pair_hashtable_tpl: `comp()` returns bool (violates the hashtable diff contract → wrong "absent" results) and its companion iterator class cannot compile; quickstone_tpl `(T*,bool)` ctor scan loop increments instead of decrements (both unused); freelist_tpl/freelist_iter_tpl unused, iter variant uncompilable. Fix-or-delete undecided (→ [utilities](utilities.md)) [CODE master @ d91fc8fce] |
 | Profiling suite `-LineFilter` produces an empty line section (not a forum report: execution 2026-11-24) | — | A comma-separated `-LineFilter` value passed through `powershell -File` produces an empty line section; the observed symptom is consistent with `etl-lines.exe` receiving one unmatched filter string. Workaround: run `ai\tools\perf\etl-lines.exe` manually with each substring as a separate argument. Documented in [performance/profiling-method](performance/profiling-method.md) |
 | Dead utils/ files (not a forum report: code inspection 2026-09-07) | — | notification.h (zero includes), snprintf.h (uncompilable PHP-derived stub), dbg_weightmap.* (never-defined DEBUG_WEIGHTMAPS gate, .cc unbuilt), dumb-log.cc (test-only log_t impl), omzet2.c (legacy font converter, unbuilt). User decision 2026-09-07: delete when convenient [RECOLLECTION:2026-09-07]. Note: dumb-log.cc is pulled in by tpl/test_piecewise_linear_tpl.cc (also unbuilt) — deleting it means deleting or rewiring that test (→ [utilities](utilities.md)) [CODE master @ d91fc8fce] |
-| Industry-generation rework: dead code, retained superseded code and diagnostic noise (not a forum report: code inspection 2026-12-08 re-audit) | — | ex-15 (rework merged); `factory_builder_t::is_final_good` has no callers, `karte_t::init` declares an unused `consecutive_producer_failures` counter, superseded code is commented out rather than deleted, and load-time `DBG_MESSAGE` noise remains; the gui/welt.cc and language-.tab claims were not re-verified this pass; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
-| `display_filled_circle_rgb` omits the rightmost pixel on Bresenham scanlines (not a forum report: visual and code inspection 2026-12-13) | — | In `display/simgraph16.cc`, `display_filled_circle_rgb(x0, y0, radius, colval)` draws width `radius + radius + 1` on `y == y0`, whereas the octant scanlines inside its loop call `display_fb_internal` with width `x + x` and `y + y` (1 pixel shorter on the right than `x + x + 1` and `y + y + 1`), leaving `(x0 + radius, y0)` protruding 1 pixel on the right edge. Affects `gui/components/gui_schedule_item.cc` and `gui/minimap.cc`; `gui_lane_use_glyph_t` in `gui/overtaking_mode.cc` draws circles with `draw_filled_circle_scanlines()` instead. [CODE ex-15 @ 0c644ab457; CODE master @ 5ff46acbe4] |
+| Industry-generation rework: retained dead code and diagnostic noise (not a forum report: code inspection 2026-12-13 re-check) | — | ex-15 (rework merged); `karte_t::init` declares an unused `consecutive_producer_failures` counter, superseded code is commented out rather than deleted, and load-time `DBG_MESSAGE` noise remains; the gui/welt.cc and language-.tab claims were not re-verified in the 2026-12-13 re-check; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
+| `display_filled_circle_rgb` omits the rightmost pixel on Bresenham scanlines (not a forum report: visual and code inspection 2026-12-13) | — | In `display/simgraph16.cc`, `display_filled_circle_rgb(x0, y0, radius, colval)` draws width `radius + radius + 1` on `y == y0`, whereas the octant scanlines inside its loop call `display_fb_internal` with width `x + x` and `y + y` (1 pixel shorter on the right than `x + x + 1` and `y + y + 1`), leaving `(x0 + radius, y0)` protruding 1 pixel on the right edge. Affects `gui/components/gui_schedule_item.cc` and `gui/minimap.cc`; `gui_lane_use_glyph_t` in `gui/overtaking_mode.cc` draws circles with `draw_filled_circle_scanlines()` instead. [CODE ex-15 @ b5b6c1b5da; CODE master @ 5ff46acbe4] |
 
 ## Open questions
 

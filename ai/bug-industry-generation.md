@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working tree; master @ 5ff46acbe4 (2026-12-08 re-audit of every entry against the code; the "persisted actual_industry_density discarded" entry was fixed the same day — single-definition accounting and a revision-37 load gate)
+verified: ex-15 @ b5b6c1b5da; master @ 5ff46acbe4 (2026-12-13 re-check of the dead-code entry)
 ---
 # Industry generation defects (consumption-centric rework)
 
@@ -38,18 +38,16 @@ code-inspection finding and is tagged accordingly. Provenance discipline:
 
 ### Dead code and diagnostic noise (ex-15)
 
-- `factory_builder_t::is_final_good` is declared (`bauer/fabrikbauer.h`) and defined
-  (`bauer/fabrikbauer.cc`) with no callers [CODE ex-15 working tree 2026-12-08].
 - `karte_t::init` declares `consecutive_producer_failures` (`simworld.cc`) and never uses it
-  [CODE ex-15 working tree 2026-12-08].
+  [CODE ex-15 @ b5b6c1b5da].
 - Superseded code is left commented out rather than deleted: the two alternative oversupplied-goods
   weight expressions in `factory_builder_t::increase_industry_density` and the nominal-production
   lines in `factory_builder_t::get_global_production` (`bauer/fabrikbauer.cc`)
-  [CODE ex-15 working tree 2026-12-08].
+  [CODE ex-15 @ b5b6c1b5da].
 - Diagnostic noise on every load: `karte_t::load` prints "beginning to load industry density code!",
   and `karte_t::recalc_idp` and `karte_t::recalc_actual_density` print several `DBG_MESSAGE` lines
-  per load (`simworld.cc`) [CODE ex-15 working tree 2026-12-08].
-- Unchecked this pass: whether superseded blocks remain elsewhere in `simfab.cc` or `gui/welt.cc`, and
+  per load (`simworld.cc`) [CODE ex-15 @ b5b6c1b5da].
+- Unchecked in the 2026-12-13 re-check: whether superseded blocks remain elsewhere in `simfab.cc` or `gui/welt.cc`, and
   whether only `en.tab` and `fr.tab` carry the renamed mapgen label key (other languages then fall back
   to English → [translations](translations.md)). Verify before acting.
 
