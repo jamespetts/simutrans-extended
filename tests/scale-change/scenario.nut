@@ -107,19 +107,22 @@ function start()
 	check(p_maint_125b == p_maint_125, "brickarch pier maintenance was not restored at 125 m/tile")
 
 	// End-to-end charge test. Eight tiles at 125 m/tile are one kilometre.
-	// get_base_maintenance() is the pakset per-kilometre figure after the same
-	// month-length and distance adjustment as the charge, so one kilometre of
-	// wssri must book exactly that figure. Before the fractional part of each
-	// tile was carried, eight truncated 62-unit tiles booked 248 instead of the
-	// exact 250.
+	// get_base_maintenance() rounds the adjusted per-kilometre figure
+	// independently, while the charge sums the exact per-tile thousandths and
+	// rounds once; the two rounding orders can differ by one unit. Before the
+	// fractional part of each tile was carried, eight truncated 62-unit tiles
+	// booked 248 instead of the exact 250, so a one-unit tolerance still
+	// catches the truncation defect.
 	local pl = player_x(0)
 	check(pl.is_valid(), "player 0 is not valid")
 	check(pl.get_current_maintenance_unadjusted() == 0, "player already had maintenance before the test way was built")
 	local expected_km_maintenance = w.get_base_maintenance()
 	local build_result = command_x.build_way(pl, coord3d(0, 0, 0), coord3d(0, 7, 0), w, true)
 	check(build_result == null || build_result == "", "could not build the test way: " + build_result)
-	print("SCALE-CHANGE charge: expected=" + expected_km_maintenance + " actual=" + pl.get_current_maintenance_unadjusted())
-	check(pl.get_current_maintenance_unadjusted() == expected_km_maintenance, "one kilometre of wssri should book " + expected_km_maintenance + " units per month, got " + pl.get_current_maintenance_unadjusted())
+	local actual_km_maintenance = pl.get_current_maintenance_unadjusted()
+	print("SCALE-CHANGE charge: expected=" + expected_km_maintenance + " actual=" + actual_km_maintenance)
+	check(actual_km_maintenance >= expected_km_maintenance - 1 && actual_km_maintenance <= expected_km_maintenance + 1,
+		"one kilometre of wssri should book " + expected_km_maintenance + " units per month within one unit, got " + actual_km_maintenance)
 
 	local remover = command_x(tool_remover)
 	for (local i = 0; i < 8; i++) {
