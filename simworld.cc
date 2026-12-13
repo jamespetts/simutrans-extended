@@ -196,6 +196,143 @@ static uint32 last_clients = -1;
 static uint8 last_active_player_nr = 0;
 static std::string last_network_game;
 
+
+// Server announcements are sent from a worker thread so that a slow DNS lookup or an
+// unresponsive server list cannot stop the simulation loop. The payload is built on the
+// main thread, so the worker reads no world or simulation state; it only performs the
+// HTTP request. Only the most recent pending announcement is kept.
+#ifdef MULTI_THREAD
+static pthread_mutex_t server_announce_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t server_announce_cond = PTHREAD_COND_INITIALIZER;
+static bool server_announce_thread_started = false;
+static cbuffer_t server_announce_pending;
+static bool server_announce_pending_valid = false;
+static bool server_announce_in_progress = false;
+#endif
+static bool server_announce_result_ready = false;
+static bool server_announce_result_success = false;
+static bool server_announce_error_shown = false;
+
+#ifdef MULTI_THREAD
+static void *server_announce_thread_func(void *)
+{
+	for(;;) {
+		cbuffer_t payload;
+		pthread_mutex_lock(&server_announce_mutex);
+		while (!server_announce_pending_valid) {
+			pthread_cond_wait(&server_announce_cond, &server_announce_mutex);
+		}
+		payload = server_announce_pending;
+		server_announce_pending.clear();
+		server_announce_pending_valid = false;
+		server_announce_in_progress = true;
+		pthread_mutex_unlock(&server_announce_mutex);
+
+		const char *err = network_http_post(ANNOUNCE_SERVER, ANNOUNCE_URL, payload.get_str(), NULL);
+
+		if (err != NULL) {
+			dbg->warning("server_announce", "could not contact the server list: %s", err);
+		}
+
+		pthread_mutex_lock(&server_announce_mutex);
+		server_announce_in_progress = false;
+		server_announce_result_ready = true;
+		server_announce_result_success = (err == NULL);
+		pthread_mutex_unlock(&server_announce_mutex);
+	}
+	return NULL;
+}
+#endif
+
+static void queue_server_announce(const cbuffer_t &payload)
+{
+#ifdef MULTI_THREAD
+	bool queued = false;
+	pthread_mutex_lock(&server_announce_mutex);
+	if (!server_announce_thread_started) {
+		pthread_t thread;
+		if (pthread_create(&thread, NULL, server_announce_thread_func, NULL) == 0) {
+			pthread_detach(thread);
+			server_announce_thread_started = true;
+		}
+	}
+	if (server_announce_thread_started) {
+		server_announce_pending = payload;
+		server_announce_pending_valid = true;
+		pthread_cond_signal(&server_announce_cond);
+		queued = true;
+	}
+	pthread_mutex_unlock(&server_announce_mutex);
+	if (queued) {
+		return;
+	}
+#endif
+	// Single-threaded build, or the worker could not be created: send synchronously.
+	const char *err = network_http_post(ANNOUNCE_SERVER, ANNOUNCE_URL, payload.get_str(), NULL);
+	if (err != NULL) {
+		dbg->warning("server_announce", "could not contact the server list: %s", err);
+	}
+#ifdef MULTI_THREAD
+	pthread_mutex_lock(&server_announce_mutex);
+#endif
+	server_announce_result_ready = true;
+	server_announce_result_success = (err == NULL);
+#ifdef MULTI_THREAD
+	pthread_mutex_unlock(&server_announce_mutex);
+#endif
+}
+
+// Give the announcement worker a bounded amount of time to finish before the network core
+// is shut down. The wait ends when the worker is idle or the timeout expires.
+static void server_announce_wait_idle(uint32 timeout_ms)
+{
+#ifdef MULTI_THREAD
+	if (!server_announce_thread_started) {
+		return;
+	}
+	const uint32 end = dr_time() + timeout_ms;
+	for(;;) {
+		pthread_mutex_lock(&server_announce_mutex);
+		const bool idle = !server_announce_pending_valid && !server_announce_in_progress;
+		pthread_mutex_unlock(&server_announce_mutex);
+		if (idle || (sint32)(end - dr_time()) <= 0) {
+			return;
+		}
+		dr_sleep(10);
+	}
+#else
+	(void)timeout_ms;
+#endif
+}
+
+static void poll_server_announce_result()
+{
+	bool result_ready = false;
+	bool result_success = false;
+#ifdef MULTI_THREAD
+	pthread_mutex_lock(&server_announce_mutex);
+#endif
+	if (server_announce_result_ready) {
+		result_ready = true;
+		result_success = server_announce_result_success;
+		server_announce_result_ready = false;
+	}
+#ifdef MULTI_THREAD
+	pthread_mutex_unlock(&server_announce_mutex);
+#endif
+	if (!result_ready) {
+		return;
+	}
+	if (result_success) {
+		server_announce_error_shown = false;
+	}
+	else if (!server_announce_error_shown) {
+		server_announce_error_shown = true;
+		create_win(new news_img("Could not contact the server list.\nThe server will keep running and retry later.\nIt may not appear in the server list until then."), w_time_delete, magic_none);
+	}
+}
+
+
 karte_t* karte_t::world = NULL;
 
 stringhashtable_tpl<karte_t::missing_level_t, N_BAGS_MEDIUM>missing_pak_names;
@@ -9922,6 +10059,9 @@ void karte_t::switch_server( bool start_server, bool port_forwarding )
 		if(  env_t::server  ) {
 			// take down server
 			announce_server(karte_t::SERVER_ANNOUNCE_GOODBYE);
+			// Give the worker a bounded chance to deliver the GOODBYE before the
+			// network core is shut down.
+			server_announce_wait_idle( 2000 );
 			remove_port_forwarding( env_t::server );
 		}
 		network_core_shutdown();
@@ -12501,6 +12641,10 @@ bool karte_t::interactive(uint32 quit_month)
 			announce_server( karte_t::SERVER_ANNOUNCE_HEARTBEAT );
 		}
 
+		// Report the result of the previous announcement, if any. This is done here,
+		// on the main thread, because the worker thread must not touch the GUI.
+		poll_server_announce_result();
+
 		DBG_DEBUG4("karte_t::interactive", "point of loop return");
 	} while(!finish_loop  &&  get_current_month()<quit_month);
 
@@ -12511,6 +12655,9 @@ bool karte_t::interactive(uint32 quit_month)
 	// On quit announce server as being offline
 	if(  env_t::server  &&  env_t::server_announce  ) {
 		announce_server( karte_t::SERVER_ANNOUNCE_GOODBYE );
+		// Give the worker a bounded chance to deliver the GOODBYE before the network core
+		// is shut down.
+		server_announce_wait_idle( 5000 );
 	}
 
 	intr_enable();
@@ -12636,7 +12783,7 @@ void karte_t::announce_server(server_announce_type_t status)
 		buf.printf( "&convoys=%u",   convoys().get_count());
 		buf.printf( "&stops=%u",     haltestelle_t::get_alle_haltestellen().get_count() );
 
-		network_http_post( ANNOUNCE_SERVER, ANNOUNCE_URL, buf, NULL );
+		queue_server_announce( buf );
 
 		// Record time of this announce
 		server_last_announce_time = dr_time();

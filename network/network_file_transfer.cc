@@ -329,6 +329,92 @@ error:
 	return "Client closed connection during transfer";
 }
 
+// Maximum time spent waiting for the response headers of an HTTP request.
+// Without this, recv() blocks until the operating system's TCP timeout when the
+// remote server accepts the connection but does not answer.
+static const uint32 HTTP_RESPONSE_TIMEOUT_MS = 10000;
+
+/// Read HTTP response headers until the blank line that starts the body.
+/// @param content_length receives the parsed Content-Length, or -1 if absent
+/// @return NULL on success, or a static error message
+static const char *network_receive_http_headers(SOCKET sock, uint32 deadline, sint32 &content_length)
+{
+	char line[1024], rbuf;
+	unsigned int pos = 0;
+	sint32 status = 0;
+	content_length = -1;
+
+	while(  true  ) {
+		const sint32 remaining = (sint32)(deadline - dr_time());
+		if(  remaining <= 0  ) {
+			return "Server did not respond in time";
+		}
+
+		fd_set fds;
+		FD_ZERO( &fds );
+		FD_SET( sock, &fds );
+		struct timeval tv;
+		tv.tv_sec = remaining / 1000;
+		tv.tv_usec = (remaining % 1000) * 1000ul;
+
+		const int ready = select( FD_SETSIZE, &fds, NULL, NULL, &tv );
+		if(  ready == 0  ) {
+			return "Server did not respond in time";
+		}
+		if(  ready < 0  ) {
+			return "Error waiting for server response";
+		}
+
+		// Returns number of bytes received
+		// Receive one char from socket into rbuf
+		const int i = recv( sock, &rbuf, 1, 0 );
+		if(  i<=0  ) {
+			return "Server closed the connection";
+		}
+
+		// If char is above 32 in ascii table + not going to overflow line[]
+		// Note: This will truncate any header to 1023 chars!
+		// Add char to line at the next position
+		// This ignores non-printable chars, including the CR char
+		if(  rbuf>=32  &&  pos<sizeof(line)-1  ) {
+			line[pos++] = rbuf;
+		}
+		// This doesn't follow the HTTP spec! Headers can be split across multiple lines if the next line is whitespace!
+		// Should also accept tab char as whitespace (but maybe convert to space?)
+		// If char is an LF (\n) then this signifies an EOL
+		if(  rbuf==10  ) {
+			// If EOL at position 0, blank line (remember we ignore code points less than 32, e.g. the CR)
+			// Next line will be data
+			if(  pos == 0  ) {
+				DBG_MESSAGE("network_receive_http_headers", "all headers received, message body follows");
+				// this line was empty => now data will follow
+				if(  status!=0  &&  (status<200 || status>=300)  ) {
+					static thread_local char status_error[64];
+					sprintf( status_error, "Server returned HTTP status %i", status );
+					return status_error;
+				}
+				return NULL;
+			}
+			// NUL at the end of our constructed line string
+			line[pos] = 0;
+			// The first header line is the HTTP status line.
+			if(  STRNICMP("HTTP/",line,5)==0  ) {
+				status = atol( line+9 );
+			}
+			// we only need the length tag
+			// Compare string so far constructed against the header we
+			// are seeking (e.g. Content-Length)
+			DBG_MESSAGE("network_receive_http_headers", "received header: %s", line);
+			if(  STRNICMP("Content-Length:",line,15)==0  ) {
+				content_length = atol( line+15 );
+			}
+			// Begin again to parse the next line
+			pos = 0;
+		}
+	}
+}
+
+
 /// POST a message (poststr) to an HTTP server at the specified address and relative path (name)
 /// Optionally: Receive response to file localname
 const char *network_http_post( const char *address, const char *name, const char *poststr, const char *localname )
@@ -336,7 +422,9 @@ const char *network_http_post( const char *address, const char *name, const char
 	DBG_MESSAGE("network_http_post", address);
 	// Open socket
 	const char *err = NULL;
-	SOCKET const my_client_socket = network_open_address(address, err);
+	// This can be called from the server announcement worker thread, which must not
+	// modify the main thread's listen address list.
+	SOCKET const my_client_socket = network_open_address(address, err, false);
 	if (err==NULL) {
 #ifndef REVISION
 #	define REVISION 0
@@ -348,7 +436,9 @@ const char *network_http_post( const char *address, const char *name, const char
 				"Content-Length: %d\r\n\r\n%s";
 		if ((strlen(format) + strlen(name) + strlen(address) + strlen(poststr) + strlen(QUOTEME(REVISION))) > 4060) {
 			// We will get a buffer overwrite here if we continue
-			dbg->fatal( "network_http_post", "Error: String too long (>4096)" );
+			dbg->warning( "network_http_post", "Error: String too long (>4096)" );
+			network_close_socket( my_client_socket );
+			return "Announcement too long";
 		}
 		DBG_MESSAGE("network_http_post", "2");
 		char request[4096];
@@ -358,60 +448,20 @@ const char *network_http_post( const char *address, const char *name, const char
 			err = "Server did not respond!";
 		}
 
-
-		DBG_MESSAGE("network_http_post", "3");
-		// Read the response header
-		// line is max length of a header line
-		// rbuf is a single char
-		char line[1024], rbuf;
-		unsigned int pos = 0;
-		sint32 length = 0;
-
-		// TODO better handling of error message from listing server // TODO
-
-		while(1) {
-			// Returns number of bytes received
-			// Receive one char from socket into rbuf
-			int i = recv( my_client_socket, &rbuf, 1, 0 );
-			if(  i>0  ) {
-				// If char is above 32 in ascii table + not going to overflow line[]
-				// Note: This will truncate any header to 1023 chars!
-				// Add char to line at the next position
-				// This ignores non-printable chars, including the CR char
-				if(  rbuf>=32  &&  pos<sizeof(line)-1  ) {
-					line[pos++] = rbuf;
+		if(  err==NULL  ) {
+			DBG_MESSAGE("network_http_post", "3");
+			sint32 length = -1;
+			err = network_receive_http_headers( my_client_socket, dr_time() + HTTP_RESPONSE_TIMEOUT_MS, length );
+			DBG_MESSAGE("network_http_post", "5");
+			// for a simple query, just pass an empty filename
+			if(  err==NULL  &&  localname  &&  *localname  ) {
+				if(  length<0  ) {
+					err = "Server did not send a content length";
 				}
-				// This doesn't follow the HTTP spec! Headers can be split across multiple lines if the next line is whitespace!
-				// Should also accept tab char as whitespace (but maybe convert to space?)
-				// If char is an LF (\n) then this signifies an EOL
-				if(  rbuf==10  ) {
-					// If EOL at position 0, blank line (remember we ignore code points less than 32, e.g. the CR)
-					// Next line will be data
-					if(  pos == 0  ) {
-						DBG_MESSAGE("network_http_post", "all headers received, message body follows");
-						// this line was empty => now data will follow
-						break;
-					}
-					// NUL at the end of our constructed line string
-					line[pos] = 0;
-					// we only need the length tag
-					// Compare string so far constructed against the header we
-					// are seeking (e.g. Content-Length)
-					DBG_MESSAGE("network_http_post", "received header: %s", line);
-					if(  STRNICMP("Content-Length:",line,15)==0  ) {
-						length = atol( line+15 );
-					}
-					// Begin again to parse the next line
-					pos = 0;
+				else {
+					err = network_receive_file( my_client_socket, localname, length );
 				}
-			} else {
-				break;
 			}
-		}
-		DBG_MESSAGE("network_http_post", "5");
-		// for a simple query, just pass an empty filename
-		if(  localname  &&  *localname  ) {
-			err = network_receive_file( my_client_socket, localname, length );
 		}
 		network_close_socket( my_client_socket );
 	}
@@ -442,54 +492,33 @@ const char* network_http_get(const char* address, const char* name, cbuffer_t& l
 			err = "Server did not respond!";
 		}
 
-		// Read the response header and parse arguments as needed
-		char line[1024], rbuf;
-		unsigned int pos = 0;
-		long length = 0;
-		while (1) {
-			// Receive one character at a time the HTTP headers
-			int i = recv(my_client_socket, &rbuf, 1, 0);
-			if (i > 0) {
-				if (rbuf >= 32 && pos < sizeof(line) - 1) {
-					line[pos++] = rbuf;
-				}
-				if (rbuf == 10) {
-					if (pos == 0) {
-						// this line was empty => now data will follow
-						break;
-					}
-					line[pos] = 0;
-					DBG_MESSAGE("network_http_get", "received header: %s", line);
-					// Parse out the length tag to get length of content
-					if (STRNICMP("Content-Length:", line, 15) == 0) {
-						length = atol(line + 15);
-					}
-					pos = 0;
-				}
+		if(  err==NULL  ) {
+			sint32 length = -1;
+			err = network_receive_http_headers( my_client_socket, dr_time() + HTTP_RESPONSE_TIMEOUT_MS, length );
+			if(  err==NULL  &&  (length<0 || length>65535)  ) {
+				err = "Server did not send a valid content length";
 			}
-			else {
-				break;
+			if(  err==NULL  ) {
+				// Make buffer to receive data into
+				char* buffer = new char[length + 1];
+				uint16 bytesreceived = 0;
+
+				if (length > 0 && !network_receive_data(my_client_socket, buffer, (uint16)length, bytesreceived, 10000)) {
+					err = "Error: network_receive_data failed!";
+				}
+				else if (bytesreceived != length) {
+					err = "Error: Bytes received does not match length!";
+				}
+				else {
+					buffer[length] = 0;
+					local.append(buffer, length);
+				}
+
+				DBG_MESSAGE("network_http_get", "received data length: %i", local.len());
+
+				delete [] buffer;
 			}
 		}
-
-		// Make buffer to receive data into
-		char* buffer = new char[length + 1];
-		uint16 bytesreceived = 0;
-
-		if (!network_receive_data(my_client_socket, buffer, length, bytesreceived, 10000)) {
-			err = "Error: network_receive_data failed!";
-		}
-		else if (bytesreceived != length) {
-			err = "Error: Bytes received does not match length!";
-		}
-		else {
-			buffer[length] = 0;
-			local.append(buffer, length);
-		}
-
-		DBG_MESSAGE("network_http_get", "received data length: %i", local.len());
-
-		delete [] buffer;
 		network_close_socket( my_client_socket );
 	}
 	return err;

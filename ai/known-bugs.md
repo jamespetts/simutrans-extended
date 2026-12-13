@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ e3f3ea0858 (2026-12-08 crash-bug triage); master rows @ 5ff46acbe4; forum-derived rows unchecked
+verified: ex-15 @ a0814bcc94; master rows @ 5ff46acbe4; forum-derived rows unchecked
 ---
 # Known bugs (open only)
 
@@ -293,7 +293,7 @@ confirms they affect current builds in live games.
 | [[734f8e3] Desync immediately first time try to join the server](https://forum.simutrans.com/index.php/topic,22203.0.html) | 2024 | desync |
 | [Thread deadlocks](https://forum.simutrans.com/index.php/topic,23021.0.html) | 2024 | threading family; three mechanisms eliminated since: load-time races corrupting private-car barrier accounting (load-race fix), convoy workers racing the sync step (map-reader hardening 2026-09-13), and unrestorable private-car counters from a corrupt save deadlocking the first step's await (load-time validation [CODE master @ 1b0aa7159]) — if deadlocks persist on the server, the barrier-accounting fragility (→ [threading](threading.md) known problems) is the remaining documented suspect; the corrupt-counter writer fault (wild write vs external damage) is deferred to ASan |
 | [Game crashes when trying to upgrade Merchant Navy class through replace function](https://forum.simutrans.com/index.php/topic,22385.0.html) | 2024 | |
-| [Listserver unavailability causes online game freezes](https://forum.simutrans.com/index.php/topic,22278.0.html) | 2023 | external-service dependency |
+| [Listserver unavailability causes online game freezes](https://forum.simutrans.com/index.php/topic,22278.0.html) | 2023 | master only: `karte_t::announce_server()` posts synchronously on the main loop, so an unavailable list server can stall the game |
 | [[ex-15] Crash when loading saved game saved with ex-15 branch](https://forum.simutrans.com/index.php/topic,22201.0.html) | 2023 | ex-15 branch |
 | [Potential crash when editing line while line management window is open](https://forum.simutrans.com/index.php/topic,21917.0.html) | 2022 | |
 | [Intermittent hangup when clicking on minimap](https://forum.simutrans.com/index.php/topic,21927.0.html) | 2022 | |

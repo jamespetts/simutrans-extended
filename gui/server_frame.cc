@@ -278,6 +278,8 @@ bool server_frame_t::update_serverlist ()
 
 	if(  const char *err = network_http_get( ANNOUNCE_SERVER, ANNOUNCE_LIST_URL, buf )  ) {
 		dbg->error( "server_frame_t::update_serverlist", "could not download list: %s", err );
+		update_error( err );
+		set_dirty();
 		return false;
 	}
 

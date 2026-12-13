@@ -169,12 +169,25 @@ fills/decompresses ahead; `loadsave_barrier` (2) + `loadsave_mutex`; load errors
 communicated via `readdata_flag` under `readdata_mutex`/`readdata_cond` (ASCII protocol diagram
 in the file). Joined when buffering ends. Moves and compresses bytes only — no game-state work.
 
+### Server announcement (simworld.cc, ex-15)
+
+`queue_server_announce()` starts one detached process-lifetime thread,
+`server_announce_thread_func`, on the first announcement to the server list. The thread
+waits on `server_announce_cond` for a payload copied by the main thread, calls
+`network_http_post()` and records the result for `poll_server_announce_result()` on the
+main thread. The queue holds one payload; a newer payload replaces an older pending one.
+The worker reads only its copied payload and the network layer; it reads no world or
+simulation state. `server_announce_wait_idle()` gives the worker a bounded
+time to finish before `network_core_shutdown()`. The worker exists only in `MULTI_THREAD`
+builds; other builds post synchronously. On master at 78a4bb3b9, `karte_t::announce_server()`
+performs the POST on the main thread. [CODE ex-15 @ a0814bcc94 plus working tree]
+
 ### Not threaded
 
-Network I/O and command processing run on the main thread (`karte_t::interactive` →
-`process_network_commands`; no thread primitives in network/ → [network](network.md)).
-Sound/music: no game-spawned threads (backend-internal audio threads, e.g. SDL, only).
-GUI/events: main thread.
+Game network I/O and command processing run on the main thread (`karte_t::interactive` →
+`process_network_commands` → [network](network.md)). On ex-15, announcements are the
+exception described above. Sound/music: no game-spawned threads (backend-internal audio
+threads, e.g. SDL, only). GUI/events: main thread.
 
 ## Shared-state mutation inventory
 

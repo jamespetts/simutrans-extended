@@ -82,7 +82,7 @@ void network_close_socket( SOCKET sock );
 void network_set_socket_nodelay( SOCKET sock );
 
 // open a socket or give a decent error message
-SOCKET network_open_address(char const* cp, char const*& err);
+SOCKET network_open_address(char const* cp, char const*& err, bool prune_invalid_listen_addresses = true);
 
 // if successful, starts a server on this port
 bool network_init_server( int port, const vector_tpl<std::string> &listen_addrs );

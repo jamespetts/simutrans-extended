@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 78a4bb3b9; ex-15 @ 957d5ced8 plus working-tree Squirrel restoration (scripted-call note)
+verified: master @ 78a4bb3b9; ex-15 @ a0814bcc94 plus working-tree server-announcement worker and HTTP response deadline
 ---
 # Network & multiplayer architecture
 
@@ -82,12 +82,13 @@ Deterministic lockstep: only commands travel during play; full game state travel
 
 ## Announcement & server list
 
-- `karte_t::announce_server()` HTTP-POSTs (`network_http_post`) to `ANNOUNCE_SERVER` = list.extended.simutrans.org:8080, path `ANNOUNCE_URL` (simversion.h): HELLO on start/load, HEARTBEAT every `env_t::server_announce_interval` and on client-count change, GOODBYE on exit/switch_server. Payload includes rev/ver (REVISION parsed as hex), pakset name, map/client/company stats. Easy-server mode re-queries the external IP (`QUERY_ADDR_IP`/`QUERY_ADDR_URL`, simversion.h) and re-announces on change. Server list: CSV via `network_http_get` (gui/server_frame.cc) [CODE].
+- `karte_t::announce_server()` builds an HTTP POST to `ANNOUNCE_SERVER` = list.extended.simutrans.org:8080, path `ANNOUNCE_URL` (simversion.h), and passes it to `queue_server_announce()`: `karte_t::SERVER_ANNOUNCE_HELLO` on start/load, `karte_t::SERVER_ANNOUNCE_HEARTBEAT` every `env_t::server_announce_interval` and on client-count change, `karte_t::SERVER_ANNOUNCE_GOODBYE` on exit/switch_server. Payload includes rev/ver (REVISION parsed as hex), pakset name, map/client/company stats. On ex-15, `MULTI_THREAD` builds use `queue_server_announce()`: it copies the payload and signals the process-lifetime detached thread `server_announce_thread_func` (simworld.cc), which calls `network_http_post()`; only the latest pending payload is kept. `karte_t::interactive` calls `poll_server_announce_result()` each iteration: a failed announcement is logged with the socket error and shows one `news_img` window per outage. Builds without `MULTI_THREAD` post synchronously. On master at 78a4bb3b9, `karte_t::announce_server()` calls `network_http_post()` synchronously on the main loop. Easy-server mode re-queries the external IP (`QUERY_ADDR_IP`/`QUERY_ADDR_URL`, simversion.h) on the main thread and re-announces on change. Server list: CSV via `network_http_get` (gui/server_frame.cc); on ex-15 a failed download is displayed in the dialog through `server_frame_t::update_error()` [CODE ex-15 @ a0814bcc94 plus working tree].
+- On ex-15, `network_http_post()` and `network_http_get()` read response headers through `network_receive_http_headers()` (network/network_file_transfer.cc), which waits with `select()` against a 10-second deadline (`HTTP_RESPONSE_TIMEOUT_MS`), returns a specific error when the peer does not answer, and rejects an HTTP status outside 200-299. On master at 78a4bb3b9, both functions read the response headers with blocking `recv()` and no deadline [CODE ex-15 @ a0814bcc94 plus working tree].
 - The server list must not be refreshed while already in a network game (code comment: "otherwise desync to current game may happen") [CODE comment].
 
 ## Threading
 
-Network I/O is entirely single-threaded on the main loop: receive/send via `select` inside `karte_t::process_network_commands`; blocking sends only for handshakes/file transfer/HTTP; no thread primitives anywhere in network/. Simulation threading and its determinism constraints → [sync-and-determinism](sync-and-determinism.md), [threading](threading.md) [CODE].
+Game network I/O runs on the main loop: receive/send via `select` inside `karte_t::process_network_commands`; blocking sends only for handshakes and file transfer. On ex-15, server-list announcements are the exception: `queue_server_announce()` hands the payload to the process-lifetime detached thread `server_announce_thread_func` (simworld.cc), which calls `network_http_post()` and reads no world or simulation state. On master at 78a4bb3b9, announcements run on the main loop with the rest of the network I/O. Simulation threading and its determinism constraints → [sync-and-determinism](sync-and-determinism.md), [threading](threading.md) [CODE ex-15 @ a0814bcc94 plus working tree].
 
 ## Known problems & history
 

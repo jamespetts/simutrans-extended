@@ -103,9 +103,13 @@ static bool network_initialize()
  * In case of failure err is populated with a meaningful error
  * @return a valid socket or INVALID_SOCKET if the connection fails
  */
-SOCKET network_open_address(char const* cp, char const*& err)
+SOCKET network_open_address(char const* cp, char const*& err, bool prune_invalid_listen_addresses)
 {
 	err = NULL;
+
+#if defined(USE_IP4_ONLY) || defined(NETTOOL)
+	(void)prune_invalid_listen_addresses;
+#endif
 
 	if (!network_initialize()) {
 		err = "Cannot init network!";
@@ -115,7 +119,7 @@ SOCKET network_open_address(char const* cp, char const*& err)
 #ifdef USE_IP4_ONLY
 	// Network load. Address format e.g.: "128.0.0.1:13353"
 	char address[1024];
-	static char err_str[256];
+	static thread_local char err_str[256];
 	uint16 port = 13353;
 	const char *cp2 = strrchr(cp,':');
 	if(cp2!=NULL) {
@@ -172,7 +176,7 @@ SOCKET network_open_address(char const* cp, char const*& err)
 #else
 	// Address format e.g.: "example.com:13353", "128.0.0.1:13353" or "[::1]:80"
 	// this should be replaced with a URI parser...
-	static char err_str[256];
+	static thread_local char err_str[256];
 
 	// scan address string for key features
 	const char *cp2 = strrchr( cp, ':' );
@@ -248,7 +252,9 @@ SOCKET network_open_address(char const* cp, char const*& err)
 		if (  (ret = getaddrinfo( ip.c_str(), 0, &local_hints, &local )) != 0  ) {
 			dbg->warning( "network_open_address()", "Failed to getaddrinfo for %s, error was: %s", ip.c_str(), gai_strerror(ret) );
 #ifndef NETTOOL
-			env_t::listen.remove_at( i );
+			if(  prune_invalid_listen_addresses  ) {
+				env_t::listen.remove_at( i );
+			}
 #endif
 			i --;
 			continue;
