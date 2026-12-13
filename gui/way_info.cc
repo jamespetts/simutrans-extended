@@ -44,6 +44,15 @@ gui_way_detail_info_t::gui_way_detail_info_t(weg_t *way)
 	speed_restricted.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY, true);
 	speed_restricted.set_tooltip( translator::translate(speed_resticted_text) );
 
+	const tool_t *lane_tool = DIALOG_LANE_USE < tool_t::dialog_tool.get_count() ? tool_t::dialog_tool[DIALOG_LANE_USE] : NULL;
+	if (lane_tool && lane_tool->command_key >= ' ' && lane_tool->command_key < 256) {
+		lane_use_tooltip.printf(translator::translate("Open Lane use in Road tools (shortcut: %c) to view the overlay or set lane use when building or upgrading roads."), (char)lane_tool->command_key);
+	}
+	else {
+		lane_use_tooltip.append(translator::translate("Open Lane use in Road tools to view the overlay or set lane use when building or upgrading roads."));
+	}
+	lb_lane_use.set_tooltip(lane_use_tooltip.get_str());
+
 	set_table_layout(1,0);
 	set_margin(scr_size(D_MARGIN_LEFT, D_V_SPACE), scr_size(D_H_SPACE, 0));
 }
@@ -163,34 +172,34 @@ void gui_way_detail_info_t::draw(scr_coord offset)
 		}
 
 		if (wt == road_wt) {
-			// Display overtaking_info
+			// Display lane use info
 			const strasse_t *str = (strasse_t *)way;
 			assert(str);
-			gui_label_buf_t* lb = new_component<gui_label_buf_t>();
-			lb->buf().printf("%s: ", translator::translate("overtaking"));
+			lb_lane_use.buf().printf("%s: ", translator::translate("Lane use"));
 
 			switch (str->get_overtaking_mode()) {
 				case oneway_mode:
-					lb->buf().append(translator::translate("oneway"));
+					lb_lane_use.buf().append(translator::translate("oneway"));
 					break;
 				case twoway_mode:
-					lb->buf().append(translator::translate("twoway"));
+					lb_lane_use.buf().append(translator::translate("twoway"));
 					break;
 				case prohibited_mode:
-					lb->buf().append(translator::translate("prohibited"));
+					lb_lane_use.buf().append(translator::translate("prohibited"));
 					break;
 				default:
-					lb->buf().append(translator::translate("ERROR"));
-					dbg->warning("gui_way_detail_info_t::draw", "Undefined overtaking mode '%i'", str->get_overtaking_mode());
+					lb_lane_use.buf().append(translator::translate("ERROR"));
+					dbg->warning("gui_way_detail_info_t::draw", "Undefined lane use mode '%i'", str->get_overtaking_mode());
 					break;
 			}
-			lb->update();
+			lb_lane_use.update();
+			add_component(&lb_lane_use);
 
 			add_table(2,1);
 			{
 				const uint8 congestion_stage = min(5,(uint8)(way->get_congestion_percentage()/20));
 				new_component<gui_colorbox_t>()->init(color_idx_to_rgb(severity_color[congestion_stage]), scr_size(D_INDICATOR_BOX_WIDTH, LINEASCENT/2+2), true);
-				lb = new_component<gui_label_buf_t>();
+				gui_label_buf_t *lb = new_component<gui_label_buf_t>();
 				lb->buf().printf(translator::translate("Congestion: %i%%"), way->get_congestion_percentage());
 				lb->update();
 			}
@@ -1301,7 +1310,7 @@ void way_info_t::update_way_info()
 		cont_road_routes.new_component<gui_empty_t>();
 
 		gui_label_buf_t *lb = cont_road_routes.new_component<gui_label_buf_t>();
-		lb->buf().printf("%u buildings", building_list.get_count());
+		lb->buf().printf(translator::translate("%u buildings"), building_list.get_count());
 		lb->update();
 
 		if (building_list.get_count()) {

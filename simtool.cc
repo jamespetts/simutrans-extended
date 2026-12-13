@@ -59,7 +59,6 @@
 #include "gui/schedule_list.h"
 #include "gui/signal_spacing.h"
 #include "gui/onewaysign_info.h"
-#include "gui/overtaking_mode.h"
 #include "gui/city_info.h"
 #include "gui/trafficlight_info.h"
 #include "gui/privatesign_info.h"
@@ -2854,6 +2853,7 @@ const char *tool_schedule_ins_t::work( player_t *player, koord3d pos )
 
 /* way construction */
 const way_desc_t *tool_build_way_t::defaults[18] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+overtaking_mode_t tool_build_way_t::default_lane_use_mode = invalid_mode;
 
 const way_desc_t *tool_build_way_t::get_desc( uint16 timeline_year_month) const
 {
@@ -3148,7 +3148,7 @@ bool tool_build_way_t::is_selected() const
 	return (selected  &&  selected->get_desc(welt->get_timeline_year_month()) == get_desc(welt->get_timeline_year_month()));
 }
 
-bool tool_build_way_t::init( player_t *player, bool called_from_move )
+bool tool_build_way_t::init( player_t *player )
 {
 	two_click_tool_t::init( player );
 	if( ok_sound == NO_SOUND ) {
@@ -3165,16 +3165,7 @@ bool tool_build_way_t::init( player_t *player, bool called_from_move )
 		return false;
 	}
 
-  if (  !called_from_move  &&  is_ctrl_pressed()  &&  can_use_gui()  &&  desc->get_waytype()==road_wt  ) {
-    create_win(new overtaking_mode_frame_t(player, this), w_info, (ptrdiff_t)this);
-  }
 	return desc!=NULL;
-}
-
-bool tool_build_way_t::exit( player_t *player )
-{
-	destroy_win((ptrdiff_t)this);
-	return two_click_tool_t::exit(player);
 }
 
 void tool_build_way_t::draw_after(scr_coord k, bool dirty) const
@@ -3182,11 +3173,12 @@ void tool_build_way_t::draw_after(scr_coord k, bool dirty) const
 	if(  desc  &&  desc->get_waytype()==road_wt  ) {
 		if(  icon!=IMG_EMPTY  &&  is_selected()  ) {
 			display_img_blend( icon, k.x, k.y, TRANSPARENT50_FLAG|OUTLINE_FLAG|color_idx_to_rgb(COL_BLACK), false, dirty );
-			if (overtaking_mode != invalid_mode) {
+			const overtaking_mode_t mode = get_lane_use_mode();
+			if (mode != invalid_mode) {
 				char level_str[16];
-				tool_build_way_t::set_mode_str(level_str, overtaking_mode);
+				tool_build_way_t::set_mode_str(level_str, mode);
 				display_proportional_rgb(k.x + 5, k.y + 5, level_str, ALIGN_LEFT, color_idx_to_rgb(SYSCOL_TEXT_SHADOW), true);
-				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(overtaking_mode) + 1), true);
+				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(mode) + 1), true);
 			}
 		}
 	} else {
@@ -3349,28 +3341,11 @@ bool tool_build_way_t::calc_route( way_builder_t &bauigel, const koord3d &start,
 	return route_reversed;
 }
 
-tool_build_way_t* get_build_way_tool_from_toolbar(const way_desc_t* desc) {
-	for(auto const& i : *(way_builder_t::get_all_ways())) {
-		way_desc_t const* const cand = i.value;
-		if(  cand==desc  &&  cand->get_builder()  ) {
-			return dynamic_cast<tool_build_way_t*> (cand->get_builder());
-		}
-	}
-	return NULL;
-}
-
 const char *tool_build_way_t::do_work( player_t *player, const koord3d &start, const koord3d &end )
 {
 	way_builder_t bauigel(player);
 	calc_route( bauigel, start, end );
-	overtaking_mode_t mode = overtaking_mode;
-	tool_build_way_t* toolbar_tool;
-	if(  look_toolbar  &&  (toolbar_tool=get_build_way_tool_from_toolbar(desc))!=NULL ) {
-		// look toolbar variable indicates this tool is called from a shortcut key. When a tool is called from a shortcut key, we have to use overtaking_mode of the tool in a toolbar.
-		mode = toolbar_tool->get_overtaking_mode();
-	}
-
-	bauigel.set_overtaking_mode(mode);
+	bauigel.set_overtaking_mode(overtaking_mode);
 	if(  bauigel.get_route().get_count()>1  ) {
 		sint64 cost = bauigel.calc_costs();
 
@@ -3402,12 +3377,8 @@ void tool_build_way_t::rdwr_custom_data(memory_rw_t *packet)
 {
 	two_click_tool_t::rdwr_custom_data(packet);
 	sint8 i = overtaking_mode;
-	// If this tool is called from a shortcut key, overtaking_mode of the tool in a toolbar has to be used.
-	if(  packet->is_saving()  &&  look_toolbar  ) {
-		tool_build_way_t* toolbar_tool = get_build_way_tool_from_toolbar(desc);
-		if(  toolbar_tool  ) {
-			i = toolbar_tool->get_overtaking_mode();
-		}
+	if(  packet->is_saving()  &&  !is_scripted()  &&  get_waytype() == road_wt  ) {
+		i = get_lane_use_mode();
 	}
 	packet->rdwr_byte(i);
 	overtaking_mode = (overtaking_mode_t)i;
@@ -3481,17 +3452,20 @@ void tool_build_way_t::mark_tiles(  player_t *player, const koord3d &start, cons
 			ribi_t::ribi zeige = gr->get_weg_ribi_unmasked(desc->get_wtyp()) | bauigel.get_route().get_ribi( j );
 			const slope_t::type slope_type = gr->get_weg_hang();
 
-			if (desc->get_wtyp() == road_wt && (get_overtaking_mode() <= oneway_mode || get_build_way_tool_from_toolbar(desc)->get_overtaking_mode() <= oneway_mode)) {
+			const overtaking_mode_t preview_mode = get_lane_use_mode();
+			if (desc->get_wtyp() == road_wt && (preview_mode == oneway_mode || preview_mode == prohibited_mode)) {
 				uint8 dir = 0;
-				if (route_reversed && (j > 1)) {
-					dir = ribi_type(pos, bauigel.get_route()[j - 1]);
-				}
-				else if(!route_reversed && (j < bauigel.get_count() - 1)) {
-					dir = ribi_type(pos, bauigel.get_route()[j + 1]);
+				if (preview_mode == oneway_mode) {
+					if (route_reversed && (j > 1)) {
+						dir = ribi_type(pos, bauigel.get_route()[j - 1]);
+					}
+					else if(!route_reversed && (j < bauigel.get_count() - 1)) {
+						dir = ribi_type(pos, bauigel.get_route()[j + 1]);
+					}
 				}
 
 				FLAGGED_PIXVAL outline_colour=0;
-				switch (overtaking_mode)
+				switch (preview_mode)
 				{
 					case prohibited_mode:
 						outline_colour = (TRANSPARENT75_FLAG | OUTLINE_FLAG | color_idx_to_rgb(COL_ORANGE + 1));
@@ -3662,16 +3636,7 @@ bool tool_build_bridge_t::init( player_t *player )
 	if(  desc  &&  !desc->is_available(welt->get_timeline_year_month())  &&  player!=NULL  &&  player!=welt->get_public_player()  ) {
 		return false;
 	}
-	if (is_ctrl_pressed()  &&  can_use_gui()  &&  desc->get_waytype()==road_wt  ) {
-		create_win(new overtaking_mode_frame_t(player, this), w_info, (ptrdiff_t)this);
-	}
 	return desc!=NULL;
-}
-
-bool tool_build_bridge_t::exit( player_t *player )
-{
-	destroy_win((ptrdiff_t)this);
-	return two_click_tool_t::exit(player);
 }
 
 void tool_build_bridge_t::draw_after(scr_coord k, bool dirty) const
@@ -3680,11 +3645,12 @@ void tool_build_bridge_t::draw_after(scr_coord k, bool dirty) const
 	if(  desc  &&  desc->get_waytype()==road_wt  ) {
 		if(  icon!=IMG_EMPTY  &&  is_selected()  ) {
 			display_img_blend( icon, k.x, k.y, TRANSPARENT50_FLAG|OUTLINE_FLAG|color_idx_to_rgb(COL_BLACK), false, dirty );
-			if (overtaking_mode != invalid_mode) {
+			const overtaking_mode_t mode = tool_build_way_t::get_lane_use_mode();
+			if (mode != invalid_mode) {
 				char level_str[16];
-				tool_build_way_t::set_mode_str(level_str, overtaking_mode);
+				tool_build_way_t::set_mode_str(level_str, mode);
 				display_proportional_rgb(k.x + 5, k.y + 5, level_str, ALIGN_LEFT, color_idx_to_rgb(SYSCOL_TEXT_SHADOW), true);
-				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(overtaking_mode) + 1), true);
+				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(mode) + 1), true);
 			}
 		}
 	} else {
@@ -3717,6 +3683,9 @@ void tool_build_bridge_t::rdwr_custom_data(memory_rw_t *packet)
 	packet->rdwr_byte(i);
 	ribi = (ribi_t::ribi)i;
 	sint8 j = overtaking_mode;
+	if (packet->is_saving() && !is_scripted() && get_waytype() == road_wt) {
+		j = tool_build_way_t::get_lane_use_mode();
+	}
 	packet->rdwr_byte(j);
 	overtaking_mode = (overtaking_mode_t)j;
 	if (packet->is_loading())
@@ -3803,9 +3772,13 @@ void tool_build_bridge_t::mark_tiles(  player_t *player, const koord3d &start, c
 
 		const slope_t::type slope_type = gr->get_weg_hang();
 
-		if (desc->get_wtyp() == road_wt && get_overtaking_mode() <= oneway_mode) {
-			FLAGGED_PIXVAL outline_colour = 0;
-			road_preview_t* way = new road_preview_t(pos, player, ribi_mark, ribi_t::backward(ribi_mark), false, slope_type, outline_colour);
+		const overtaking_mode_t preview_mode = tool_build_way_t::get_lane_use_mode();
+		if (desc->get_wtyp() == road_wt && (preview_mode == oneway_mode || preview_mode == prohibited_mode)) {
+			FLAGGED_PIXVAL outline_colour = preview_mode == oneway_mode
+				? (TRANSPARENT75_FLAG | OUTLINE_FLAG | color_idx_to_rgb(22))
+				: (TRANSPARENT75_FLAG | OUTLINE_FLAG | color_idx_to_rgb(COL_ORANGE + 1));
+			const uint8 dir = preview_mode == oneway_mode ? ribi_t::backward(ribi_mark) : 0;
+			road_preview_t* way = new road_preview_t(pos, player, ribi_mark, dir, false, slope_type, outline_colour);
 
 			gr->obj_add(way);
 			grund_t* kb = welt->lookup_kartenboden(pos.get_2d());
@@ -3999,7 +3972,7 @@ tool_build_tunnel_t::tool_build_tunnel_t() : two_click_tool_t(TOOL_BUILD_TUNNEL 
 		}
 		way_desc = default_param ? way_builder_t::get_desc(default_param, 0) : tool_build_way_t::defaults[wt & (sint8)63];
 	}
-  overtaking_mode = twoway_mode;
+	overtaking_mode = invalid_mode;
 }
 
 const char* tool_build_tunnel_t::get_tooltip(const player_t *) const
@@ -4188,9 +4161,6 @@ bool tool_build_tunnel_t::init( player_t *player )
 	if(  desc  &&  !desc->is_available(welt->get_timeline_year_month())  &&  player!=NULL  &&  player!=welt->get_public_player()  ) {
 		return false;
 	}
-	if (is_ctrl_pressed()  &&  can_use_gui()  &&  desc->get_waytype()==road_wt  ) {
-		create_win(new overtaking_mode_frame_t(player, this), w_info, (ptrdiff_t)this);
-	}
 	return desc!=NULL;
 }
 
@@ -4200,11 +4170,12 @@ void tool_build_tunnel_t::draw_after(scr_coord k, bool dirty) const
 	if(  desc  &&  desc->get_waytype()==road_wt  ) {
 		if(  icon!=IMG_EMPTY  &&  is_selected()  ) {
 			display_img_blend( icon, k.x, k.y, TRANSPARENT50_FLAG|OUTLINE_FLAG|color_idx_to_rgb(COL_BLACK), false, dirty );
-			if (overtaking_mode != invalid_mode) {
+			const overtaking_mode_t mode = tool_build_way_t::get_lane_use_mode();
+			if (mode != invalid_mode) {
 				char level_str[16];
-				tool_build_way_t::set_mode_str(level_str, overtaking_mode);
+				tool_build_way_t::set_mode_str(level_str, mode);
 				display_proportional_rgb(k.x + 5, k.y + 5, level_str, ALIGN_LEFT, color_idx_to_rgb(SYSCOL_TEXT_SHADOW), true);
-				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(overtaking_mode) + 1), true);
+				display_proportional_rgb(k.x + 4, k.y + 4, level_str, ALIGN_LEFT, color_idx_to_rgb(strasse_t::overtaking_mode_to_color(mode) + 1), true);
 			}
 		}
 	} else {
@@ -4212,16 +4183,13 @@ void tool_build_tunnel_t::draw_after(scr_coord k, bool dirty) const
 	}
 }
 
-bool tool_build_tunnel_t::exit( player_t *player )
-{
-	destroy_win((ptrdiff_t)this);
-	return two_click_tool_t::exit(player);
-}
-
 void tool_build_tunnel_t::rdwr_custom_data(memory_rw_t *packet)
 {
 	two_click_tool_t::rdwr_custom_data(packet);
 	sint8 i = overtaking_mode;
+	if (packet->is_saving() && !is_scripted() && get_waytype() == road_wt) {
+		i = tool_build_way_t::get_lane_use_mode();
+	}
 	packet->rdwr_byte(i);
 	overtaking_mode = (overtaking_mode_t)i;
 	if (packet->is_loading())

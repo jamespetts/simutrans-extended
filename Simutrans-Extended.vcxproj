@@ -3362,6 +3362,7 @@
     <Text Include="simutrans\text\en\station_details.txt" />
     <Text Include="simutrans\text\en\trafficlight_info.txt" />
     <Text Include="simutrans\text\en\tramtools.txt" />
+    <Text Include="simutrans\text\en\way_info.txt" />
     <Text Include="simutrans\text\en\way_wear.txt" />
     <Text Include="simutrans\text\en\window.txt" />
   </ItemGroup>

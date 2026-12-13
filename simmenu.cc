@@ -224,6 +224,7 @@ const char *tool_t::id_to_string(uint16 id)
 		CASE_TO_STRING(DIALOG_PLAYER_RANKING);
 		CASE_TO_STRING(DIALOG_PRICES);
 		CASE_TO_STRING(DIALOG_FLEET_MANAGEMENT);
+		CASE_TO_STRING(DIALOG_LANE_USE);
 		}
 	}
 
@@ -395,6 +396,7 @@ tool_t *create_dialog_tool(int toolnr)
 		case DIALOG_PLAYER_RANKING:  tool = new dialog_player_ranking_t();  break;
 		case DIALOG_PRICES:          tool = new dialog_prices_t();          break;
 		case DIALOG_FLEET_MANAGEMENT: tool = new dialog_fleet_management_t(); break;
+		case DIALOG_LANE_USE:        tool = new dialog_lane_use_t();        break;
 		case DIALOG_JUMP:            tool = new dialog_jump_t();            break;
 		case DIALOG_LOAD:            tool = new dialog_load_t();            break;
 		case DIALOG_SAVE:            tool = new dialog_save_t();            break;
@@ -934,11 +936,6 @@ bool tool_t::read_menu(const std::string &menuconf_path)
 						// copy defaults
 						set_defaults_general_tool(addtool, param_str);
 
-						if(  toolnr==TOOL_BUILD_WAY  ) {
-							tool_build_way_t* way_tool = dynamic_cast<tool_build_way_t*> (addtool);
-							if(  way_tool  ) way_tool->set_look_toolbar();
-						}
-
 						general_tool.append( addtool );
 					}
 					else {
@@ -1456,12 +1453,7 @@ const char *two_click_tool_t::move(player_t *player, uint16 buttonstate, koord3d
 	}
 
 	if(  start == pos  ) {
-		if(tool_build_way_t* t = dynamic_cast<tool_build_way_t*>(this)) {
-			// This is tool_build_way_t. The mode selection window should not be called.
-			t->init( player, true );
-		} else {
-			init( player );
-		}
+		init( player );
 	}
 
 	const char *error = NULL;

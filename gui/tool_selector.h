@@ -104,6 +104,8 @@ public:
 	uint32 get_rdwr_id() OVERRIDE { return magic_toolbar+toolbar_id; }
 
 	bool empty(player_t *player) const;
+
+	bool get_tool_icon_center(const tool_t *tool, scr_coord &center) const;
 };
 
 #endif

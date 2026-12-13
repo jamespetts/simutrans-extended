@@ -48,6 +48,9 @@ click on the tool icon to select (changes cursor to signal), then click on road 
 <em>Tip:</em>  Remove signals with the destroy/remove tool. Use [Ctrl] to place signals on bridges over lower roads.
 </p>
 <p>
+<a href="overtaking_mode_frame.txt"><em>Lane use:</em></a> toggles the <strong>Lane use</strong> dialogue and turns on the road lane use map overlay while the dialogue stays open. The dialogue chooses the mode applied when building or upgrading roads, road bridges and road tunnels: <strong>One way</strong>, <strong>Two way</strong>, <strong>No overtaking</strong>, or <strong>Keep mode for existing ways</strong>. The shortcut key shown in <a href="keys.txt">Keyboard Help</a> also toggles this dialogue.
+</p>
+<p>
 <em>Road</em> <a href="depot.txt"><em>Depot:</em></a> tool builds a depot for purchasing and managing road vehicle and trailers. Depots have a maintenance cost and are built on the end of road in the main game window.<br>
 To build a Road Depot: click on the tool icon (changes cursor to a depot), then click on end of road.<br>
 <em>Tip:</em> Remove depots with the destroy/remove tool.

@@ -149,7 +149,8 @@ enum magic_numbers {
 	// numeric values of every earlier magic number stay unchanged.
 	magic_fleet_management,
 	magic_fleet_management_end = magic_fleet_management + MAX_PLAYER_COUNT,
-	magic_max = magic_fleet_management_end
+	magic_lane_use,
+	magic_max
 };
 
 // Holding time for auto-closing windows
@@ -174,6 +175,7 @@ bool check_pos_win(event_t*);
 
 scr_coord const& win_get_pos(gui_frame_t const*);
 void win_set_pos(gui_frame_t *window, scr_coord new_pos);
+bool win_get_remembered_pos(ptrdiff_t magic, scr_coord &pos);
 
 gui_frame_t *win_get_top();
 

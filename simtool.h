@@ -352,7 +352,8 @@ private:
 protected:
 	const way_desc_t *desc;
 	overtaking_mode_t overtaking_mode;
-	bool look_toolbar = false;
+
+	static overtaking_mode_t default_lane_use_mode;
 
 	virtual way_desc_t const* get_desc(uint16 timeline_year_month) const;
 	bool calc_route( way_builder_t &bauigel, const koord3d &, const koord3d & );
@@ -367,9 +368,7 @@ public:
 	char const* get_default_param(player_t*) const OVERRIDE;
 	bool is_selected() const OVERRIDE;
 	void rdwr_custom_data(memory_rw_t*) OVERRIDE;
-	bool init(player_t* player) OVERRIDE { return init(player, false); }
-	bool init(player_t*,bool called_from_move);
-	bool exit(player_t*) OVERRIDE;
+	bool init(player_t* player) OVERRIDE;
 	void draw_after(scr_coord, bool dirty) const OVERRIDE;
 	bool is_init_keeps_game_state() const OVERRIDE { return true; }
 	waytype_t get_waytype() const OVERRIDE;
@@ -377,8 +376,9 @@ public:
 	bool remove_preview_necessary() const OVERRIDE { return !is_first_click()  &&  (desc  &&  (desc->get_styp() == type_elevated  &&  desc->get_wtyp() != air_wt)); }
 	void set_overtaking_mode(overtaking_mode_t ov) { overtaking_mode = ov; }
 	overtaking_mode_t get_overtaking_mode() const { return overtaking_mode; }
+	static overtaking_mode_t get_lane_use_mode() { return default_lane_use_mode; }
+	static void set_lane_use_mode(overtaking_mode_t ov) { default_lane_use_mode = ov; }
 	static void set_mode_str(char* str, overtaking_mode_t overtaking_mode);
-	void set_look_toolbar() { look_toolbar = true; }
 };
 
 class tool_build_cityroad : public tool_build_way_t {
@@ -415,7 +415,6 @@ public:
 	bool remove_preview_necessary() const OVERRIDE { return !is_first_click(); }
 	void rdwr_custom_data(memory_rw_t*) OVERRIDE;
 	bool init(player_t*) OVERRIDE;
-	bool exit(player_t*) OVERRIDE;
 	void draw_after(scr_coord, bool dirty) const OVERRIDE;
 	void set_overtaking_mode(overtaking_mode_t ov) { overtaking_mode = ov; }
 	overtaking_mode_t get_overtaking_mode() const { return overtaking_mode; }
@@ -453,7 +452,6 @@ public:
 	bool remove_preview_necessary() const OVERRIDE { return !is_first_click(); }
 	void rdwr_custom_data(memory_rw_t*) OVERRIDE;
 	bool init(player_t*) OVERRIDE;
-	bool exit(player_t*) OVERRIDE;
 	void draw_after(scr_coord, bool dirty) const OVERRIDE;
 	void set_overtaking_mode(overtaking_mode_t ov) { overtaking_mode = ov; }
 	overtaking_mode_t get_overtaking_mode() const { return overtaking_mode; }
@@ -1326,7 +1324,7 @@ public:
 class tool_show_ribi_t : public tool_t {
 public:
 	tool_show_ribi_t() : tool_t(TOOL_SHOW_RIBI| SIMPLE_TOOL) {}
-	char const* get_tooltip(player_t const*) const OVERRIDE { return translator::translate("view masked ribi"); }
+	char const* get_tooltip(player_t const*) const OVERRIDE { return translator::translate("Show lane use and signal overlay"); }
 	bool is_selected() const OVERRIDE { return strasse_t::show_masked_ribi; }
 	bool init( player_t * ) OVERRIDE {
 		strasse_t::show_masked_ribi ^= 1;

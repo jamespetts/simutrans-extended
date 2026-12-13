@@ -94,6 +94,7 @@ help_frame_t::help_frame_t(char const* const filename) :
 			add_helpfile( toolbars, "set signal spacing", "signal_spacing.txt", false, 1 );
 		}
 		if(  strstart(iter->get_tool_selector()->get_help_filename(),"roadtools.txt" )  ) {
+			add_helpfile( toolbars, NULL, "overtaking_mode_frame.txt", false, 1 );
 			add_helpfile( toolbars, NULL, "privatesign_info.txt", false, 1 );
 			add_helpfile( toolbars, NULL, "trafficlight_info.txt", false, 1 );
 		}
@@ -108,6 +109,7 @@ help_frame_t::help_frame_t(char const* const filename) :
 		}
 	}
 	add_helpfile( toolbars, NULL, "inspection_tool.txt", true, 0 );
+	add_helpfile( toolbars, NULL, "way_info.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "removal_tool.txt", true, 0 );
 	add_helpfile( toolbars, "LISTTOOLS", "list.txt", false, 0 );
 	add_helpfile( toolbars, NULL, "citylist_filter.txt", false, 1 );

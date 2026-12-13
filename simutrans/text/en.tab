@@ -5613,11 +5613,11 @@ Distance
 oneway
 One way
 twoway
-Two way (default)
+Two way
 #only loading convoi
 #Overtake stationary only
 prohibited
-Overtaking prohibited
+No overtaking
 #inverted
 #Opposite lane driving
 has changed its colour scheme.
@@ -7986,3 +7986,35 @@ Balanced policy
 Balanced policy
 Balanced policy: pay 100 per cent of the required yield, keep 6 months of loan interest as a reserve and draw on that reserve before cutting the dividend.
 Balanced policy: balance dividend payments against saving cash for network growth. The normal policy. 
+#
+################################################################################
+# Lane use dialogue and way information texts
+################################################################################
+Lane use
+Lane use
+Applies to roads, bridges and tunnels built or upgraded:
+Applies to roads, bridges and tunnels built or upgraded:
+One-way traffic in the direction you drag.
+One-way traffic in the direction you drag.
+Two-way traffic; overtaking allowed (default for new roads).
+Two-way traffic; overtaking allowed (default for new roads).
+Two-way traffic; overtaking prohibited.
+Two-way traffic; overtaking prohibited.
+Existing roads keep their mode; new roads are two-way.
+Existing roads keep their mode; new roads are two-way.
+Map overlay:
+Map overlay:
+Current mode
+Current mode
+Click or press %c to set road lane use and show the overlay.
+Click or press %c to set road lane use and show the overlay.
+Set road lane use and show the map overlay.
+Set road lane use and show the map overlay.
+Show lane use and signal overlay
+Show lane use and signal overlay
+Open Lane use in Road tools (shortcut: %c) to view the overlay or set lane use when building or upgrading roads.
+Open Lane use in Road tools (shortcut: %c) to view the overlay or set lane use when building or upgrading roads.
+Open Lane use in Road tools to view the overlay or set lane use when building or upgrading roads.
+Open Lane use in Road tools to view the overlay or set lane use when building or upgrading roads.
+%u buildings
+%u buildings

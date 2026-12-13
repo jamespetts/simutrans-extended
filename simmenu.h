@@ -195,6 +195,7 @@ enum {
 	DIALOG_PLAYER_RANKING,
 	DIALOG_PRICES,
 	DIALOG_FLEET_MANAGEMENT,
+	DIALOG_LANE_USE,
 	DIALOG_TOOL_COUNT,
 	DIALOG_TOOL = 0x4000
 };
@@ -516,6 +517,7 @@ public:
 	bool exit(player_t*) OVERRIDE;
 	virtual void update(player_t *); // just refresh content
 	void append(tool_t *tool) { tools.append(tool); }
+	bool contains_tool(tool_t *tool) const { return tools.is_contained(tool); }
 };
 
 #define MAX_LAST_TOOLS (10)

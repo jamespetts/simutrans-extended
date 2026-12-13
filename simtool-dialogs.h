@@ -53,6 +53,9 @@
 #include "gui/player_ranking_frame.h"
 #include "gui/prices_frame.h"
 #include "gui/fleet_management_frame.h"
+#include "gui/overtaking_mode.h"
+#include "gui/tooltip.h"
+#include "simtool.h"
 
 #include "obj/baum.h"
 
@@ -679,5 +682,47 @@ public:
 	bool exit(player_t*) OVERRIDE{ destroy_win(magic_themes); return false; }
 	bool is_init_keeps_game_state() const OVERRIDE{ return true; }
 	bool is_work_keeps_game_state() const OVERRIDE{ return true; }
+};
+
+// Open the road lane use dialogue and display the road lane use overlay while open.
+class dialog_lane_use_t : public tool_t {
+public:
+	dialog_lane_use_t() : tool_t(DIALOG_LANE_USE | DIALOG_TOOL) {}
+	char const* get_tooltip(player_t const*) const OVERRIDE { return translator::translate("Lane use"); }
+	void build_tooltip(tooltip_t &tooltip, const player_t *player) const OVERRIDE {
+		tooltip.add_icon(get_icon(const_cast<player_t *>(player)), translator::translate("Lane use")).title = true;
+		const char *mode_key = "do not change the mode for existing ways";
+		switch (tool_build_way_t::get_lane_use_mode()) {
+			case oneway_mode:     mode_key = "oneway"; break;
+			case twoway_mode:     mode_key = "twoway"; break;
+			case prohibited_mode: mode_key = "prohibited"; break;
+			default: break;
+		}
+		cbuffer_t mode_line;
+		mode_line.printf("%s: %s", translator::translate("Current mode"), translator::translate(mode_key));
+		tooltip.add(TOOLTIP_SYMBOL_WAY_ROAD, mode_line.get_str());
+		if (command_key >= ' ' && command_key < 256) {
+			cbuffer_t hint;
+			hint.printf(translator::translate("Click or press %c to set road lane use and show the overlay."), (char)command_key);
+			tooltip.add(TOOLTIP_SYMBOL_NONE, hint.get_str());
+		}
+		else {
+			tooltip.add(TOOLTIP_SYMBOL_NONE, translator::translate("Set road lane use and show the map overlay."));
+		}
+	}
+	bool is_selected() const OVERRIDE { return win_get_magic(magic_lane_use) != NULL; }
+	bool init(player_t* player) OVERRIDE {
+		if (gui_frame_t *win = win_get_magic(magic_lane_use)) {
+			destroy_win(win);
+			return false;
+		}
+		lane_use_frame_t *frame = new lane_use_frame_t();
+		const scr_coord pos = lane_use_frame_t::get_default_pos(frame->get_windowsize(), player);
+		create_win(pos, frame, w_info, magic_lane_use, true);
+		return false;
+	}
+	bool exit(player_t*) OVERRIDE { destroy_win(magic_lane_use); return false; }
+	bool is_init_keeps_game_state() const OVERRIDE { return true; }
+	bool is_work_keeps_game_state() const OVERRIDE { return true; }
 };
 #endif

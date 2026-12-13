@@ -26,6 +26,8 @@ class gui_way_detail_info_t : public gui_aligned_container_t
 {
 	weg_t *way;
 	gui_image_t speed_restricted;
+	gui_label_buf_t lb_lane_use;
+	cbuffer_t lane_use_tooltip;
 
 public:
 	gui_way_detail_info_t(weg_t *way=NULL);

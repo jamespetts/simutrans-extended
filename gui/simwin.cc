@@ -1538,6 +1538,16 @@ void win_set_pos(gui_frame_t *gui, scr_coord new_pos)
 }
 
 
+bool win_get_remembered_pos(ptrdiff_t magic, scr_coord &pos)
+{
+	if(  scr_coord *k = old_win_pos.access(magic)  ) {
+		pos = *k;
+		return true;
+	}
+	return false;
+}
+
+
 bool last_drag_is_caught = false;
 
 // since check_pos_win is processed before i.e. scrolling map

@@ -416,3 +416,42 @@ bool tool_selector_t::empty(player_t *player) const
 	}
 	return true;
 }
+
+
+bool tool_selector_t::get_tool_icon_center(const tool_t *tool, scr_coord &center) const
+{
+	if (tool == NULL) {
+		return false;
+	}
+	for (uint32 i = 0; i < tools.get_count(); i++) {
+		if (tools[i].tool == tool) {
+			const uint16 cols = toolbar_id == 0
+				? ((env_t::menupos == MENU_TOP || env_t::menupos == MENU_BOTTOM)
+					? max(1, (display_get_width() + env_t::iconsize.w - 1) / env_t::iconsize.w)
+					: 1)
+				: (uint16)max(1, (int)(tool_icon_width + (offset.x != 0)));
+			const uint32 rel = i >= tool_icon_disp_start ? (i - tool_icon_disp_start) : 0;
+			const scr_coord_val col = (scr_coord_val)(rel % cols);
+			const scr_coord_val row = (scr_coord_val)(rel / cols);
+			scr_coord origin;
+			if (toolbar_id == 0) {
+				origin = scr_coord(
+					(env_t::menupos == MENU_RIGHT) * (display_get_width() - env_t::iconsize.w),
+					(env_t::menupos == MENU_BOTTOM) * (display_get_height() - env_t::iconsize.h) - D_TITLEBAR_HEIGHT
+				);
+			}
+			else {
+				origin = win_get_pos(this);
+				if (origin.x < 0 && origin.y < 0) {
+					return false;
+				}
+			}
+			center = origin + offset + scr_coord(
+				col * env_t::iconsize.w + env_t::iconsize.w / 2,
+				D_TITLEBAR_HEIGHT + row * env_t::iconsize.h + env_t::iconsize.h / 2
+			);
+			return true;
+		}
+	}
+	return false;
+}
