@@ -524,4 +524,32 @@ const char* network_http_get(const char* address, const char* name, cbuffer_t& l
 	return err;
 }
 
+
+const char *network_http_post_list_server( const char *configured_server, const char *name, const char *poststr, const char *localname )
+{
+	if(  configured_server  &&  *configured_server  &&  strcmp( configured_server, ANNOUNCE_SERVER ) != 0  ) {
+		const char *err = network_http_post( configured_server, name, poststr, localname );
+		if(  err==NULL  ) {
+			return NULL;
+		}
+		dbg->warning( "network_http_post_list_server", "configured list server %s failed: %s; using %s", configured_server, err, ANNOUNCE_SERVER );
+	}
+	return network_http_post( ANNOUNCE_SERVER, name, poststr, localname );
+}
+
+
+const char *network_http_get_list_server( const char *configured_server, const char *name, cbuffer_t& local )
+{
+	if(  configured_server  &&  *configured_server  &&  strcmp( configured_server, ANNOUNCE_SERVER ) != 0  ) {
+		cbuffer_t primary;
+		const char *err = network_http_get( configured_server, name, primary );
+		if(  err==NULL  ) {
+			local.append( primary.get_str(), primary.len() );
+			return NULL;
+		}
+		dbg->warning( "network_http_get_list_server", "configured list server %s failed: %s; using %s", configured_server, err, ANNOUNCE_SERVER );
+	}
+	return network_http_get( ANNOUNCE_SERVER, name, local );
+}
+
 #endif

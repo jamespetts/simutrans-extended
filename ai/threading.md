@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 5ff46acbe4; ex-15 @ e3f3ea0858 (2026-12-08)
+verified: master @ 5ff46acbe4; ex-15 @ fb06d1452f plus working-tree server-list selection
 ---
 # Threading
 
@@ -173,14 +173,15 @@ in the file). Joined when buffering ends. Moves and compresses bytes only — no
 
 `queue_server_announce()` starts one detached process-lifetime thread,
 `server_announce_thread_func`, on the first announcement to the server list. The thread
-waits on `server_announce_cond` for a payload copied by the main thread, calls
-`network_http_post()` and records the result for `poll_server_announce_result()` on the
-main thread. The queue holds one payload; a newer payload replaces an older pending one.
-The worker reads only its copied payload and the network layer; it reads no world or
-simulation state. `server_announce_wait_idle()` gives the worker a bounded
-time to finish before `network_core_shutdown()`. The worker exists only in `MULTI_THREAD`
-builds; other builds post synchronously. On master at 78a4bb3b9, `karte_t::announce_server()`
-performs the POST on the main thread. [CODE ex-15 @ a0814bcc94 plus working tree]
+waits on `server_announce_cond` for a payload and configured list-server address copied by
+the main thread, calls `network_http_post_list_server()` and records the result for
+`poll_server_announce_result()` on the main thread. The queue holds one request; a newer
+request replaces an older pending one. The worker reads only its copied payload, the copied
+configured list-server address and the network layer; it reads no world or simulation state.
+`server_announce_wait_idle()` gives the worker a bounded time to finish before
+`network_core_shutdown()`. The worker exists only in `MULTI_THREAD` builds; other builds
+post synchronously. On master at 78a4bb3b9, `karte_t::announce_server()` performs the POST
+on the main thread. [CODE ex-15 @ fb06d1452f plus working tree]
 
 ### Not threaded
 

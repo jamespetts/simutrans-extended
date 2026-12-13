@@ -2520,6 +2520,10 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	env_t::server_announce_interval = contents.get_int_clamped( "server_announce_intervall", env_t::server_announce_interval, 60, 24*60*60);
 	env_t::server_announce_interval = contents.get_int_clamped( "server_announce_interval",  env_t::server_announce_interval, 60, 24*60*60);
 
+	if( *contents.get( "list_server" ) ) {
+		env_t::list_server = ltrim( contents.get( "list_server" ) );
+	}
+
 	if( *contents.get( "server_dns" ) ) {
 		env_t::server_dns = ltrim( contents.get( "server_dns" ) );
 	}

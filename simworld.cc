@@ -206,6 +206,7 @@ static pthread_mutex_t server_announce_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t server_announce_cond = PTHREAD_COND_INITIALIZER;
 static bool server_announce_thread_started = false;
 static cbuffer_t server_announce_pending;
+static std::string server_announce_pending_server;
 static bool server_announce_pending_valid = false;
 static bool server_announce_in_progress = false;
 #endif
@@ -218,17 +219,20 @@ static void *server_announce_thread_func(void *)
 {
 	for(;;) {
 		cbuffer_t payload;
+		std::string configured_server;
 		pthread_mutex_lock(&server_announce_mutex);
 		while (!server_announce_pending_valid) {
 			pthread_cond_wait(&server_announce_cond, &server_announce_mutex);
 		}
 		payload = server_announce_pending;
+		configured_server = server_announce_pending_server;
 		server_announce_pending.clear();
+		server_announce_pending_server.clear();
 		server_announce_pending_valid = false;
 		server_announce_in_progress = true;
 		pthread_mutex_unlock(&server_announce_mutex);
 
-		const char *err = network_http_post(ANNOUNCE_SERVER, ANNOUNCE_URL, payload.get_str(), NULL);
+		const char *err = network_http_post_list_server(configured_server.c_str(), ANNOUNCE_URL, payload.get_str(), NULL);
 
 		if (err != NULL) {
 			dbg->warning("server_announce", "could not contact the server list: %s", err);
@@ -258,6 +262,7 @@ static void queue_server_announce(const cbuffer_t &payload)
 	}
 	if (server_announce_thread_started) {
 		server_announce_pending = payload;
+		server_announce_pending_server = env_t::list_server;
 		server_announce_pending_valid = true;
 		pthread_cond_signal(&server_announce_cond);
 		queued = true;
@@ -268,7 +273,7 @@ static void queue_server_announce(const cbuffer_t &payload)
 	}
 #endif
 	// Single-threaded build, or the worker could not be created: send synchronously.
-	const char *err = network_http_post(ANNOUNCE_SERVER, ANNOUNCE_URL, payload.get_str(), NULL);
+	const char *err = network_http_post_list_server(env_t::list_server.c_str(), ANNOUNCE_URL, payload.get_str(), NULL);
 	if (err != NULL) {
 		dbg->warning("server_announce", "could not contact the server list: %s", err);
 	}

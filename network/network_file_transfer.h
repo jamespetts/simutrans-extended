@@ -42,4 +42,16 @@ const char *network_http_post ( const char *address, const char *name, const cha
  */
 const char *network_http_get ( const char *address, const char *name, cbuffer_t& local );
 
+/**
+ * POST to configured_server, falling back to the built-in ANNOUNCE_SERVER if the
+ * request fails. Pass env_t::list_server.
+ */
+const char *network_http_post_list_server ( const char *configured_server, const char *name, const char *poststr, const char *localname );
+
+/**
+ * GET from configured_server, falling back to the built-in ANNOUNCE_SERVER if the
+ * request fails. Pass env_t::list_server.
+ */
+const char *network_http_get_list_server ( const char *configured_server, const char *name, cbuffer_t& local );
+
 #endif

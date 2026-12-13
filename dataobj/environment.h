@@ -96,6 +96,9 @@ public:
 	/// number of seconds between announcements
 	static sint32 server_announce_interval;
 
+	/// Address (host:port) of the server list; empty uses the built-in list
+	static std::string list_server;
+
 	static uint8 chat_window_transparency;
 
 	/// if true a kill event will save the game under recovery#portnr#.sve

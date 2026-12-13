@@ -1509,6 +1509,13 @@ server_frames_between_checks = 32
 # To disable announcements set server_announce to 0
 #server_announce_interval = 900
 
+# Address (host:port) of the server list. The game tries this list first
+# for announcements and for the "Play Online" server list, and falls back
+# to the built-in list if the request fails. The configured server must
+# provide the same /announce and /list?format=csv endpoints. Leave empty
+# to use the built-in list.
+#list_server = list.example.org:8080
+
 # Fully Qualified Domain Name (FQDN) or IP address of your server (IPv6 or IPv4)
 #server_dns = 127.0.0.1
 

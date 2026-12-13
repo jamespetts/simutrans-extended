@@ -276,7 +276,7 @@ bool server_frame_t::update_serverlist ()
 	// Download game listing from listings server into memory
 	cbuffer_t buf;
 
-	if(  const char *err = network_http_get( ANNOUNCE_SERVER, ANNOUNCE_LIST_URL, buf )  ) {
+	if(  const char *err = network_http_get_list_server( env_t::list_server.c_str(), ANNOUNCE_LIST_URL, buf )  ) {
 		dbg->error( "server_frame_t::update_serverlist", "could not download list: %s", err );
 		update_error( err );
 		set_dirty();
