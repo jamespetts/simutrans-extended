@@ -19,6 +19,13 @@ class tool_t;
 class obj_named_desc_t : public obj_desc_t
 {
 public:
+	// The Squirrel API stores a descriptor pointer and retrieves it through the
+	// declared base-class type without a runtime cast. A virtual destructor
+	// puts the vtable pointer at offset zero, so obj_named_desc_t and every
+	// class derived from it share the same address. obj_desc_t has no virtual
+	// functions, so its subobject follows the vtable pointer.
+	virtual ~obj_named_desc_t() {}
+
 	const char *get_name() const
 	{
 		return get_child<text_desc_t>(0)->get_text();

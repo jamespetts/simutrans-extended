@@ -11,6 +11,7 @@
 include("tests/test_building")
 include("tests/test_climate")
 include("tests/test_depot")
+include("tests/test_descriptor")
 include("test_equity_finance")
 include("tests/test_dir")
 include("tests/test_factory")
@@ -66,6 +67,7 @@ all_tests <- [
 // 	test_depot_build_on_tunnel_entrance,
 // 	test_depot_build_on_bridge_end,
 	test_depot_build_on_halt,
+	test_descriptor_get_name,
 // 	test_depot_convoy_add_normal,
 // 	test_depot_convoy_add_nonelectrified,
 	test_dir_is_single,
