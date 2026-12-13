@@ -145,6 +145,12 @@ public:
 	// the same offset as the data text.
 	void set_text_align(gui_label_t::align_t align) { text_align = align; }
 
+	// Width that set_text() needs for a title, including the space for the
+	// sort arrow. A header drawn narrower than this keeps only part of its
+	// title. A table can compare this with its column widths so that a column
+	// is at least as wide as its header.
+	static scr_coord_val get_text_width(const char * text);
+
 	// set text and set size (including sort arrow space)
 	void set_text(const char * text) OVERRIDE;
 

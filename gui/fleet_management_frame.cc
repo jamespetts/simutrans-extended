@@ -52,31 +52,73 @@ public:
 	fleet_policy_warning_t(const char *text) : news_window(text, env_t::default_window_title_color) {}
 };
 
-// Column widths of the selected type's Fleet Item table: Where, Status, Age,
-// Odometer, Since overhaul, Job.
-static const scr_coord_val fleet_item_widths[6] = { 500, 120, 50, 90, 100, 140 };
+// Default column widths of the selected type's Fleet Item table: Where,
+// Fleet status, Age, Odometer, Since overhaul and Job. fill_type_detail()
+// raises a column to the width that its sort header needs.
+static const scr_coord_val fleet_item_default_widths[6] = { 500, 120, 50, 90, 100, 140 };
 
-// Column widths of the Fleet tab type table: Type, Owned, In service,
-// Attention, Cost/month, Cost/kilometre. The Type entry is the fallback used
-// before the first fleet refresh; fill_fleet() replaces it with the widest
-// visible type image.
-static const scr_coord_val fleet_type_widths[LABEL_COLUMNS] = { 165, 60, 55, 50, 70, 70 };
+// Default column widths of the Fleet tab type table: Type, Owned, In service,
+// Due, Cost/month and Cost/kilometre. fill_fleet() raises a column to the
+// width that its sort header needs, and the Type column to the widest visible
+// type image.
+static const scr_coord_val fleet_type_default_widths[LABEL_COLUMNS] = { 165, 60, 55, 50, 70, 70 };
 
-// Column widths of the Maintenance tab: Type, Depot, Job, Queue, Remaining,
-// Consist.
-static const scr_coord_val maintenance_widths[6] = { 170, 170, 120, 55, 80, 170 };
+// Default column widths of the Maintenance tab: Type, Depot, Job, Queue,
+// Remaining and Consist. fill_maintenance() raises a column above its default
+// when its widest cell text or its sort header needs more room.
+static const scr_coord_val maintenance_default_widths[6] = { 170, 170, 120, 55, 80, 170 };
 
-// Column widths of the Lines tab summary table and its detail table.
-static const scr_coord_val line_column_widths[5] = { 145, 55, 65, 55, 165 };
+// Column titles of the Maintenance tab, in column order. The fill also
+// measures each title, so a sort header is never narrower than its own text.
+static const char *const maintenance_column_titles[6] = { "Type", "Depot", "Job", "Queue", "Remaining", "Consist" };
+
+// Default column widths of the Lines tab summary table. fill_lines() raises a
+// column above its default when its widest cell text or its sort header needs
+// more room.
+static const scr_coord_val line_default_widths[5] = { 145, 55, 65, 55, 165 };
+static const char *const line_column_titles[5] = { "Line", "Consists", "Required", "Shortfall", "Note" };
 static const scr_coord_val line_detail_widths[8] = { 70, 160, 60, 80, 55, 55, 55, 60 };
-static const scr_coord_val for_sale_widths[4] = { 60, 220, 100, 150 };
-static const scr_coord_val recent_disposal_widths[7] = { 60, 180, 50, 90, 90, 140, 120 };
+
+// Default column widths and titles of the two Disposals tables. The
+// constructor raises a column to the width that its sort header needs.
+static const scr_coord_val for_sale_default_widths[4] = { 60, 220, 100, 150 };
+static const char *const for_sale_column_titles[4] = { "Month", "Type", "Asking price", "Depot" };
+static const scr_coord_val recent_disposal_default_widths[7] = { 60, 180, 50, 90, 90, 140, 120 };
+static const char *const recent_disposal_column_titles[7] = { "Month", "Type", "Count", "Outcome", "Amount", "Depot", "Buyer" };
 static const scr_coord_val policy_line_widths[1] = { 300 };
+
+// Width that a fleet_row_t text cell needs, including the padding that
+// fleet_row_t::set_cell() adds to the measured text. A column at least this
+// wide draws the cell text without an ellipsis.
+static scr_coord_val fleet_text_cell_width(const char *text)
+{
+	return proportional_string_width(text) + 2 * FLEET_CELL_PADDING;
+}
+
+// Text that fleet_row_t::set_cell(column, sint64) draws for a number, so that
+// a table can measure the same text before it builds its rows.
+static const char *fleet_number_text(char *buffer, sint64 value)
+{
+	if (value == 0)
+	{
+		strcpy(buffer, "-");
+	}
+	else
+	{
+		number_to_string(buffer, (double)value, 0);
+	}
+	return buffer;
+}
 
 // Column titles of the Fleet tab type table, in column order. The order is the
 // order used by fleet_row_t::set_cell for a Fleet Type row.
 static const char *const fleet_column_titles[LABEL_COLUMNS] = {
 	"Type", "Owned", "In svc", "Due", "Cost/mo", "Cost/km"
+};
+
+// Column titles of the Fleet Item table, in column order.
+static const char *const fleet_item_titles[6] = {
+	"Where", "Fleet status", "Age", "Odometer", "Since overhaul", "Job"
 };
 
 // Full descriptions of the Fleet tab columns, used as header tooltips.
@@ -88,14 +130,6 @@ static const char *const fleet_column_tooltips[LABEL_COLUMNS] = {
 	"Monthly fixed maintenance cost plus staff wages for every owned vehicle of this type.",
 	"Maintenance running cost plus fuel cost, including fuel duty, per kilometre for every owned vehicle of this type."
 };
-
-// One width per count column of the Fleet tab type table, so that the header
-// row and the type rows line up. The Type column is not a count column; its
-// width is supplied separately to fleet_row_t::set_fleet_columns().
-static scr_coord_val fleet_column_width(uint8 column)
-{
-	return column < LABEL_COLUMNS ? fleet_type_widths[column] : 44;
-}
 
 // A table header cell adds its horizontal padding to the width that is passed
 // to set_fixed_width(). Remove that padding so the header's total width and
@@ -316,13 +350,9 @@ void fleet_row_t::set_cell(uint8 column, const char *value, PIXVAL color)
 	{
 		set_fleet_data_width(labels[column], custom_widths[column]);
 	}
-	else if (fleet_columns  &&  column > 0)
-	{
-		set_fleet_data_width(labels[column], fleet_column_width(column));
-	}
 	labels[column].buf().append(value);
 	labels[column].update();
-	natural_widths[column] = proportional_string_width(value) + 2 * FLEET_CELL_PADDING;
+	natural_widths[column] = fleet_text_cell_width(value);
 	// A row with a row-wide tooltip (the icon-only Fleet type rows) must not
 	// also register per-cell tooltips: a second owner restarts the tooltip
 	// display delay every frame.
@@ -346,13 +376,10 @@ void fleet_row_t::add_image_label_cell(uint8 column, const char *name, image_id 
 	}
 	bool show_image = img != IMG_EMPTY;
 	scr_coord_val image_width = 0;
-	const bool fixed_widths = fleet_columns  ||  custom_widths != NULL;
 	scr_coord_val column_width = 0;
-	if (fixed_widths)
+	if (custom_widths != NULL)
 	{
-		column_width = custom_widths != NULL
-			? (column < custom_count ? custom_widths[column] : (scr_coord_val)0)
-			: (column == 0 ? type_width : fleet_column_width(column));
+		column_width = column < custom_count ? custom_widths[column] : (scr_coord_val)0;
 		if (show_image)
 		{
 			scr_coord_val x = 0, y = 0, w = 0, h = 0;
@@ -383,7 +410,7 @@ void fleet_row_t::add_image_label_cell(uint8 column, const char *name, image_id 
 	// child components must not register their own tooltips: each registration
 	// changes the tooltip owner and restarts the display delay.
 	labels[column].set_tooltip(show_text ? name : NULL);
-	if (fixed_widths)
+	if (custom_widths != NULL)
 	{
 		labels[column].set_padding(scr_size(0, 0));
 		if (column_width > 0)
@@ -437,15 +464,7 @@ void fleet_row_t::set_image_cell(uint8 column, const char *name, image_id img, u
 void fleet_row_t::set_cell(uint8 column, sint64 value, PIXVAL color)
 {
 	char number[64];
-	if (value == 0)
-	{
-		strcpy(number, "-");
-	}
-	else
-	{
-		number_to_string(number, (double)value, 0);
-	}
-	set_cell(column, number, color);
+	set_cell(column, fleet_number_text(number, value), color);
 }
 
 fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text) :
@@ -5180,6 +5199,25 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 	for (uint8 i = 0; i < 6; i++)
 	{
 		item_sort_headers[i].add_listener(this);
+		maintenance_sort_headers[i].add_listener(this);
+		maintenance_column_widths[i] = maintenance_default_widths[i];
+		fleet_column_widths[i] = fleet_type_default_widths[i];
+		item_column_widths[i] = fleet_item_default_widths[i];
+	}
+	for (uint8 i = 0; i < 4; i++)
+	{
+		for_sale_column_widths[i] = max(for_sale_default_widths[i],
+			table_sort_button_t::get_text_width(for_sale_column_titles[i]));
+	}
+	for (uint8 i = 0; i < 7; i++)
+	{
+		recent_disposal_column_widths[i] = max(recent_disposal_default_widths[i],
+			table_sort_button_t::get_text_width(recent_disposal_column_titles[i]));
+	}
+	for (uint8 i = 0; i < 5; i++)
+	{
+		line_sort_headers[i].add_listener(this);
+		line_column_widths[i] = line_default_widths[i];
 	}
 
 	type_list.set_skin_type(gui_scrolled_list_t::listskin);
@@ -5302,17 +5340,8 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 	maintenance_list.set_maximize(true);
 	maintenance_list.set_checkered(true);
 	maintenance_list.add_listener(this);
-	maintenance_header.set_table_layout(6, 1);
-	maintenance_header.set_spacing(scr_size(0, 0));
-	maintenance_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
-	maintenance_header.set_shrink_to_min(true);
-	static const char *const maintenance_titles[6] = { "Type", "Depot", "Job", "Queue", "Remaining", "Consist" };
-	for (uint8 i = 0; i < 6; i++)
-	{
-		configure_fleet_sort_header(maintenance_sort_headers[i], maintenance_titles[i], maintenance_widths[i]);
-		maintenance_sort_headers[i].add_listener(this);
-		maintenance_header.add_component(&maintenance_sort_headers[i]);
-	}
+	// fill_maintenance() sets the column widths from the data and builds the
+	// header from them, so the header container starts empty.
 	page_maintenance.add_component(&maintenance_header);
 	page_maintenance.add_component(&maintenance_list);
 	gui_aligned_container_t *maintenance_buttons = page_maintenance.add_table(2, 1);
@@ -5336,23 +5365,13 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 	lines_list.set_maximize(true);
 	lines_list.set_checkered(true);
 	lines_list.add_listener(this);
-	lines_header.set_table_layout(5, 1);
-	lines_header.set_spacing(scr_size(0, 0));
-	lines_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
-	lines_header.set_shrink_to_min(true);
-	static const char *const line_titles[5] = { "Line", "Consists", "Required", "Shortfall", "Note" };
-	for (uint8 i = 0; i < 5; i++)
-	{
-		gui_table_header_t *header = lines_header.new_component<gui_table_header_t>(
-			translator::translate(line_titles[i]), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
-		header->set_flexible(false, false);
-		set_fleet_header_width(*header, line_column_widths[i]);
-	}
+	// fill_lines() sets the column widths from the data and builds the header
+	// from them, so the header container starts empty.
 	lines_left.add_component(&lines_header);
 	lines_left.add_component(&lines_list);
-	// Reserve the width that the five columns need, so the line list does not
-	// need a horizontal scrollbar.
-	lines_left.new_component<gui_margin_t>(620, 1);
+	// The header and the rows size the pane: each column is as wide as its
+	// content, so the left pane keeps exactly the width that the five columns
+	// need and the right pane takes the spare width.
 	lines_split.add_component(&lines_left);
 
 	line_detail.set_table_layout(1, 0);
@@ -5374,10 +5393,9 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 	for_sale_header.set_spacing(scr_size(0, 0));
 	for_sale_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
 	for_sale_header.set_shrink_to_min(true);
-	static const char *const for_sale_titles[4] = { "Month", "Type", "Asking price", "Depot" };
 	for (uint8 i = 0; i < 4; i++)
 	{
-		configure_fleet_sort_header(for_sale_sort_headers[i], for_sale_titles[i], for_sale_widths[i]);
+		configure_fleet_sort_header(for_sale_sort_headers[i], for_sale_column_titles[i], for_sale_column_widths[i]);
 		for_sale_sort_headers[i].add_listener(this);
 		for_sale_header.add_component(&for_sale_sort_headers[i]);
 	}
@@ -5391,10 +5409,9 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 	recent_disposals_header.set_spacing(scr_size(0, 0));
 	recent_disposals_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
 	recent_disposals_header.set_shrink_to_min(true);
-	static const char *const recent_disposal_titles[7] = { "Month", "Type", "Count", "Outcome", "Amount", "Depot", "Buyer" };
 	for (uint8 i = 0; i < 7; i++)
 	{
-		configure_fleet_sort_header(recent_disposal_sort_headers[i], recent_disposal_titles[i], recent_disposal_widths[i]);
+		configure_fleet_sort_header(recent_disposal_sort_headers[i], recent_disposal_column_titles[i], recent_disposal_column_widths[i]);
 		recent_disposal_sort_headers[i].add_listener(this);
 		recent_disposals_header.add_component(&recent_disposal_sort_headers[i]);
 	}
@@ -5482,9 +5499,9 @@ fleet_management_frame_t::fleet_management_frame_t(player_t *player) :
 
 void fleet_management_frame_t::build_fleet_header()
 {
-	// The type name column is as wide as the widest visible side-view image,
-	// so an icon-only table does not reserve the space that a text label would
-	// need. The counts keep their fixed widths.
+	// fill_fleet() sets every column width from the default, the sort header
+	// title and the type image before it calls this function, so the header
+	// row and the type rows share one column geometry.
 	fleet_header.remove_all();
 	fleet_header.set_table_layout(LABEL_COLUMNS, 1);
 	fleet_header.set_spacing(scr_size(0, 0));
@@ -5492,30 +5509,11 @@ void fleet_management_frame_t::build_fleet_header()
 	// same left inset and reserves the list's vertical scrollbar on the right.
 	fleet_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
 	fleet_header.set_shrink_to_min(true);
-	if (fleet_type_column_width <= 0)
-	{
-		fleet_type_column_width = fleet_type_widths[0];
-	}
 	for (uint8 i = 0; i < LABEL_COLUMNS; i++)
 	{
-		configure_fleet_sort_header(fleet_sort_headers[i], fleet_column_titles[i],
-			i == 0 ? fleet_type_column_width : fleet_type_widths[i]);
+		configure_fleet_sort_header(fleet_sort_headers[i], fleet_column_titles[i], fleet_column_widths[i]);
 		fleet_sort_headers[i].set_tooltip(fleet_column_tooltips[i]);
 		fleet_header.add_component(&fleet_sort_headers[i]);
-	}
-	// A sort header cannot be narrower than its own title plus the sort arrow.
-	// Raise the Type column to that minimum so the header and the rows keep
-	// the same column geometry. table_sort_button_t::get_min_size() measures
-	// the text and padding but not the arrow, so add the arrow allowance that
-	// table_sort_button_t::set_text() uses.
-	const scr_coord_val type_title_width =
-		proportional_string_width(translator::translate(fleet_column_titles[0]))
-		+ 2 * D_H_SPACE + D_BUTTON_PADDINGS_X + 5;
-	const scr_coord_val header_min_width = max(fleet_sort_headers[0].get_min_size().w, type_title_width);
-	if (fleet_type_column_width < header_min_width)
-	{
-		fleet_type_column_width = header_min_width;
-		fleet_sort_headers[0].set_width(fleet_type_column_width);
 	}
 	// Lay the rebuilt header out now. The page is not resized when the header
 	// is rebuilt, so without this the new cells keep their construction
@@ -5614,10 +5612,11 @@ void fleet_management_frame_t::fill_fleet()
 		visible[j] = current;
 	}
 
-	// The Type column shows only the image, so it is as wide as the widest
-	// side-view image among the rows that are actually listed. A filter change
-	// therefore shrinks the column when it hides the widest type. If no row is
-	// listed, keep the previous width rather than jumping to the default.
+	// Each column takes the largest of its default width and the width that
+	// its sort header needs, so a translated header title is never clipped.
+	// The Type column is also at least as wide as the widest visible type
+	// image, because that column draws only the image; a filter change that
+	// hides the widest type therefore narrows it again.
 	scr_coord_val widest_type_image = 0;
 	for (const fleet_type_data_t &data : visible)
 	{
@@ -5629,9 +5628,14 @@ void fleet_management_frame_t::fill_fleet()
 			widest_type_image = max(widest_type_image, w);
 		}
 	}
+	for (uint8 i = 0; i < LABEL_COLUMNS; i++)
+	{
+		fleet_column_widths[i] = max(fleet_type_default_widths[i],
+			table_sort_button_t::get_text_width(fleet_column_titles[i]));
+	}
 	if (widest_type_image > 0)
 	{
-		fleet_type_column_width = widest_type_image + D_H_SPACE;
+		fleet_column_widths[0] = max(fleet_column_widths[0], widest_type_image + D_H_SPACE);
 	}
 	build_fleet_header();
 
@@ -5648,7 +5652,7 @@ void fleet_management_frame_t::fill_fleet()
 
 		fleet_row_t *row = new fleet_row_t(LABEL_COLUMNS);
 		row->desc = data.desc;
-		row->set_fleet_columns(fleet_type_column_width);
+		row->set_column_widths(fleet_column_widths, LABEL_COLUMNS);
 		row->set_icon_cell(translator::translate(data.desc->get_name()), data.desc->get_base_image(), player->get_player_nr());
 		row->set_cell(1, data.count);
 		row->set_cell(2, data.status[7], data.status[7] == 0 ? SYSCOL_TEXT_INACTIVE : SYSCOL_TEXT);
@@ -5849,7 +5853,6 @@ void fleet_management_frame_t::fill_type_detail()
 	item_header.set_table_layout(6, 1);
 	item_header.set_spacing(scr_size(0, 0));
 	item_header.set_shrink_to_min(true);
-	static const char *const item_titles[6] = { "Where", "Fleet status", "Age", "Odometer", "Since o/haul", "Job" };
 	static const char *const item_tooltips[6] = {
 		"The Consist this vehicle is in, or Stored if it is loose in a depot. Click to sort.",
 		"The vehicle's Fleet status: in service, stored, under overhaul, in maintenance, replenishing, laid over, mothballed or for sale. Click to sort.",
@@ -5860,7 +5863,9 @@ void fleet_management_frame_t::fill_type_detail()
 	};
 	for (uint8 i = 0; i < 6; i++)
 	{
-		configure_fleet_sort_header(item_sort_headers[i], item_titles[i], fleet_item_widths[i]);
+		item_column_widths[i] = max(fleet_item_default_widths[i],
+			table_sort_button_t::get_text_width(fleet_item_titles[i]));
+		configure_fleet_sort_header(item_sort_headers[i], fleet_item_titles[i], item_column_widths[i]);
 		item_sort_headers[i].set_tooltip(item_tooltips[i]);
 		item_sort_headers[i].pressed = i == item_sort_column;
 		item_sort_headers[i].set_reverse(!item_sort_reverse);
@@ -5874,7 +5879,7 @@ void fleet_management_frame_t::fill_type_detail()
 	for (vehicle_t *const v : data->vehicles)
 	{
 		fleet_row_t *row = new fleet_row_t(6);
-		row->set_column_widths(fleet_item_widths, 6);
+		row->set_column_widths(item_column_widths, 6);
 		char age[32], odometer[64], since[64], job[128];
 		snprintf(age, lengthof(age), "%i", welt->get_current_month() - v->get_purchase_time());
 		snprintf(odometer, lengthof(odometer), "%i", v->get_km_since_new());
@@ -6167,11 +6172,45 @@ void fleet_management_frame_t::fill_maintenance()
 		rows[j] = current;
 	}
 
+	// Fit each column to its widest cell text and to the width that its sort
+	// header needs, so neither a header title nor a cell text is clipped. A
+	// column never shrinks below its default, so the table keeps its shape
+	// when every value in it is short.
+	for (uint8 c = 0; c < 6; c++)
+	{
+		maintenance_column_widths[c] = max(maintenance_default_widths[c],
+			table_sort_button_t::get_text_width(maintenance_column_titles[c]));
+	}
+	char number[64];
+	for (const maintenance_row_t &data : rows)
+	{
+		maintenance_column_widths[0] = max(maintenance_column_widths[0], fleet_text_cell_width(data.type));
+		maintenance_column_widths[1] = max(maintenance_column_widths[1], fleet_text_cell_width(data.depot_name));
+		maintenance_column_widths[2] = max(maintenance_column_widths[2], fleet_text_cell_width(data.job));
+		maintenance_column_widths[3] = max(maintenance_column_widths[3],
+			fleet_text_cell_width(fleet_number_text(number, data.queue)));
+		maintenance_column_widths[4] = max(maintenance_column_widths[4],
+			fleet_text_cell_width(fleet_number_text(number, data.remaining)));
+		maintenance_column_widths[5] = max(maintenance_column_widths[5], fleet_text_cell_width(data.consist));
+	}
+
+	// Rebuild the header only when a column width changes, so a sort click
+	// does not replace the header row that is dispatching it.
+	bool rebuild_header = false;
+	for (uint8 c = 0; c < 6; c++)
+	{
+		rebuild_header = rebuild_header || maintenance_column_widths[c] != maintenance_header_widths[c];
+	}
+	if (rebuild_header)
+	{
+		build_maintenance_header();
+	}
+
 	for (uint32 i = 0; i < rows.get_count(); i++)
 	{
 		const maintenance_row_t &data = rows[i];
 		fleet_row_t *row = new fleet_row_t(6);
-		row->set_column_widths(maintenance_widths, 6);
+		row->set_column_widths(maintenance_column_widths, 6);
 		row->set_cell(0, data.type);
 		row->set_cell(1, data.depot_name);
 		row->set_cell(2, data.job);
@@ -6215,6 +6254,33 @@ void fleet_management_frame_t::fill_maintenance()
 			}
 		}
 	}
+	// A new column width changes the window's minimum width, and the page
+	// keeps the width that it was last laid out with. Lay the whole window out
+	// again at the new minimum so that the header and the rows keep the same
+	// left edges and the table cannot draw over the neighbouring pane.
+	if (rebuild_header)
+	{
+		reset_min_windowsize();
+	}
+}
+
+void fleet_management_frame_t::build_maintenance_header()
+{
+	maintenance_header.remove_all();
+	maintenance_header.set_table_layout(6, 1);
+	maintenance_header.set_spacing(scr_size(0, 0));
+	maintenance_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
+	maintenance_header.set_shrink_to_min(true);
+	for (uint8 i = 0; i < 6; i++)
+	{
+		configure_fleet_sort_header(maintenance_sort_headers[i], maintenance_column_titles[i], maintenance_column_widths[i]);
+		maintenance_header.add_component(&maintenance_sort_headers[i]);
+		maintenance_header_widths[i] = maintenance_column_widths[i];
+	}
+	// Lay the rebuilt header out now: the page is not resized when the header
+	// is rebuilt, so without this the new cells keep their construction
+	// positions and all draw at the left edge.
+	maintenance_header.set_size(maintenance_header.get_min_size());
 }
 
 static bool fleet_slot_matches(const vehicle_t *v, const consist_order_element_t &element)
@@ -6237,6 +6303,60 @@ static bool fleet_slot_matches(const vehicle_t *v, const consist_order_element_t
 	return false;
 }
 
+// One line of the Lines tab before it is turned into a fleet_row_t. The sort
+// keys and the line handle travel together, so sorting the rows keeps the
+// selection and the detail pane pointing at the same line.
+struct line_row_t
+{
+	linehandle_t line;
+	char name[256] = { 0 };
+	uint32 consists = 0;
+	uint32 required_min = 0;
+	uint32 required_max = 0;
+	uint32 shortfall = 0;
+	char note[64] = { 0 };
+};
+
+static int compare_line_rows(const line_row_t &a, const line_row_t &b, uint8 column)
+{
+	switch (column)
+	{
+		case 1: return a.consists < b.consists ? -1 : (a.consists > b.consists ? 1 : 0);
+		case 2:
+			if (a.required_min != b.required_min)
+			{
+				return a.required_min < b.required_min ? -1 : 1;
+			}
+			return a.required_max < b.required_max ? -1 : (a.required_max > b.required_max ? 1 : 0);
+		case 3: return a.shortfall < b.shortfall ? -1 : (a.shortfall > b.shortfall ? 1 : 0);
+		// The Note column is sorted by the text that it displays, so the
+		// order follows the current language rather than an internal flag.
+		case 4: return strcmp(a.note, b.note);
+		default: return strcmp(a.name, b.name);
+	}
+}
+
+void fleet_management_frame_t::build_lines_header()
+{
+	lines_header.remove_all();
+	lines_header.set_table_layout(5, 1);
+	lines_header.set_spacing(scr_size(0, 0));
+	// The scrolled list adds D_H_SPACE around its rows, so the header uses the
+	// same left inset and reserves the list's vertical scrollbar on the right.
+	lines_header.set_margin(scr_size(D_H_SPACE, 0), scr_size(D_H_SPACE + D_SCROLLBAR_WIDTH, 0));
+	lines_header.set_shrink_to_min(true);
+	for (uint8 i = 0; i < 5; i++)
+	{
+		configure_fleet_sort_header(line_sort_headers[i], line_column_titles[i], line_column_widths[i]);
+		lines_header.add_component(&line_sort_headers[i]);
+		line_header_widths[i] = line_column_widths[i];
+	}
+	// Lay the rebuilt header out now: the page is not resized when the header
+	// is rebuilt, so without this the new cells keep their construction
+	// positions and all draw at the left edge.
+	lines_header.set_size(lines_header.get_min_size());
+}
+
 void fleet_management_frame_t::fill_lines()
 {
 	const bool preserve_selection = lines_list.get_selected_item() != NULL
@@ -6248,10 +6368,14 @@ void fleet_management_frame_t::fill_lines()
 	collect_owned_vehicles(player, owned);
 
 	vector_tpl<linehandle_t> lines;
+	vector_tpl<line_row_t> rows;
 	player->simlinemgmt.get_lines(simline_t::line, &lines, 0, true);
 	for (const linehandle_t line : lines)
 	{
-		const uint32 consists = line->get_target_convoy_count() != 0 ? line->get_target_convoy_count() : line->count_convoys();
+		line_row_t row;
+		row.line = line;
+		snprintf(row.name, lengthof(row.name), "%s", line->get_name());
+		row.consists = line->get_target_convoy_count() != 0 ? line->get_target_convoy_count() : line->count_convoys();
 		schedule_t *schedule = line->get_schedule();
 		uint32 mandatory_slots = 0, all_slots = 0, order_entries = 0;
 		vector_tpl<vehicle_t*> matches;
@@ -6283,38 +6407,112 @@ void fleet_management_frame_t::fill_lines()
 				}
 			}
 		}
+		row.required_min = mandatory_slots * row.consists;
+		row.required_max = all_slots * row.consists;
+		row.shortfall = matches.get_count() < row.required_min ? row.required_min - matches.get_count() : 0;
+		snprintf(row.note, lengthof(row.note), "%s", translator::translate(order_entries > 0
+			? "Depot order"
+			: "Uses its existing consists"));
+		rows.append(row);
+	}
 
-		fleet_row_t *row = new fleet_row_t(5);
-		row->set_column_widths(line_column_widths, 5);
-		row->set_cell(0, line->get_name(), line->get_line_color());
-		row->set_cell(1, consists);
-		char requirement[64];
-		if (mandatory_slots == all_slots)
+	// Stable insertion sort by the selected column.
+	for (uint32 i = 1; i < rows.get_count(); i++)
+	{
+		line_row_t current = rows[i];
+		uint32 j = i;
+		while (j > 0)
 		{
-			snprintf(requirement, lengthof(requirement), "%u", mandatory_slots * consists);
+			sint32 compare = compare_line_rows(rows[j - 1], current, line_sort_column);
+			if (line_sort_reverse)
+			{
+				compare = -compare;
+			}
+			if (compare <= 0)
+			{
+				break;
+			}
+			rows[j] = rows[j - 1];
+			j--;
+		}
+		rows[j] = current;
+	}
+
+	// Fit each column to its widest cell text and to the width that its sort
+	// header needs, so neither a header title nor the line name is clipped. A
+	// column never shrinks below its default, so the table keeps its shape
+	// when every value in it is short.
+	for (uint8 c = 0; c < 5; c++)
+	{
+		line_column_widths[c] = max(line_default_widths[c],
+			table_sort_button_t::get_text_width(line_column_titles[c]));
+	}
+	char number[64];
+	char requirement[64];
+	for (const line_row_t &data : rows)
+	{
+		line_column_widths[0] = max(line_column_widths[0], fleet_text_cell_width(data.name));
+		line_column_widths[1] = max(line_column_widths[1],
+			fleet_text_cell_width(fleet_number_text(number, data.consists)));
+		if (data.required_min == data.required_max)
+		{
+			snprintf(requirement, lengthof(requirement), "%u", data.required_min);
 		}
 		else
 		{
-			snprintf(requirement, lengthof(requirement), "%u-%u", mandatory_slots * consists, all_slots * consists);
+			snprintf(requirement, lengthof(requirement), "%u-%u", data.required_min, data.required_max);
+		}
+		line_column_widths[2] = max(line_column_widths[2], fleet_text_cell_width(requirement));
+		line_column_widths[3] = max(line_column_widths[3],
+			fleet_text_cell_width(fleet_number_text(number, data.shortfall)));
+		line_column_widths[4] = max(line_column_widths[4], fleet_text_cell_width(data.note));
+	}
+
+	// Rebuild the header only when a column width changes, so a sort click
+	// does not replace the header row that is dispatching it.
+	bool rebuild_header = false;
+	for (uint8 c = 0; c < 5; c++)
+	{
+		rebuild_header = rebuild_header || line_column_widths[c] != line_header_widths[c];
+	}
+	if (rebuild_header)
+	{
+		build_lines_header();
+	}
+
+	for (const line_row_t &data : rows)
+	{
+		fleet_row_t *row = new fleet_row_t(5);
+		row->set_column_widths(line_column_widths, 5);
+		row->set_cell(0, data.name, data.line->get_line_color());
+		row->set_cell(1, data.consists);
+		if (data.required_min == data.required_max)
+		{
+			snprintf(requirement, lengthof(requirement), "%u", data.required_min);
+		}
+		else
+		{
+			snprintf(requirement, lengthof(requirement), "%u-%u", data.required_min, data.required_max);
 		}
 		row->set_cell(2, requirement);
-		const uint32 required_min = mandatory_slots * consists;
-		const uint32 shortfall = matches.get_count() < required_min ? required_min - matches.get_count() : 0;
-		row->set_cell(3, shortfall, shortfall == 0 ? SYSCOL_TEXT_INACTIVE : COL_DANGER);
-		row->set_cell(4, order_entries > 0
-			? translator::translate("Depot order")
-			: translator::translate("Uses its existing consists"));
+		row->set_cell(3, data.shortfall, data.shortfall == 0 ? SYSCOL_TEXT_INACTIVE : COL_DANGER);
+		row->set_cell(4, data.note);
 		lines_list.take_component(row);
-		line_refs.append(line);
+		line_refs.append(data.line);
 	}
 
 	lb_lines_summary.buf().printf(translator::translate("Lines: %u"), lines.get_count());
 	lb_lines_summary.update();
-	if (lines.get_count() == 0)
+	if (rows.get_count() == 0)
 	{
 		fleet_row_t *row = new fleet_row_t(1);
 		row->set_cell(0, translator::translate("No lines."));
 		lines_list.take_component(row);
+	}
+	for (uint8 i = 0; i < 5; i++)
+	{
+		line_sort_headers[i].pressed = i == line_sort_column;
+		line_sort_headers[i].set_reverse(!line_sort_reverse);
 	}
 	lines_list.sort(0);
 	if (selected_line.is_bound())
@@ -6336,6 +6534,14 @@ void fleet_management_frame_t::fill_lines()
 		{
 			selected_line = linehandle_t();
 		}
+	}
+	// A new column width changes the window's minimum width, and the split
+	// keeps the width that it was last laid out with. Lay the whole window out
+	// again at the new minimum so that the header and the rows keep the same
+	// left edges and the line list cannot draw over the detail pane.
+	if (rebuild_header)
+	{
+		reset_min_windowsize();
 	}
 	fill_line_detail();
 }
@@ -6563,7 +6769,7 @@ void fleet_management_frame_t::fill_disposals()
 	for (const second_hand_listing_t *listing : listings)
 	{
 		fleet_row_t *row = new fleet_row_t(4);
-		row->set_column_widths(for_sale_widths, 4);
+		row->set_column_widths(for_sale_column_widths, 4);
 		char price[64], month[32], depot[128];
 		money_to_string(price, (double)listing->price / 100.0);
 		snprintf(month, lengthof(month), "%i", listing->start_month);
@@ -6634,7 +6840,7 @@ void fleet_management_frame_t::fill_disposals()
 	for (const player_t::disposal_record_t *record : records)
 	{
 		fleet_row_t *row = new fleet_row_t(7);
-		row->set_column_widths(recent_disposal_widths, 7);
+		row->set_column_widths(recent_disposal_column_widths, 7);
 		char amount[64], depot[128], month[32];
 		money_to_string(amount, (double)record->amount / 100.0);
 		snprintf(depot, lengthof(depot), "%s", record->depot_pos.get_str());
@@ -6886,6 +7092,23 @@ bool fleet_management_frame_t::action_triggered(gui_action_creator_t *component,
 				maintenance_sort_reverse = false;
 			}
 			fill_maintenance();
+			return true;
+		}
+	}
+	for (uint8 i = 0; i < 5; i++)
+	{
+		if (component == &line_sort_headers[i])
+		{
+			if (line_sort_column == i)
+			{
+				line_sort_reverse = !line_sort_reverse;
+			}
+			else
+			{
+				line_sort_column = i;
+				line_sort_reverse = false;
+			}
+			fill_lines();
 			return true;
 		}
 	}

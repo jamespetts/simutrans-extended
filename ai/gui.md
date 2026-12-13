@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b439dd6f9e plus working-tree GUI state including the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, the shared `fleet_selector_t`, the single `fleet_picker_frame_t` with `fleet_picker_model_t` models for every object class, its filter and multi-select parameters, and mandatory visual verification of UI design (2026-12-12 working tree)
+verified: ex-15 @ 491dc13e29 plus working-tree GUI state including the Fleet Management tables whose sort headers auto-size to fit their translated titles, the content-fitted and sortable Fleet Management Lines and Maintenance tables, the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, the shared `fleet_selector_t`, the single `fleet_picker_frame_t` with `fleet_picker_model_t` models for every object class, its filter and multi-select parameters, and mandatory visual verification of UI design (2026-12-13 working tree)
 ---
 # GUI
 
@@ -86,7 +86,9 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   bolt) and omits the per-grade staff rows, the extra minimum-width margin and the longest label
   wording; the depot window keeps the full three-column form. The detail adds the specification at
   its full height so the detail pane scrolls as one page. The column headers of the Fleet,
-  Maintenance, Disposals and Fleet Item tables are sortable. The action window is
+  Maintenance, Lines, Disposals and Fleet Item tables are sortable, and every sort-header table fits
+  its columns to its translated header titles, so no title is clipped; the Maintenance and Lines
+  tables also fit their widest cell text. The action window is
   `fleet_action_frame_t`, the Consist plan table is
   `fleet_plan_frame_t`, and the policy editor for the two policies with further settings is
   `fleet_policy_frame_t`. The other two policies are toggled by a checkbox in their row of the

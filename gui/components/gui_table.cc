@@ -97,13 +97,20 @@ void gui_table_header_buf_t::draw(scr_coord offset)
 
 
 
+scr_coord_val table_sort_button_t::get_text_width(const char * text)
+{
+	const char *const translated = translator::translate(text);
+	scr_coord_val w = translated ? proportional_string_width(translated) : 0;
+	w += 2 * D_H_SPACE + D_BUTTON_PADDINGS_X + 5; // padding + arrow size
+	return w;
+}
+
+
 void table_sort_button_t::set_text(const char * text)
 {
 	this->text = text;
 	translated_text = translator::translate(text);
-	scr_coord_val w = translated_text ? proportional_string_width(translated_text) : 0;
-	w += 2 * D_H_SPACE + D_BUTTON_PADDINGS_X + 5; // padding + arrow size
-	set_size(scr_size(w, size.h));
+	set_size(scr_size(get_text_width(text), size.h));
 }
 
 void table_sort_button_t::draw(scr_coord offset)

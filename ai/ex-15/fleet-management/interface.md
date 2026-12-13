@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 3a6bf6293c plus working-tree Fleet Management fixes (2026-12-12 working tree): content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column
+verified: ex-15 @ 491dc13e29 plus working-tree Fleet Management fixes (2026-12-13 working tree): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column
 ---
 # Fleet management: interface
 
@@ -75,10 +75,21 @@ three stacked regions: the selected type's existing details in the upper half, i
 lower half, and the eleven fleet action buttons in a fixed grid at the bottom. The Maintenance and
 Disposals tabs use the full width.
 
-Every column header in the Fleet, Maintenance and Disposals tables is a
+Every column header in the Fleet Type, Fleet Item, Maintenance, Lines and Disposals tables is a
 `table_sort_button_t`. A first click sorts by that column and a second click reverses the order. The
 pressed header draws the sort arrow. The header text is left-aligned, and the data cells use the same
 fixed width and the same left text origin, so a header and its data cannot drift apart.
+
+Every table with sort headers sizes each column to at least its title plus the sort arrow, measured
+by `table_sort_button_t::get_text_width()` in `gui/components/gui_table.h`, so a translated title is
+never clipped. A column never shrinks below its default width. The Fleet tab's Type column is also at
+least as wide as the widest visible type image. The Lines and Maintenance tables also fit the widest
+text that their cells draw (`fleet_text_cell_width()` for a text cell and `fleet_number_text()` for a
+numeric cell, both in `gui/fleet_management_frame.cc`). When a fit changes a column width, the header
+is rebuilt from the new widths, and the Lines and Maintenance tables also call
+`reset_min_windowsize()` on the window, so the window's minimum width follows the content and the
+header stays over its data. A sort click changes no width, so it never replaces the header row that
+is dispatching it.
 
 ## Fleet tab
 
@@ -93,7 +104,14 @@ The Fleet page has two panes. The left pane lists the active player's Fleet Type
 | Cost/month | The sum of the monthly `vehicle_t::get_fixed_cost(world())` and the monthly staff cost from `vehicle_desc_t::get_staff_cost()` over the Fleet Items. |
 | Cost/km | The sum over the Fleet Items of `vehicle_t::get_running_cost(world())` and the fuel cost per kilometre from the type's fuel price, fuel duty and reference fuel consumption at the design speed of its first traction mode. |
 
-The Type column is as wide as the widest side-view image among the types that are listed, plus `D_H_SPACE`, unless the **Type** sort header itself needs more width. The count columns are fixed: Owned 60 pixels, In service 55, Due 50, Cost/month 70 and Cost/km 70. The headers use the abbreviated forms **Type**, **Owned**, **In svc**, **Due**, **Cost/mo** and **Cost/km** so that a sortable header never truncates; every header carries a tooltip that names the quantity it shows. Every column header is left-aligned and sortable. A player with no vehicles sees an empty list.
+The Type column is at least as wide as the widest side-view image among the types that are listed,
+plus `D_H_SPACE`, and at least as wide as the **Type** header. The count columns have default widths
+of Owned 60 pixels, In service 55, Due 50, Cost/month 70 and Cost/km 70, and each is raised to the
+width that its sort header needs, so a longer translation of a header widens its column instead of
+clipping. The headers use the abbreviated forms **Type**, **Owned**, **In svc**, **Due**,
+**Cost/mo** and **Cost/km** [CODE `fleet_column_titles`]; every header carries a tooltip that names
+the quantity it shows. Every column header is left-aligned and sortable. A player with no vehicles
+sees an empty list.
 
 The header and the rows share one origin and one width per column. The list page has no horizontal margin, because the marginless list starts at the page's left edge while a margin would move the header to the right. Each row has no spacing between its columns, and its first cell is exactly the Type column width: the type image takes its natural width and the label takes the rest. An image at least as wide as the column is omitted and the name takes the full column, so no image can widen the first cell and shift the count columns. The scrolled-list row container is inset by `D_H_SPACE` horizontally and `D_V_SPACE` vertically, so a checkered or selected row background does not cover the list skin's side borders and the top and bottom borders remain visible at the start and end of the content. The once-per-second rebuild replaces every row object; the `win_set_tooltip` call for the type name uses the row's `vehicle_desc_t` as its owner rather than the row object, so the tooltip delay does not restart on each rebuild.
 
@@ -121,7 +139,9 @@ Selecting a type fills the upper half of the right pane. That half scrolls verti
 - A **Fleet status** breakdown in four columns, so the eight statuses occupy two rows rather than eight.
 - **Lines** and **Depots** labels that name the lines and depots that use the type, or "none".
 
-The vehicle table uses the width of the detail pane: Where 500 pixels, Fleet status 120, Age 50, Odometer 90, Since overhaul 100 and Job 140.
+The vehicle table's columns have default widths of Where 500 pixels, Fleet status 120, Age 50,
+Odometer 90, Since overhaul 100 and Job 140, and each is raised to the width that its sort header
+needs.
 
 ### Type policies
 
@@ -461,9 +481,10 @@ per depot and one row per job:
   in-progress and completed summary counts.
 
 The six column headers are sortable. The first click sorts by that column and the second reverses
-the order. A selected row stays selected across the once-per-second rebuild, so the queue-order
-buttons keep a target. The initial sort is by the Type column; the player can re-sort by any other
-column.
+the order. Each column is as wide as the largest of its default width, its widest cell text and the
+width that its sort header needs, so a header title and the text under it are never clipped. A
+selected row stays selected across the once-per-second rebuild, so the queue-order buttons keep a
+target. The initial sort is by the Type column; the player can re-sort by any other column.
 
 In simplified maintenance mode the tab replaces the queue notice with the capital cost that
 simplified maintenance adds to the fleet. The figure is the sum over the player's vehicles of
@@ -493,6 +514,12 @@ The tab has two panes. The left pane lists every line of the player with five co
 | Required | The mandatory slots multiplied by the number of Consists, or a minimum-maximum range when the Depot Consist Order has optional slots. |
 | Shortfall | `Required` less the number of owned vehicles that match any slot of the order, never below zero. |
 | Note | `Depot order` when the line has at least one Depot Consist Order, otherwise `Uses its existing consists`. |
+
+Every column header is a sort button; the first click sorts by that column and the second click
+reverses the order. Each column is as wide as the largest of its default width, its widest cell text
+and the width that its sort header needs, so a line name and a header title are never clipped. The
+Note column sorts by the text that it displays; the Required column sorts by its minimum and then by
+its maximum.
 
 Selecting a line fills the right pane. A line with no Depot Consist Order shows "This line has no Depot Consist Order. It re-uses its existing consists." A line with an order shows the line name and a **Depot Consist Orders** section per depot entry. Each slot has a row with Slot, Required, Per Consist, Required total, Owned, In service, In depots and Shortfall. A slot with no matching owned vehicle is shown in the critical colour.
 

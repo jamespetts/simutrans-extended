@@ -52,8 +52,6 @@ class fleet_row_t : public gui_aligned_container_t, public gui_scrolled_list_t::
 	cbuffer_t cell_tooltips[max_columns];
 	cbuffer_t sort_text;
 	uint8 column_count;
-	bool fleet_columns = false;
-	scr_coord_val type_width = 0;
 	const scr_coord_val *custom_widths = NULL;
 	uint8 custom_count = 0;
 	// Width that each cell's full text needs, image included. Unlike the
@@ -86,15 +84,12 @@ public:
 		return column < column_count ? natural_widths[column] : 0;
 	}
 
-	// The Fleet tab uses one shared width per column so that its rows line up
-	// with the header row. Other tabs keep their natural widths. The scrolled
-	// list already supplies the left margin, so the row itself has none, and
-	// the columns have no spacing so that every column starts at the same
-	// offset as the header cell above it.
-	void set_fleet_columns(scr_coord_val name_width) { fleet_columns = true; type_width = name_width; set_margin(scr_size(0, D_V_SPACE), scr_size(0, 0)); set_spacing(scr_size(0, 0)); }
-
-	// Use a shared width array for the columns of a non-Fleet-tab table, so
-	// that its header row and its data rows line up.
+	// Use one shared width array for the columns of a table, so that its
+	// header row and its data rows line up. The Fleet tab and every other tab
+	// with a fixed column geometry use it. The scrolled list already supplies
+	// the left margin, so the row itself has none, and the columns have no
+	// spacing so that every column starts at the same offset as the header
+	// cell above it.
 	void set_column_widths(const scr_coord_val *widths, uint8 count) { custom_widths = widths; custom_count = min(count, (uint8)max_columns); set_margin(scr_size(0, D_V_SPACE), scr_size(0, 0)); set_spacing(scr_size(0, 0)); }
 
 	// Build the first Fleet tab column as the type's side-view image followed
@@ -1076,24 +1071,44 @@ private:
 	// and gui_container_t::infowin_event would continue on freed memory.
 	gui_aligned_container_t item_header;
 	table_sort_button_t item_sort_headers[6];
-	// Width of the Fleet tab's Type column. It follows the widest side-view
-	// image among the visible Fleet Types and is raised to the width that the
-	// "Type" sort header itself needs. Zero means that no fleet has been read
-	// yet; build_fleet_header() then uses the default width.
-	scr_coord_val fleet_type_column_width = 0;
+	// Column widths of the Fleet tab's type table, the Fleet Item table and
+	// the two Disposals tables. Each fill raises a column to the width that
+	// its sort header needs, so a translated header title is never clipped.
+	// The Fleet tab's Type column is also at least as wide as the widest
+	// visible type image.
+	scr_coord_val fleet_column_widths[6];
+	scr_coord_val item_column_widths[6];
+	scr_coord_val for_sale_column_widths[4];
+	scr_coord_val recent_disposal_column_widths[7];
 	table_sort_button_t maintenance_sort_headers[6];
+	table_sort_button_t line_sort_headers[5];
 	table_sort_button_t for_sale_sort_headers[4];
 	table_sort_button_t recent_disposal_sort_headers[7];
 	uint8 fleet_sort_column = 0;
 	uint8 item_sort_column = 0;
 	uint8 maintenance_sort_column = 0;
+	uint8 line_sort_column = 0;
 	uint8 for_sale_sort_column = 0;
 	uint8 recent_disposal_sort_column = 0;
 	bool fleet_sort_reverse = false;
 	bool item_sort_reverse = false;
 	bool maintenance_sort_reverse = false;
+	bool line_sort_reverse = false;
 	bool for_sale_sort_reverse = false;
 	bool recent_disposal_sort_reverse = false;
+
+	// Column widths of the Maintenance and Lines tables. fill_maintenance()
+	// and fill_lines() set each width to the widest cell text in its column
+	// and to the width that the column's sort header needs, so neither the
+	// header title nor the cell text is clipped. The header container and the
+	// row cells read the same array, so the two stay aligned. The header
+	// arrays record the widths of the header that is currently built, so a
+	// fill rebuilds the header only when a width changes and never while a
+	// header click is being dispatched.
+	scr_coord_val maintenance_column_widths[6];
+	scr_coord_val maintenance_header_widths[6] = { 0 };
+	scr_coord_val line_column_widths[5];
+	scr_coord_val line_header_widths[5] = { 0 };
 
 	// Lower half of the right pane: one row per policy for the selected type.
 	button_t policy_toggle[toggled_policy_count];
@@ -1128,7 +1143,9 @@ private:
 	void fill_type_policies();
 	void fill_line_detail();
 	void fill_maintenance();
+	void build_maintenance_header();
 	void fill_lines();
+	void build_lines_header();
 	void fill_disposals();
 	void fill_all();
 	void select_type(const vehicle_desc_t *desc);
