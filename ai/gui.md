@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 491dc13e29 plus working-tree GUI state including the Fleet Management tables whose sort headers auto-size to fit their translated titles, the content-fitted and sortable Fleet Management Lines and Maintenance tables, the single-window Replace window with the content-sized specification viewport and height-fitting vehicle list on both tabs, hover-driven preview specifications, the four-tab Fleet Management window with sortable tables and cost columns, the icon-only Fleet Type column with a row-wide name tooltip and the split right pane, the compact specification at full height in the scrolling Fleet detail that fits a 1400-pixel window, the scrolled-list row inset that protects the list skin border, the dialogue-button ellipsis convention, the shared `fleet_selector_t`, the single `fleet_picker_frame_t` with `fleet_picker_model_t` models for every object class, its filter and multi-select parameters, and mandatory visual verification of UI design (2026-12-13 working tree)
+verified: ex-15 @ 0c644ab457
 ---
 # GUI
 
@@ -719,6 +719,50 @@ simplified maintenance mode."; the window opens with **Manually** selected in
 that mode. The old `gui/replace_frame.cc` class is constructed only to read a
 saved window record, so its four timing buttons and "Mark for replacing" button
 are not an authoring surface.
+
+## Lane use dialogue
+
+`lane_use_frame_t` (`gui/overtaking_mode.*`) is the **Lane use** dialogue,
+opened and toggled by `dialog_lane_use_t` (`DIALOG_LANE_USE` in `simmenu.h` and
+`simtool-dialogs.h`) from the road toolbar button or its shortcut key (`:` in
+`simutrans/pak128.Britain-Ex/config/menuconf.tab`). While `lane_use_frame_t`
+is open, `strasse_t::show_masked_ribi` (the static flag controlling whether road
+lane-use outlines and direction arrows are drawn on the map) is true and the
+world is marked dirty, so the map displays the road lane-use and signal-direction
+overlay (`strasse_t::display_overlay`, `strasse_t::get_outline_colour` and
+`roadsign_t::display_overlay`); closing the dialogue resets
+`strasse_t::show_masked_ribi` to false.
+
+The dialogue selects the shared UI construction setting
+`tool_build_way_t::default_lane_use_mode` (accessed via
+`tool_build_way_t::get_lane_use_mode()` and `set_lane_use_mode()`, defaulting to
+`invalid_mode`, `"do not change the mode for existing ways"`, translated as
+**Keep mode for existing ways** in `simutrans/text/en.tab`). Local road way,
+city-road, road bridge and road tunnel tools (`tool_build_way_t`,
+`tool_build_cityroad`, `tool_build_bridge_t` and `tool_build_tunnel_t` in
+`simtool.cc`) read this setting in `draw_after()`, in `mark_tiles()` for drag
+previews, and when writing `rdwr_custom_data()` for non-scripted commands;
+scripted calls keep each tool's own `invalid_mode` default.
+
+The dialogue uses four mutually exclusive `button_t::roundbox_state` buttons
+paired with clickable `gui_lane_use_glyph_t` signs: British traffic-sign glyphs
+for **One way** (blue rectangle with upward white arrow), **Two way** (red
+triangle with opposing horizontal arrows) and **No overtaking** (red circle with
+a black car and a red car side by side), and a neutral equals badge for **Keep
+mode for existing ways**. A divider and legend at the bottom identify the blue
+(`oneway_mode`, colour index `22` in `strasse_t::overtaking_mode_to_color`) and
+orange (`prohibited_mode`, `COL_ORANGE + 1`) overlay outlines.
+`lane_use_frame_t::get_default_pos()` places the dialogue below and to the
+right of the road toolbar (`tool_selector_t`), using the open toolbar's live
+position, its remembered position from `win_get_remembered_pos()`, or the
+position where `toolbar_t::init()` would open it from the main menu bar via
+`tool_selector_t::get_tool_icon_center()`, clamped inside the display so it
+stays clear of toolbars and the mouse cursor.
+
+In the Way Information window (`gui/way_info.cc`), `gui_way_detail_info_t`
+displays the road's state as `Lane use: <mode>` in `lb_lane_use`, with a
+tooltip explaining how to open **Lane use** from Road tools. Context help lives
+in `simutrans/text/en/overtaking_mode_frame.txt` and `simutrans/text/en/way_info.txt`.
 
 ## Settings dialogue tabs
 
