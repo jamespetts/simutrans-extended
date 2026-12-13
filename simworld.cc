@@ -3611,31 +3611,6 @@ void karte_t::set_scale()
 	// Settings
 	settings.set_scale();
 
-	// Salaries
-	// Unlike the descriptors above, salaries are converted in place from the
-	// value produced by the previous scaling, so converting them again at the
-	// same scale factor would compound the conversion. Remember the factor that
-	// produced the values in memory and convert only when it actually changes.
-	static uint16 salaries_scale_factor = 0;
-
-	if(salaries_scale_factor != scale_factor)
-	{
-		for (auto &salary : salaries)
-		{
-			for (auto &specific_salary : salary.value)
-			{
-				sint64 mod_salary = set_scale_generic<sint64>(specific_salary.salary, scale_factor);
-				if (specific_salary.salary > 0 && mod_salary == 0)
-				{
-					mod_salary = 1;
-				}
-				specific_salary.salary = mod_salary;
-			}
-		}
-		salaries_scale_factor = scale_factor;
-	}
-
-
 	// Cached speed factors need recalc
 	speed_factors_are_set = false;
 }
@@ -9403,8 +9378,8 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 		// The descriptors are process-global and are scaled in place, so the
 		// scale factor that matters is the one they were last scaled with, not
 		// the incoming world's pre-load setting. Re-derive them unconditionally:
-		// set_scale() is idempotent for everything except the salary conversion,
-		// which tracks its own last factor.
+		// set_scale() is idempotent because every descriptor is re-derived from
+		// its stored base value.
 		set_scale();
 
 		world_maximum_height = settings.get_maximumheight();
