@@ -4448,10 +4448,10 @@ void fabrik_t::rotate90( const sint16 y_size )
 	pos_origin.x -= desc->get_building()->get_x(rotate)-1;
 	pos.rotate90( y_size );
 
-	for(auto i : get_consumers()) {
+	for(auto &i : get_consumers()) {
 		i.rotate90(y_size);
 	}
-	for(auto i : get_suppliers()) {
+	for(auto &i : get_suppliers()) {
 		i.rotate90(y_size);
 	}
 	for(field_data_t & i : fields) {
