@@ -3416,9 +3416,6 @@ void tool_build_way_t::rdwr_custom_data(memory_rw_t *packet)
 void tool_build_way_t::set_mode_str(char* str, overtaking_mode_t overtaking_mode) {
 	assert(str);
 	switch (overtaking_mode) {
-		case halt_mode:
-			sprintf(str, "H");
-			break;
 		case oneway_mode:
 			sprintf(str, "O");
 			break;
@@ -3496,9 +3493,6 @@ void tool_build_way_t::mark_tiles(  player_t *player, const koord3d &start, cons
 				FLAGGED_PIXVAL outline_colour=0;
 				switch (overtaking_mode)
 				{
-					case halt_mode:
-						outline_colour= (TRANSPARENT75_FLAG | OUTLINE_FLAG | color_idx_to_rgb(COL_LIGHT_PURPLE - 1));
-						break;
 					case prohibited_mode:
 						outline_colour = (TRANSPARENT75_FLAG | OUTLINE_FLAG | color_idx_to_rgb(COL_ORANGE + 1));
 						break;

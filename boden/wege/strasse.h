@@ -51,7 +51,6 @@ public:
 
 	/**
 	* Overtaking mode (declared in simtypes.h)
-	* halt_mode = vehicles can stop on passing lane
 	* oneway_mode = condition for one-way road
 	* twoway_mode = condition for two-way road
 	* prohibited_mode = overtaking is completely forbidden
@@ -77,7 +76,6 @@ public:
 		uint8 restriction_colour;
 		switch (overtaking_mode)
 		{
-			case halt_mode:
 			case prohibited_mode:
 			case oneway_mode:
 				restriction_colour = overtaking_mode_to_color(overtaking_mode);
@@ -94,8 +92,6 @@ public:
 		switch (o)
 		{
 			// Do not set the lightest color to make a difference between the tile color and the text color
-			case halt_mode:
-				return COL_LIGHT_PURPLE - 1;
 			case prohibited_mode:
 				return COL_ORANGE + 1;
 			case oneway_mode:

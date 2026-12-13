@@ -17,11 +17,11 @@ class tool_build_bridge_t;
 class tool_build_tunnel_t;
 class player_t;
 
-#define MAX_OVERTAKING_MODE 5
+#define MAX_OVERTAKING_MODE 4
 
 /*
- * Dialogue to set the signal spacing, when CTRL+clicking a signal on toolbar
- * Used by tool_roadsign_t
+ * Dialogue to set the overtaking mode of roads built or upgraded with the
+ * selected road, bridge or tunnel build tool.
  */
 class overtaking_mode_frame_t : public gui_frame_t, private action_listener_t
 {

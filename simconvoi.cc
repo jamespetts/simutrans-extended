@@ -2989,7 +2989,7 @@ void convoi_t::step()
 			{
 				//When loading, vehicle should not be on passing lane.
 				str = (strasse_t*)welt->lookup(get_pos())->get_weg(road_wt);
-				if(  str  &&  str->get_overtaking_mode()!=halt_mode  ) set_tiles_overtaking(0);
+				if(  str  ) set_tiles_overtaking(0);
 				if(get_depot_when_empty() && has_no_cargo())
 				{
 					go_to_depot(!replace, (replace && replace->get_use_home_depot()), false);
@@ -9732,13 +9732,7 @@ bool convoi_t::can_overtake(overtaker_t *other_overtaker, sint32 other_speed, si
 			}
 			if(  idx+(uint32)i==route.get_count()-1  &&  i<tiles-1  ) {
 				// reach the end of route before examination of all tiles needed for overtaking.
-				// convoy can stop on the passing lane only in halt_mode.
-				if(  overtaking_mode==halt_mode  ) {
-					set_tiles_overtaking(tiles);
-					return true;
-				} else {
-					return false;
-				}
+				return false;
 			}
 			if(  overtaking_mode>oneway_mode  ) {
 				// Check for other vehicles on the next tile

@@ -4,8 +4,8 @@
  */
 
 /*
- * Dialogue to set the overtaking_mode, when CTRL+clicking a way on toolbar
- * Used by tool_roadsign_t
+ * Dialogue to set the overtaking mode of roads built or upgraded with the
+ * selected road, bridge or tunnel build tool.
  */
 
 #include "gui_frame.h"
@@ -19,7 +19,7 @@
 #define L_DIALOG_WIDTH (200)
 
 overtaking_mode_t overtaking_mode_frame_t::overtaking_mode = invalid_mode;
-char overtaking_mode_frame_t::mode_name[MAX_OVERTAKING_MODE][96] = {"halt mode", "oneway", "twoway", "prohibited", "do not change the mode for existing ways"};
+char overtaking_mode_frame_t::mode_name[MAX_OVERTAKING_MODE][96] = {"oneway", "twoway", "prohibited", "do not change the mode for existing ways"};
 
 overtaking_mode_frame_t::overtaking_mode_frame_t(player_t *player_, tool_build_way_t* tool_) :
 	gui_frame_t( translator::translate("set overtaking mode") )
@@ -60,11 +60,10 @@ void overtaking_mode_frame_t::init( player_t* player_, overtaking_mode_t overtak
 		cursor.y += mode_button[i].get_size().h + D_V_SPACE;
 	}
 
-	if(  overtaking_mode==halt_mode          ) mode_button[0].pressed = true;
-	if(  overtaking_mode==oneway_mode        ) mode_button[1].pressed = true;
-	if(  overtaking_mode==twoway_mode        ) mode_button[2].pressed = true;
-	if(  overtaking_mode==prohibited_mode    ) mode_button[3].pressed = true;
-	if(  overtaking_mode == invalid_mode     ) mode_button[4].pressed = true;
+	if(  overtaking_mode==oneway_mode        ) mode_button[0].pressed = true;
+	if(  overtaking_mode==twoway_mode        ) mode_button[1].pressed = true;
+	if(  overtaking_mode==prohibited_mode    ) mode_button[2].pressed = true;
+	if(  overtaking_mode == invalid_mode     ) mode_button[3].pressed = true;
 
 	set_windowsize( scr_size( L_DIALOG_WIDTH, D_TITLEBAR_HEIGHT + cursor.y + D_MARGIN_BOTTOM ) );
 }
@@ -73,21 +72,18 @@ bool overtaking_mode_frame_t::action_triggered( gui_action_creator_t *comp, valu
 {
 	uint8 num = 0;
 	if(  comp==&mode_button[0]  ) {
-		overtaking_mode = halt_mode;
+		overtaking_mode = oneway_mode;
 		num = 0;
 	}else if(  comp==&mode_button[1]  ) {
-		overtaking_mode = oneway_mode;
+		overtaking_mode = twoway_mode;
 		num = 1;
 	}else if(  comp==&mode_button[2]  ) {
-		overtaking_mode = twoway_mode;
-		num = 2;
-	}else if(  comp==&mode_button[3]  ) {
 		overtaking_mode = prohibited_mode;
-		num = 3;
+		num = 2;
 	}
-	else if (comp == &mode_button[4]) {
+	else if (comp == &mode_button[3]) {
 		overtaking_mode = invalid_mode;
-		num = 4;
+		num = 3;
 	}else{
 		return false;
 	}

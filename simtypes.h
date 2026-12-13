@@ -138,7 +138,8 @@ enum systemtype_t {
  * conditions for overtaking on roads
  */
  enum overtaking_mode_t {
-	 halt_mode         = -1, // vehicles can stop on passing lane
+	 // The value -1 was halt_mode, removed. strasse_t::rdwr converts it from
+	 // older saves. The other values must not change, because they are saved.
 	 oneway_mode       = 0,  // condition for one-way road
 	 twoway_mode       = 1,  // condition for two-way road
 	 //loading_only_mode = 2,  // overtake a loading convoy only

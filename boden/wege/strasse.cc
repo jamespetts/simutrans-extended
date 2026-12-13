@@ -93,8 +93,21 @@ void strasse_t::rdwr(loadsave_t *file)
 			ov = twoway_mode; // loading_only_mode and inverted_mode has been removed
 		}
 		file->rdwr_byte(ov);
+		if (file->is_loading() && ov == -1) {
+			// halt_mode was removed. It was a one-way road with a stop lane in
+			// the passing lane; the stop-stand model replaces the stop lane.
+			// Preserve a direction restriction that the mode actually applied,
+			// otherwise load the road as the two-way default.
+			const ribi_t::ribi available = get_ribi_unmasked();
+			if ((available & (ribi_t::ribi)~mask_oneway) != available) {
+				ov = oneway_mode;
+			}
+			else {
+				ov = twoway_mode;
+				set_ribi_mask_oneway(ribi_t::none);
+			}
+		}
 		switch ((sint32)ov) {
-		case halt_mode:
 		case oneway_mode:
 		case twoway_mode:
 		case prohibited_mode:

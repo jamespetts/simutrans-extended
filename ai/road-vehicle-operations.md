@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07); planned-feature cross-reference and motorway lane-model clarification (2026-12-08 working tree)
+verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07); planned-feature cross-reference and motorway lane-model clarification (2026-12-08 working tree); halt road save conversion at Extended save revision 41 (2026-12-13 working tree)
 ---
 # Road vehicle operations
 
@@ -73,49 +73,12 @@ mechanisms.
 5. **Policy.** The terminal layout rule, the private car occupancy rule and the motorway
    lane-choice rule are policies layered on the four models above.
 
-## Behaviour before this work
+## Road-space model
 
-This section records the behaviour that the design replaces, so that the reasons for the
-change remain legible. What the implemented code now does is in
-[implementation](road-vehicle-operations/implementation.md).
-
-### One vehicle per lane per tile
-
-`objlist_t::intern_add_moving` already allows more than one moving object on a tile, so the
-tile data structure is not the limit. The limit is a policy in
-`vehicle_base_t::get_blocking_vehicle`: a vehicle on the target tile with the same
-direction and lane is returned as a blocker regardless of its position within the tile.
-`road_vehicle_t::can_enter_tile` and `private_car_t::can_enter_tile` use that result to
-decide whether to enter; their tile caps of 250 and 200 objects are safety limits, not the
-capacity rule.
-
-The movement code does not check for a leader on the same tile. Once a vehicle is on a
-tile, `vehicle_base_t::do_drive` advances it to the end of that tile without checking for
-another vehicle ahead in the same lane on the same tile. Allowing several vehicles to share
-a tile therefore requires both an entry rule and a movement cap within the tile.
-
-### Stops and capacity
-
-`road_vehicle_t::is_target` accepts a halt tile only when
-`haltestelle_t::get_empty_lane(gr, cnv)` is non-zero. `haltestelle_t::get_empty_lane`
-returns a two-bit mask: bit 0 is the traffic lane and bit 1 is the passing lane. Bit 1 is
-offered only when the road's `overtaking_mode` is `halt_mode`; the mode is set on the road
-by the player through the way tooling. `haltestelle_t::tile_t` stores two reservations,
-`reservation[0]` and `reservation[1]`. `haltestelle_t::reserve_position` reserves the first
-free lane, and `haltestelle_t::find_free_position` uses the same mask. The road branch of
-`haltestelle_t::is_reservable` is narrower: it tests only `reservation[0]` and the presence
-of a road vehicle, so `road_vehicle_t` may fall back to `find_free_position` and a new route
-search even when a second lane is free.
-
-A road vehicle that stops at a halt remains in its travel lane. A following vehicle must
-either wait or move to the opposing carriageway to pass; `convoi_t::is_loading()` is the
-state used by overtaking decisions while loading, so a loading vehicle is treated as a slow
-or stationary obstacle.
-
-A through stop can use one lane in each direction only when the road is in `halt_mode`, so
-it can hold two vehicles, one per direction. A dead-end stop has only one direction of
-travel, so it can hold one vehicle. The dead-end terminal therefore has half the capacity
-of a through stop configured with `halt_mode`.
+The implemented road-space model, including the four stand reservations of a halt tile and
+the following rule, is described in
+[implementation](road-vehicle-operations/implementation.md). The design below states the
+model that the implementation follows.
 
 ## Proposed design
 

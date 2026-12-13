@@ -1,13 +1,14 @@
 ---
 status: draft
-verified: ex-15 @ 97029f453
+verified: ex-15 @ 97029f453; road traffic mode handoff (2026-12-13 working tree)
 ---
 # Interface usability considerations
 
 **Covers:** the shared interface code named in the entries below (`gui/tool_selector.*`,
 `gui/settings_stats.*`, `gui/welt.*`, `gui/simwin.*`, `gui/schedule_list.*`, `gui/line_item.*`,
 `gui/halt_info.*`, `gui/components/gui_numberinput.*`, `gui/components/gui_label.*`,
-`gui/components/gui_chart.*`, `gui/components/gui_convoy_assembler.*`), the supporting
+`gui/components/gui_chart.*`, `gui/components/gui_convoy_assembler.*`, `gui/overtaking_mode.*`,
+`gui/way_info.*`), the supporting
 `simline.*`, `simmenu.cc`, `simtool-dialogs.h`, `simworld.cc`, `simdepot.cc` and
 `dataobj/environment.*`, and the `pak128.Britain-Ex` files that define the British pakset's
 toolbars and object lists. No entry is implemented.
@@ -238,6 +239,27 @@ vehicles are overcrowded" and "at least one vehicle is obsolete".
 what the colours mean.
 
 **Priority and effort.** Medium / small. New feature: active development branch.
+
+### Make the road traffic mode discoverable and explain it
+
+**Current behaviour.** The road traffic mode (the value of `overtaking_mode_t` on a road tile,
+which controls one-way travel and overtaking) is set in a dialogue opened by holding Ctrl and
+clicking the road, bridge or tunnel build tool (`simtool.cc` creates `overtaking_mode_frame_t`).
+The dialogue offers four modes: One way, Two way (default), Overtaking prohibited and Keep mode
+for existing ways. It has no explanatory text. The way information window shows the mode but
+does not say how to change it, and the help page
+`simutrans/text/en/overtaking_mode_frame.txt` is incomplete. The control is undiscoverable
+without knowing the Ctrl-click shortcut.
+
+**Proposed change.** Open the dialogue from a visible control in the way information window or the
+road tool, explain each mode in the dialogue, and complete the help page. The design should not
+rely on a keyboard shortcut.
+
+**Evidence.** GitHub issue 111 reports the misleading name and the missing help.
+
+**Priority and effort.** High / medium. New feature: active development branch.
+
+**Handoff.** Planned for a separate UI session.
 
 ## Pakset contributions
 

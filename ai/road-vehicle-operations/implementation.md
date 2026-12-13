@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case); ex-15 @ 3d17bc00a7 plus working-tree through-choose-sign case (2026-12-02); reported road-stop-bug.sve checked with the route-end stand wait fix and stop-wait cases (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix, reported road-stop-bug.sve checked, and reverse-stop-wait case (2026-12-07, road group 21 cases)
+verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case); ex-15 @ 3d17bc00a7 plus working-tree through-choose-sign case (2026-12-02); reported road-stop-bug.sve checked with the route-end stand wait fix and stop-wait cases (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix, reported road-stop-bug.sve checked, and reverse-stop-wait case (2026-12-07, road group 21 cases); halt road removal and save conversion at Extended save revision 41 (2026-12-13 working tree)
 ---
 # Road vehicle operations: implementation
 
@@ -205,13 +205,13 @@ to the retry gate described next. The gate is the `ms_traffic_jam >> 10` boundar
 from the last `private_car_t::do_drive` call, and a car held behind a vehicle could start only
 when the gate opened, regardless of how soon the vehicle ahead moved.
 
-Two changes keep `convoi_t::can_overtake` usable after the following rule has reduced the
+Changes keep `convoi_t::can_overtake` usable after the following rule has reduced the
 convoy's current speed. The speed difference and the overtake distance use
 `max(akt_speed, akt_speed_soll_unlimited)` instead of `akt_speed` alone. The oncoming-traffic
 phase, the second `while` loop in `convoi_t::can_overtake`, is skipped only when
 `strasse_t::get_overtaking_mode()` returns `oneway_mode`, because a one-way road has no facing
-traffic. A `halt_mode` road is a two-way road and still runs the phase. The loading branch's
-route scan also stops at the end of the route instead of reading past it. The in-congestion
+traffic. The loading branch's route scan also stops at the end of the route instead of reading
+past it. The in-congestion
 distance calculation stores `convoi_t::get_max_power_speed()` in `own_max_power_speed` and
 returns false when that is not greater than `other_speed`, so the division by their difference
 cannot be a division by zero.

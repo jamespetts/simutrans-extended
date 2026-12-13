@@ -170,9 +170,6 @@ void gui_way_detail_info_t::draw(scr_coord offset)
 			lb->buf().printf("%s: ", translator::translate("overtaking"));
 
 			switch (str->get_overtaking_mode()) {
-				case halt_mode:
-					lb->buf().append(translator::translate("halt mode"));
-					break;
 				case oneway_mode:
 					lb->buf().append(translator::translate("oneway"));
 					break;

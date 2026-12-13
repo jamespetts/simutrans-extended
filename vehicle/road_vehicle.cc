@@ -1813,8 +1813,7 @@ bool road_vehicle_t::can_enter_tile(const grund_t *gr, sint32 &restart_speed, ui
 			if(  overtaking_mode <= oneway_mode  ) {
 				// road is one-way.
 				// The overtaking judge method itself works only when test_index==route_index+1, that means the front tile is not an intersection.
-				// However, with halt_mode we want to simulate a bus terminal. Overtaking in a intersection is essential. So we make a exception to the test_index==route_index+1 condition, although it is not clear that this exception is safe or not!
-				if(  (test_index == route_index + 1u) || (test_index == route_index + 2u  &&  overtaking_mode == halt_mode)  ) {
+				if(  test_index == route_index + 1u  ) {
 					// no intersections or crossings, we might be able to overtake this one ...
 					if(  obj->get_overtaker()  ) {
 						// not overtaking/being overtake: we need to make a more thought test!
