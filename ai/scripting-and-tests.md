@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree); automated-test auto-quit and depot headquarters setup (2026-12-09 working tree); industry density contribution case and suite 88/88 (2026-12-09 working tree); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13 working tree); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d plus working tree (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7 plus working-tree pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d plus working-tree crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 plus working tree (2026-11-25); ex-15 @ 4d9aeccb6e plus working-tree service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs @ working tree (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30 working tree); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03 working tree); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01 working tree); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01 working tree); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01 working tree); replace and withdraw-clean cases with the replacement test hooks (2026-12-01 working tree); terminal-choose-sign road case and road stop stand allocation (2026-12-01 working tree); through-choose-sign road case (2026-12-02 working tree); per-mode replenishment test hook (2026-12-02 working tree); equity finance API and initial-state case (2026-12-02 working tree); conditional depot replenishment acceptance in the schedule guard test (2026-12-02 working tree; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07 working tree); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08 working tree); automated-test auto-quit and depot headquarters setup (2026-12-09 working tree); industry density contribution case and suite 88/88 (2026-12-09 working tree); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13 working tree); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13); replacement recipe round-trip and non-leading type main-suite cases, suite 92/92, and the replace and replace-sale runtime cases (2026-12-13 working tree)
 ---
 # Scripting & tests
 
@@ -185,6 +185,19 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `replace_data_t::sprintf_replace()` and `convoi_t::call_convoi_tool('R')` path
   as the replacement window, so the case covers the replacement timing encoding
   as well as the depot replacement [EXECUTION-VERIFIED:2026-12-01]. The
+  pending-runtime `replace-sale` case applies the sale disposal through the same
+  hook and asserts the parsed disposal before the depot visit; the `replace`
+  case keeps the scrap disposal. The main suite has two synchronous replacement
+  cases that do not need a simulation step:
+  `test_convoy_replacement_recipe_fields` calls
+  `convoy_x.replacement_recipe_round_trip_for_testing(disposal, second_hand,
+  receiving_depot, replace_at)` and checks retain, sale and scrap, the
+  second-hand flag, the receiving depot and the timing;
+  `test_convoy_type_replacement_recipe` calls
+  `convoy_x.get_type_replacement_for_testing(source, target)` and
+  `convoy_x.get_type_removal_for_testing(source)` on a two-vehicle rail Consist
+  and checks that a non-leading coach type is replaced while the locomotive
+  stays, and that a removal keeps the locomotive. The
   `withdraw-clean` case repeats the manual withdrawal on the road fixture with
   simplified maintenance and cleared maintenance distances
   [EXECUTION-VERIFIED:2026-12-01]. The `mirror` case uses a
@@ -210,8 +223,15 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   `convoy_x.is_depot_job_complete_for_testing(index)`, support the `depot-order-mothball`
   case. The replacement case uses the scenario-only hooks
   `convoy_x.start_replacement_for_testing(desc, replace_at, autostart)`,
-  `convoy_x.has_replacement_for_testing()`, `convoy_x.front_is_desc_for_testing(desc)` and
-  `convoy_x.send_to_depot_for_testing()`. The main-suite `test_schedule_depot_order_not_stop_order` case authors a stop order
+  `convoy_x.start_replacement_full_for_testing(desc, replace_at, autostart, disposal,
+  second_hand, receiving_depot)`, `convoy_x.has_replacement_for_testing()`,
+  `convoy_x.front_is_desc_for_testing(desc)`, `convoy_x.send_to_depot_for_testing()` and the
+  parsed-recipe getters `get_replace_disposal_for_testing()`,
+  `get_replace_second_hand_for_testing()`, `get_replace_receiving_depot_for_testing()` and
+  `get_replace_at_for_testing()`. The synchronous main-suite cases use
+  `convoy_x.replacement_recipe_round_trip_for_testing()`,
+  `convoy_x.get_type_replacement_for_testing(source, target)` and
+  `convoy_x.get_type_removal_for_testing(source)`. The main-suite `test_schedule_depot_order_not_stop_order` case authors a stop order
   and a depot order together and asserts that the depot order contributes neither its goods
   category nor its lower passenger class to the stop tables. It also asserts that a
   depot-only order leaves `has_consist_orders()` false and that the convoy falls back to

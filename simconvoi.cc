@@ -2371,6 +2371,11 @@ bool convoi_t::replace_now(depot_t *dep, sint32 *upgrade_wait)
 					owner->book_new_vehicle(value, dep->get_pos().get_2d(), wt);
 					owner->book_vehicle_number(-1, wt);
 					delete vehicle[a];
+					// Clear the slot: front() reads vehicle[0] regardless of
+					// vehicle_count, and the first replacement append would
+					// otherwise pass the freed pointer to
+					// update_default_name().
+					vehicle[a] = NULL;
 					vehicle_count--;
 				}
 				else
@@ -6684,7 +6689,10 @@ void convoi_t::rdwr(loadsave_t *file)
 		conditional_depot_visit = false;
 	}
 
-	if (file->is_version_ex_atleast(15, 29))
+	// The release order was added with the Fleet Management replacement
+	// fields at Extended save revision 34. A revision-30 to 33 save does not
+	// contain it; reading it shifts every following convoy field.
+	if (file->is_version_ex_atleast(15, 34))
 	{
 		release_depot.rdwr(file);
 		file->rdwr_short(release_line_id);

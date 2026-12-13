@@ -1666,7 +1666,10 @@ DBG_DEBUG("player_t::rdwr()","player %i: loading %i halts.",welt->sp2num( this )
 		}
 	}
 
-	if (file->is_version_ex_atleast(15, 29))
+	// Disposal records, fleet policies and the policy log were added at
+	// Extended save revision 34. A revision-30 to 33 save does not contain
+	// them; reading them shifts every following player and world field.
+	if (file->is_version_ex_atleast(15, 34))
 	{
 		uint32 count = disposal_records.get_count();
 		file->rdwr_long(count);

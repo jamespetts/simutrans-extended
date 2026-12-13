@@ -4,7 +4,10 @@
 //
 // Immediate replacement runtime case: the road Convoy starts on its line, an
 // immediate replacement recipe is applied through the replacement tool, and the
-// Consist must be rebuilt at the depot and resume service. The case covers
+// Consist must be rebuilt at the depot and resume service. The case uses the
+// scrap disposal, so it also covers the path that deletes the old vehicles
+// before the replacement is appended. The replace-sale case covers the sale
+// disposal and the recipe parser's preservation of it. Both cases cover
 // replace_data_t::sprintf_replace()/sscanf_replace() and the depot replacement
 // path together.
 //

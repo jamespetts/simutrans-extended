@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 491dc13e29 plus working-tree Fleet Management fixes (2026-12-13 working tree): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column
+verified: ex-15 @ 491dc13e29 plus working-tree Fleet Management fixes (2026-12-13 working tree): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column; the single-type replacement list ignores append compatibility (2026-12-13 working tree)
 ---
 # Fleet management: interface
 
@@ -238,7 +238,10 @@ mostly empty:
   states that a vehicle must be selected and the Replace button stays disabled. The page
   hosts the same depot interface as the composition page, `gui_convoy_assembler_t`, in
   single-type mode: the same vehicle list, filters, category tabs and specification pane.
-  A click on a vehicle chooses it as the replacement type and selects **Replace with a
+  The list ignores append and insert coupling compatibility, because a click chooses a type
+  rather than a position in a composition, so a non-leading type such as a coach is offered
+  and selectable [CODE `gui_convoy_assembler_t::build_vehicle_lists()`;
+  `gui_convoy_assembler_t::update_data()`]. A click on a vehicle chooses it as the replacement type and selects **Replace with a
   type**; a label above the interface names the chosen type. **Replace with a type** and
   **Remove this type** are mutually exclusive buttons. **Remove this type** removes the
   source set and leaves the other vehicles. The target defaults to the first in-place upgrade of the front member

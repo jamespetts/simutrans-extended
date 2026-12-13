@@ -12,6 +12,7 @@
 #include "../api_class.h"
 #include "../api_function.h"
 #include "../../simconvoi.h"
+#include "../../simdepot.h"
 #include "../../simhalt.h"
 #include "../../simline.h"
 #include "../../simtool.h"
@@ -196,6 +197,145 @@ bool convoy_start_replacement_for_testing(convoi_t *cnv, const vehicle_desc_t *d
 	recipe.sprintf_replace(buf);
 	cnv->call_convoi_tool('R', buf);
 	return true;
+}
+
+// Scenario-only test hook. Builds a replacement recipe with an explicit
+// disposal, second-hand preference and receiving depot, then sends it through
+// the same convoi tool string as the replacement window. The recipe fields are
+// read back through the get_replace_*_for_testing() hooks, so a case can check
+// that replace_data_t::sprintf_replace() and sscanf_replace() preserve them.
+bool convoy_start_replacement_full_for_testing(convoi_t *cnv, const vehicle_desc_t *desc,
+	sint32 replace_at, bool autostart, sint32 disposal, bool second_hand, koord3d receiving_depot)
+{
+	if (cnv == NULL || desc == NULL || replace_at < 0
+		|| replace_at > replace_data_t::automatic
+		|| disposal < replace_data_t::disposal_retain
+		|| disposal > replace_data_t::disposal_scrap
+		|| !script_may_change_for_testing())
+	{
+		return false;
+	}
+
+	replace_data_t recipe;
+	recipe.set_replace_at((replace_data_t::replacement_time)replace_at);
+	recipe.set_autostart(autostart);
+	recipe.set_disposal((uint8)disposal);
+	recipe.set_purchase_second_hand(second_hand);
+	recipe.set_receiving_depot(receiving_depot);
+	recipe.add_vehicle(desc);
+
+	cbuffer_t buf;
+	recipe.sprintf_replace(buf);
+	cnv->call_convoi_tool('R', buf);
+	return true;
+}
+
+// Scenario-only test hook. Serialises a replacement recipe with the given
+// fields and parses it again. Returns true only when every field survives the
+// round trip. The main test suite uses it without a simulation step; the
+// pending-runtime replace-sale case exercises the same fields through the
+// convoi tool command.
+bool convoy_replacement_round_trip_for_testing(convoi_t *cnv, sint32 disposal, bool second_hand,
+	koord3d receiving_depot, sint32 replace_at)
+{
+	if (cnv == NULL || disposal < replace_data_t::disposal_retain
+		|| disposal > replace_data_t::disposal_scrap || replace_at < 0
+		|| replace_at > replace_data_t::automatic || !script_may_change_for_testing())
+	{
+		return false;
+	}
+
+	replace_data_t written;
+	written.set_disposal((uint8)disposal);
+	written.set_purchase_second_hand(second_hand);
+	written.set_receiving_depot(receiving_depot);
+	written.set_replace_at((replace_data_t::replacement_time)replace_at);
+
+	cbuffer_t buf;
+	written.sprintf_replace(buf);
+
+	replace_data_t parsed;
+	if (!parsed.sscanf_replace(buf))
+	{
+		return false;
+	}
+	return parsed.get_disposal() == disposal
+		&& parsed.get_purchase_second_hand() == second_hand
+		&& parsed.get_receiving_depot() == receiving_depot
+		&& parsed.get_replace_at() == replace_at;
+}
+
+// Scenario-only test hook. The disposal that sscanf_replace() reconstructed
+// for the Consist's pending replacement, or -1 when none is pending.
+sint32 convoy_get_replace_disposal_for_testing(convoi_t *cnv)
+{
+	return cnv != NULL && cnv->get_replace() != NULL
+		? (sint32)cnv->get_replace()->get_disposal() : -1;
+}
+
+// Scenario-only test hook. The second-hand preference that sscanf_replace()
+// reconstructed for the Consist's pending replacement.
+bool convoy_get_replace_second_hand_for_testing(convoi_t *cnv)
+{
+	return cnv != NULL && cnv->get_replace() != NULL
+		&& cnv->get_replace()->get_purchase_second_hand();
+}
+
+// Scenario-only test hook. The receiving depot that sscanf_replace()
+// reconstructed for the Consist's pending replacement.
+koord3d convoy_get_replace_receiving_depot_for_testing(convoi_t *cnv)
+{
+	return cnv != NULL && cnv->get_replace() != NULL
+		? cnv->get_replace()->get_receiving_depot() : koord3d::invalid;
+}
+
+// Scenario-only test hook. The replacement timing that sscanf_replace()
+// reconstructed for the Consist's pending replacement, or -1 when none is
+// pending.
+sint32 convoy_get_replace_at_for_testing(convoi_t *cnv)
+{
+	return cnv != NULL && cnv->get_replace() != NULL
+		? (sint32)cnv->get_replace()->get_replace_at() : -1;
+}
+
+// Scenario-only test hook. Applies build_type_replacement_recipe() to the
+// Consist and returns the resulting descriptors in recipe order. A case uses
+// it to check that a source type in a non-leading slot is replaced while the
+// other vehicles are kept.
+vector_tpl<vehicle_desc_t const*> const& convoy_get_type_replacement_for_testing(convoi_t *cnv,
+	const vehicle_desc_t *source, const vehicle_desc_t *target)
+{
+	static vector_tpl<vehicle_desc_t const*> result;
+	result.clear();
+	if (cnv != NULL && source != NULL)
+	{
+		const vector_tpl<const vehicle_desc_t*> recipe =
+			build_type_replacement_recipe(cnv, source, target);
+		for (const vehicle_desc_t *const desc : recipe)
+		{
+			result.append(desc);
+		}
+	}
+	return result;
+}
+
+// Scenario-only test hook. Applies build_type_replacement_recipe() with no
+// target type, so the source type is removed and the other vehicles are kept.
+vector_tpl<vehicle_desc_t const*> const& convoy_get_type_removal_for_testing(convoi_t *cnv,
+	const vehicle_desc_t *source)
+{
+	static vector_tpl<vehicle_desc_t const*> result;
+	result.clear();
+	if (cnv != NULL && source != NULL)
+	{
+		const vector_tpl<const vehicle_desc_t*> recipe =
+			build_type_replacement_recipe(cnv, source, NULL);
+		for (const vehicle_desc_t *const desc : recipe)
+		{
+			result.append(desc);
+		}
+	}
+	return result;
 }
 
 // Scenario-only test hook. True while the Consist has a replacement recipe
@@ -901,6 +1041,87 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_start_replacement_for_testing, "start_replacement_for_testing", true);
+		/**
+		 * Scenario-only test hook. Builds a replacement recipe with an explicit
+		 * disposal (0 = retain, 1 = sale, 2 = scrap), second-hand preference and
+		 * receiving depot, then sends it through the same convoi tool string as
+		 * the replacement window.
+		 * The call is refused in a network game while a client is connected.
+		 * @param desc the replacement vehicle
+		 * @param replace_at replace_data_t::replacement_time value
+		 * @param autostart true to restart the Consist after replacement
+		 * @param disposal replacement disposal choice
+		 * @param second_hand true to prefer second-hand stock
+		 * @param receiving_depot depot for retained vehicles, or coord3d(-1,-1,-1)
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_start_replacement_full_for_testing, "start_replacement_full_for_testing", true);
+		/**
+		 * Scenario-only test hook. Serialises a replacement recipe with the given
+		 * fields and parses it again. Returns true only when every field survives
+		 * the round trip.
+		 * @param disposal replacement disposal choice
+		 * @param second_hand true to prefer second-hand stock
+		 * @param receiving_depot depot for retained vehicles, or coord3d(-1,-1,-1)
+		 * @param replace_at replace_data_t::replacement_time value
+		 * @returns true when the parsed fields equal the written fields
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_replacement_round_trip_for_testing, "replacement_recipe_round_trip_for_testing", true);
+		/**
+		 * Scenario-only test hook. The disposal reconstructed by the replacement
+		 * recipe parser, or -1 when no replacement is pending.
+		 * @returns disposal value, or -1
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_replace_disposal_for_testing, "get_replace_disposal_for_testing", true);
+		/**
+		 * Scenario-only test hook. The second-hand preference reconstructed by
+		 * the replacement recipe parser.
+		 * @returns true when second-hand stock is preferred
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_replace_second_hand_for_testing, "get_replace_second_hand_for_testing", true);
+		/**
+		 * Scenario-only test hook. The receiving depot reconstructed by the
+		 * replacement recipe parser.
+		 * @returns receiving depot, or coord3d(-1,-1,-1)
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_replace_receiving_depot_for_testing, "get_replace_receiving_depot_for_testing", true);
+		/**
+		 * Scenario-only test hook. The replacement timing reconstructed by the
+		 * replacement recipe parser, or -1 when no replacement is pending.
+		 * @returns replace_data_t::replacement_time value, or -1
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_replace_at_for_testing, "get_replace_at_for_testing", true);
+		/**
+		 * Scenario-only test hook. Applies build_type_replacement_recipe() and
+		 * returns the resulting descriptors in recipe order.
+		 * @param source the source vehicle type
+		 * @param target the target vehicle type, or null to remove the source type
+		 * @returns array of vehicle descriptors
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_type_replacement_for_testing, "get_type_replacement_for_testing", true);
+		/**
+		 * Scenario-only test hook. Applies build_type_replacement_recipe() with
+		 * no target type and returns the remaining descriptors in recipe order.
+		 * @param source the source vehicle type to remove
+		 * @returns array of vehicle descriptors
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_type_removal_for_testing, "get_type_removal_for_testing", true);
 		/**
 		 * Scenario-only test hook. True while the Consist has a replacement
 		 * recipe pending.

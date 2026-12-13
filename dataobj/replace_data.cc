@@ -167,8 +167,14 @@ bool replace_data_t::sscanf_replace(const char* ptr)
 	// The Cascade delivery depot follows the terminating character. Recipes
 	// written by older versions have no coordinates and keep no delivery.
 	// The disposal choice and the second-hand preference follow the
-	// coordinates in recipes written by the current version.
+	// coordinates in recipes written by the current version. `p` points at
+	// the terminating '~' here; skip it before testing for the '|' that
+	// starts the trailing fields.
 	receiving_depot = koord3d::invalid;
+	if (*p == '~')
+	{
+		p++;
+	}
 	if (*p == '|')
 	{
 		p++;
@@ -249,7 +255,10 @@ void replace_data_t::rdwr(loadsave_t *file)
 			}
 		}
 	}
-	if (file->is_version_ex_atleast(15, 29))
+	// The receiving depot was added with the Fleet Management replacement
+	// fields at Extended save revision 34. A revision-30 to 33 save does not
+	// contain it; reading it shifts every following field.
+	if (file->is_version_ex_atleast(15, 34))
 	{
 		receiving_depot.rdwr(file);
 	}

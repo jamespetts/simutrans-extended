@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree, single-window Replace window with disposal choices, second-hand purchases and compulsory coupled sets, and loader-only old replacement window (2026-12-11 working tree)
+verified: ex-15 working tree, single-window Replace window with disposal choices, second-hand purchases and compulsory coupled sets, loader-only old replacement window (2026-12-11 working tree); replacement recipe tool-string round trip and Scrap slot clearing (2026-12-13 working tree)
 ---
 # Fleet management: replace window migration
 
@@ -205,6 +205,20 @@ The default is Retain:
 
 This keeps the existing replacement behaviour for a player who did not ask for a cascade, and
 it does not charge that player for a capability that only a cascade uses.
+
+### Recipe tool string
+
+The window commits a replacement through `replace_data_t::sprintf_replace()` and the convoi
+replacement command `'R'`, which reconstructs the recipe with `sscanf_replace()`. The `~` terminator is
+followed by the receiving depot, the disposal choice and the second-hand preference. The parser
+skips the `~` before testing for the `|` that starts those fields; without that step it ignores
+them, falls back to the legacy `retain` boolean and reconstructs **Put up for sale** as Scrap
+[CODE `dataobj/replace_data.cc`].
+
+The Scrap disposal deletes each old vehicle before the replacement vehicles are appended. The
+deletion clears the vehicle array slot, because `convoi_t::front()` reads `vehicle[0]` regardless
+of `vehicle_count` and the following `depot_t::append_vehicle()` calls `convoi_t::add_vehicle()`,
+which would otherwise pass the freed vehicle to `update_default_name()` [CODE `simconvoi.cc`].
 
 ## Coupled sets
 

@@ -3687,7 +3687,10 @@ DBG_MESSAGE("vehicle_t::rdwr_from_convoi()","bought at %i/%i.",(purchase_time%12
 	if (file->is_version_ex_atleast(15, 24))
 	{
 		file->rdwr_longlong(depot_release_time);
-		if (file->is_version_ex_atleast(15, 29))
+		// The packed job state and work type were introduced at Extended save
+		// revision 34. A revision-30 to 33 save stores the old unpacked byte,
+		// whose state values must not be interpreted as this packing.
+		if (file->is_version_ex_atleast(15, 34))
 		{
 			// The job state occupies the low two bits and the work type the
 			// next two bits, so the packed record keeps its original size.

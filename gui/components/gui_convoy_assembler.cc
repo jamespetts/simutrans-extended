@@ -5124,7 +5124,12 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 
 				bool upgradeable = true;
 
-				if(!show_all)
+				// In single-type mode the assembler chooses one type, not a
+				// position in a composition, so coupling compatibility with an
+				// empty composition must not filter the list. Without this,
+				// only head-capable types (those that can follow nothing) are
+				// offered as replacement types.
+				if(!show_all  &&  !single_type_mode)
 
 				{
 
@@ -6290,37 +6295,46 @@ void gui_convoy_assembler_t::update_data()
 
 		*/
 
-		if(veh_action == va_insert) {
+		// In single-type mode a click chooses a type rather than a position,
+		// so a type is not invalid merely because it cannot couple to the
+		// (empty) composition. Marking it red here would also make it
+		// unselectable in image_from_storage_list().
+		if (!single_type_mode)
+		{
 
-			if(!info->can_lead(veh)  ||  (veh  &&  !veh->can_follow(info))) {
+			if(veh_action == va_insert) {
 
-				img.lcolor = COL_DANGER;
+				if(!info->can_lead(veh)  ||  (veh  &&  !veh->can_follow(info))) {
 
-				img.rcolor = COL_DANGER;
+					img.lcolor = COL_DANGER;
 
-			}
+					img.rcolor = COL_DANGER;
 
-			else if(!info->can_follow(NULL)) {
+				}
 
-				img.lcolor = COL_CAUTION;
+				else if(!info->can_follow(NULL)) {
 
-			}
+					img.lcolor = COL_CAUTION;
 
-		}
-
-		else if(veh_action == va_append) {
-
-			if(!info->can_follow(veh)  ||  (veh  &&  !veh->can_lead(info))) {
-
-				img.lcolor = COL_DANGER;
-
-				img.rcolor = COL_DANGER;
+				}
 
 			}
 
-			else if(!info->can_lead(NULL)) {
+			else if(veh_action == va_append) {
 
-				img.rcolor = COL_CAUTION;
+				if(!info->can_follow(veh)  ||  (veh  &&  !veh->can_lead(info))) {
+
+					img.lcolor = COL_DANGER;
+
+					img.rcolor = COL_DANGER;
+
+				}
+
+				else if(!info->can_lead(NULL)) {
+
+					img.rcolor = COL_CAUTION;
+
+				}
 
 			}
 

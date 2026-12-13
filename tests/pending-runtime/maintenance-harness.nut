@@ -134,6 +134,11 @@ local MANUAL_WITHDRAW_CASE = ("maintenance_manual_withdraw_case" in getroottable
 // Consist is replaced at the depot and resumes service rather than being left
 // in INITIAL with the replacement recipe still pending.
 local REPLACE_CASE = ("maintenance_replace_case" in getroottable()) && ::maintenance_replace_case
+// The replace case removes the old stock with replace_data_t::disposal_scrap
+// unless its scenario selects another disposal. The replace-sale case selects
+// disposal_sale to check that the replacement tool string preserves the
+// player's choice; before the parser fix, sale was reconstructed as scrap.
+local REPLACE_DISPOSAL = ("maintenance_replace_disposal" in getroottable()) ? ::maintenance_replace_disposal : 2
 // The withdraw-clean case enables simplified maintenance and clears every
 // vehicle's maintenance distances before withdrawing the running road Convoy.
 // It covers the road fixture's manual withdrawal and the start that clears the
@@ -1839,7 +1844,7 @@ function observe_replace()
 		{
 			return
 		}
-		if (!check_tool(cnv.start_replacement_for_testing(fixture.replace_desc, 0, true), "start the immediate replacement"))
+		if (!check_tool(cnv.start_replacement_full_for_testing(fixture.replace_desc, 0, true, REPLACE_DISPOSAL, false, coord3d(0, 0, 0)), "start the immediate replacement"))
 		{
 			return
 		}
@@ -1854,6 +1859,12 @@ function observe_replace()
 	{
 		if (cnv.has_replacement_for_testing())
 		{
+			if (!check(cnv.get_replace_disposal_for_testing() == REPLACE_DISPOSAL,
+				"the replacement disposal was " + cnv.get_replace_disposal_for_testing()
+				+ ", expected " + REPLACE_DISPOSAL))
+			{
+				return
+			}
 			fixture.replace_recipe_seen = true
 			print("RUNTIME CASE " + case_name + ": the replacement recipe is recorded on the Consist")
 			return

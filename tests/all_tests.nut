@@ -22,6 +22,7 @@ include("tests/test_label")
 include("tests/test_maintenance")
 include("tests/test_player")
 include("tests/test_powerline")
+include("tests/test_replacement")
 include("tests/test_reservation")
 include("tests/test_scenario")
 include("tests/test_schedule")
@@ -180,6 +181,8 @@ all_tests <- [
 	test_convoy_state_enum_values,
 	test_halt_laid_over_list,
 	test_convoy_vehicle_snapshot,
+	test_convoy_replacement_recipe_fields,
+	test_convoy_type_replacement_recipe,
 	test_maintenance_vehicle_read_model,
 	test_schedule_order_edit_delete_convoy,
 	test_schedule_replenishment_range_guard,
