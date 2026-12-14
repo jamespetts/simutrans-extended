@@ -117,6 +117,14 @@ protected:
 	// their authored order, so later mandatory slots move forward.
 	bool optional = false;
 
+	// Do not keep the vehicle already in this position. The position is filled
+	// from the other available vehicles (the consist's own, a joining or paired
+	// consist, and the stop's laid-over pool), and a fully replenished
+	// candidate is preferred. This is the rotation setting: it distinguishes
+	// "take a fresh vehicle" from "keep the vehicle that is already here" when
+	// both have the same vehicle type.
+	bool replace = false;
+
 	vector_tpl<vehicle_description_element> vehicle_description;
 
 public:
@@ -132,6 +140,8 @@ public:
 	uint8 get_catg_index() const { return catg_index; }
 	bool is_optional() const { return optional; }
 	void set_optional(bool value) { optional = value; }
+	bool is_replace() const { return replace; }
+	void set_replace(bool value) { replace = value; }
 
 	// The category is a property of the whole slot: the solver's rule matching
 	// and schedule_t::parse_orders' carried-category tables read the single

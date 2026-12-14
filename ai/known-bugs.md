@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14 working tree)
 ---
 # Known bugs (open only)
 
@@ -127,6 +127,20 @@ Rank on discovery; re-rank on triage.
   laid-over pool, so the depot path is inconsistent with the stop path.
 - The design defines an Available Vehicle as one whose Recipient permits the assembling Convoy;
   [depot-consist-formation](ex-15/depot-consist-formation.md) records the gap.
+
+### Restored loose convoy dropped when its front tile is outside the halt — priority 2
+
+- `haltestelle_t::validate_laid_over()` removes a saved laid-over convoy when
+  `haltestelle_t::get_halt(cnv->get_pos(), cnv->get_owner()) != self` (simhalt.cc). A convoy
+  entering layover through `convoi_t::enter_layover()` is registered with the halt even when its
+  front vehicle stands outside the halt's station coverage, as the rear of a long train can.
+- Consequence: loading a save that contains such a pool removes the loose convoy from the halt's
+  laid-over list. The convoy remains in the world in `convoi_t::LAYOVER` at the stop, but no
+  consist order at that halt can draw on it and the stop's loose-vehicle list does not show it.
+- Exposed by `tests/pending-runtime/rotation-reload` on 2026-12-14: the donor's loose pair stood
+  with its front at (7, 2), one tile west of the station building at (8, 2), and the restored pool
+  held 0 vehicles. The reload case asserts the Replace Flag only; the pool persistence remains
+  open. [CODE 2026-12-14; EXECUTION-VERIFIED:2026-12-14]
 
 ### Server ignores nettool shutdown for 30+ minutes on the gargantuan fixture — priority 2
 

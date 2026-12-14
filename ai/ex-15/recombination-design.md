@@ -33,6 +33,11 @@ Sub-documents (read-when):
   two-system design for passengers and wagon-load goods, the committed formation, the through
   record and the implementation status; read before implementing or changing the recombination
   loading, division or through-fare paths.
+- [authoring-usability](recombination-design/authoring-usability.md) — the authoring path, the
+  effort of the four common operations and the discoverability, feedback and maintenance
+  findings; read when assessing how a player sets up a recombination or why an operation is hard
+  to author. Its interface and model proposals are in
+  [authoring usability proposals](recombination-design/authoring-usability-design.md).
 
 ## Operational scope
 

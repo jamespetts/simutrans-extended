@@ -502,6 +502,35 @@ function test_schedule_string_x33_first_with_order()
 }
 
 
+function test_schedule_string_replace_flag()
+{
+	local pl = player_x(0)
+	local line = make_wide_test_road_line(pl)
+
+	local e0 = schedule_entry_x(coord3d(33, 13, 0), 0, 0)
+	e0.unique_entry_id = 11
+	local e1 = schedule_entry_x(coord3d(34, 13, 0), 0, 0)
+	e1.unique_entry_id = 12
+	local sched = schedule_x(wt_road, [e0, e1])
+	local order = make_test_order(wt_road, 7)
+	order.slots[0].replace = true
+	sched.orders[11] <- order
+
+	ASSERT_EQUAL(line.change_schedule(pl, sched), true)
+
+	local back = line.get_schedule()
+	ASSERT_TRUE(back != null)
+	ASSERT_TRUE(11 in back.orders)
+	ASSERT_EQUAL(back.orders[11].slots.len(), 1)
+	ASSERT_EQUAL(back.orders[11].slots[0].replace, true)
+	ASSERT_EQUAL(back.orders[11].slots[0].optional, false)
+
+	ASSERT_TRUE(line.destroy(pl))
+	ASSERT_EQUAL(command_x(tool_remove_way).work(pl, coord3d(30, 13, 0), coord3d(36, 13, 0), "" + wt_road), null)
+	RESET_ALL_PLAYER_FUNDS()
+}
+
+
 function test_schedule_string_x33_middle_multi_digit_order()
 {
 	local pl = player_x(0)

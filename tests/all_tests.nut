@@ -172,6 +172,7 @@ all_tests <- [
 	test_schedule_rejects_invalid_input,
 	test_schedule_string_x33_first_without_orders,
 	test_schedule_string_x33_first_with_order,
+	test_schedule_string_replace_flag,
 	test_schedule_string_x33_middle_multi_digit_order,
 	test_schedule_string_x33_last_without_orders,
 	test_schedule_order_edit_delete_line,

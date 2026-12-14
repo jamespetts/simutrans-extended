@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree)
+verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree); Replace Flag @ working tree (2026-12-13); Replace Flag player control @ working tree (2026-12-14)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -35,9 +35,14 @@ explorer's treatment of consist orders.
   `unique_entry_id`), one per entry; entries are copied by value and heavyweight orders are kept
   apart. There is no stored whole-schedule list of referring schedules; the schedule editor computes
   one on demand with `schedule_gui_t::collect_referring_schedules`.
+- `consist_order_element_t`: `optional` (a slot that may be omitted) and `replace` (do not keep the
+  vehicle already in the position; a fully replenished candidate is preferred). Each element has a
+  `catg_index` and a list of `vehicle_description_element` alternatives.
 - Savegame/network: all new entry/order data gated on extended ≥ 15 (`schedule_t::rdwr`,
   `consist_order_t::rdwr`, `haltestelle_t::rdwr` laid_over list, `convoi_t::rdwr`
-  conditions_bitfield). Network path = schedule string serialisation
+  conditions_bitfield). The Replace Flag is gated on Extended save revision 42 in
+  `consist_order_t::rdwr` and carried in the consist-order schedule string. Network path = schedule
+  string serialisation
   (`sprintf_schedule`/`sscanf_schedule`, including orders) via tool_change_convoi/line/depot;
   no dedicated network command for consist orders. Vehicle-tag fields in saves from before
   Extended 15.4 (`vehicle_t::tags`, per-slot tag flags, per-order `tags_to_clear`) are read and
@@ -51,7 +56,8 @@ explorer's treatment of consist orders.
   revision 17. Per-vehicle through-leg distance records use the revision 16 block.
 - Script interface: `schedule_x` contains all entry fields, schedule-level authoring settings,
   `current_stop` and an `orders` table keyed by `unique_entry_id`. Its consist-order objects cover
-  ordered slots, prioritised specific/rule-based alternatives and recipient settings. Conversion
+  ordered slots, prioritised specific/rule-based alternatives, recipient settings and the Replace
+  Flag (`consist_order_element_x.replace`). Conversion
   uses the existing line/convoy tools, not direct live-schedule mutation, and rejects the same
   oversized parameter strings that the GUI rejects. The depot script wrappers include the required
   livery-index field and preserve a bound convoy's current livery scheme.
@@ -239,6 +245,14 @@ explorer's treatment of consist orders.
   may be omitted at any position; later mandatory slots shift forward. A rule alternative's
   `vehicle_description_element::load_requirement` restricts the actual vehicle to loaded or empty.
   The separate existing `empty` member makes a rule alternative a wildcard; it does not omit a slot.
+  `consist_order_element_t::replace` forbids keeping the vehicle already in the slot's position; the
+  matchers omit that vehicle from the slot and prefer a candidate that
+  `vehicle_t::needs_replenishment()` reports as fully replenished, within each alternative. The
+  flag is saved from Extended save revision 42 and carried in the schedule string. The player sets
+  it with the "Replace the vehicle here" checkbox on a consist-order slot
+  (`gui_vehicle_description_element_t` in `gui/consist_order_gui.cc`) or through the script field
+  `consist_order_element_x.replace`; the control is described in
+  [authoring usability](recombination-design/authoring-usability-design.md#replace-flag).
   Hierarchy per
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg202971.html]. Alternatives carry no
   preference flags; priority is list order. `rule_flags` values in saves from before Extended

@@ -1,14 +1,14 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); earlier cases as cited
+verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13 working tree); rotation reload case (2026-12-14 working tree); earlier cases as cited
 ---
 # Consist recombination scripting and tests
 
 **Covers:** `tests/pending-runtime/` (`harness.nut`, `pair-harness.nut`, `choose-harness.nut`,
 `pickup-harness.nut`, `ownership-harness.nut`, `road-harness.nut`, `maintenance-harness.nut`,
-`replenishment-harness.nut`, `cases/`, `pair-cases/`, `choose-cases/`, `pickup-cases/`,
-`ownership-cases/`, `road-cases/`, `maintenance-cases/`, `replenishment-cases/` and the reload
-scenarios),
+`replenishment-harness.nut`, `rotation-harness.nut`, `cases/`, `pair-cases/`, `choose-cases/`,
+`pickup-cases/`, `ownership-cases/`, `road-cases/`, `maintenance-cases/`, `replenishment-cases/`,
+`rotation-cases/`, `rotation-reload/` and the reload scenarios),
 `scripts/run-pending-runtime-tests.sh`, `scripts/run-pending-runtime-reload-tests.sh` and
 `scripts/run-pending-runtime-reload-tests.ps1`. Parent:
 [scripting-and-tests](../scripting-and-tests.md). Feature and runtime:
@@ -32,7 +32,8 @@ defined in
 splitting into two portions), paired H exchange (two convoys exchanging vehicles), choose-signal
 call-on, the Multi-Owner Access Rule at assembly, a targetless order that turns a vehicle to reverse
 a consist, pick-up goods and through-wagon working, passenger division capacity, mail/TPO handling,
-and the loaded passenger and freight cases. It is not part of the default Squirrel suite
+the loaded passenger and freight cases, and a same-type rotation with the Replace Flag, including a
+save/reload variant. It is not part of the default Squirrel suite
 ([scripting-and-tests](../scripting-and-tests.md)) and no CI job runs it. Every case runs in its own
 game process, so cases cannot contaminate one another; the runner starts several processes at once
 because the fixture worlds are tiny and each process has its own log and watchdog.
@@ -65,6 +66,12 @@ because the fixture worlds are tiny and each process has its own log and watchdo
   donor convoy to the junction and leaves a vehicle in the laid-over pool; player 0's collector
   then tries to take it. The case decides whether player 0 permits player 2 before the collector
   reaches the junction.
+- `rotation-harness.nut` builds a two-platform rail fixture with a depot and one halt. A donor
+  consist of three identical multiple-unit cars releases a tired car (first in the pool) and a
+  fresh car (second) at the main platform. A collector consist of two of the same cars, with a
+  tired trailing car, stops at the loop platform and takes the fresh pool car in a Replace Flag
+  slot. The case disables simplified maintenance so the donor's distance counters survive to the
+  stop.
 - All five harnesses read a case selector from the `case_kind` global that the case's
   `scenario.nut` sets, and print `RUNTIME CASE <case> PASS` or
   `RUNTIME CASE <case> FAIL: <assertion>`.
@@ -268,6 +275,40 @@ The only difference between the cases is the access grant. The allowed case show
 vehicle is otherwise collectable, so the denied case isolates the Multi-Owner Access Rule from the
 other matching conditions.
 
+## Rotation cases (`rotation-cases/`)
+
+`fresh-preference` is the same-type rotation case. The donor consist is
+`[fresh, fresh, tired]`; its order at the main platform retains the leading car and releases the
+other two. `convoi_t::commit_recombined_consist` removes displaced vehicles from the rear, so the
+pool holds the tired car first and the fresh car second. The collector consist is `[fresh, tired]`;
+its order at the loop platform is `[same type, same type]` with `replace = true` on the second
+slot. The collector must leave the stop with the fresh pool car in the second position and the pool
+must then hold the collector's tired car and the donor's tired car. The assertions read
+`vehicle_slot_x.km_since_last_replenish` from `convoy_x.get_vehicle_snapshot()` and from the halt's
+laid-over list.
+
+The case fails if the matcher keeps the vehicle already in the position (the collector's tired car),
+or if it takes the pool's first candidate (the donor's tired car) rather than the fully replenished
+second candidate. It passed on the ex-15 working tree on 2026-12-13
+[EXECUTION-VERIFIED:2026-12-13, Debug x64, `rotation` group].
+
+`rotation-reload` tests the Replace Flag across a save/reload. The case runs the same
+fixture and holds after the donor has released the tired and fresh vehicles, printing
+`RUNTIME CASE rotation-reload READY`. A loopback client joins, so the server saves, transfers and
+reloads its state. `resume_game()` re-finds the collector by the identifier in
+`persistent.reload` and checks that the restored schedule still has the Replace Flag on the second
+slot and not on the first, then prints `RUNTIME CASE rotation-reload RESTORED` and passes. The
+runtime rotation after a reload is not repeated; `fresh-preference` covers the matcher. A fresh
+offline load of the join save repeats the restored assertion and passes. The reload join produced
+2,144 checklist pairs with no mismatch, the server passed, and the fresh offline load passed
+[EXECUTION-VERIFIED:2026-12-14, Debug x64].
+
+The reload runner is selected with
+`-CaseName rotation-reload -ScenarioName pending-runtime-rotation-reload
+-Selector tests\pending-runtime\rotation-reload\scenario.nut
+-Harness tests\pending-runtime\rotation-harness.nut -HarnessName rotation-harness` (PowerShell) or
+the corresponding options on the POSIX runner.
+
 ## Pick-up goods cases (`pickup-cases/`)
 
 The fixture selects a consumer industry from the loaded pakset for the goods cases and builds only
@@ -369,7 +410,7 @@ packet is ordinary saved halt cargo; no factory-produced packet takes part in an
 
 ## Reload cases (`reload/`, `pair-reload/`, `pair-passenger-loose-reload/`,
 `pair-freight-through-reload/`, `pair-freight-loose-reload/`, `choose-reload/`, `pickup-reload/`,
-`flash-reload/`)
+`flash-reload/`, `rotation-reload/`)
 
 These are deliberately outside `cases/`, so the baseline runner does not select them. Each runs on a
 loopback server, joins a client so that the server saves, transfers and reloads its state
@@ -452,7 +493,8 @@ output progress for the stall timeout, the overall timeout and a crash all fail 
 selects `harness.nut` for `cases/`, `pair-harness.nut` for `pair-cases/`, `choose-harness.nut` for
 `choose-cases/`, `pickup-harness.nut` for `pickup-cases/`, `ownership-harness.nut` for
 `ownership-cases/`, `road-harness.nut` for `road-cases/`, `maintenance-harness.nut` for
-`maintenance-cases/` and `replenishment-harness.nut` for `replenishment-cases/`.
+`maintenance-cases/`, `replenishment-harness.nut` for `replenishment-cases/` and
+`rotation-harness.nut` for `rotation-cases/`.
 
 The default engine debug level is 1, which keeps the script's `print` output and the engine's error
 lines but suppresses the per-step warning log. The cases that assert an in-game message
@@ -479,9 +521,9 @@ Environment: `PENDING_RUNTIME_GROUPS`, `PENDING_RUNTIME_CASES`, `PENDING_RUNTIME
 `PENDING_RUNTIME_BINARY` and `PENDING_RUNTIME_OBJECTS`. `PENDING_RUNTIME_CASES` is a space-separated
 subset of case names and overrides `PENDING_RUNTIME_GROUPS`; the runner rejects a name that is not a
 committed case. `PENDING_RUNTIME_GROUPS` is a space-separated subset of `division`, `pair`, `choose`,
-`pickup`, `ownership`, `road`, `maintenance` and `replenishment`; the groups map to `cases/`,
-`pair-cases/`, `choose-cases/`, `pickup-cases/`, `ownership-cases/`, `road-cases/`,
-`maintenance-cases/` and `replenishment-cases/`.
+`pickup`, `ownership`, `road`, `maintenance`, `replenishment` and `rotation`; the groups map to
+`cases/`, `pair-cases/`, `choose-cases/`, `pickup-cases/`, `ownership-cases/`, `road-cases/`,
+`maintenance-cases/`, `replenishment-cases/` and `rotation-cases/`.
 `PENDING_RUNTIME_LIST=1` prints the selected cases and exits. `PENDING_RUNTIME_FAST_FORWARD=0` runs
 at wall-clock speed; the default is 1. `PENDING_RUNTIME_DEBUG` sets the engine level for the cases
 that do not require level 3; the default is 1. The slow `pickup-cases/` cases (`cargo-through` and the
@@ -526,6 +568,9 @@ editing; run the full set only before pushing or merging a package:
   `convoi_t::match_consist_order`, including the branch that
   handles optional slots, or to the Multi-Owner Access Rule must run both `ownership-*` cases; a
   change to the incremental access check in `paired_exchange_solver_t` must run the paired cases.
+  A change to `consist_order_element_t::replace`, the replenishment preference in the matchers, the
+  Replace Flag in `consist_order_t::rdwr` or its schedule-string field must run `fresh-preference`,
+  `rotation-reload` and the main-suite `test_schedule_string_replace_flag`.
 - **Package.** Run the whole group once the package's behaviour is complete and before committing
   it: `forward` plus `cases/` (the division and targetless cases), `pair-cases/` (the paired
   exchanges), `choose-cases/` (the choose-signal cases), `pickup-cases/` (the pick-up goods

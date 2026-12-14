@@ -654,6 +654,10 @@ class consist_order_element_x {
 	catg = -1
 	/// true if this slot may be unfilled at any position
 	optional = false
+	/// true if the position must not keep the vehicle already in it; the
+	/// runtime fills it from the other available vehicles and prefers a fully
+	/// replenished one
+	replace = false
 	/// prioritised alternatives, in preference order
 	alternatives = []
 

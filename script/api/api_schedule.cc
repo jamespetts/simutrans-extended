@@ -261,6 +261,7 @@ SQInteger push_consist_order_element(HSQUIRRELVM vm, const consist_order_element
 	// stack: array, element
 	set_slot(vm, "catg", (SQInteger)element.get_catg_index());
 	set_slot(vm, "optional", element.is_optional());
+	set_slot(vm, "replace", element.is_replace());
 	sq_pushstring(vm, "alternatives", -1);
 	sq_push(vm, -3);
 	if (SQ_FAILED(sq_set(vm, -3))) {
@@ -474,6 +475,10 @@ bool read_consist_order_element(HSQUIRRELVM vm, SQInteger obj, consist_order_ele
 	bool optional_present = false;
 	if (!read_boolean(vm, obj, "optional", optional, optional_present)) { return false; }
 	if (optional_present) { elem.set_optional(optional); }
+	bool replace = false;
+	bool replace_present = false;
+	if (!read_boolean(vm, obj, "replace", replace, replace_present)) { return false; }
+	if (replace_present) { elem.set_replace(replace); }
 
 	if (get_field(vm, obj, "alternatives")) {
 		if (sq_gettype(vm, -1) != OT_ARRAY) {

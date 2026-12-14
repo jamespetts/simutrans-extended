@@ -666,6 +666,10 @@ void consist_order_t::rdwr(loadsave_t* file)
 			{
 				file->rdwr_bool(order.optional);
 			}
+			if (file->is_version_ex_atleast(15, 42))
+			{
+				file->rdwr_bool(order.replace);
+			}
 
 			if (old_tag_shape)
 			{
@@ -700,6 +704,14 @@ void consist_order_t::rdwr(loadsave_t* file)
 			if (file->is_version_ex_atleast(15, 17))
 			{
 				file->rdwr_bool(order.optional);
+			}
+			// The Replace Flag is saved from Extended 15 revision 42. An older
+			// save has no flag and defaults to keeping the vehicle in the
+			// position, which is the behaviour of every order before the flag.
+			order.replace = false;
+			if (file->is_version_ex_atleast(15, 42))
+			{
+				file->rdwr_bool(order.replace);
 			}
 
 			if (old_tag_shape)
@@ -737,6 +749,7 @@ void consist_order_t::sprintf_consist_order(cbuffer_t &buf) const
 	{
 		buf.append_fixed(order.catg_index);
 		buf.append_fixed((uint8)(order.optional ? 1 : 0));
+		buf.append_fixed((uint8)(order.replace ? 1 : 0));
 		buf.append_fixed(order.vehicle_description.get_count());
 		for(auto desc : order.vehicle_description)
 		{
@@ -796,6 +809,7 @@ const char* consist_order_t::sscanf_consist_order(const char* ptr)
 
 		element.catg_index = cbuffer_t::decode_uint8(p);
 		element.optional = cbuffer_t::decode_uint8(p) != 0;
+		element.replace = cbuffer_t::decode_uint8(p) != 0;
 
 		uint32 vehicle_description_count = cbuffer_t::decode_uint32(p);
 		for(uint32 j = 0; j < vehicle_description_count; j ++)
@@ -897,7 +911,7 @@ bool consist_order_t::operator== (const consist_order_t& other) const
 
 bool consist_order_element_t::operator!= (const consist_order_element_t& other) const
 {
-	if (catg_index == other.catg_index && optional == other.optional && vehicle_description.get_count() == other.vehicle_description.get_count())
+	if (catg_index == other.catg_index && optional == other.optional && replace == other.replace && vehicle_description.get_count() == other.vehicle_description.get_count())
 	{
 		// Check each individual vehicle description element
 		// ...

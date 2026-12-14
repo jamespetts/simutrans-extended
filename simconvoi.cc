@@ -12335,11 +12335,15 @@ struct optional_consist_matcher_t
 		}
 
 		const consist_order_element_t &element = order->get_order(slot);
+		const bool replace_slot = element.is_replace();
+		const uint8 replenishment_passes = replace_slot ? 2 : 1;
 		for (uint32 priority = 0; priority < element.get_count(); priority++)
 		{
 			// Preserve the vehicle already in this authored position when it
-			// fits, then use the ordinary available-vehicle order.
-			if (slot < shadow->get_count())
+			// fits, then use the ordinary available-vehicle order. A replace
+			// slot never keeps the vehicle already in the position, and a fully
+			// replenished candidate is preferred.
+			if (!replace_slot && slot < shadow->get_count())
 			{
 				vehicle_t *const candidate = shadow->get_element(slot);
 				if (try_candidate(candidate, element, priority, slot))
@@ -12347,11 +12351,20 @@ struct optional_consist_matcher_t
 					return true;
 				}
 			}
-			for (auto candidate : *available)
+			for (uint8 pass = 0; pass < replenishment_passes; pass++)
 			{
-				if (try_candidate(candidate, element, priority, slot))
+				for (auto candidate : *available)
 				{
-					return true;
+					if (replace_slot
+						&& (candidate->needs_replenishment() != (pass == 1)
+							|| (slot < shadow->get_count() && candidate == shadow->get_element(slot))))
+					{
+						continue;
+					}
+					if (try_candidate(candidate, element, priority, slot))
+					{
+						return true;
+					}
 				}
 			}
 		}
@@ -12615,29 +12628,79 @@ struct paired_exchange_solver_t
 				list.clear();
 				const consist_order_element_t &element = order[side]->get_order(local);
 				const uint32 alternative_count = element.get_count();
+				// A replace slot must not keep the vehicle already in this
+				// position. The incumbent remains in the universe and can fill
+				// another slot.
+				const bool replace_slot = element.is_replace();
+				vehicle_t *const incumbent = replace_slot && local < shadow_count[side]
+					? shadow[side]->get_element(local) : nullptr;
 				for (uint32 j = 0; j < alternative_count; j++)
 				{
-					// The vehicle already in this position is tried first, then the
-					// side's own consist, then the counterpart's consist, then (for
-					// the receiver only) the stop's laid-over pool. This preserves
-					// the per-alternative priority order of the single-order solver.
-					if (local < shadow_count[side])
+					// Build this alternative's candidates before merging them into
+					// the slot. The vehicle already in this position is tried first,
+					// then the side's own consist, then the counterpart's consist,
+					// then (for the receiver only) the stop's laid-over pool. This
+					// preserves the per-alternative priority order of the
+					// single-order solver.
+					vector_tpl<uint32> alt_list;
+					if (!replace_slot && local < shadow_count[side])
 					{
-						add_candidate(list, side, local, shadow[side]->get_element(local), element, j);
+						add_candidate(alt_list, side, local, shadow[side]->get_element(local), element, j);
 					}
 					for (uint32 i = 0; i < shadow_count[side]; i++)
 					{
-						add_candidate(list, side, local, shadow[side]->get_element(i), element, j);
+						if (shadow[side]->get_element(i) != incumbent)
+						{
+							add_candidate(alt_list, side, local, shadow[side]->get_element(i), element, j);
+						}
 					}
 					for (uint32 i = 0; i < shadow_count[1 - side]; i++)
 					{
-						add_candidate(list, side, local, shadow[1 - side]->get_element(i), element, j);
+						add_candidate(alt_list, side, local, shadow[1 - side]->get_element(i), element, j);
 					}
 					if (side == 0)
 					{
 						for (uint32 i = 0; i < pool->get_count(); i++)
 						{
-							add_candidate(list, side, local, pool->get_element(i), element, j);
+							add_candidate(alt_list, side, local, pool->get_element(i), element, j);
+						}
+					}
+					if (replace_slot)
+					{
+						// Prefer a fully replenished vehicle within this
+						// alternative. The alternative order remains the first
+						// criterion.
+						vector_tpl<uint32> ordered;
+						for (const uint32 u : alt_list)
+						{
+							if (!universe.get_element(u).vehicle->needs_replenishment())
+							{
+								ordered.append(u);
+							}
+						}
+						for (const uint32 u : alt_list)
+						{
+							if (universe.get_element(u).vehicle->needs_replenishment())
+							{
+								ordered.append(u);
+							}
+						}
+						for (const uint32 u : ordered)
+						{
+							if (!list.is_contained(u))
+							{
+								list.append(u);
+							}
+						}
+					}
+					else
+					{
+						for (const uint32 u : alt_list)
+						{
+							if (!list.is_contained(u))
+							{
+								list.append(u);
+							}
 						}
 					}
 				}
@@ -13241,12 +13304,19 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 		{
 			const consist_order_element_t& element = order.get_order(i);
 			const uint32 priority_count = element.get_count();
+			// A replace slot must not keep the vehicle already in this position.
+			// Its candidates come from the consist's other vehicles and from the
+			// stop's pool, and a fully replenished candidate is preferred. This
+			// is the rotation setting (for example, a fresh horse for a tired one
+			// of the same type).
+			const bool replace_slot = element.is_replace();
+			const uint8 replenishment_passes = replace_slot ? 2 : 1;
 			bool matched_this_element = false;
 
 			for (uint32 j = 0; j < priority_count && !matched_this_element; j++)
 			{
 				bool chosen_reversed = false;
-				if (i < shadow_consist.get_count() && shadow_consist[i]
+				if (!replace_slot && i < shadow_consist.get_count() && shadow_consist[i]
 					&& !final_consist.is_contained(shadow_consist[i])
 					&& (!cargo_service || vehicle_cargo_is_served_by(shadow_consist[i], *cargo_service))
 					&& shadow_consist[i]->matches_consist_order_element(element, j)
@@ -13262,21 +13332,33 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 					existing_vehicle_count++;
 					break;
 				}
-				for (auto veh : available_vehicles)
+				for (uint8 pass = 0; pass < replenishment_passes && !matched_this_element; pass++)
 				{
-					if (i > 0 && i - 1 == k && pass_over_vehicle == veh)
+					for (auto veh : available_vehicles)
 					{
-						// Skip putting this vehicle into this slot if the last run did not work
-						continue;
-					}
-					else if (veh->matches_consist_order_element(element, j) && !final_consist.is_contained(veh)
-						&& (!cargo_service || vehicle_cargo_is_served_by(veh, *cargo_service))
-						&& choose_candidate_orientation(veh, i, element_count, final_consist, final_reversed, chosen_reversed))
-					{
-						final_consist.append(veh);
-						final_reversed.append(chosen_reversed);
-						matched_this_element = true;
-						break;
+						if (replace_slot
+							&& (veh->needs_replenishment() != (pass == 1)
+								|| (i < shadow_consist.get_count() && veh == shadow_consist[i])))
+						{
+							// Pass 0 takes fully replenished candidates only; pass 1
+							// takes the rest. The vehicle already in this position is
+							// never a candidate for a replace slot.
+							continue;
+						}
+						if (i > 0 && i - 1 == k && pass_over_vehicle == veh)
+						{
+							// Skip putting this vehicle into this slot if the last run did not work
+							continue;
+						}
+						else if (veh->matches_consist_order_element(element, j) && !final_consist.is_contained(veh)
+							&& (!cargo_service || vehicle_cargo_is_served_by(veh, *cargo_service))
+							&& choose_candidate_orientation(veh, i, element_count, final_consist, final_reversed, chosen_reversed))
+						{
+							final_consist.append(veh);
+							final_reversed.append(chosen_reversed);
+							matched_this_element = true;
+							break;
+						}
 					}
 				}
 			}

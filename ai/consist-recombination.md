@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27)
+verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); Replace Flag and replenishment preference @ working tree (2026-12-13); Replace Flag player control @ working tree (2026-12-14)
 ---
 # Consist recombination
 
@@ -39,6 +39,10 @@ contact tile.
 - **Consist order (end-state order).** The ordered vehicle slots a schedule entry requires, stored in
   `schedule_t::orders` keyed by the entry's `unique_entry_id`. Each slot has prioritised
   alternatives: a specific `vehicle_desc_t` or a rule over vehicle attributes.
+- **Replace Flag.** A per-slot setting on a consist order that forbids keeping the vehicle already
+  in that position. The position is filled from the consist's other vehicles and the stop's
+  Laid-Over Pool, and a vehicle that does not need replenishment is preferred. It is stored in
+  `consist_order_element_t::replace` and defined under [Matching and commit](#matching-and-commit).
 - **Couple entry / uncouple entry.** A schedule entry carrying the `couple` or `uncouple` flag. Its
   target id names a line or a convoy according to `couple_target_is_line_or_cnv` /
   `uncouple_target_is_line_or_cnv`; its target unique-entry id names the counterpart entry.
@@ -98,13 +102,19 @@ The player writes the operation into the schedule and the schedule entry's consi
 - Neither flag with a consist order: targetless assembly from the convoy's own vehicles and the
   stop's laid-over pool. (The depot branch in `process_consist_order` is not reached: the only call
   site passes no depot.)
+- A slot carrying the Replace Flag: the position is not filled by the vehicle already in it. The
+  flag is set per slot with `consist_order_element_t::set_replace`; a same-type rotation (a fresh
+  horse, locomotive or trailer for a tired one) uses it.
 - An entry carrying both flags is refused: it is not a division and not a valid pair.
 
 The consist order is authored on the schedule entry. Typical uses are a locomotive change at an
 electrification boundary, a through coach that moves between two services, a multiple unit split or
 join, and a pick-up goods train that drops loaded wagons for a later service or collects wagons left
 at a yard. The schedule-order rules and the feature status are in
-[ex-15/schedule-and-consists](ex-15/schedule-and-consists.md).
+[ex-15/schedule-and-consists](ex-15/schedule-and-consists.md). The authoring path and the effort of
+those operations are in [authoring usability](ex-15/recombination-design/authoring-usability.md);
+its interface and model proposals are in
+[authoring usability proposals](ex-15/recombination-design/authoring-usability-design.md).
 
 The entry's window checks the list it shows. `consist_order_t::check` evaluates the whole list against
 the vehicle types the order may draw on and reports the first problem with the affected slot (the
@@ -203,7 +213,8 @@ chosen for each vehicle, deduplicates a vehicle already used in an earlier slot,
 result only when it is complete, powered and permitted by the Multi-Owner Access Rule. Because the
 vehicle already in the slot is tried first, a slot whose existing vehicle satisfies the order and
 couples in place costs nothing to keep; a rearrangement happens only where that vehicle does not
-satisfy the slot or cannot couple in the resulting sequence. The commit then charges only the
+satisfy the slot or cannot couple in the resulting sequence. A slot carrying the Replace Flag does
+not try the vehicle already in the position at all. The commit then charges only the
 couplings it actually breaks or makes. The matching pass is greedy; the paired exchange uses
 `paired_exchange_solver_t`, which searches both orders jointly. The rule is that the owner
 of the first powered vehicle in the final consist (`L`) must permit every other vehicle's owner
@@ -211,6 +222,19 @@ of the first powered vehicle in the final consist (`L`) must permit every other 
 including the branch that handles optional slots, applies it to the completed consist;
 `paired_exchange_solver_t` applies it incrementally while it searches. A denied assembly leaves the
 vehicles where they were.
+
+A slot carrying the Replace Flag is filled from the other available vehicles, including the stop's
+Laid-Over Pool and, in a paired exchange, the counterpart's vehicles; it never keeps the vehicle
+already in the position. Within each alternative,
+`convoi_t::match_consist_order`, `optional_consist_matcher_t` and `paired_exchange_solver_t` try the
+candidates for which `vehicle_t::needs_replenishment()` is false before the candidates for which it
+is true; the alternative order remains the first criterion. The
+resulting rotation takes a fresh vehicle in place of a tired one of the same type. The flag is
+saved from Extended save revision 42 and carried in the schedule string; a save from an earlier
+revision loads it as false. The player sets the flag with the "Replace the vehicle here" checkbox
+on a slot in the order window (`consist_order_frame_t`, `gui_vehicle_description_element_t` in
+`gui/consist_order_gui.cc`); the other authoring changes are proposed in
+[authoring usability](ex-15/recombination-design/authoring-usability.md).
 
 `consist_order_element_t::optional` permits a slot to be unfilled at any position; this is distinct
 from `vehicle_description_element::empty`, which makes a rule-based alternative a wildcard. The
