@@ -485,7 +485,35 @@ void convoi_info_t::update_labels()
 
 		case convoi_t::AWAITING_RECOMBINATION:
 
-			speed_label.buf().append(translator::translate("Waiting for a coupling partner."));
+			if (cnv->get_schedule() != NULL && cnv->get_schedule()->get_count() > 0)
+			{
+				const schedule_entry_t &entry = cnv->get_schedule()->get_current_entry();
+				if (entry.target_id_couple != 0)
+				{
+					if (entry.is_flag_set(schedule_entry_t::couple_target_is_line_or_cnv))
+					{
+						convoihandle_t target;
+						target.set_id(entry.target_id_couple);
+						if (target.is_bound())
+						{
+							speed_label.buf().printf(translator::translate("Waiting for consist %s."), target->get_name());
+						}
+					}
+					else
+					{
+						linehandle_t target;
+						target.set_id(entry.target_id_couple);
+						if (target.is_bound())
+						{
+							speed_label.buf().printf(translator::translate("Waiting for a train of line %s."), target->get_name());
+						}
+					}
+				}
+			}
+			if (speed_label.buf().len() == 0)
+			{
+				speed_label.buf().append(translator::translate("Waiting for a coupling partner."));
+			}
 			speed_label.set_color(COL_CAUTION);
 			route_bar.set_state(1);
 			break;

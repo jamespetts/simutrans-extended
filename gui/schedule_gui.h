@@ -108,6 +108,8 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	gui_waypoint_box_t wpbox;
 	gui_colored_route_bar_t *route_bar;
 	gui_schedule_couple_order_t *couple_order;
+	gui_colored_label_t reformation_badge;
+	cbuffer_t reformation_tooltip;
 	gui_wait_loading_schedule_t *wait_loading;
 	button_t bt_del, bt_swap;
 	button_t bt_pos;
@@ -123,6 +125,7 @@ public:
 	void set_line_style(uint8 s);
 	void set_active(bool yesno);
 	void set_referring(const schedule_reference_summary_t &summary);
+	void set_reformation_marker(schedule_t *schedule, uint32 index);
 
 	/**
 	 * Sets the range-stop marker of this row. A forced range stop (the entry
@@ -508,6 +511,11 @@ public:
 	// can re-find its owner window after loading.
 	virtual convoihandle_t get_cnv() const { return cnv; }
 	virtual linehandle_t get_line() const { return linehandle_t(); }
+
+	// Refresh the entry-dependent controls and the "(*)" marker after the
+	// consist-order window has written its working copy into this window's
+	// schedule.
+	void refresh_consist_order_state() { update_selection(); }
 
 	// for updating info ...
 	void init_line_selector(bool keep_current_line = false);

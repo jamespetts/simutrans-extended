@@ -1366,6 +1366,16 @@ public:
 	void remove_laid_over(convoihandle_t cnv);
 	slist_tpl<convoihandle_t>& get_laid_over() { return laid_over; }
 
+	// Loose stock that has stood at a stop with a matching replenishment
+	// facility for the vehicle's replenishment duration becomes fully
+	// replenished. The elapsed time is the saved vehicle_t::get_loose_since();
+	// the duration is vehicle_t::get_replenishment_duration(). No new saved
+	// field is needed. refresh_loose_stock_replenishment() applies the change
+	// to the pool; the two predicates expose the same decision to the interface.
+	void refresh_loose_stock_replenishment();
+	sint64 get_loose_vehicle_replenishment_remaining(const class vehicle_t *v, sint64 now) const;
+	bool is_loose_vehicle_replenishment_due(const class vehicle_t *v, sint64 now) const;
+
 	// Load-time pairing: drop stale layover pool entries (unbound handles and
 	// convoys that are not in layover at this stop). Layover convoys are
 	// re-registered by the caller before this runs. Raw removals only here.

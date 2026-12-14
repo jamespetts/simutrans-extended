@@ -6820,6 +6820,66 @@ limit_to_same_vehicle
 Same type only
 copy_consist_order
 Copy consist order
+Replace the vehicle here
+Replace the vehicle here
+Do not keep the vehicle already in this position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
+Do not keep the vehicle already in this position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
+Fill
+Fill
+Replace the order with the current formation of the representative consist. Later operations then change only the positions that the player edits.
+Replace the order with the current formation of the representative consist. Later operations then change only the positions that the player edits.
+Attach
+Attach
+Add the vehicle selected in the Vehicle picker to the order at the selected position, or at the end when no position is selected.
+Add the vehicle selected in the Vehicle picker to the order at the selected position, or at the end when no position is selected.
+Detach
+Detach
+Remove the selected position from the order. The vehicle it displaces is left at this stop under the Leftover vehicles setting.
+Remove the selected position from the order. The vehicle it displaces is left at this stop under the Leftover vehicles setting.
+Clear
+Clear
+Clear the selected position.
+Clear the selected position.
+Select
+Select
+Select this position for the Fill, Replace, Attach and Detach operations.
+Select this position for the Fill, Replace, Attach and Detach operations.
+Loose stock
+Loose stock
+No stop at this entry.
+No stop at this entry.
+No loose vehicles at this stop.
+No loose vehicles at this stop.
+Readiness
+Readiness
+Ready
+Ready
+Replenishing (%s left)
+Replenishing (%s left)
+Needs replenishment (%u km left)
+Needs replenishment (%u km left)
+Use type
+Use type
+Add this vehicle type to the selected position, or add a new position when no position is selected.
+Add this vehicle type to the selected position, or add a new position when no position is selected.
+Front of train -> rear
+Front of train -> rear
+Do not keep the vehicle already in the selected position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. Use this for a same-type rotation.
+Do not keep the vehicle already in the selected position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. Use this for a same-type rotation.
+Arriving formation
+Arriving formation
+ (representative)
+ (representative)
+Arriving formation: no consist assigned
+Arriving formation: no consist assigned
+Position %u of %u.
+Position %u of %u.
+No position selected.
+No position selected.
+No consist assigned.
+No consist assigned.
+Position %u carries Replace, but no other matching vehicle is in this consist or at this stop.
+Position %u carries Replace, but no other matching vehicle is in this consist or at this stop.
 open_consist_filter_option
 Consist filter options
 add_elem_at
@@ -7000,6 +7060,16 @@ entry_setting_1
 Details
 entry_setting_2
 Consist re-formation
+This entry sets both Couple and Divide, which is invalid.
+This entry sets both Couple and Divide, which is invalid.
+Couples at this stop.
+Couples at this stop.
+Divides at this stop.
+Divides at this stop.
+Re-forms the consist at this stop.
+Re-forms the consist at this stop.
+%u positions, %u with Replace.
+%u positions, %u with Replace.
 helptxt_swap_schedule_entries
 Swap
 can_also_jump_to_the_coordinate_by_right-clicking_on_the_entry
@@ -7174,6 +7244,10 @@ Couple orders with no coupling target selected have been removed from these stop
 Couple orders with no coupling target selected have been removed from these stops:
 Waiting for a coupling partner.
 Waiting for a coupling partner.
+Waiting for consist %s.
+Waiting for consist %s.
+Waiting for a train of line %s.
+Waiting for a train of line %s.
 # Consist terminology.
 # The keys are the original strings used by the code. The values are the English
 # text displayed in the user interface. Keep the keys unchanged: the other

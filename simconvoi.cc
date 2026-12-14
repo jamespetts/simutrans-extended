@@ -8075,6 +8075,15 @@ void convoi_t::hat_gehalten(halthandle_t halt)
 	last_stop_id = halt.get_id();
 	const bool first_run = old_last_stop_id != last_stop_id;
 
+	if (first_run && halt.is_bound())
+	{
+		// Loose stock that has stood at a replenishment point for its vehicle
+		// replenishment duration is fresh before this stop's order is matched.
+		// The elapsed time and the duration are existing saved data; see
+		// haltestelle_t::refresh_loose_stock_replenishment().
+		halt->refresh_loose_stock_replenishment();
+	}
+
 	if (first_run && welt->get_settings().get_simplified_maintenance() && has_limited_range())
 	{
 		// Simplified maintenance treats every stop as a replenishment point:

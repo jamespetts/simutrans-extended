@@ -1316,6 +1316,7 @@ public:
 		collection_credit_pending = false;
 		collection_time = 0;
 	}
+	sint64 get_loose_since() const { return collection_loose_since; }
 	void record_loose_collection(sint64 collected_at, sint64 legacy_loose_since)
 	{
 		collection_credit_pending = true;

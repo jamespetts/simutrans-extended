@@ -37,6 +37,7 @@
 
 class consist_order_t;
 class schedule_gui_t;
+class consist_order_frame_t;
 
 
 // Scrolled list with a content-driven default size. A plain scrolled list
@@ -115,12 +116,14 @@ public:
 class gui_consist_order_shifter_t : public gui_aligned_container_t, private action_listener_t
 {
 	consist_order_t *order;
+	consist_order_frame_t *frame;
 	uint32 slot_index;
 
+	button_t bt_select;
 	button_t bt_remove, bt_forward, bt_backward;
 
 public:
-	gui_consist_order_shifter_t(consist_order_t *order, uint32 index);
+	gui_consist_order_shifter_t(consist_order_t *order, uint32 index, consist_order_frame_t *frame);
 
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
 };
@@ -135,6 +138,7 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	gui_colorbox_t state_prev, state_next;
 	button_t bt_can_empty;
 	button_t bt_optional;
+	button_t bt_replace;
 	gui_combobox_t load_selector;
 	button_t bt_add_rule;
 	gui_label_buf_t lb_catg;
@@ -170,9 +174,12 @@ public:
 class gui_consist_order_element_t : public gui_aligned_container_t
 {
 	bool selected;
+	consist_order_frame_t *frame;
+	uint32 slot_index;
 public:
-	gui_consist_order_element_t(consist_order_t *order, uint32 index, waytype_t wt, bool selected);
+	gui_consist_order_element_t(consist_order_t *order, uint32 index, waytype_t wt, bool selected, consist_order_frame_t *frame);
 	void draw(scr_coord offset) OVERRIDE;
+	bool infowin_event(const event_t *ev) OVERRIDE;
 };
 
 
@@ -180,16 +187,19 @@ class cont_order_overview_t : public gui_aligned_container_t
 {
 	consist_order_t *order;
 	waytype_t way_type;
+	consist_order_frame_t *frame;
 
 	uint32 old_count=0; // reflesh flag
 	uint32 old_mod_count=0; // reflesh flag for changes that keep the element count (slot reorder)
 
 	sint16 selected_index = 0; // target index from consist_order_frame_t
+	sint16 operation_selected = -1; // selected position for the operation bar
+	bool selection_dirty = false;
 
 	cbuffer_t buf;
 
 public:
-	cont_order_overview_t(consist_order_t *order, waytype_t wt);
+	cont_order_overview_t(consist_order_t *order, waytype_t wt, consist_order_frame_t *frame);
 
 	void init_table();
 
@@ -200,6 +210,11 @@ public:
 	void set_selected_index(sint16 new_index = 0) {
 		selected_index = new_index;
 		init_table();
+	}
+
+	void set_operation_selected_index(sint16 new_index = -1) {
+		operation_selected = new_index;
+		selection_dirty = true;
 	}
 };
 
@@ -241,6 +256,17 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	gui_scrollpane_t scroll_order;
 	uint32 old_order_count = 0;
 	uint32 old_order_mod_count = 0;
+
+	// [OPERATIONS] The general authoring controls. They compile the player's
+	// action into the ordinary end-state list; no operation is stored.
+	convoihandle_t representative_convoy;
+	gui_label_buf_t lb_representative;
+	button_t bt_fill_from_representative, bt_replace_operation, bt_attach_operation, bt_detach_operation, bt_clear_selection;
+	gui_label_buf_t lb_selected_position;
+	sint16 selected_operation_slot = -1;
+	void update_representative();
+	void update_operation_bar();
+	bool update_replace_warning();
 
 	// [ORDER CHECK] Whether the list describes a train that can be formed, and,
 	// for an entry that divides or joins a train, which part of the train the
@@ -307,6 +333,17 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	consist_list_t scl_convoys;
 	void update_convoy_info();
 
+	// [LOOSE STOCK] The vehicles at this stop that an order may draw on.
+	// Read-only except for "Use type", which fills the selected slot or adds a
+	// slot. The rows are rebuilt when the pool, load or readiness changes.
+	gui_aligned_container_t cont_loose_stock;
+	gui_scrollpane_t scroll_loose_stock;
+	uint32 loose_stock_signature = 0xFFFFFFFF;
+	vector_tpl<const vehicle_desc_t*> loose_stock_types;
+	vector_tpl<button_t*> loose_stock_use_buttons;
+	void update_loose_stock();
+	void use_loose_stock_type(const vehicle_desc_t *desc);
+
 	gui_tab_panel_t tabs;
 
 	// place the components
@@ -329,6 +366,14 @@ public:
 	// then rebuilds the entry-dependent display. Leaves the window untouched
 	// when the new entry is a waypoint, which can carry no consist order.
 	void retarget(schedule_gui_t *owner, uint16 unique_entry_id);
+
+	// Select one position in the order for the operation bar. Called by the
+	// slot cards and by the picker's position controls.
+	void select_operation_slot(uint32 index);
+	void fill_from_representative();
+	void toggle_replace_operation();
+	void attach_operation();
+	void detach_operation();
 
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 

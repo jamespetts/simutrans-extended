@@ -20,15 +20,20 @@ An order set on a line's schedule is used by every consist on that line. An orde
 Each column in the order is one <strong>slot</strong>, which is one position in the train. The number above a slot is its position, counted from the front of the train. The order is applied when the consist first stops at the entry.
 </p>
 <p>
-A slot can hold several <strong>alternatives</strong>. An alternative is either a particular vehicle type or a rule that any suitable vehicle may satisfy. The game tries the alternatives in the order shown. For each alternative, it first keeps the vehicle already in that position if the vehicle fits; otherwise it uses another available vehicle that satisfies the alternative.
+A slot can hold several <strong>alternatives</strong>. An alternative is either a particular vehicle type or a rule that any suitable vehicle may satisfy. The game tries the alternatives in the order shown. For each alternative, it first keeps the vehicle already in that position if the vehicle fits, unless <strong>Replace the vehicle here</strong> is ticked; otherwise it uses another available vehicle that satisfies the alternative.
 </p>
 <p>
-The arrow buttons above a slot move it forward or backward in the list; the red <strong>X</strong> button removes it.
+The arrow buttons above a slot move it forward or backward in the list; the red <strong>X</strong> button removes it. The <strong>Select</strong> button marks the position for the operation bar below.
+</p>
+<p><strong>Operation bar</strong></p>
+<p>
+<strong>Fill</strong> replaces the order with the current formation of the arriving consist named above. <strong>Replace</strong> marks the selected position so that the game does not keep the vehicle already in it; the position is filled from the other vehicles in the consist and from vehicles at this stop, and a vehicle that does not need replenishment is preferred. <strong>Attach</strong> adds the vehicle selected in the Vehicle picker at the selected position, or at the end when no position is selected. <strong>Detach</strong> removes the selected position from the order; the vehicle it displaces is left at this stop under the Leftover vehicles setting. <strong>Clear</strong> clears the selected position.
 </p>
 <p>
 The slot controls are:
 <br>- <strong>Any vehicle may occupy this slot</strong> makes every rule-based alternative in the slot a wildcard that matches any vehicle. The slot remains mandatory unless <strong>This slot may be omitted</strong> is also ticked. If a mandatory slot is empty, the order check reports the empty position and the game cannot carry out the order.
 <br>- <strong>This slot may be omitted</strong> allows the slot to remain empty at any position. Later mandatory slots move forward. <strong>Any vehicle may occupy this slot</strong> changes which vehicles can fill the slot; this setting controls whether the slot may stay empty.
+<br>- <strong>Replace the vehicle here</strong> fills the slot from the other vehicles in the consist and from <a href="loose_vehicles.txt">loose vehicles</a> at the stop, and does not keep the vehicle already in that position. The game prefers a vehicle that does not need replenishment. This swaps a tired horse, locomotive or trailer for a fresh one of the same type. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
 <br>- <strong>Required load state</strong> restricts the slot to vehicles that are carrying cargo, to empty vehicles, or to either state.
 </p>
 <p>
@@ -77,6 +82,11 @@ The meanings of the vehicle properties are the same as in the <a href="depot.txt
 <strong>OK</strong> applies the rule to the slot; <strong>Cancel</strong> discards the changes. The rule is applied to the consist order when you press OK; the order itself is written to the schedule when you close the Modify consist window.
 </p>
 
+<p><strong>Loose stock</strong></p>
+<p>
+The <strong>Loose stock</strong> tab lists the vehicles at this stop that an order may draw on. Each row shows the vehicle type, whether it is loaded or empty, its readiness and the collecting service that may take it. A vehicle at a stop with a replenishment facility becomes ready after its replenishment time; while it waits, the row reads <strong>Replenishing</strong> with the time left. A vehicle at a stop without a facility reads <strong>Needs replenishment</strong> with the range left. <strong>Use type</strong> adds the vehicle type to the selected position, or adds a position when none is selected. The order stores vehicle types, not individual vehicles.
+</p>
+
 <p><strong>Consist copier</strong></p>
 <p>
 The <strong>Consist copier</strong> tab lists consists that use this stop, including consists on your lines. The filters can narrow the list to consists on this line or to multi-vehicle consists. You can also filter by part of the name or by <a href="depot.txt">home depot</a>.
@@ -104,7 +114,8 @@ The line below the order list checks whether the list describes a train that can
 <br>- two adjacent positions cannot be coupled together;
 <br>- the first vehicle cannot be at the front;
 <br>- the last vehicle cannot be at the rear;
-<br>- no vehicle in the list provides power.
+<br>- no vehicle in the list provides power;
+<br>- a position marked Replace has no other matching vehicle in the consist or at this stop.
 </p>
 <p>
 For a couple or divide entry, the check also names the other consist and states which part of the train the list describes. Each side of a divided or joined train needs its own powered vehicle; if a side lacks one, the game cannot carry out the order and reports the problem.

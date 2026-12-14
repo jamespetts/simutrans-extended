@@ -7521,6 +7521,58 @@ bool haltestelle_t::can_replenish(waytype_t wt) const
 	return false;
 }
 
+
+sint64 haltestelle_t::get_loose_vehicle_replenishment_remaining(const vehicle_t *v, sint64 now) const
+{
+	if (v == NULL || !v->needs_replenishment() || !can_replenish(v->get_waytype()))
+	{
+		return 0;
+	}
+	const sint64 duration = v->get_replenishment_duration();
+	const sint64 loose_since = v->get_loose_since();
+	if (duration <= 0 || loose_since <= 0)
+	{
+		return 0;
+	}
+	return max((sint64)0, loose_since + duration - now);
+}
+
+
+bool haltestelle_t::is_loose_vehicle_replenishment_due(const vehicle_t *v, sint64 now) const
+{
+	return v != NULL && v->needs_replenishment() && v->get_loose_since() > 0
+		&& can_replenish(v->get_waytype())
+		&& get_loose_vehicle_replenishment_remaining(v, now) == 0;
+}
+
+
+void haltestelle_t::refresh_loose_stock_replenishment()
+{
+	const sint64 now = welt->get_ticks();
+	for (auto cnv : laid_over)
+	{
+		if (!cnv.is_bound() || cnv->get_vehicle_count() == 0)
+		{
+			continue;
+		}
+		// A scheduled consist that is laying over keeps its schedule. Only the
+		// consists created for vehicles released from a consist are loose stock.
+		const schedule_t *const schedule = cnv->get_schedule();
+		if (schedule != NULL && !schedule->empty())
+		{
+			continue;
+		}
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			vehicle_t *const v = cnv->get_vehicle(i);
+			if (is_loose_vehicle_replenishment_due(v, now))
+			{
+				v->reset_replenishment();
+			}
+		}
+	}
+}
+
 void haltestelle_t::set_all_building_tiles()
 {
 

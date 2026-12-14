@@ -131,6 +131,7 @@ void gui_schedule_couple_order_t::draw(scr_coord offset)
 
 gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uint n, bool air_wt, uint8 line_color_index) :
 	referring_plate(0),
+	reformation_badge(SYSCOL_TH_TEXT_TOP, gui_label_t::centered, SYSCOL_TH_BACKGROUND_TOP),
 	entry_no(n, pl->get_player_nr(), 0), wpbox(0,0,e.pos) // <-- mod here for EX15
 {
 	player = pl;
@@ -180,7 +181,7 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 	}
 	end_table();
 
-	add_table(7,1); //5
+	add_table(8,1); //5
 	{
 		img_nc_alert.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
 		img_nc_alert.set_tooltip(translator::translate("NO CONTROL TOWER"));
@@ -189,6 +190,10 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 
 		couple_order = new_component<gui_schedule_couple_order_t>(entry.condition_bitfield_receiver, entry.condition_bitfield_broadcaster); // 5-2
 		//new_component<gui_margin_t>(1); //5-2 dummy for prefix // UI TODO
+		reformation_badge.set_visible(false);
+		reformation_badge.set_rigid(false);
+		reformation_badge.set_padding(scr_size(3, 1));
+		add_component(&reformation_badge);
 
 		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(1) : IMG_EMPTY, true);
 		img_refuel.set_tooltip(translator::translate("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop"));
@@ -352,6 +357,110 @@ void gui_schedule_entry_t::update_range_stop_marker()
 	img_refuel.set_visible(range_stop_forced || range_stop_automatic);
 }
 
+
+void gui_schedule_entry_t::set_reformation_marker(schedule_t *sch, uint32 index)
+{
+	if (sch == NULL || index >= sch->entries.get_count())
+	{
+		reformation_badge.set_visible(false);
+		return;
+	}
+	const schedule_entry_t &e = sch->entries[index];
+	const bool couple = e.is_flag_set(schedule_entry_t::couple);
+	const bool uncouple = e.is_flag_set(schedule_entry_t::uncouple);
+	const bool has_order = sch->entry_has_consist_order(e.unique_entry_id)
+		&& sch->get_consist_order(e.unique_entry_id).get_count() > 0;
+	if (!couple && !uncouple && !has_order)
+	{
+		reformation_badge.set_visible(false);
+		return;
+	}
+
+	reformation_tooltip.clear();
+	char badge = 'R';
+	PIXVAL colour = SYSCOL_TEXT;
+	if (couple && uncouple)
+	{
+		badge = '!';
+		colour = COL_DANGER;
+		reformation_tooltip.append(translator::translate("This entry sets both Couple and Divide, which is invalid."));
+	}
+	else if (couple)
+	{
+		badge = 'C';
+		colour = COL_SAFETY;
+		reformation_tooltip.append(translator::translate("Couples at this stop."));
+	}
+	else if (uncouple)
+	{
+		badge = 'D';
+		colour = COL_CAUTION;
+		reformation_tooltip.append(translator::translate("Divides at this stop."));
+	}
+	else
+	{
+		badge = 'R';
+		colour = SYSCOL_TEXT;
+		reformation_tooltip.append(translator::translate("Re-forms the consist at this stop."));
+	}
+
+	if (has_order)
+	{
+		const consist_order_t &order = sch->get_consist_order(e.unique_entry_id);
+		uint32 replace_count = 0;
+		for (uint32 i = 0; i < order.get_count(); i++)
+		{
+			if (order.get_order(i).is_replace())
+			{
+				replace_count++;
+			}
+		}
+		if (reformation_tooltip.len() > 0)
+		{
+			reformation_tooltip.append(" ");
+		}
+		reformation_tooltip.printf(translator::translate("%u positions, %u with Replace."), order.get_count(), replace_count);
+	}
+
+	const uint16 target_id = couple ? e.target_id_couple : (uncouple ? e.target_id_uncouple : 0);
+	if (target_id != 0)
+	{
+		const bool is_convoy = couple
+			? e.is_flag_set(schedule_entry_t::couple_target_is_line_or_cnv)
+			: e.is_flag_set(schedule_entry_t::uncouple_target_is_line_or_cnv);
+		cbuffer_t target;
+		if (is_convoy)
+		{
+			convoihandle_t cnv;
+			cnv.set_id(target_id);
+			if (cnv.is_bound())
+			{
+				target.printf("%s: %s", translator::translate("Consist"), cnv->get_name());
+			}
+		}
+		else
+		{
+			linehandle_t line;
+			line.set_id(target_id);
+			if (line.is_bound())
+			{
+				target.printf("%s: %s", translator::translate("Line"), line->get_name());
+			}
+		}
+		if (target.len() > 0)
+		{
+			reformation_tooltip.append("\n");
+			reformation_tooltip.append(target);
+		}
+	}
+
+	reformation_badge.buf().clear();
+	reformation_badge.buf().printf("%c", badge);
+	reformation_badge.set_color(colour);
+	reformation_badge.update();
+	reformation_badge.set_tooltip(reformation_tooltip);
+	reformation_badge.set_visible(true);
+}
 
 void gui_schedule_entry_t::set_referring(const schedule_reference_summary_t &summary)
 {
@@ -759,6 +868,7 @@ void schedule_gui_stats_t::apply_referring_summaries()
 		if (!found) {
 			entries[i]->set_referring(schedule_reference_summary_t());
 		}
+		entries[i]->set_reformation_marker(schedule, i);
 	}
 }
 
