@@ -206,11 +206,13 @@ public:
 
 	/**
 	 * True if the entry at the given index is a replenishment point for a
-	 * convoy of the given waytype owned by the given player: a depot entry, or
-	 * a halt with a matching replenishment facility. A conditional depot entry
-	 * is taken when the convoy needs to replenish there.
+	 * convoy of the given waytype and Traction Types owned by the given
+	 * player: a depot entry, or a halt with a matching replenishment facility.
+	 * traction_types is a bitmask of vehicle_desc_t::get_traction_type_bit
+	 * values; zero matches any facility of the waytype. A conditional depot
+	 * entry is taken when the convoy needs to replenish there.
 	 */
-	bool is_replenishment_point(uint8 index, player_t *player, waytype_t wt) const;
+	bool is_replenishment_point(uint8 index, player_t *player, waytype_t wt, uint16 traction_types) const;
 
 	/**
 	 * Walks the Expanded Sequence from the visit at (index, reversed) to the
@@ -219,7 +221,7 @@ public:
 	 * next_reversed and the distance along the schedule in metres in
 	 * distance_metres.
 	 */
-	bool find_next_replenishment_point(player_t *player, waytype_t wt, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const;
+	bool find_next_replenishment_point(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const;
 
 	/**
 	 * Checks every gap between replenishment points in the Expanded Sequence
@@ -228,7 +230,7 @@ public:
 	 * the range is non-zero. On failure stores the departure entry and the gap
 	 * length in metres.
 	 */
-	bool check_replenishment_range(player_t *player, waytype_t wt, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const;
+	bool check_replenishment_range(player_t *player, waytype_t wt, uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const;
 
 	/***
 	 * "Completed"

@@ -267,6 +267,10 @@ class building_desc_t : public obj_desc_timelined_t {
 
 	uint16 max_vehicles_under_maintenance = 4; // The maximum number of vehicles that can simultaneously be maintained in this building (for depots only)
 
+	// Bitmask of Traction Types (vehicle_desc_t::get_traction_type_bit) that
+	// this building can replenish. Zero means it does not replenish vehicles.
+	uint16 replenish_types = 0;
+
 	// Time-based passenger comfort at a stop, in tenths of minutes. Zero means
 	// "not specified" and the halt applies the default.
 	uint16 maximum_comfortable_wait = 0;
@@ -316,7 +320,16 @@ public:
 
 	bool layover_enable() const { return (flags & FLAG_LAYOVER_ENABLE) != 0; }
 
-	bool replenish_enable() const { return (flags & FLAG_REPLENISH_ENABLE) != 0; }
+	/**
+	 * Whether this building can replenish any Traction Type.
+	 */
+	bool replenish_enable() const { return replenish_types != 0; }
+
+	/**
+	 * The Traction Types this building can replenish, as a bitmask of
+	 * vehicle_desc_t::get_traction_type_bit values.
+	 */
+	uint16 get_replenish_types() const { return replenish_types; }
 
 	// see gebaeude_t and hausbauer for the different types
 	building_desc_t::btype get_type() const { return type; }

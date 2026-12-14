@@ -10217,7 +10217,8 @@ bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distanc
 		return false;
 	}
 	const waytype_t wt = front()->get_waytype();
-	if (!schedule->is_replenishment_point(index, owner, wt))
+	const uint16 traction_types = get_traction_types();
+	if (!schedule->is_replenishment_point(index, owner, wt, traction_types))
 	{
 		return false;
 	}
@@ -10232,7 +10233,7 @@ bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distanc
 	uint8 next_index;
 	bool next_reversed;
 	uint64 distance;
-	if (!schedule->find_next_replenishment_point(owner, wt, index, reversed, next_index, next_reversed, distance))
+	if (!schedule->find_next_replenishment_point(owner, wt, traction_types, index, reversed, next_index, next_reversed, distance))
 	{
 		// No further facility is reachable; replenish here rather than leave
 		// the convoy without a point.
@@ -10272,7 +10273,7 @@ bool convoi_t::get_next_leg_metres(uint64 &leg_metres)
 	uint8 next_index;
 	bool next_reversed;
 	uint64 distance = 0;
-	if (!schedule->find_next_replenishment_point(owner, front()->get_waytype(),
+	if (!schedule->find_next_replenishment_point(owner, front()->get_waytype(), get_traction_types(),
 			index, reverse_schedule, next_index, next_reversed, distance))
 	{
 		return false;

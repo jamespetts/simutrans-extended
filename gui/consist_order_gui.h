@@ -241,13 +241,13 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	gui_label_buf_t lb_halt;
 
 	// [LEFTOVER VEHICLES] Who may take vehicles this order leaves at the stop.
-	// The dropdown holds the Same/Any entries plus the halt's lines or
-	// consists, switched by the Line/Consist buttons beside it; the stored
-	// recipient itself is order.available_to_id/flags.
+	// The pair of mutually exclusive buttons selects Same or Any; the Choose
+	// button opens the shared picker for a named line or consist registered at
+	// the stop. The stored recipient is order.available_to_id/flags.
 	gui_label_t lb_leftover_vehicles;
-	gui_combobox_t leftover_selector;
-	button_t bt_leftover_lines, bt_leftover_convoys;
-	bool leftover_filter_convoy = false;
+	button_t bt_leftover_same, bt_leftover_any, bt_leftover_pick;
+	gui_label_buf_t lb_leftover_named;
+	cbuffer_t leftover_named_tooltip;
 	void update_leftover_selection();
 
 	// [ORDER] The list of vehicles the train must have.
@@ -374,6 +374,7 @@ public:
 	void toggle_replace_operation();
 	void attach_operation();
 	void detach_operation();
+	void set_leftover_recipient(uint16 recipient_id, bool is_convoy);
 
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 

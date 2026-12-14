@@ -119,12 +119,41 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	uint16					   allowed_regions = 65535; // This allows up to 16 regions to be defined. By default (at 65535), the building can be built in all regions.
 	uint16                     enables          = 0;
 	uint16                     level            = obj.get_int("level", 1);
-	building_desc_t::flag_t const flags =
+
+	// Traction Types that the building replenishes. An explicit replenish_type[N] list selects
+	// the types. The legacy replenish_enable=1 key without a list enables every
+	// Traction Type; the halt query matches the building's way type separately.
+	uint16 replenish_types = 0;
+	bool has_replenish_type_list = false;
+	for (uint16 replenish_type_count = 0; ; replenish_type_count++)
+	{
+		char key[48];
+		sprintf(key, "replenish_type[%u]", replenish_type_count);
+		string engine_type = obj.get(key);
+		if (engine_type.empty())
+		{
+			break;
+		}
+		const vehicle_desc_t::engine_t engine = vehicle_desc_t::get_engine_type(engine_type.c_str());
+		const uint16 bit = vehicle_desc_t::get_traction_type_bit(engine);
+		if (bit == 0)
+		{
+			dbg->fatal(obj_writer_t::last_name, "%s: unknown replenish_type '%s'", obj.get("name"), engine_type.c_str());
+		}
+		replenish_types |= bit;
+		has_replenish_type_list = true;
+	}
+	if (!has_replenish_type_list && obj.get_int("replenish_enable", 0) > 0)
+	{
+		replenish_types = vehicle_desc_t::get_all_traction_types_mask();
+	}
+
+	building_desc_t::flag_t flags =
 		(obj.get_int("noinfo", 0) > 0 ? building_desc_t::FLAG_NO_INFO : building_desc_t::FLAG_NULL) |
 		(obj.get_int("noconstruction", 0) > 0 ? building_desc_t::FLAG_NO_PIT : building_desc_t::FLAG_NULL) |
 		(obj.get_int("needs_ground", 0) > 0 ? building_desc_t::FLAG_NEED_GROUND : building_desc_t::FLAG_NULL) |
 		(obj.get_int("layover_enable", 0) > 0 ? building_desc_t::FLAG_LAYOVER_ENABLE : building_desc_t::FLAG_NULL) |
-		(obj.get_int("replenish_enable", 0) > 0 ? building_desc_t::FLAG_REPLENISH_ENABLE : building_desc_t::FLAG_NULL);
+		(replenish_types != 0 ? building_desc_t::FLAG_REPLENISH_ENABLE : building_desc_t::FLAG_NULL);
 	uint16               const animation_time   = obj.get_int("animation_time", 300);
 
 	level = obj.get_int("pax_level", level); // Needed for conversion from old factories.
@@ -414,7 +443,10 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	}
 	const uint8 staff_type_count = (uint8)staff_types.get_count();
 	const bool has_staff = staff_type_count != 0;
-	if (has_staff)
+	// Extended version 11 always carries the staff section so that its tail
+	// layout is fixed, even when no staff are declared.
+	const bool write_staff_section = has_staff || replenish_types != 0;
+	if (write_staff_section)
 	{
 		total_len += 1;
 	}
@@ -429,6 +461,13 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// Extended version 9 appends the full 64-bit price after the existing
 	// layout.
 	total_len += 8;
+
+	// Extended version 11 appends the replenishment Traction Type mask after
+	// the staff section.
+	if (replenish_types != 0)
+	{
+		total_len += 2;
+	}
 
 	// Hajo: take care, hardcoded size of node on disc here!
 	obj_node_t node(this, total_len, &parent);
@@ -538,7 +577,9 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	// 0xB00: staff count and staff entries appended after the price. Emitted
 	// only for buildings that declare staff, so staff-free paks stay readable
 	// by older engines.
-	version += has_staff ? 0xB00 : 0xA00;
+	// 0xC00: replenishment Traction Type mask appended after the staff section
+	// (which is always present at this version, with a zero count when empty).
+	version += replenish_types != 0 ? 0xC00 : (has_staff ? 0xB00 : 0xA00);
 
 	int pos = 0;
 
@@ -668,7 +709,7 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 	node.write_uint64(fp, (uint64)price, pos);
 	pos += sizeof(uint64);
 
-	if (has_staff)
+	if (write_staff_section)
 	{
 		// Extended version 10 appends the staff count and the staff entries.
 		node.write_uint8(fp, staff_type_count, pos);
@@ -683,6 +724,13 @@ void building_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& ob
 				pos += sizeof(uint32);
 			}
 		}
+	}
+
+	if (replenish_types != 0)
+	{
+		// Extended version 11 appends the replenishment Traction Type mask.
+		node.write_uint16(fp, replenish_types, pos);
+		pos += sizeof(uint16);
 	}
 
 	// probably add some icons, if defined

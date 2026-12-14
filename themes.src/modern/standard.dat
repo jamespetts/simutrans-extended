@@ -562,3 +562,58 @@ name=7
 copyright=Simutrans-Extended
 Image[0]=> symbols..
 --
+Obj=menu
+name=TooltipReplenish
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.9.2
+--
+Obj=menu
+name=TooltipReplenishSteam
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.7.0
+--
+Obj=menu
+name=TooltipReplenishDiesel
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.7.1
+--
+Obj=menu
+name=TooltipReplenishElectric
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.7.2
+--
+Obj=menu
+name=TooltipReplenishBio
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.7.3
+--
+Obj=menu
+name=TooltipReplenishSail
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.8.0
+--
+Obj=menu
+name=TooltipReplenishFuelCell
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.8.1
+--
+Obj=menu
+name=TooltipReplenishHydrogen
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.8.2
+--
+Obj=menu
+name=TooltipReplenishBattery
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.8.3
+--
+Obj=menu
+name=TooltipReplenishPetrol
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.9.0
+--
+Obj=menu
+name=TooltipReplenishTurbine
+copyright=Simutrans-Extended
+Image[0]=> tooltip-symbols.9.1
+--

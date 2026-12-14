@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 95dcd9caa5 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree); extended version 16 recharge flag (2026-12-02 working tree); extended version 18 work-based fuel fields with the separate fuel air-drag field removed (2026-12-04 working tree); extended versions 19 and 20 with the per-mode output ratios, water resistance, cruise altitude and ground fuel distance, MAKEOBJ_VERSION 60.27 (2026-12-04 working tree); headquarters depot allowance cross-reference (2026-12-07 working tree)
+verified: ex-15 @ 95dcd9caa5 plus working-tree 64-bit capital-price changes, including buildings, ground objects, pier scaling, vehicle fixed and overhaul costs and the tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff pak tail and checksum (2026-11-29); direct depot prices (2026-11-29); vehicle max_months_between_overhauls pak tail and checksum @ 25251e5f01 (2026-11-30); multi-mode vehicle extended version 15 and .dat keys (2026-11-30 working tree); extended version 16 recharge flag (2026-12-02 working tree); extended version 18 work-based fuel fields with the separate fuel air-drag field removed (2026-12-04 working tree); extended versions 19 and 20 with the per-mode output ratios, water resistance, cruise altitude and ground fuel distance, MAKEOBJ_VERSION 60.27 (2026-12-04 working tree); headquarters depot allowance cross-reference (2026-12-07 working tree); per-Traction-Type replenishment and building extended version 11 (2026-12-14 working tree)
 ---
 # Data, descriptors & pak format
 
@@ -129,19 +129,33 @@ descriptor/reader/*_reader.cc].
 | Way object | 1 | 2 | `price64` at offset 23; node 31 bytes |
 | Roads sign | 4 | 3 | `base_cost64` at offset 45, `signal_upgrade_cost64` at offset 53; node 61 bytes |
 | Pier | 9 | 4 | `price64` at offset 76; node 84 bytes |
-| Building | 9 | 9, or 10 when staff is declared | `price64` after the existing variable-length layout; version 10 then appends a staff count and `count` pairs of one-byte staff type and four-byte hundredths. The node is 82 bytes plus 2 bytes per passenger or job class proportion, plus the staff tail |
+| Building | 9 | 9; 10 when staff is declared; 11 when replenishment Traction Types are declared | `price64` after the existing variable-length layout; version 10 then appends a staff count and `count` pairs of one-byte staff type and four-byte hundredths; version 11 always carries that staff section (with a zero count when no staff is declared) and appends a 16-bit mask of Traction Types that the building can replenish. The node is 82 bytes plus 2 bytes per passenger or job class proportion, plus the staff tail, plus 2 bytes at version 11 |
 | Ground object | 1 | 1 | `price64` at offset 16; node 24 bytes |
 
-**Buildings.** `building_writer_t` emits extended version 10 only when the
-descriptor declares staff; otherwise it keeps extended version 9. The staff tail
-follows the appended 64-bit `price`: one `uint8` staff-type count, then for each
-entry one `uint8` staff type and one `uint32` hundredths of a person.
-`building_reader_t` reads the tail when the derived extended version is at least
-10 and rejects a higher version. The count is for the whole building, not per
-tile. The `.dat` keys are `staff[N]` (whole people, multiplied by 100 by the
-writer) and `staff_hundredths[N]` (used directly); `staff_hundredths[N]` takes
-precedence when both are present for the same type. `building_desc_t::calc_checksum`
-includes the staff map.
+**Buildings.** `building_writer_t` emits extended version 11 when the descriptor
+declares replenishment Traction Types, extended version 10 when it declares staff
+without replenishment Traction Types, and extended version 9 otherwise. The
+staff tail follows the appended 64-bit `price`: one `uint8` staff-type count,
+then for each entry one `uint8` staff type and one `uint32` hundredths of a
+person. Version 11 always carries the staff section, with a zero count when no
+staff is declared, and appends a `uint16` replenishment Traction Type mask after
+it. A mask bit is `1 << engine_type`, using `vehicle_desc_t::engine_t`; zero
+means the building does not replenish vehicles. `building_reader_t` reads the
+staff tail when the derived extended version is at least 10, reads the mask at
+version 11, and rejects a higher version. The staff count is for the whole
+building, not per tile. The staff `.dat` keys are `staff[N]` (whole people,
+multiplied by 100 by the writer) and `staff_hundredths[N]` (used directly);
+`staff_hundredths[N]` takes precedence when both are present for the same type.
+The replenishment `.dat` keys are `replenish_type[N]` (an engine type name such
+as `bio` or `diesel`, repeated for each list index) and the legacy
+`replenish_enable=1` boolean. An explicit `replenish_type[N]` list determines
+the mask. A building with `replenish_enable=1` and no list stores every
+Traction Type bit, and an older pak with only `FLAG_REPLENISH_ENABLE` is read
+with every Traction Type bit set. The writer also sets
+`FLAG_REPLENISH_ENABLE` whenever the mask is nonzero, so older engines still
+recognise the building as a replenishment facility.
+`building_desc_t::calc_checksum` includes the staff map and includes the
+replenishment mask when it is nonzero.
 
 The **base version** column is the standard Simutrans object version carried in
 the low 11 bits of the version stamp, before `EX_VER` and the Extended steps are

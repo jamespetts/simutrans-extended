@@ -53,7 +53,18 @@ enum tooltip_symbol_t
 	TOOLTIP_SYMBOL_HEIGHT,
 	TOOLTIP_SYMBOL_SUBSEA_ALLOWED,
 	TOOLTIP_SYMBOL_SUBSEA_PROHIBITED,
-	TOOLTIP_SYMBOL_DEPOT
+	TOOLTIP_SYMBOL_DEPOT,
+	TOOLTIP_SYMBOL_REPLENISH,
+	TOOLTIP_SYMBOL_REPLENISH_STEAM,
+	TOOLTIP_SYMBOL_REPLENISH_DIESEL,
+	TOOLTIP_SYMBOL_REPLENISH_ELECTRIC,
+	TOOLTIP_SYMBOL_REPLENISH_BIO,
+	TOOLTIP_SYMBOL_REPLENISH_SAIL,
+	TOOLTIP_SYMBOL_REPLENISH_FUEL_CELL,
+	TOOLTIP_SYMBOL_REPLENISH_HYDROGEN,
+	TOOLTIP_SYMBOL_REPLENISH_BATTERY,
+	TOOLTIP_SYMBOL_REPLENISH_PETROL,
+	TOOLTIP_SYMBOL_REPLENISH_TURBINE
 };
 
 
@@ -62,6 +73,13 @@ enum tooltip_symbol_t
  * when the way type has no symbol.
  */
 tooltip_symbol_t tooltip_way_symbol(waytype_t wt);
+
+
+/**
+ * Returns the tooltip symbol for a Traction Type's replenishment glyph, or
+ * TOOLTIP_SYMBOL_REPLENISH when the Traction Type has no dedicated glyph.
+ */
+tooltip_symbol_t tooltip_replenish_symbol(uint8 engine_type);
 
 
 struct tooltip_line_t

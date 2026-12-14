@@ -1002,18 +1002,30 @@ public:
 	sint64 get_upgrade_price() const;
 	bool is_available_only_as_upgrade() const { return available_only_as_upgrade; }
 
+	// One bit in a Traction Type mask for the given engine type, or zero for
+	// unknown and out-of-range values.
+	static uint16 get_traction_type_bit(engine_t type)
+	{
+		return (uint8)type < MAX_TRACTION_TYPE ? (uint16)(1u << (uint8)type) : 0;
+	}
+
+	static uint16 get_all_traction_types_mask()
+	{
+		return (uint16)((1u << MAX_TRACTION_TYPE) - 1u);
+	}
+
 	uint16 get_traction_type() const
 	{
 		if (traction_mode_count == 0)
 		{
-			return power && (uint8)engine_type < MAX_TRACTION_TYPE ? (uint16)(1 << engine_type) : 0;
+			return power && (uint8)engine_type < MAX_TRACTION_TYPE ? get_traction_type_bit(engine_type) : 0;
 		}
 		uint16 types = 0;
 		for (uint8 i = 0; i < traction_mode_count; i++)
 		{
 			if (traction_modes[i].power > 0 && (uint8)traction_modes[i].engine_type < MAX_TRACTION_TYPE)
 			{
-				types |= (uint16)(1 << traction_modes[i].engine_type);
+				types |= get_traction_type_bit(traction_modes[i].engine_type);
 			}
 		}
 		return types;

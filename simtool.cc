@@ -6630,6 +6630,28 @@ void tool_build_station_t::build_tooltip(tooltip_t &tooltip, const player_t *pla
 	if(  (desc->get_enabled() & 7) == 0  ) {
 		tooltip.add_value(TOOLTIP_SYMBOL_NONE, translator::translate("Storage capacity"), cap, NULL);
 	}
+	const uint16 replenish_types = desc->get_replenish_types();
+	if (replenish_types != 0)
+	{
+		if (replenish_types == vehicle_desc_t::get_all_traction_types_mask())
+		{
+			tooltip.add(TOOLTIP_SYMBOL_REPLENISH, translator::translate("Replenishes all traction types"));
+		}
+		else
+		{
+			for (uint8 engine_type = 0; engine_type < vehicle_desc_t::MAX_TRACTION_TYPE; engine_type++)
+			{
+				if ((replenish_types & vehicle_desc_t::get_traction_type_bit((vehicle_desc_t::engine_t)engine_type)) == 0)
+				{
+					continue;
+				}
+				cbuffer_t label;
+				label.printf(translator::translate("Replenishes %s traction"),
+					translator::translate(vehicle_builder_t::engine_type_names[engine_type + 1]));
+				tooltip.add(tooltip_replenish_symbol(engine_type), label.get_str());
+			}
+		}
+	}
 }
 
 waytype_t tool_build_station_t::get_waytype() const
@@ -10523,7 +10545,7 @@ static bool scenario_check_schedule(karte_t *welt, player_t *player, schedule_t 
 }
 
 
-static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedule_t *schedule, uint16 range_km, bool local)
+static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedule_t *schedule, uint16 range_km, uint16 traction_types, bool local)
 {
 	if (range_km == 0)
 	{
@@ -10531,7 +10553,7 @@ static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedu
 	}
 	uint8 failing_index = 0;
 	uint64 gap_metres = 0;
-	if (schedule->check_replenishment_range(player, schedule->get_waytype(), range_km, failing_index, gap_metres))
+	if (schedule->check_replenishment_range(player, schedule->get_waytype(), traction_types, range_km, failing_index, gap_metres))
 	{
 		return true;
 	}
@@ -11216,7 +11238,7 @@ bool tool_change_convoi_t::init( player_t *player )
 				schedule_t *schedule = cnv->create_schedule()->copy();
 				schedule->finish_editing();
 				if (schedule->sscanf_schedule(p) && scenario_check_schedule(welt, player, schedule, is_local_execution())
-					&& check_schedule_replenishment(welt, player, schedule, cnv->get_min_range(), is_local_execution())) {
+					&& check_schedule_replenishment(welt, player, schedule, cnv->get_min_range(), cnv->get_traction_types(), is_local_execution())) {
 					cnv->set_schedule(schedule);
 				}
 				else {
@@ -11244,7 +11266,7 @@ bool tool_change_convoi_t::init( player_t *player )
 						// current_stop was not supplied -> take it from line schedule
 						current_stop = l->get_schedule()->get_current_stop();
 					}
-					if (!check_schedule_replenishment(welt, player, l->get_schedule(), cnv->get_min_range(), is_local_execution()))
+					if (!check_schedule_replenishment(welt, player, l->get_schedule(), cnv->get_min_range(), cnv->get_traction_types(), is_local_execution()))
 					{
 						return false;
 					}
@@ -11583,7 +11605,7 @@ bool tool_change_line_t::init( player_t *player )
 				if (line.is_bound()) {
 					schedule_t *schedule = line->get_schedule()->copy();
 					if(schedule->sscanf_schedule( p )  && schedule->get_count() > 1 && scenario_check_schedule(welt, player, schedule, is_local_execution())
-						&& check_schedule_replenishment(welt, player, schedule, line->get_min_range(), is_local_execution()) ) {
+						&& check_schedule_replenishment(welt, player, schedule, line->get_min_range(), line->get_traction_types(), is_local_execution()) ) {
 						schedule->finish_editing();
 						line->set_schedule( schedule );
 						simlinemgmt_t::update_line(line);

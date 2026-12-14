@@ -39,9 +39,9 @@ Your own vehicles can be selected in that tab so that you can change the line or
 <p><strong>Who may collect a loose vehicle</strong></p>
 <p>
 Each loose vehicle records a <strong>recipient</strong>: the line or consist that is allowed to take it. The recipient is set by the order that released the vehicle, in the <strong>Leftover vehicles</strong> setting of the <a href="consist_order.txt">Modify Consist at This Stop</a> window. The choices are:
-<br>- <strong>Same line or consist that left them</strong>, which is the default. The vehicle may be taken by the line that released it, or by the same consist if that consist has no line.
+<br>- <strong>Same line or consist</strong>, which is the default. The vehicle may be taken by the line that released it, or by the same consist if that consist has no line.
 <br>- <strong>Any line or consist</strong>, which removes the restriction.
-<br>- A named line or consist.
+<br>- A named line or consist, chosen with <strong>Choose line or consist...</strong>.
 </p>
 <p>
 A consist can take a loose vehicle only when:

@@ -4,7 +4,9 @@
  */
 
 #include "consist_order_gui.h"
+#include <algorithm>
 #include "convoi_detail_t.h"
+#include "fleet_management_frame.h"
 #include "convoi_frame.h"
 #include "convoy_item.h"
 #include "schedule_gui.h"
@@ -119,52 +121,154 @@ bool consist_scrollitem_t::compare(const gui_component_t *aa, const gui_componen
 }
 
 
-// Recipient modes in the leftover-vehicles dropdown. "Same" and "Any" are
-// the two template entries; "Line" and "Consist" name a specific registered
-// entity.
-enum leftover_recipient_kind_t
+// One line or consist registered at a stop that may be chosen as a named
+// recipient of leftover vehicles in the shared fleet picker.
+struct leftover_recipient_choice_t
 {
-	leftover_recipient_same,
-	leftover_recipient_any,
-	leftover_recipient_line,
-	leftover_recipient_convoy
+	linehandle_t line;
+	convoihandle_t convoy;
+	bool is_convoy = false;
+
+	uint16 get_id() const { return is_convoy ? convoy.get_id() : line.get_id(); }
+	const char *get_name() const { return is_convoy ? convoy->get_name() : line->get_name(); }
+	PIXVAL get_color() const { return is_convoy ? convoy->get_status_color() : line->get_line_color(); }
+	bool is_valid() const { return is_convoy ? convoy.is_bound() : line.is_bound(); }
 };
 
-// One row of the leftover-vehicles dropdown. Storing the kind and id here
-// means the selection handler needs no separate mode state, and the
-// "Line:"/"Consist:" prefix makes the closed dropdown self-describing.
-struct leftover_entry_t
+// Picker model for a named leftover-vehicle recipient. It lists the lines
+// and consists of the schedule's way type registered at the edited stop, and
+// reports the chosen line or consist to the consist-order window while that
+// window is still open.
+class leftover_recipient_picker_model_t : public fleet_picker_model_t
 {
-	leftover_recipient_kind_t kind;
-	uint16 id;
-	const char *prefix; // NULL for the template entries
-	const char *name;
-	PIXVAL color;
-};
+	consist_order_frame_t *frame;
+	player_t *player;
+	halthandle_t halt;
+	waytype_t waytype;
+	uint16 current_id;
+	bool current_is_convoy;
+	const char *title;
+	vector_tpl<leftover_recipient_choice_t> entries;
 
-class leftover_recipient_scrollitem_t : public gui_scrolled_list_t::const_text_scrollitem_t
-{
-	leftover_recipient_kind_t kind;
-	uint16 recipient_id;
-	cbuffer_t text_buf;
-
-public:
-	leftover_recipient_scrollitem_t(const leftover_entry_t &entry) :
-		gui_scrolled_list_t::const_text_scrollitem_t(NULL, entry.color),
-		kind(entry.kind),
-		recipient_id(entry.id)
+	void collect_candidates(bool, waytype_t) OVERRIDE
 	{
-		if (entry.prefix) {
-			text_buf.printf("%s: %s", translator::translate(entry.prefix), entry.name);
+		entries.clear();
+		if (!halt.is_bound()) {
+			return;
 		}
-		else {
-			text_buf.append(translator::translate(entry.name));
+		for (uint32 i = 0; i < halt->registered_lines.get_count(); i++) {
+			const linehandle_t line = halt->registered_lines[i];
+			if (!line.is_bound() || line->get_schedule() == NULL || line->get_schedule()->get_waytype() != waytype) {
+				continue;
+			}
+			leftover_recipient_choice_t choice;
+			choice.line = line;
+			entries.append(choice);
 		}
-		set_text_pointer(text_buf);
+		for (uint32 i = 0; i < halt->registered_convoys.get_count(); i++) {
+			const convoihandle_t cnv = halt->registered_convoys[i];
+			if (!cnv.is_bound() || cnv->get_schedule() == NULL || cnv->get_schedule()->get_waytype() != waytype) {
+				continue;
+			}
+			leftover_recipient_choice_t choice;
+			choice.convoy = cnv;
+			choice.is_convoy = true;
+			entries.append(choice);
+		}
+		// Default order is by name; the picker's sort headers re-sort the list.
+		sort_candidates(0, false);
 	}
 
-	leftover_recipient_kind_t get_kind() const { return kind; }
-	uint16 get_recipient_id() const { return recipient_id; }
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 2) {
+			return;
+		}
+		std::sort(entries.begin(), entries.end(), [column](const leftover_recipient_choice_t &a, const leftover_recipient_choice_t &b) {
+			int cmp = column == 1 ? (int)a.is_convoy - (int)b.is_convoy : strcmp(a.get_name(), b.get_name());
+			if (cmp == 0) {
+				cmp = column == 1 ? strcmp(a.get_name(), b.get_name()) : (int)a.is_convoy - (int)b.is_convoy;
+			}
+			return cmp < 0;
+		});
+		if (reverse) {
+			std::reverse(entries.begin(), entries.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		for (uint32 i = 0; i < entries.get_count(); i++) {
+			const leftover_recipient_choice_t &choice = entries[i];
+			if (!choice.is_valid()) {
+				continue;
+			}
+			list.new_component<fleet_row_t>(2);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL) {
+				continue;
+			}
+			row->set_column_widths(widths, 2);
+			row->set_cell(0, choice.get_name(), choice.get_color());
+			row->set_cell(1, translator::translate(choice.is_convoy ? "Consist" : "Line"));
+			row->selected = current_id != 0 && choice.is_convoy == current_is_convoy && choice.get_id() == current_id;
+		}
+		if (list.get_count() == 0) {
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL) {
+				row->set_cell(0, translator::translate("No line or consist is available at this stop."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		if (selection.empty() || selection[0] < 0 || (uint32)selection[0] >= entries.get_count()) {
+			return;
+		}
+		const leftover_recipient_choice_t &choice = entries[selection[0]];
+		if (!choice.is_valid() || !is_host_live()) {
+			return;
+		}
+		frame->set_leftover_recipient(choice.get_id(), choice.is_convoy);
+	}
+
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		for (uint32 i = 0; i < entries.get_count(); i++) {
+			uint64 key = (uint64)entries[i].get_id() + 1;
+			if (entries[i].is_convoy) {
+				key |= (uint64)1 << 32;
+			}
+			keys.append(key);
+		}
+	}
+
+public:
+	leftover_recipient_picker_model_t(consist_order_frame_t *frame_, player_t *player_, halthandle_t halt_, waytype_t waytype_, uint16 current_id_, bool current_is_convoy_) :
+		frame(frame_), player(player_), halt(halt_), waytype(waytype_),
+		current_id(current_id_), current_is_convoy(current_is_convoy_),
+		title(translator::translate("Choose a line or consist"))
+	{
+	}
+
+	player_t *get_player() const OVERRIDE { return player; }
+	const char *get_title() const OVERRIDE { return title; }
+	uint8 get_column_count() const OVERRIDE { return 2; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[2] = { "Name", "Type" };
+		return column < 2 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[2] = { 260, 90 };
+		return column < 2 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return 420; }
+	bool is_host_live() const OVERRIDE { return win_get_magic(magic_consist_order) == frame; }
 };
 
 // One entry of the home-depot filter dropdown: the "All" template (invalid
@@ -2122,10 +2226,10 @@ void consist_order_frame_t::init_table()
 	gui_aligned_container_t *left_pane = body->add_table(1, 0);
 	left_pane->set_alignment(ALIGN_TOP);
 	bt_fill_from_representative.init(button_t::roundbox, "Fill");
-	bt_fill_from_representative.set_tooltip("Replace the order with the current formation of the representative consist. Later operations then change only the positions that the player edits.");
+	bt_fill_from_representative.set_tooltip("Copy the vehicles in the arriving formation above into the order. You can then edit individual positions without changing the others.");
 	bt_fill_from_representative.add_listener(this);
 	bt_replace_operation.init(button_t::roundbox_state, "Replace");
-	bt_replace_operation.set_tooltip("Do not keep the vehicle already in the selected position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. Use this for a same-type rotation.");
+	bt_replace_operation.set_tooltip("Do not keep the vehicle already in the selected position; fill it with another vehicle that fits the slot from the arriving consist or loose vehicles at this stop, preferring one that does not need replenishment. Press again to turn this off.");
 	bt_replace_operation.add_listener(this);
 	bt_attach_operation.init(button_t::roundbox, "Attach");
 	bt_attach_operation.set_tooltip("Add the vehicle selected in the Vehicle picker to the order at the selected position, or at the end when no position is selected.");
@@ -2191,34 +2295,31 @@ void consist_order_frame_t::init_table()
 	right_pane->add_table(1, 0);
 	{
 		lb_leftover_vehicles.set_text("Leftover vehicles");
-		lb_leftover_vehicles.set_tooltip(translator::translate("Vehicles that this order leaves at this stop can be taken on by the line or consist selected here. By default, they can only be taken by the same line or consist that left them here; select 'Any line or consist' to remove that restriction."));
+		lb_leftover_vehicles.set_tooltip(translator::translate("Vehicles that this order leaves at this stop can be taken by the same line or consist that left them, by any line or consist, or by a named line or consist chosen with Choose line or consist."));
 		right_pane->add_component(&lb_leftover_vehicles);
 		leftover_buf.clear();
 		leftover_buf.append(translator::translate("If this order leaves vehicles at this stop,\nthey can be taken by:"));
 		right_pane->new_component<gui_textarea_t>(&leftover_buf);
-		// The dropdown and the line/consist filter share one row: the list of
-		// names is long at a busy halt, and the filter keeps the dropdown to
-		// the one kind of recipient the player is looking for.
 		right_pane->add_table(2, 1);
 		{
-			leftover_selector.add_listener(this);
-			leftover_selector.set_size(scr_size(D_BUTTON_WIDTH*2, D_EDIT_HEIGHT));
-			leftover_selector.set_width_fixed(true);
-			right_pane->add_component(&leftover_selector);
-			right_pane->add_table(2, 1);
-			{
-				bt_leftover_lines.init(button_t::roundbox_left_state, "Line");
-				bt_leftover_lines.set_tooltip(translator::translate("List lines registered at this stop"));
-				bt_leftover_lines.pressed = !leftover_filter_convoy;
-				bt_leftover_lines.add_listener(this);
-				right_pane->add_component(&bt_leftover_lines);
-				bt_leftover_convoys.init(button_t::roundbox_right_state, "Consist");
-				bt_leftover_convoys.set_tooltip(translator::translate("List consists registered at this stop"));
-				bt_leftover_convoys.pressed = leftover_filter_convoy;
-				bt_leftover_convoys.add_listener(this);
-				right_pane->add_component(&bt_leftover_convoys);
-			}
-			right_pane->end_table();
+			bt_leftover_same.init(button_t::roundbox_left_state, "Same line or consist");
+			bt_leftover_same.set_tooltip("Vehicles left at this stop can be taken only by the line that released them, or by the same consist if it has no line.");
+			bt_leftover_same.add_listener(this);
+			right_pane->add_component(&bt_leftover_same);
+			bt_leftover_any.init(button_t::roundbox_right_state, "Any line or consist");
+			bt_leftover_any.set_tooltip("Vehicles left at this stop can be taken by any line or consist.");
+			bt_leftover_any.add_listener(this);
+			right_pane->add_component(&bt_leftover_any);
+		}
+		right_pane->end_table();
+		right_pane->add_table(2, 1);
+		{
+			bt_leftover_pick.init(button_t::roundbox, "Choose line or consist...");
+			bt_leftover_pick.set_tooltip("Choose a named line or consist at this stop to take the vehicles left here.");
+			bt_leftover_pick.add_listener(this);
+			right_pane->add_component(&bt_leftover_pick);
+			lb_leftover_named.set_color(SYSCOL_TEXT_INACTIVE);
+			right_pane->add_component(&lb_leftover_named);
 		}
 		right_pane->end_table();
 	}
@@ -2642,7 +2743,7 @@ void consist_order_frame_t::update_loose_stock()
 			{
 				readiness.append(translator::translate("Ready"));
 			}
-			else if (halt->can_replenish(v->get_waytype()))
+			else if (halt->can_replenish(v->get_waytype(), v->get_desc()->get_traction_type()))
 			{
 				const sint64 remaining = halt->get_loose_vehicle_replenishment_remaining(v, now);
 				if (remaining <= 0)
@@ -3025,25 +3126,22 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		open_rule_editor(&order, append_target_index-1, 0);
 	}
 	// [LEFTOVER VEHICLES]
-	else if (comp == &bt_leftover_lines || comp == &bt_leftover_convoys) {
-		// State buttons do not toggle themselves. Switching the list while a
-		// specific recipient of the other kind is stored clears it to the
-		// default in update_leftover_selection(), so display and data agree.
-		leftover_filter_convoy = comp == &bt_leftover_convoys;
-		bt_leftover_lines.pressed = !leftover_filter_convoy;
-		bt_leftover_convoys.pressed = leftover_filter_convoy;
+	else if (comp == &bt_leftover_same) {
+		order.set_available_to_same();
+		order.touch();
 		update_leftover_selection();
 	}
-	else if (comp == &leftover_selector) {
-		leftover_recipient_scrollitem_t *item = dynamic_cast<leftover_recipient_scrollitem_t*>(leftover_selector.get_element(v.i));
-		if (item) {
-			switch (item->get_kind()) {
-				case leftover_recipient_same: order.set_available_to_same(); break;
-				case leftover_recipient_any: order.set_available_to_any(); break;
-				case leftover_recipient_line: order.set_available_to(item->get_recipient_id(), false); break;
-				case leftover_recipient_convoy: order.set_available_to(item->get_recipient_id(), true); break;
-			}
-			order.touch();
+	else if (comp == &bt_leftover_any) {
+		order.set_available_to_any();
+		order.touch();
+		update_leftover_selection();
+	}
+	else if (comp == &bt_leftover_pick) {
+		if (halt.is_bound()) {
+			create_win(new fleet_picker_frame_t(
+				new leftover_recipient_picker_model_t(this, player, halt, schedule->get_waytype(),
+					order.get_available_to_id(), order.get_available_to_is_convoy()), false),
+				w_info, magic_none);
 		}
 	}
 	// [LOOSE STOCK]
@@ -3406,79 +3504,95 @@ bool consist_order_frame_t::is_convoy_filtered(convoihandle_t cnv)
 	return false;
 }
 
-// Rebuild the leftover-vehicles dropdown: the two template entries first,
-// then every line or every consist registered at the halt of this schedule's
-// way type, according to the Line/Consist filter. Called on open/retarget,
-// after the entry changes, and when the filter is switched; never from draw().
+// Show the stored leftover-vehicle recipient. A named line or consist is
+// checked against the halt and way type on first display and reverted to the
+// default when it no longer calls at the stop. Called on open/retarget, after
+// the entry changes, and after a recipient choice; never from draw().
 void consist_order_frame_t::update_leftover_selection()
 {
-	leftover_selector.clear_elements();
-	leftover_selector.new_component<leftover_recipient_scrollitem_t>(leftover_entry_t{ leftover_recipient_same, 0, NULL, "Same line or consist that left them (default)", SYSCOL_TEXT });
-	leftover_selector.new_component<leftover_recipient_scrollitem_t>(leftover_entry_t{ leftover_recipient_any, 0, NULL, "Any line or consist", SYSCOL_TEXT });
-
-	if (!halt.is_bound()) {
-		leftover_selector.set_selection(0);
-		leftover_selector.disable();
-		return;
-	}
-
-	leftover_selector.enable();
-
-	sint32 selection = 0;
-	bool found = false;
-	if (order.is_available_to_same()) {
-		found = true;
-	}
-	else if (order.is_available_to_any()) {
-		selection = 1;
-		found = true;
-	}
-
-	// Always populate the filtered specific list, even when a template entry
-	// is selected: the templates are fixed, and the lines/consists must stay
-	// available for selection below them.
-	const uint16 recipient_id = order.get_available_to_id();
-	const bool recipient_is_convoy = order.get_available_to_is_convoy();
-	const waytype_t wt = schedule->get_waytype();
-	if (leftover_filter_convoy) {
-		for (uint32 i = 0; i < halt->registered_convoys.get_count(); i++) {
-			const convoihandle_t cnv = halt->registered_convoys[i];
-			if (!cnv.is_bound() || wt != cnv->get_schedule()->get_waytype()) {
-				continue;
-			}
-			leftover_selector.new_component<leftover_recipient_scrollitem_t>(
-				leftover_entry_t{ leftover_recipient_convoy, cnv.get_id(), "Consist", cnv->get_name(), cnv->get_status_color() }
-			);
-			if (recipient_id != 0 && recipient_is_convoy && cnv.get_id() == recipient_id) {
-				selection = leftover_selector.count_elements() - 1;
-				found = true;
+	bool named_valid = false;
+	linehandle_t named_line;
+	convoihandle_t named_convoy;
+	if (!order.is_available_to_same() && !order.is_available_to_any()) {
+		const uint16 recipient_id = order.get_available_to_id();
+		const bool recipient_is_convoy = order.get_available_to_is_convoy();
+		if (halt.is_bound()) {
+			const waytype_t wt = schedule->get_waytype();
+			if (recipient_id != 0) {
+				if (recipient_is_convoy) {
+					for (uint32 i = 0; i < halt->registered_convoys.get_count(); i++) {
+						const convoihandle_t cnv = halt->registered_convoys[i];
+						if (cnv.is_bound() && cnv->get_schedule() != NULL && cnv.get_id() == recipient_id && wt == cnv->get_schedule()->get_waytype()) {
+							named_convoy = cnv;
+							named_valid = true;
+							break;
+						}
+					}
+				}
+				else {
+					for (uint32 i = 0; i < halt->registered_lines.get_count(); i++) {
+						const linehandle_t line = halt->registered_lines[i];
+						if (line.is_bound() && line->get_schedule() != NULL && line.get_id() == recipient_id && wt == line->get_schedule()->get_waytype()) {
+							named_line = line;
+							named_valid = true;
+							break;
+						}
+					}
+				}
 			}
 		}
+		else if (recipient_id != 0) {
+			// A depot entry has no stop; keep a stored named recipient and
+			// resolve its name for display.
+			if (recipient_is_convoy) {
+				named_convoy.set_id(recipient_id);
+				named_valid = named_convoy.is_bound();
+			}
+			else {
+				named_line.set_id(recipient_id);
+				named_valid = named_line.is_bound();
+			}
+		}
+		if (!named_valid) {
+			// The stored recipient no longer calls at this halt (or no longer
+			// exists): revert to the default so that the display and the
+			// stored order agree.
+			order.set_available_to_same();
+			order.touch();
+		}
+	}
+	bt_leftover_same.pressed = order.is_available_to_same();
+	bt_leftover_any.pressed = order.is_available_to_any();
+	bt_leftover_pick.enable(halt.is_bound());
+	lb_leftover_named.buf().clear();
+	leftover_named_tooltip.clear();
+	if (named_valid && named_convoy.is_bound()) {
+		lb_leftover_named.buf().printf("%s: %s", translator::translate("Consist"), named_convoy->get_name());
+		lb_leftover_named.set_color(named_convoy->get_status_color());
+		leftover_named_tooltip.append(lb_leftover_named.buf().get_str());
+	}
+	else if (named_valid && named_line.is_bound()) {
+		lb_leftover_named.buf().printf("%s: %s", translator::translate("Line"), named_line->get_name());
+		lb_leftover_named.set_color(named_line->get_state_color());
+		leftover_named_tooltip.append(lb_leftover_named.buf().get_str());
 	}
 	else {
-		for (uint32 i = 0; i < halt->registered_lines.get_count(); i++) {
-			const linehandle_t line = halt->registered_lines[i];
-			if (!line.is_bound() || wt != line->get_schedule()->get_waytype()) {
-				continue;
-			}
-			leftover_selector.new_component<leftover_recipient_scrollitem_t>(
-				leftover_entry_t{ leftover_recipient_line, line.get_id(), "Line", line->get_name(), line->get_state_color() }
-			);
-			if (recipient_id != 0 && !recipient_is_convoy && line.get_id() == recipient_id) {
-				selection = leftover_selector.count_elements() - 1;
-				found = true;
-			}
-		}
+		lb_leftover_named.buf().append(translator::translate("No named recipient"));
+		lb_leftover_named.set_color(SYSCOL_TEXT_INACTIVE);
+		leftover_named_tooltip.append(translator::translate("No named line or consist is chosen."));
 	}
-	if (!found) {
-		// The stored recipient no longer calls at this halt (or no longer
-		// exists), or the filter has been switched to the other kind: revert
-		// to the default so that the dropdown and the stored order agree.
-		order.set_available_to_same();
-		order.touch();
-		selection = 0;
-	}
-	leftover_selector.set_selection(selection);
+	lb_leftover_named.set_tooltip(leftover_named_tooltip.get_str());
+	lb_leftover_named.update();
+}
+
+
+void consist_order_frame_t::set_leftover_recipient(uint16 recipient_id, bool is_convoy)
+{
+	order.set_available_to(recipient_id, is_convoy);
+	order.touch();
+	update_leftover_selection();
+	reset_min_windowsize();
+	resize(scr_size(0, 0));
 }
 
 
@@ -3784,13 +3898,6 @@ void consist_order_frame_t::update()
 	}
 	init_input_value_range();
 	lb_halt.update();
-	// A specific recipient determines which list must be shown; the two
-	// template entries (same/any) leave the player's filter choice alone.
-	if (order.get_available_to_id() != 0) {
-		leftover_filter_convoy = order.get_available_to_is_convoy();
-	}
-	bt_leftover_lines.pressed = !leftover_filter_convoy;
-	bt_leftover_convoys.pressed = leftover_filter_convoy;
 	update_leftover_selection();
 	update_representative();
 	update_operation_bar();

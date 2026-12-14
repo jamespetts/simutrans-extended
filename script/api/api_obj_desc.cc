@@ -600,6 +600,12 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 */
 	register_method(vm, static_cast<uint16 (vehicle_desc_t::*)() const>(&vehicle_desc_t::get_range), "get_range");
 	/**
+	 * @returns bit mask of powered Traction Types: bit 0 steam, 1 diesel,
+	 * 2 electric, 3 bio, 4 sail, 5 fuel_cell, 6 hydrogene, 7 battery, 8 petrol,
+	 * 9 turbine
+	 */
+	register_method(vm, &vehicle_desc_t::get_traction_type, "get_traction_types");
+	/**
 	 * Checks if the coupling of @p first and @p second is possible in this order.
 	 * @param first
 	 * @param second
@@ -726,6 +732,13 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 * @returns true if this building can replenish a convoy
 	 */
 	register_method(vm, &building_desc_t::replenish_enable, "replenish_enable");
+
+	/**
+	 * @returns bit mask of Traction Types this building can replenish: bit 0
+	 * steam, 1 diesel, 2 electric, 3 bio, 4 sail, 5 fuel_cell, 6 hydrogene,
+	 * 7 battery, 8 petrol, 9 turbine
+	 */
+	register_method(vm, &building_desc_t::get_replenish_types, "replenish_types");
 
 	/**
 	 * @returns headquarter level (or -1 if building is not headquarter)

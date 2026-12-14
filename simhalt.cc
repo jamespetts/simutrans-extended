@@ -7503,7 +7503,7 @@ bool haltestelle_t::is_using() const {
 	return false;
 }
 
-bool haltestelle_t::can_replenish(waytype_t wt) const
+bool haltestelle_t::can_replenish(waytype_t wt, uint16 traction_types) const
 {
 	for (tile_t const &tile : tiles)
 	{
@@ -7513,7 +7513,12 @@ bool haltestelle_t::can_replenish(waytype_t wt) const
 			continue;
 		}
 		const building_desc_t *desc = building->get_tile()->get_desc();
-		if (desc->replenish_enable() && desc->get_finance_waytype() == wt)
+		if (desc->get_finance_waytype() != wt)
+		{
+			continue;
+		}
+		const uint16 replenish_types = desc->get_replenish_types();
+		if (replenish_types != 0 && (traction_types == 0 || (replenish_types & traction_types) != 0))
 		{
 			return true;
 		}
@@ -7522,9 +7527,15 @@ bool haltestelle_t::can_replenish(waytype_t wt) const
 }
 
 
+bool haltestelle_t::can_replenish(waytype_t wt) const
+{
+	return can_replenish(wt, 0);
+}
+
+
 sint64 haltestelle_t::get_loose_vehicle_replenishment_remaining(const vehicle_t *v, sint64 now) const
 {
-	if (v == NULL || !v->needs_replenishment() || !can_replenish(v->get_waytype()))
+	if (v == NULL || !v->needs_replenishment() || !can_replenish(v->get_waytype(), v->get_desc()->get_traction_type()))
 	{
 		return 0;
 	}
@@ -7541,7 +7552,7 @@ sint64 haltestelle_t::get_loose_vehicle_replenishment_remaining(const vehicle_t 
 bool haltestelle_t::is_loose_vehicle_replenishment_due(const vehicle_t *v, sint64 now) const
 {
 	return v != NULL && v->needs_replenishment() && v->get_loose_since() > 0
-		&& can_replenish(v->get_waytype())
+		&& can_replenish(v->get_waytype(), v->get_desc()->get_traction_type())
 		&& get_loose_vehicle_replenishment_remaining(v, now) == 0;
 }
 

@@ -222,6 +222,17 @@ public:
 	static const skin_desc_t *tooltip_subsea_prohibited;
 	static const skin_desc_t *tooltip_depot;
 	static const skin_desc_t *tooltip_hq;
+	static const skin_desc_t *tooltip_replenish;
+	static const skin_desc_t *tooltip_replenish_steam;
+	static const skin_desc_t *tooltip_replenish_diesel;
+	static const skin_desc_t *tooltip_replenish_electric;
+	static const skin_desc_t *tooltip_replenish_bio;
+	static const skin_desc_t *tooltip_replenish_sail;
+	static const skin_desc_t *tooltip_replenish_fuel_cell;
+	static const skin_desc_t *tooltip_replenish_hydrogen;
+	static const skin_desc_t *tooltip_replenish_battery;
+	static const skin_desc_t *tooltip_replenish_petrol;
+	static const skin_desc_t *tooltip_replenish_turbine;
 	/// @}
 
 

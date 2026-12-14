@@ -234,9 +234,11 @@ private:
 	// Inputs of the automatic range-stop calculation. The range values are in
 	// kilometres; the remaining range is the range left at
 	// range_stop_start_index, travelling in the direction given by
-	// range_stop_start_reversed.
+	// range_stop_start_reversed. range_stop_traction_types is the Traction
+	// Type mask used to identify replenishment facilities.
 	uint16 range_stop_full_km = 0;
 	uint16 range_stop_remaining_km = 0;
+	uint16 range_stop_traction_types = 0;
 	uint8 range_stop_start_index = 0;
 	bool range_stop_start_reversed = false;
 
@@ -267,13 +269,15 @@ public:
 	/**
 	 * Sets the range used by the automatic range-stop markers. full_km is the
 	 * range of a fully replenished consist and remaining_km the range left when
-	 * the consist is at start_index. Both are in kilometres. start_reversed is
-	 * the direction of travel at start_index: true travels towards lower
-	 * indices. A zero full_km shows no automatic markers.
+	 * the consist is at start_index. Both are in kilometres. traction_types is
+	 * the consist's Traction Type mask. start_reversed is the direction of
+	 * travel at start_index: true travels towards lower indices. A zero full_km
+	 * shows no automatic markers.
 	 */
-	void set_range_stop_state(uint16 full_km, uint16 remaining_km, uint8 start_index, bool start_reversed = false) {
+	void set_range_stop_state(uint16 full_km, uint16 remaining_km, uint16 traction_types, uint8 start_index, bool start_reversed = false) {
 		range_stop_full_km = full_km;
 		range_stop_remaining_km = remaining_km;
+		range_stop_traction_types = traction_types;
 		range_stop_start_index = start_index;
 		range_stop_start_reversed = start_reversed;
 	}

@@ -1078,7 +1078,7 @@ uint32 schedule_t::calc_distance_to_next_halt(player_t *player, uint8 index) con
 	return distance;
 }
 
-bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t wt) const
+bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t wt, uint16 traction_types) const
 {
 	if (index >= entries.get_count())
 	{
@@ -1101,10 +1101,10 @@ bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t
 		return true;
 	}
 	const halthandle_t halt = haltestelle_t::get_halt(entry.pos, player);
-	return halt.is_bound() && halt->can_replenish(wt);
+	return halt.is_bound() && halt->can_replenish(wt, traction_types);
 }
 
-bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const
+bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const
 {
 	next_index = index;
 	next_reversed = reversed;
@@ -1125,7 +1125,7 @@ bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, u
 		const uint8 from = walk_index;
 		increment_index(&walk_index, &walk_reversed);
 		distance_metres += (uint64)shortest_distance(entries[from].pos.get_2d(), entries[walk_index].pos.get_2d()) * (uint64)world()->get_settings().get_meters_per_tile();
-		if (is_replenishment_point(walk_index, player, wt))
+		if (is_replenishment_point(walk_index, player, wt, traction_types))
 		{
 			next_index = walk_index;
 			next_reversed = walk_reversed;
@@ -1135,7 +1135,7 @@ bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, u
 	return false;
 }
 
-bool schedule_t::check_replenishment_range(player_t *player, waytype_t wt, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const
+bool schedule_t::check_replenishment_range(player_t *player, waytype_t wt, uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const
 {
 	failing_index = 0;
 	gap_metres = 0;
@@ -1155,13 +1155,13 @@ bool schedule_t::check_replenishment_range(player_t *player, waytype_t wt, uint1
 	bool found = false;
 	for (uint32 i = 0; i < steps; i++)
 	{
-		if (is_replenishment_point(index, player, wt))
+		if (is_replenishment_point(index, player, wt, traction_types))
 		{
 			found = true;
 			uint8 next_index;
 			bool next_reversed;
 			uint64 distance;
-			if (!find_next_replenishment_point(player, wt, index, reversed, next_index, next_reversed, distance)
+			if (!find_next_replenishment_point(player, wt, traction_types, index, reversed, next_index, next_reversed, distance)
 				|| distance > (uint64)range_km * 1000)
 			{
 				failing_index = index;

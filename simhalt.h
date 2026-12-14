@@ -338,10 +338,19 @@ public:
 
 	/**
 	 * True if this halt contains a building that replenishes convoys of the
-	 * given waytype. The building descriptor must have replenish_enable() set
-	 * and a matching get_finance_waytype().
+	 * given waytype. The building descriptor must have at least one
+	 * Traction Type in its replenishment mask and a matching
+	 * get_finance_waytype().
 	 */
 	bool can_replenish(waytype_t wt) const;
+
+	/**
+	 * True if this halt contains a building that replenishes the given
+	 * waytype and any of the given Traction Types. traction_types is a bitmask
+	 * of vehicle_desc_t::get_traction_type_bit values; zero matches any
+	 * replenishment facility of the waytype.
+	 */
+	bool can_replenish(waytype_t wt, uint16 traction_types) const;
 
 	bool is_within_walking_distance_of(halthandle_t halt) const;
 

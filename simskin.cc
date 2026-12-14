@@ -134,6 +134,17 @@ const skin_desc_t* skinverwaltung_t::tooltip_subsea_allowed = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_subsea_prohibited = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_depot     = NULL;
 const skin_desc_t* skinverwaltung_t::tooltip_hq        = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_steam = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_diesel = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_electric = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_bio = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_sail = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_fuel_cell = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_hydrogen = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_battery = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_petrol = NULL;
+const skin_desc_t* skinverwaltung_t::tooltip_replenish_turbine = NULL;
 
 // cursors
 const skin_desc_t* skinverwaltung_t::cursor_general     = NULL; // new cursors
@@ -264,6 +275,17 @@ static special_obj_tpl<skin_desc_t> const menu_objekte[] = {
 	{ &skinverwaltung_t::tooltip_subsea_prohibited, "TooltipSubseaProhibited" },
 	{ &skinverwaltung_t::tooltip_depot,             "TooltipDepot"            },
 	{ &skinverwaltung_t::tooltip_hq,                "TooltipHQ"               },
+	{ &skinverwaltung_t::tooltip_replenish,         "TooltipReplenish"        },
+	{ &skinverwaltung_t::tooltip_replenish_steam,   "TooltipReplenishSteam"   },
+	{ &skinverwaltung_t::tooltip_replenish_diesel,  "TooltipReplenishDiesel"  },
+	{ &skinverwaltung_t::tooltip_replenish_electric,"TooltipReplenishElectric"},
+	{ &skinverwaltung_t::tooltip_replenish_bio,     "TooltipReplenishBio"     },
+	{ &skinverwaltung_t::tooltip_replenish_sail,    "TooltipReplenishSail"    },
+	{ &skinverwaltung_t::tooltip_replenish_fuel_cell,"TooltipReplenishFuelCell"},
+	{ &skinverwaltung_t::tooltip_replenish_hydrogen,"TooltipReplenishHydrogen"},
+	{ &skinverwaltung_t::tooltip_replenish_battery, "TooltipReplenishBattery" },
+	{ &skinverwaltung_t::tooltip_replenish_petrol,  "TooltipReplenishPetrol"  },
+	{ &skinverwaltung_t::tooltip_replenish_turbine, "TooltipReplenishTurbine" },
 
 	{ &skinverwaltung_t::layover,            "Layover"        },
 	{ &skinverwaltung_t::refuel,             "Refuel"         },

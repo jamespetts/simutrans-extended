@@ -10,6 +10,7 @@
 
 #include "../simskin.h"
 #include "../descriptor/skin_desc.h"
+#include "../descriptor/vehicle_desc.h"
 #include "../simcolor.h"
 #include "../dataobj/environment.h"
 #include "../display/simgraph.h"
@@ -72,6 +73,17 @@ static image_id get_symbol_image(tooltip_symbol_t symbol)
 		case TOOLTIP_SYMBOL_SUBSEA_ALLOWED:    desc = skinverwaltung_t::tooltip_subsea_allowed; break;
 		case TOOLTIP_SYMBOL_SUBSEA_PROHIBITED: desc = skinverwaltung_t::tooltip_subsea_prohibited; break;
 		case TOOLTIP_SYMBOL_DEPOT:             desc = skinverwaltung_t::tooltip_depot; break;
+		case TOOLTIP_SYMBOL_REPLENISH:         desc = skinverwaltung_t::tooltip_replenish; break;
+		case TOOLTIP_SYMBOL_REPLENISH_STEAM:   desc = skinverwaltung_t::tooltip_replenish_steam; break;
+		case TOOLTIP_SYMBOL_REPLENISH_DIESEL:  desc = skinverwaltung_t::tooltip_replenish_diesel; break;
+		case TOOLTIP_SYMBOL_REPLENISH_ELECTRIC: desc = skinverwaltung_t::tooltip_replenish_electric; break;
+		case TOOLTIP_SYMBOL_REPLENISH_BIO:     desc = skinverwaltung_t::tooltip_replenish_bio; break;
+		case TOOLTIP_SYMBOL_REPLENISH_SAIL:    desc = skinverwaltung_t::tooltip_replenish_sail; break;
+		case TOOLTIP_SYMBOL_REPLENISH_FUEL_CELL: desc = skinverwaltung_t::tooltip_replenish_fuel_cell; break;
+		case TOOLTIP_SYMBOL_REPLENISH_HYDROGEN: desc = skinverwaltung_t::tooltip_replenish_hydrogen; break;
+		case TOOLTIP_SYMBOL_REPLENISH_BATTERY: desc = skinverwaltung_t::tooltip_replenish_battery; break;
+		case TOOLTIP_SYMBOL_REPLENISH_PETROL:  desc = skinverwaltung_t::tooltip_replenish_petrol; break;
+		case TOOLTIP_SYMBOL_REPLENISH_TURBINE: desc = skinverwaltung_t::tooltip_replenish_turbine; break;
 		default: break;
 	}
 	return desc != NULL ? desc->get_image_id(0) : IMG_EMPTY;
@@ -92,6 +104,25 @@ tooltip_symbol_t tooltip_way_symbol(waytype_t wt)
 		case air_wt:          return TOOLTIP_SYMBOL_WAY_AIR;
 		case powerline_wt:    return TOOLTIP_SYMBOL_WAY_POWERLINE;
 		default:              return TOOLTIP_SYMBOL_NONE;
+	}
+}
+
+
+tooltip_symbol_t tooltip_replenish_symbol(uint8 engine_type)
+{
+	switch ((vehicle_desc_t::engine_t)engine_type)
+	{
+		case vehicle_desc_t::steam:    return TOOLTIP_SYMBOL_REPLENISH_STEAM;
+		case vehicle_desc_t::diesel:   return TOOLTIP_SYMBOL_REPLENISH_DIESEL;
+		case vehicle_desc_t::electric: return TOOLTIP_SYMBOL_REPLENISH_ELECTRIC;
+		case vehicle_desc_t::bio:      return TOOLTIP_SYMBOL_REPLENISH_BIO;
+		case vehicle_desc_t::sail:     return TOOLTIP_SYMBOL_REPLENISH_SAIL;
+		case vehicle_desc_t::fuel_cell: return TOOLTIP_SYMBOL_REPLENISH_FUEL_CELL;
+		case vehicle_desc_t::hydrogene: return TOOLTIP_SYMBOL_REPLENISH_HYDROGEN;
+		case vehicle_desc_t::battery:  return TOOLTIP_SYMBOL_REPLENISH_BATTERY;
+		case vehicle_desc_t::petrol:   return TOOLTIP_SYMBOL_REPLENISH_PETROL;
+		case vehicle_desc_t::turbine:  return TOOLTIP_SYMBOL_REPLENISH_TURBINE;
+		default:                       return TOOLTIP_SYMBOL_REPLENISH;
 	}
 }
 

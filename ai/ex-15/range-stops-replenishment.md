@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree); replacement on replenishment and the single-window Replace window authoring surface (2026-12-08/2026-12-09 working tree); simplified-maintenance halt replenishment, over-range halt-leg check and tests @ 5461113ee4 plus working tree (2026-12-13)
+verified: ex-15 @ b88836780b plus working tree (2026-12-02; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment timing, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation); plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning (2026-12-07 working tree); replacement on replenishment and the single-window Replace window authoring surface (2026-12-08/2026-12-09 working tree); simplified-maintenance halt replenishment, over-range halt-leg check and tests @ 5461113ee4 plus working tree (2026-12-13); per-Traction-Type replenishment capability and building extended version 11 @ working tree (2026-12-14)
 ---
 # ex-15 range stops and replenishment
 
@@ -45,8 +45,13 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   maintenance mode every halt is a replenishment point and no depot is one; see
   [Simplified maintenance](#simplified-maintenance).
 - **Replenishment facility** is a halt containing a building whose descriptor has
-  `building_desc_t::replenish_enable()` and whose
-  `building_desc_t::get_finance_waytype()` equals the convoy's waytype.
+  a nonzero `building_desc_t::get_replenish_types()` mask that includes at least
+  one of the convoy's Traction Types, and whose
+  `building_desc_t::get_finance_waytype()` equals the convoy's waytype. The mask
+  has one bit per `vehicle_desc_t::engine_t`, so a road stop that replenishes bio
+  traction does not replenish a diesel vehicle. A building pak from before
+  extended version 11 with only `FLAG_REPLENISH_ENABLE` is read with every
+  Traction Type bit set.
 - **Automatic range stop** is a replenishment point selected because the convoy
   cannot reach the next replenishment point within its limiting remaining range.
 - **Forced range stop** is a halt marked `schedule_entry_t::force_range_stop`,
@@ -99,10 +104,14 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 
 ### Facilities and failure
 
-- The facility query is waytype-matched. `haltestelle_t::can_replenish(waytype_t)`
-  walks the halt tiles and returns true for a building with
-  `replenish_enable()` whose `get_finance_waytype()` equals the convoy's waytype.
-  A building with `ignore_wt` does not match.
+- The facility query is matched by waytype and Traction Type.
+  `haltestelle_t::can_replenish(waytype_t, uint16 traction_types)` walks the halt
+  tiles and returns true for a building whose `get_replenish_types()` mask
+  intersects the supplied Traction Type mask and whose `get_finance_waytype()`
+  equals the convoy's waytype; a zero supplied mask matches any replenishment
+  facility of the waytype. `haltestelle_t::can_replenish(waytype_t)` is the
+  any-Traction-Type query used by scripts. A building with `ignore_wt` does not
+  match.
 - The schedule editor refuses to set `force_range_stop` on a halt without a
   matching facility. If the flag is already set, the control remains enabled so
   the player can clear it after a facility is removed.
@@ -299,9 +308,13 @@ implicit at every halt:
   editable in `gui/schedule_gui.cc`, and exposed to scripts as
   `schedule_entry_x.force_range_stop`.
 - `schedule_t::is_replenishment_point()` classifies an entry as a depot entry
-  or a halt where `haltestelle_t::can_replenish()` matches the queried waytype.
+  or a halt where `haltestelle_t::can_replenish()` matches the queried waytype
+  and Traction Type mask. The mask comes from `convoi_t::get_traction_types()`
+  for consist-bound work and from `simline_t::get_traction_types()` for
+  line-bound work; zero means any facility of the waytype.
   `schedule_t::find_next_replenishment_point()` returns the next such visit with
-  the distance along the Expanded Sequence in metres.
+  the distance along the Expanded Sequence in metres. The schedule editor's
+  automatic range markers and forced range stop control use the same mask.
 - `gui/schedule_gui.cc` enables the `force_range_stop` control only when the halt
   has a matching facility or the entry already carries the flag, so a stale flag
   can be cleared after the facility is removed. Setting either flag clears the
@@ -322,7 +335,8 @@ implicit at every halt:
   convoy/line schedule commits and line assignment, using
   `convoi_t::get_min_range()` or `simline_t::get_min_range()`; an empty line warns.
 - `vehicle_t::reset_replenishment()` resets every mode's distance counter and recharge
-  fraction; the convoy owns the dwell and state.
+  fraction; the convoy owns the dwell and state. Loose-stock replenishment queries
+  the halt with the loose vehicle's `vehicle_desc_t::get_traction_type()` mask.
 - `convoi_t::needs_replenishment_at()` applies the selection rule to a schedule
   visit: a forced stop replenishes unless every ranged vehicle is already
   replenished; otherwise a replenishment point is taken when the distance from

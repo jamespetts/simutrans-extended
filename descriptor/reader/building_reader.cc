@@ -10,6 +10,7 @@
 #include "../building_desc.h"
 #include "../intro_dates.h"
 #include "../obj_node_info.h"
+#include "../vehicle_desc.h"
 #include "building_reader.h"
 #include "../../network/pakset_info.h"
 
@@ -335,7 +336,7 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->allow_underground = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version > 10)
+			if(extended_version > 11)
 			{
 				dbg->fatal( "building_reader_t::read_node()","Incompatible pak file version for Simutrans-Extended, number %i", extended_version );
 			}
@@ -431,6 +432,16 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 					}
 					desc->staff_hundredths.put(staff_type, staff_hundredths);
 				}
+			}
+			if (extended_version >= 11)
+			{
+				// Extended version 11 appends the replenishment Traction Type
+				// mask after the staff section.
+				if (p + 2 > desc_buf + node.size)
+				{
+					dbg->fatal("building_reader_t::read_node()", "truncated replenishment traction type mask");
+				}
+				desc->replenish_types = decode_uint16(p);
 			}
 		}
 		else
@@ -693,6 +704,13 @@ obj_desc_t * building_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		}
 		desc->is_control_tower = 0;
 		desc->class_proportions_sum = 0;
+	}
+
+	if ((!extended || extended_version < 11) && (desc->flags & building_desc_t::FLAG_REPLENISH_ENABLE))
+	{
+		// Older paks have only the boolean flag; they can replenish every
+		// Traction Type until the pakset names the types explicitly.
+		desc->replenish_types = vehicle_desc_t::get_all_traction_types_mask();
 	}
 
 	if(!extended || extended_version < 1)

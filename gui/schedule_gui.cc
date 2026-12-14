@@ -891,11 +891,11 @@ void schedule_gui_stats_t::update_range_stop_markers()
 		bool reversed = range_stop_start_reversed;
 		uint64 remaining_metres = (uint64)range_stop_remaining_km * 1000;
 		for (uint32 step = 0; step < steps; step++) {
-			if (schedule->is_replenishment_point(index, player, wt)) {
+			if (schedule->is_replenishment_point(index, player, wt, range_stop_traction_types)) {
 				uint8 next_index;
 				bool next_reversed;
 				uint64 distance_metres;
-				if (!schedule->find_next_replenishment_point(player, wt, index, reversed, next_index, next_reversed, distance_metres)
+				if (!schedule->find_next_replenishment_point(player, wt, range_stop_traction_types, index, reversed, next_index, next_reversed, distance_metres)
 					|| distance_metres > remaining_metres) {
 					// Replenish here: without a next replenishment point the
 					// consist cannot leave, and a gap beyond the remaining
@@ -2532,7 +2532,9 @@ void schedule_gui_t::update_selection()
 			lb_consist_order_modified.set_visible(schedule->orders.get(schedule->entries[schedule->get_current_stop()].unique_entry_id).get_count());
 			bt_lay_over.enable(halt->can_lay_over());
 			const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
-			const bool halt_can_replenish = halt->can_replenish(schedule->get_waytype());
+			const linehandle_t schedule_line = get_line();
+			const uint16 schedule_traction_types = cnv.is_bound() ? cnv->get_traction_types() : (schedule_line.is_bound() ? schedule_line->get_traction_types() : 0);
+			const bool halt_can_replenish = halt->can_replenish(schedule->get_waytype(), schedule_traction_types);
 			const bool forced_range_stop = schedule->get_current_entry().is_flag_set(schedule_entry_t::force_range_stop);
 			if (simplified_maintenance)
 			{
@@ -3568,11 +3570,13 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 	const linehandle_t line = get_line();
 	uint16 range_stop_full_km = 0;
 	uint16 range_stop_remaining_km = 0;
+	uint16 range_stop_traction_types = 0;
 	uint8 range_stop_start_index = 0;
 	bool range_stop_start_reversed = false;
 	if (cnv.is_bound()) {
 		range_stop_full_km = cnv->get_min_range();
 		range_stop_remaining_km = cnv->get_min_remaining_range();
+		range_stop_traction_types = cnv->get_traction_types();
 		range_stop_start_reversed = cnv->get_reverse_schedule();
 		if (cnv->get_schedule() != NULL && cnv->get_schedule()->get_current_stop() < schedule->get_count()) {
 			range_stop_start_index = cnv->get_schedule()->get_current_stop();
@@ -3581,8 +3585,9 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 	else if (line.is_bound()) {
 		range_stop_full_km = line->get_min_range();
 		range_stop_remaining_km = range_stop_full_km;
+		range_stop_traction_types = line->get_traction_types();
 	}
-	stats->set_range_stop_state(range_stop_full_km, range_stop_remaining_km, range_stop_start_index, range_stop_start_reversed);
+	stats->set_range_stop_state(range_stop_full_km, range_stop_remaining_km, range_stop_traction_types, range_stop_start_index, range_stop_start_reversed);
 	update_range_stop_note();
 	if (cnv.is_bound()) {
 		if (cnv->get_goods_catg_index().is_contained(goods_manager_t::INDEX_PAS)) {

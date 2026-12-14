@@ -98,12 +98,12 @@ Selecting a consist shows its formation, which is the set of vehicles that it is
 <p><strong>Leftover vehicles</strong></p>
 <p>
 When the order leaves vehicles at the stop, they become <a href="loose_vehicles.txt">loose vehicles</a> waiting for a later service. The <strong>Leftover vehicles</strong> setting controls who may take them:
-<br>- <strong>Same line or consist that left them</strong> is the default. The vehicle can be taken by the line that released it, or by the same consist if it has no line.
+<br>- <strong>Same line or consist</strong> is the default. The vehicle can be taken by the line that released it, or by the same consist if it has no line.
 <br>- <strong>Any line or consist</strong> removes that restriction.
-<br>- A named line or consist allows only that line or consist to take the vehicles.
+<br>- <strong>Choose line or consist...</strong> opens a picker listing the lines and consists of the same transport type as the schedule that use this stop. Choosing one allows only that line or consist to take the vehicles, and its name appears beside the button.
 </p>
 <p>
-The Line and Consist buttons switch the dropdown between lines and consists that use this stop. You can change the recipient later in the Vehicles tab of the <a href="station_details.txt">stop details</a> window.
+The <strong>Same line or consist</strong> and <strong>Any line or consist</strong> buttons are a mutually exclusive pair: pressing either one replaces the other or a named line or consist. You can change the recipient later in the Vehicles tab of the <a href="station_details.txt">stop details</a> window.
 </p>
 
 <p><strong>Order check</strong></p>

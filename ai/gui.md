@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13); consist-order two-pane window and stop-row operation badge @ working tree (2026-12-14)
+verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13); consist-order two-pane window and stop-row operation badge @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14); replenishment tooltip capability and per-Traction-Type glyphs @ working tree (2026-12-14)
 ---
 # GUI
 
@@ -854,6 +854,16 @@ The labels are the `simuconf.tab` key names.
   each tooltip names the way that path will use. `tool_build_pier_auto_t` is
   the elevated support tool; its tooltip adds the phrase "elevated support" to
   the pier name.
+- `tool_build_station_t::build_tooltip` shows the station building's cost,
+  monthly maintenance, staff breakdown and passenger, mail, goods or storage
+  capacity. When `building_desc_t::get_replenish_types()` is nonzero it appends
+  one line for each replenishable Traction Type, with
+  `tooltip_replenish_symbol(engine_type)` as the glyph and the text
+  `Replenishes <engine type> traction`. A mask containing every Traction Type
+  collapses to one line, `Replenishes all traction types`, with the generic
+  replenishment glyph. A pakset building that names the Traction Types
+  explicitly therefore shows only those types, so a road stop for hay shows
+  the bio glyph and not diesel or petrol.
 - `tool_build_depot_t::build_tooltip` shows the depot name icon, cost, monthly
   maintenance and the building staff breakdown. When `player_t::count_depots()`
   has reached the finite Depot Allowance from
@@ -998,8 +1008,13 @@ The labels are the `simuconf.tab` key names.
   `TooltipWayNarrowgauge`, `TooltipWayTram`, `TooltipWayMonorail`,
   `TooltipWayMaglev`, `TooltipWayWater`, `TooltipWayAir`,
   `TooltipWayPowerline`, `TooltipLength`, `TooltipHeight`,
-  `TooltipSubseaAllowed`, `TooltipSubseaProhibited`, `TooltipDepot` and
-  `TooltipHQ`. The shipped
+  `TooltipSubseaAllowed`, `TooltipSubseaProhibited`, `TooltipDepot`,
+  `TooltipHQ`, `TooltipReplenish`, `TooltipReplenishSteam`,
+  `TooltipReplenishDiesel`, `TooltipReplenishElectric`,
+  `TooltipReplenishBio`, `TooltipReplenishSail`,
+  `TooltipReplenishFuelCell`, `TooltipReplenishHydrogen`,
+  `TooltipReplenishBattery`, `TooltipReplenishPetrol` and
+  `TooltipReplenishTurbine`. The shipped
   theme sources map them to cells of `tooltip-symbols.png`, except
   `oldrailway`, which uses its own sepia palette in `tooltip-symbols.png`
   and `tooltip-symbols-large.png`. The sheet has 64-pixel cells in four
@@ -1015,11 +1030,24 @@ The labels are the `simuconf.tab` key names.
   rails) and `tooltip-symbols.6.3` holds the headquarters glyph (a flagged office
   building). The large old railway sheet uses `tooltip-symbols-large.6.2` and
   `tooltip-symbols-large.6.3`.
+  `tooltip-symbols.7.0` to `tooltip-symbols.9.2` hold the replenishment glyphs
+  in engine type order: `.7.0` steam (coal pile), `.7.1` diesel (black drop),
+  `.7.2` electric (bolt), `.7.3` bio (a pile of hay), `.8.0` sail,
+  `.8.1` fuel cell, `.8.2` hydrogen (pale blue drop), `.8.3` battery,
+  `.9.0` petrol (brown drop), `.9.1` turbine (kerosene-coloured drop) and
+  `.9.2` the generic replenishment canister used when a building replenishes
+  every Traction Type. These cells extend the sheet to 640 pixels high; the
+  common themes share the standard sheet and the old railway theme uses the
+  sepia version in both its `tooltip-symbols.png` and
+  `tooltip-symbols-large.png` sheets.
   `tooltip_way_symbol` (gui/tooltip.cc) maps `road_wt`,
   `track_wt`, `narrowgauge_wt`, `tram_wt`, `monorail_wt`, `maglev_wt`,
   `water_wt`, `air_wt` and `powerline_wt` to the road, railway, narrow-gauge
   railway, tram line, monorail, maglev, canal, runway and powerline glyphs;
-  any other way type uses `TOOLTIP_SYMBOL_NONE`. Every `Way cost` line in the
+  any other way type uses `TOOLTIP_SYMBOL_NONE`.
+  `tooltip_replenish_symbol` maps `vehicle_desc_t::engine_t` values to the
+  matching replenishment glyph, falling back to the generic replenishment
+  glyph for unknown values. Every `Way cost` line in the
   way, bridge and tunnel tooltips and drag estimates uses the glyph of the way
   whose cost it shows; the forge cost line keeps `TooltipForge`.
   `StaffCost` is a separate `menu` image in `symbols.png` (cell `symbols.7.7`
@@ -1322,6 +1350,12 @@ the source usability report are already addressed in Extended.
   a "Select" button (`gui_consist_order_shifter_t`) and the "Replace the vehicle here"
   checkbox (`gui_vehicle_description_element_t`). The right pane holds the "Loose stock",
   "Consist copier" and "Vehicle picker" tabs and the "Leftover vehicles" Recipient block.
+  The block has the mutually exclusive buttons "Same line or consist" and "Any line or
+  consist", and the button "Choose line or consist..." opens `fleet_picker_frame_t` with
+  `leftover_recipient_picker_model_t`, a `fleet_picker_model_t` that lists the lines and
+  consists of the schedule's way type registered at the edited stop. The chosen line or
+  consist appears beside the button; a stored named recipient that no longer uses the stop
+  reverts to "Same line or consist".
   The "Loose stock" tab (`update_loose_stock`) lists `haltestelle_t::get_laid_over()` with
   load, readiness, Recipient and a "Use type" button; its rows rebuild from a signature that
   includes the readiness. The schedule stop row shows an R/C/D operation badge

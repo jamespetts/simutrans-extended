@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
+verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability
 
@@ -52,7 +52,14 @@ a "Departure consist" tab (`cont_depot_order`); a waypoint has only "Details"
 (`gui/consist_order_gui.cc`), a singleton window with two panes. The left pane
 holds the operation bar, the order and the order check; the right pane holds the
 tabs "Loose stock", "Consist copier" and "Vehicle picker" and the "Leftover
-vehicles" Recipient controls. The operation bar has "Fill", "Replace", "Attach", "Detach" and "Clear"; each slot card has a "Select" button and the checkboxes "Any
+vehicles" Recipient controls. The Recipient controls are the mutually exclusive
+buttons "Same line or consist" and "Any line or consist", and the button
+"Choose line or consist..."; the Choose button opens the shared
+`fleet_picker_frame_t` window with `leftover_recipient_picker_model_t`, which
+lists the lines and consists of the schedule's way type registered at the edited
+stop. The chosen line or consist is shown beside the Choose button [CODE]. The
+operation bar has "Fill", "Replace", "Attach", "Detach" and "Clear"; each slot
+card has a "Select" button and the checkboxes "Any
 vehicle may occupy this slot", "This slot may be omitted" and "Replace the
 vehicle here", and the "Required load state" selector
 (`gui_vehicle_description_element_t`) [CODE].

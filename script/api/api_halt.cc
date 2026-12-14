@@ -182,6 +182,12 @@ uint32 halt_get_capacity(const haltestelle_t *halt, const goods_desc_t *desc)
 	return halt  &&  desc  ?  halt->get_capacity(min( desc->get_catg_index(), 2 )) : 0;
 }
 
+
+static bool halt_can_replenish_for(halthandle_t halt, waytype_t wt, uint16 traction_types)
+{
+	return halt.is_bound() && halt->can_replenish(wt, traction_types);
+}
+
 // 0: not connected
 // 1: connected
 // -1: undecided
@@ -539,7 +545,17 @@ void export_halt(HSQUIRRELVM vm)
 	 * @returns true if the halt has a building that replenishes convoys of that
 	 * way type
 	 */
-	register_method(vm, &haltestelle_t::can_replenish, "can_replenish");
+	register_method(vm, static_cast<bool (haltestelle_t::*)(waytype_t) const>(&haltestelle_t::can_replenish), "can_replenish");
+	/**
+	 * @param wt way type
+	 * @param traction_types bit mask of Traction Types: bit 0 steam, 1 diesel,
+	 * 2 electric, 3 bio, 4 sail, 5 fuel_cell, 6 hydrogene, 7 battery, 8 petrol,
+	 * 9 turbine
+	 * @returns true if the halt has a building that replenishes the way type
+	 * and any of the given Traction Types; zero matches any replenishment
+	 * facility of the way type
+	 */
+	register_method(vm, &halt_can_replenish_for, "can_replenish_for", true);
 	/**
 	 * Get list of factories connected to this station.
 	 */
