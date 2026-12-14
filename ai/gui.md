@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13)
+verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13); consist-order two-pane window and stop-row operation badge @ working tree (2026-12-14)
 ---
 # GUI
 
@@ -1317,6 +1317,15 @@ the source usability report are already addressed in Extended.
 - Commit-path rule: windows edit working copies (the schedule GUIs' editing copies, the
   consist-order window's working `consist_order_t`); only the commit path sends tools, and
   restore must never mutate synced state → [sync-and-determinism](sync-and-determinism.md) [CODE].
+- `consist_order_frame_t` is a two-pane window. The left pane holds the operation bar
+  ("Fill", "Replace", "Attach", "Detach", "Clear"), the slot row and the order check; each slot card has
+  a "Select" button (`gui_consist_order_shifter_t`) and the "Replace the vehicle here"
+  checkbox (`gui_vehicle_description_element_t`). The right pane holds the "Loose stock",
+  "Consist copier" and "Vehicle picker" tabs and the "Leftover vehicles" Recipient block.
+  The "Loose stock" tab (`update_loose_stock`) lists `haltestelle_t::get_laid_over()` with
+  load, readiness, Recipient and a "Use type" button; its rows rebuild from a signature that
+  includes the readiness. The schedule stop row shows an R/C/D operation badge
+  (`gui_schedule_entry_t::set_reformation_marker`) beside the trigger display [CODE].
 - Separate mechanism: `rdwr_win_settings` (gui/simwin.cc, called from the environment settings)
   keeps a window position/size memory keyed by `guess_magic_number`; that is settings.xml state,
   not savegame state [CODE].

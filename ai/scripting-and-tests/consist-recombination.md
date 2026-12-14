@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13 working tree); rotation reload case (2026-12-14 working tree); earlier cases as cited
+verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13 working tree); rotation reload case (2026-12-14 working tree); electrification-boundary, trailer-swap, trailer-swap-same-type and core-operation coverage (2026-12-14 working tree); earlier cases as cited
 ---
 # Consist recombination scripting and tests
 
@@ -71,7 +71,11 @@ because the fixture worlds are tiny and each process has its own log and watchdo
   fresh car (second) at the main platform. A collector consist of two of the same cars, with a
   tired trailing car, stops at the loop platform and takes the fresh pool car in a Replace Flag
   slot. The case disables simplified maintenance so the donor's distance counters survive to the
-  stop.
+  stop. The harness also builds the electrification-boundary fixture and the rail replenishment
+  fixture, and dispatches their setup and observe functions by case name.
+- `road-harness.nut` adds the two trailer-swap cases (different trailer types and the same type
+  with the Replace Flag) and the `horse-replenish` case, which uses a `StagingInn` stop extension
+  to make the halt a road replenishment point.
 - All five harnesses read a case selector from the `case_kind` global that the case's
   `scenario.nut` sets, and print `RUNTIME CASE <case> PASS` or
   `RUNTIME CASE <case> FAIL: <assertion>`.
@@ -612,17 +616,51 @@ scripts/run-pending-runtime-tests.sh
 `PENDING_RUNTIME_GROUPS` selects a whole group without naming every case, for example
 `PENDING_RUNTIME_GROUPS='choose'` or `PENDING_RUNTIME_GROUPS='division pair'`.
 
+## Core-operation coverage
+
+The four player-facing operations now have runtime coverage:
+
+- Stagecoach or rail vehicle rotation: `rotation-cases/fresh-preference` covers
+  the same-type Replace Flag rotation and the fresh-candidate preference.
+  `road-cases/horse-replenish` releases a tired road horse at a halt whose
+  `StagingInn` extension makes `halt_x.can_replenish(wt_road)` true, asserts it
+  is still tired before a visit, then starts a collector with a Replace Flag
+  slot and asserts both positions are fully replenished and the collector's own
+  tired horse is left in the pool. The rail `replenish-cycle` case remains
+  blocked because the fixture pakset has no rail replenishment facility
+  [EXECUTION-VERIFIED:2026-12-14, MSYS2 SDL3 build].
+- Locomotive replacement at an electrification boundary:
+  `rotation-cases/electrification-boundary` runs an electric locomotive, two
+  coaches and a non-electric locomotive. The outbound boundary order names the
+  non-electric locomotive with the Replace Flag; the return boundary entry names
+  the electric locomotive. The case asserts both consists, the pool and the
+  unelectrified continuation [EXECUTION-VERIFIED:2026-12-14, MSYS2 SDL3 build].
+- Tractor and trailer exchange: `road-cases/trailer-swap` uses two trailer types;
+  `road-cases/trailer-swap-same-type` uses one type with the Replace Flag. Both
+  swap at the middle stop, detach at the destination and collect the first
+  trailer on the return [EXECUTION-VERIFIED:2026-12-14, MSYS2 SDL3 build].
+- Express to local carriage transfer: the existing `pair-cases/one-way-to-receiver`,
+  `pool-fallback` and `symmetric-swap` cover the transfer; no duplicate case was
+  added [EXECUTION-VERIFIED:2026-12-14, MSYS2 SDL3 build].
+
+The test report and the exact commands are in
+`ai/temp/consist-ui/tests-report.md` during the session; the standing commands
+are those in the runner sections below.
+
 ## Planned coverage
 
-The runtime fixture covers the Y division, one-sided receive, paired H exchange, targetless
-assembly, choose-signal call-on, passenger and goods division, and the loaded pair cases. The
-remaining planned coverage is: a multi-stop pick-up goods train; locomotive replacement with
-unchanged hauled vehicles, including an electrification boundary and a cross-player case;
-multiple-unit division and rejoining in both orientations; a locomotive-hauled split with a
-non-driveable loose remainder; a tractor exchanging loading trailers; and a motor boat with zero,
-one and several butties. A cross-player paired exchange remains unscripted. Save/reload and
-server/client determinism are covered for the division, paired exchange, choose signal, pick-up and
-the loaded pair cases; the remaining operations above still need them
+The runtime fixture covers the Y division, one-sided receive, paired H exchange,
+targetless assembly, choose-signal call-on, passenger and goods division, the
+loaded pair cases, the electrification-boundary locomotive replacement, the
+tractor and trailer exchange and the same-type rotation. The remaining planned
+coverage is: a multi-stop pick-up goods train; a cross-player locomotive
+replacement; multiple-unit division and rejoining in both orientations; a
+locomotive-hauled split with a non-driveable loose remainder; and a motor boat
+with zero, one and several butties. A cross-player paired exchange remains
+unscripted. Save/reload and server/client determinism are covered for the
+division, paired exchange, choose signal, pick-up and the loaded pair cases; the
+electrification-boundary and trailer-exchange operations are covered in a
+single process and do not yet have reload variants
 [RECOLLECTION:2026-11-03 operational scope; UNVERIFIED fixture composition].
 
 The `pickup-cases/` set extends the base fixture to cargo continuity, optional collection slots,

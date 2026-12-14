@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14)
+verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability proposals
 
@@ -10,37 +10,40 @@ Parent: [authoring usability](authoring-usability.md). Runtime and terms:
 [consist recombination](../../consist-recombination.md). GUI conventions:
 [gui](../../gui.md). Feature status: [schedule and consists](../schedule-and-consists.md).
 
-The Replace Flag control is implemented. `[PROPOSED]` marks a design that this
-document proposes; `[OPEN]` marks a design question.
+The operation bar, two-pane order window, slot selection, Loose stock tab,
+stop-row R/C/D marker, Replace no-candidate warning and
+`convoi_t::AWAITING_RECOMBINATION` alert are implemented. Loose Stock now
+replenishes at a halt with a matching facility. The counterpart-entry button,
+"Expand return stops", formation preview, explicit "Keep the rest" action and
+maintenance helpers remain. `[PROPOSED]` marks a design that this document
+proposes; `[OPEN]` marks a design question.
 
 ## Design proposals
 
 ### Operation marker on the stop row
 
-Replace or supplement the trigger-number use of the row's `couple_order`
-component with an operation marker: a formation glyph for an order, a down arrow
-for "Couple at this stop", an up arrow for "Divide at this stop" and a yard glyph
-for an order with no couple or uncouple flag, followed by the partner's line plate
-or colour. The tooltip lists the order's slots and the target. The trigger
-numbers remain editable in the "Consist re-formation" tab (`cont_settings_2`).
-The row's `couple_order` component already draws a down triangle for
+Implemented as a letter badge rather than the glyphs first proposed:
+`gui_schedule_entry_t::set_reformation_marker` shows "R" for an order with
+neither flag, "C" for a couple flag and "D" for an uncouple flag, and a tooltip
+with the slot count, the Replace count and the target name. The trigger numbers
+remain in the row's `couple_order` component, which draws a down triangle for
 `condition_bitfield_receiver` and an up triangle for
-`condition_bitfield_broadcaster`, so the operation marker uses distinct glyphs or
-shares the cell with the trigger display. A "Front" label at the left end of the
-slot row states that the row runs from the front of the train to the rear. This
-makes every change point visible without opening the editor [PROPOSED].
+`condition_bitfield_broadcaster`; the letter badge is distinct. The order window
+also states "Front of train -> rear" above the slot row. A target line plate is
+not implemented [CODE].
 
 ### Loose stock panel in the order window
 
-Add a read-only panel listing `haltestelle_t::get_laid_over()`, limited to the
-consists that hold Loose Stock (those with an empty schedule), because the list
-also holds scheduled consists in `convoi_t::LAYOVER`. Show vehicle type, owner,
-loaded or empty state, remaining range or "Replenishing", and the Recipient. The
-owner, loaded or empty state and Recipient are the data rendered by
-`gui_halt_loose_vehicles_t`; remaining range is additional. A button on each row
-adds the type as a slot or fills the selected slot; the order stores vehicle
-types, not individual vehicles. This shows whether a same-type replacement has a
-vehicle to take [PROPOSED].
+Implemented as the "Loose stock" tab in `consist_order_frame_t`. It lists every
+vehicle in `haltestelle_t::get_laid_over()`, including scheduled consists in
+`convoi_t::LAYOVER`, and shows the vehicle type (with the owner as a tooltip),
+load, readiness and Recipient. Readiness is "Ready", "Replenishing (time left)"
+when `haltestelle_t::get_loose_vehicle_replenishment_remaining` is positive, or
+"Needs replenishment (km left)" when the stop cannot replenish the type. "Use
+type" adds the type as an alternative to the selected position, or adds a
+position when none is selected; the order stores types, not individual vehicles.
+The rows rebuild from a signature that includes the readiness, so the tab
+changes when a vehicle becomes fresh [CODE].
 
 ### Arriving and final formation preview
 
@@ -55,14 +58,13 @@ a same-type slot that the Arriving Formation already satisfies shows no change
 
 ### Author operations, store end states
 
-Add an operation bar above the order: "Attach", "Detach", "Replace" and "Keep the
-rest". The player applies an operation to a starting formation (the representative
-Arriving Formation); the editor compiles the operation into the existing end-state
-list. "Keep the rest" expands to the representative types of the remaining
-positions, so the order check and `schedule_t::parse_orders` keep the type
-information they use for routing. The only new stored datum is the Replace Flag;
-attach, detach and keep are authoring actions that leave an ordinary end-state
-list [PROPOSED].
+Implemented in the order window: "Fill" copies the representative consist's
+formation, and "Replace", "Attach", "Detach" and "Clear" apply to the selected position;
+each slot card has a "Select" button. The operations compile into the existing
+end-state list. An operation on an empty order fills first, so untouched
+positions keep the representative types and `schedule_t::parse_orders` keeps its
+category information. A separate "Keep the rest" button and a before-and-after
+preview are not implemented [CODE].
 
 Compiling an operation from a representative formation is safe for a
 consist-bound schedule. For a line-bound schedule whose consists have different
@@ -95,8 +97,8 @@ The flag is saved from Extended save revision 42
 (`consist_order_t::rdwr`), carried in the schedule string and exposed to scripts
 as `consist_order_element_x.replace`. The player sets the flag with the
 "Replace the vehicle here" checkbox on the slot card
-(`gui_vehicle_description_element_t` in `gui/consist_order_gui.cc`). The proposed
-[operation bar](#author-operations-store-end-states) would also set the flag.
+(`gui_vehicle_description_element_t` in `gui/consist_order_gui.cc`). The
+operation bar's "Replace" button also sets the flag.
 
 ### Visible wait and named failure
 
@@ -106,23 +108,23 @@ traction. The options are a wait in `convoi_t::AWAITING_RECOMBINATION` for a
 matching pool vehicle, bounded by the existing maximum-wait field
 (`schedule_entry_t::waiting_time_shift`), or a departure
 refusal that names the missing type. The second is the smaller change; the first is closer to a real
-spare-locomotive working. Either way, `convoi_t::AWAITING_RECOMBINATION` should
-get the alert icon that `convoi_t::AWAITING_TRIGGER` has in
-`gui_convoiinfo_t::update_label`, and the consist information window
-(`convoi_info_t::update_labels`) should name the target [OPEN].
+spare-locomotive working. The list alert is implemented:
+`gui_convoiinfo_t::update_label` gives `convoi_t::AWAITING_RECOMBINATION` the same
+alert icon as `convoi_t::AWAITING_TRIGGER`, and
+`convoi_info_t::update_labels` names the target line or consist. Whether a
+Replace Flag slot should wait or refuse remains open [OPEN].
 
 ### Replenish Loose Stock at a halt
 
-Replenishment points (a halt with a replenishment facility or a depot; see
-[range stops and replenishment](../range-stops-replenishment.md)) should restore
-the range of Loose Stock, matching the rule for a vehicle stored in a depot. The
-options are an immediate reset when a vehicle becomes loose at a replenishment
-point (the simplified maintenance rule) or a completion time stored per vehicle
-and checked before the vehicle is offered to a collecting order, as
-`vehicle_t::depot_release_time` does for a vehicle stored in a depot. The second
-is grounded in the real replenishment duration and keeps a just-arrived tired
-horse out of the available pool. It is a simulation change and needs a design
-decision and a saved-field decision [PROPOSED].
+Implemented. A vehicle in the Laid-Over Pool at a halt with a matching
+replenishment facility becomes fresh after its replenishment duration.
+`convoi_t::hat_gehalten` calls
+`haltestelle_t::refresh_loose_stock_replenishment` on the first visit, before
+matching; the elapsed time is the saved `vehicle_t::get_loose_since()` and the
+duration is `vehicle_t::get_replenishment_duration()`. A due vehicle is reset
+with `vehicle_t::reset_replenishment`. No new saved field is used. The "Loose
+stock" tab shows "Ready", "Replenishing (time left)" or "Needs replenishment
+(km left)" from the same predicate [CODE].
 
 ### Maintenance actions
 
@@ -155,24 +157,25 @@ key and the schedule string [OPEN].
 
 ## Recommended order
 
-The Replace Flag's player control is implemented as the per-slot checkbox in the
-consist-order slot card. The remaining work is:
+The operation bar, two-pane order window, slot selection, Loose stock tab,
+stop-row R/C/D marker, Replace no-candidate warning, AWAITING_RECOMBINATION
+alert and Loose Stock replenishment are implemented. The remaining work is:
 
-1. The operation marker, the Loose Stock panel, the formation preview, the
-   operation bar and the diagnostic alerts. These are interface-only and remove
-   most of the discoverability and mental-state cost.
-2. Replenishment of Loose Stock at a halt. This makes operation 1 in
-   [authoring usability](authoring-usability.md#the-four-operations) mean what it
-   says in normal maintenance mode and closes the simplified-maintenance gap.
-3. The maintenance checks and the help recipes.
+1. The counterpart-entry button and the "Expand return stops" action. These
+   shorten the paired-exchange and mirrored-schedule flows; the existing
+   couple/uncouple selectors and two-alternative Replace slot already author
+   those operations.
+2. The arriving/final formation preview and an explicit "Keep the rest" action.
+3. The runtime failure message that names the unfilled position and type, the
+   maintenance checks and the help recipes.
 
 ## Open questions
 
 - Should a Replace Flag slot wait for a matching pool vehicle, or refuse the
   departure and name the missing type?
-- Should the order check warn when a Replace Flag slot has no candidate other
-  than the vehicle already in its position? `consist_order_t::check` treats a
-  named vehicle type as available because it has no formation or pool-count data.
+- Should the Replace no-candidate warning also count the counterpart consist's
+  vehicles for a couple or uncouple entry? The current warning counts the
+  representative consist and the stop's pool, not a paired partner.
 - Does a Replace Flag refer to the authored slot index or to the final physical
   position when an earlier optional slot is omitted?
   `convoi_t::match_consist_order` and `optional_consist_matcher_t` compare the
@@ -181,8 +184,6 @@ consist-order slot card. The remaining work is:
   the path explorer; see [yh-path-explorer](../yh-path-explorer.md)) or to wildcard
   alternatives (flexible but empty of category information for
   `schedule_t::parse_orders`)?
-- Should Loose Stock replenishment reuse `vehicle_t::depot_release_time`, or does
-  that field have one owner, the depot pool, and therefore need a separate field?
 - Does a direction-specific order belong in the order key, or is expanding the
   mirrored schedule the intended authoring route?
 - The vehicle picker lists another player's vehicle types only when both players

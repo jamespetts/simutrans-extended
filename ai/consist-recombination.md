@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); Replace Flag and replenishment preference @ working tree (2026-12-13); Replace Flag player control @ working tree (2026-12-14)
+verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); Replace Flag and replenishment preference @ working tree (2026-12-13); Replace Flag player control and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination
 
@@ -233,8 +233,19 @@ resulting rotation takes a fresh vehicle in place of a tired one of the same typ
 saved from Extended save revision 42 and carried in the schedule string; a save from an earlier
 revision loads it as false. The player sets the flag with the "Replace the vehicle here" checkbox
 on a slot in the order window (`consist_order_frame_t`, `gui_vehicle_description_element_t` in
-`gui/consist_order_gui.cc`); the other authoring changes are proposed in
+`gui/consist_order_gui.cc`), or with the operation bar's "Replace" button; the remaining
+authoring changes are proposed in
 [authoring usability](ex-15/recombination-design/authoring-usability.md).
+
+A vehicle in the Laid-Over Pool at a halt with a matching replenishment facility
+becomes fresh after its replenishment duration. `convoi_t::hat_gehalten` calls
+`haltestelle_t::refresh_loose_stock_replenishment` on the first visit, before
+matching. The elapsed time is `vehicle_t::get_loose_since()` (the saved
+`collection_loose_since`) and the duration is
+`vehicle_t::get_replenishment_duration()`; a due vehicle is reset with
+`vehicle_t::reset_replenishment`. No new saved field is used. A scheduled consist
+in `convoi_t::LAYOVER` keeps its schedule and is not loose stock, so this path
+does not refresh it.
 
 `consist_order_element_t::optional` permits a slot to be unfilled at any position; this is distinct
 from `vehicle_description_element::empty`, which makes a rule-based alternative a wildcard. The

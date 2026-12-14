@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree); Replace Flag @ working tree (2026-12-13); Replace Flag player control @ working tree (2026-12-14)
+verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree); Replace Flag @ working tree (2026-12-13); Replace Flag player control and authoring UI @ working tree (2026-12-14); Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -253,6 +253,11 @@ explorer's treatment of consist orders.
   (`gui_vehicle_description_element_t` in `gui/consist_order_gui.cc`) or through the script field
   `consist_order_element_x.replace`; the control is described in
   [authoring usability](recombination-design/authoring-usability-design.md#replace-flag).
+  `gui_schedule_entry_t::set_reformation_marker` shows an R, C or D badge with a
+  target and Replace-count tooltip on each stop row. Loose stock at a halt with a
+  matching replenishment facility becomes fresh after its replenishment duration
+  (`haltestelle_t::refresh_loose_stock_replenishment`, called from
+  `convoi_t::hat_gehalten` before matching; no new saved field).
   Hierarchy per
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg202971.html]. Alternatives carry no
   preference flags; priority is list order. `rule_flags` values in saves from before Extended
@@ -266,8 +271,13 @@ explorer's treatment of consist orders.
   `vehicle_t::matches_consist_order_element`
   (rules evaluated except preferences; enforces can_lead/can_follow). SHUNTING state with the delay
   in [consist-recombination](../consist-recombination.md#shunting-delay). GUI
-  `consist_order_frame_t`: order overview, consist copier
-  (`set_convoy_order`, reversed-consist handling), vehicle picker with filters; edits apply
+  `consist_order_frame_t`: two panes. The left pane holds the operation bar
+  ("Fill", "Replace", "Attach", "Detach"), the order overview with a "Select"
+  button per slot card and the order check. The right pane holds the tabs
+  "Loose stock", "Consist copier" (`set_convoy_order`, reversed-consist
+  handling) and "Vehicle picker" with filters, plus the "Leftover vehicles"
+  Recipient block. The "Loose stock" tab lists `haltestelle_t::get_laid_over()`
+  with load, readiness, Recipient and a "Use type" button. Edits apply
   per schedule entry from line and convoy schedule windows (singleton re-targets between
   them, saving unsaved edits first). Rule-based alternatives are edited in the
   `consist_rule_editor_t` singleton (per-line limit checkboxes whose unchecked state means

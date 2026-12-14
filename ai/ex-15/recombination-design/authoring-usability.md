@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14)
+verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability
 
@@ -33,6 +33,10 @@ This document adds:
 - **Replace Flag.** A per-slot setting that prevents the matching code from keeping the vehicle
   already in that order position. It is stored in `consist_order_element_t::replace` and
   implemented under [Replace flag](authoring-usability-design.md#replace-flag).
+- **Representative Consist.** The consist whose current formation the order window uses for
+  "Fill" and for the Replace no-candidate warning. A consist-bound schedule uses its own
+  consist; a line-bound schedule uses the selected consist in the "Consist copier", or the
+  line's first consist when none is selected.
 
 ## The authoring path
 
@@ -45,13 +49,28 @@ a "Departure consist" tab (`cont_depot_order`); a waypoint has only "Details"
 [CODE].
 
 "Modify consist at this stop" opens `consist_order_frame_t`
-(`gui/consist_order_gui.cc`), a singleton window with the tabs "Consist copier"
-and "Vehicle picker". The order is drawn as one horizontal row of slot cards
-(`cont_order_overview_t`; `scroll_order` is a `gui_scrollpane_t` constructed with
-horizontal scrolling and no vertical scrolling), so a long train is a wide row
-of narrow cards. Each slot card carries the checkboxes "Any vehicle may occupy
-this slot", "This slot may be omitted" and "Replace the vehicle here", and the
-"Required load state" selector (`gui_vehicle_description_element_t`) [CODE].
+(`gui/consist_order_gui.cc`), a singleton window with two panes. The left pane
+holds the operation bar, the order and the order check; the right pane holds the
+tabs "Loose stock", "Consist copier" and "Vehicle picker" and the "Leftover
+vehicles" Recipient controls. The operation bar has "Fill", "Replace", "Attach", "Detach" and "Clear"; each slot card has a "Select" button and the checkboxes "Any
+vehicle may occupy this slot", "This slot may be omitted" and "Replace the
+vehicle here", and the "Required load state" selector
+(`gui_vehicle_description_element_t`) [CODE].
+
+"Fill" replaces the order with the current formation of the representative
+consist and selects its first position. "Replace" toggles
+`consist_order_element_t::replace` on the selected position. "Attach" adds the
+vehicle selected in the "Vehicle picker" at the selected position, or appends a
+position when none is selected. "Detach" removes the selected position from the
+order; the displaced vehicle follows the "Leftover vehicles" setting. The
+"Loose stock" tab (`update_loose_stock`) lists the vehicles in
+`haltestelle_t::get_laid_over()` with their load, readiness and Recipient; "Use
+type" adds the vehicle type to the selected position [CODE].
+
+The order row states "Front of train -> rear" above the slot cards, and the
+schedule stop row shows an R/C/D badge (`gui_schedule_entry_t::set_reformation_marker`)
+with a tooltip for the slot count, Replace count and target. The trigger numbers
+remain in the row's `couple_order` component [CODE].
 
 The order is an end state: the ordered vehicles the consist must have from that
 stop onward. A later entry with no order leaves the formation as it is. The order
@@ -99,15 +118,18 @@ The counts below are approximate, derived from the widget sequence [UNVERIFIED].
 
 | Operation | Expressible | Limit |
 | --- | --- | --- |
-| 1. Swap tired horses for fresh horses of the same type | Yes, with a Replace Flag slot | The Laid-Over Pool must hold a fully replenished horse, or the collecting consist must replenish the consist on departure |
-| 2. Change electric to diesel traction and back | One direction per change point | A mirrored schedule applies the same order on both visits; the Laid-Over Pool needs a spare locomotive |
-| 3. Swap one loaded trailer for another loaded trailer | Yes, with a Replace Flag slot | The load-state difference is no longer needed to distinguish the trailers |
-| 4. Move a Through Coach from an express to a local | Yes | A Paired Exchange needs both consists at the stop; the asynchronous release and collection pattern is robust |
+| 1. Swap tired horses for fresh horses of the same type | Yes, with a Replace Flag slot | The released horse replenishes while it waits only at a stop with a matching replenishment facility; the collecting consist also replenishes on departure |
+| 2. Change electric to diesel traction and back | Yes, with a Replace slot naming the wanted locomotive type, or with a two-alternative Replace slot | A mirrored schedule applies the same order on both visits; a two-alternative slot alternates while the pool holds one spare, or use separate entries for each direction |
+| 3. Swap one loaded trailer for another loaded trailer | Yes, with Replace or a different trailer type | The detached trailer's Recipient defaults to the releasing consist; change it to "Any line or consist" for a shared pool |
+| 4. Move a Through Coach from an express to a local | Yes, with a Paired Exchange or asynchronous release and collection | A Paired Exchange needs both consists at the stop; the asynchronous pattern does not |
 
-The player sets the Replace Flag with the "Replace the vehicle here" checkbox
-on the slot card in `consist_order_frame_t`
-(`gui_vehicle_description_element_t`, `gui/consist_order_gui.cc`), or through the
-script API (`consist_order_element_x.replace`).
+The player builds an order with the operation bar and the slot cards in
+`consist_order_frame_t`: "Fill" copies the representative consist's formation,
+"Replace" toggles the Replace Flag on the selected position, "Attach" adds the
+picker selection and "Detach" removes the selected position. "Use type" in the
+"Loose stock" tab adds a vehicle type from the stop's Laid-Over Pool. The
+Replace Flag is also available through the script API
+(`consist_order_element_x.replace`).
 
 ### 1. Stagecoach horse rotation
 
@@ -129,21 +151,26 @@ the schedule window closes. A second recombination at the same halt would also
 be skipped because `convoi_t::hat_gehalten` sets `recombination_pending` only
 when `first_run` is true [CODE]. The Replace Flag avoids both problems.
 
-Loose Stock at a halt has no replenishment state of its own. In normal
-maintenance mode `convoi_t::laden` replenishes the consist after the
-recombination, so a pooled horse is refuelled when the next leg needs it; the
-horse left behind keeps its counter until the collecting consist's replenishment
-resets it. In simplified maintenance mode (defined in
+Loose Stock at a halt replenishes while it waits when the halt has a matching
+replenishment facility. `convoi_t::hat_gehalten` calls
+`haltestelle_t::refresh_loose_stock_replenishment` on the first visit to the
+stop, before the order is matched. A loose vehicle whose saved
+`vehicle_t::get_loose_since()` is at least its
+`vehicle_t::get_replenishment_duration()` old, at a stop for which
+`haltestelle_t::can_replenish` is true, has its range counters reset; no new
+saved field is used. The matchers then see a fully replenished candidate and the
+Replace Flag prefers it. In normal maintenance mode `convoi_t::laden` also
+replenishes the collecting consist after the recombination; in simplified
+maintenance mode (defined in
 [range stops and replenishment](../range-stops-replenishment.md))
 `convoi_t::hat_gehalten` calls `complete_replenishment` before the recombination
-and `convoi_t::laden` performs none, so a pooled horse runs one leg on its stored
-counter [CODE].
+[CODE].
 
-Cost: the model supports the operation with a Replace Flag slot. The pool must
-hold a fully replenished horse or the collecting consist must replenish the
-consist on departure. The player sets the flag with the "Replace the vehicle
-here" checkbox on the slot card; the control is described under
-[Replace flag](authoring-usability-design.md#replace-flag).
+Cost: the player fills the order from the arriving formation, selects the horse
+position and presses Replace. The released horse becomes fresh after its
+replenishment duration if the stop replenishes its transport type; the next
+order then prefers it. The slot card also carries the "Replace the vehicle here"
+checkbox.
 
 ### 2. Electric and diesel locomotive change
 
@@ -153,10 +180,12 @@ does not satisfy the slot, so `convoi_t::match_consist_order` takes the diesel
 from the Laid-Over Pool. The electric locomotive is displaced into the pool as
 Loose Stock with the Recipient from the order [CODE].
 
-Authoring costs about 14 to 18 interactions: open the schedule, select the stop,
-open "Consist re-formation", press "Modify consist at this stop", copy a consist,
-remove the locomotive slot, add the diesel type at position 1 in "Vehicle
-picker", and close the order and schedule windows [UNVERIFIED].
+Authoring: open the schedule, select the stop, open "Consist re-formation",
+press "Modify consist at this stop", press Fill, select the locomotive position,
+press Replace, and add the wanted locomotive type as a second alternative in the
+"Vehicle picker" ("Insert here (alternative)"). The slot then lists both
+traction types with the Replace Flag; the arriving type is excluded and the
+other type is taken from the pool.
 
 The spare locomotive must already be at the stop. A prior order can seed it; a
 realistic first run attaches the diesel to the electric-hauled train and drops
@@ -164,11 +193,14 @@ the electric at the boundary [CODE]. A line with several consists that all draw
 the same spare can exhaust the pool because an order with neither flag has no
 wait state [CODE].
 
-A mirrored schedule applies the entry's order on every visit, so a single diesel
-order keeps the diesel on the return leg and never collects the electric
-locomotive. At a through stop, a schedule that lists the stop twice with mirroring
-off gives each direction its own entry [CODE]; at a terminal the entry is the same
-visit in both directions, and a direction-specific order would be a model change.
+A mirrored schedule applies the entry's order on every visit. A two-alternative
+Replace slot alternates the two traction types while the pool holds one spare of
+each; if both types stand in the pool, the first alternative is chosen, so the
+pool must not hold a second locomotive of the first type. A schedule that lists
+the stop twice with mirroring off gives each direction its own entry and its own
+order. The "Expand return stops" action proposed in the
+[design](authoring-usability-design.md#pair-integrity-and-mirrored-schedules) is
+not implemented [CODE].
 
 If the pool has no diesel, `convoi_t::report_consist_order_failed` posts one
 warning and the consist continues unchanged. The departure route search then
@@ -181,10 +213,10 @@ traction, and that the return direction needs its own order.
 
 ### 3. Lorry trailer exchange
 
-The tractor unit is powered, so a plain uncouple with a tractor-only order
-passes the power check. The destination detach works: tick "Divide at this stop"
-with no target and author a one-slot order [CODE]. That entry costs about 10 to
-12 interactions.
+The tractor unit is powered, so a plain order that omits the trailer passes the
+power check. The destination detach works: press Fill, select the trailer
+position and press Detach; the order becomes the tractor alone. The entry does not
+need the "Divide at this stop" flag.
 
 The first-stop swap uses a Replace Flag slot. Without the flag the arriving
 trailer satisfies the slot and is kept; with the flag the matcher takes another
@@ -200,10 +232,12 @@ Recipient is the tractor unit's own consist, because the tractor has no line;
 another tractor can collect it only after the Recipient is changed to "Any line
 or consist" or to a named line or consist [CODE].
 
-Cost: the model supports the destination detach and the loaded-trailer swap with
-a Replace Flag slot. The player sets the flag with the "Replace the vehicle
-here" checkbox on the slot card; the control is described under
-[Replace flag](authoring-usability-design.md#replace-flag).
+Cost: the model supports the destination detach and the loaded-trailer swap. The
+player fills the order, selects the trailer and presses Replace for a same-type
+swap, or Detach and Attach for a different trailer type; at the destination the
+player selects the trailer and presses Detach. The "Leftover vehicles" block sets
+the Recipient. The "Loose stock" tab shows the pool and the Recipient before the
+order runs.
 Mental state: which trailer is at which stop, and which Recipient each left
 trailer carries.
 
@@ -216,16 +250,21 @@ names the local's line or consist; the local's entry carries "Couple at this
 stop" and names the express. Each entry's order is its own final formation. Both
 entries must be at the same stop and use the same way type; the receiver waits in
 `convoi_t::AWAITING_RECOMBINATION` without a timeout, while the target divides
-immediately when the receiver is absent. Authoring both schedules costs about 30
-to 34 interactions and requires the two services to meet.
+immediately when the receiver is absent. The order window's Detach and Attach
+controls make each side's formation one Fill plus a Detach or Attach; the
+schedule editor's "Consist re-formation" tab still establishes the reciprocal
+couple/uncouple targets. The counterpart-entry button proposed in the
+[design](authoring-usability-design.md#pair-integrity-and-mirrored-schedules) is
+not implemented. The two services must meet.
 
 **Asynchronous release and collection.** The express marks "Divide at this stop"
 with no target and its order omits the Through Coach; its "Leftover vehicles"
 setting names the local's line as the Recipient. The local's order adds the coach
 type from "Vehicle picker" and has no `couple` flag, so it draws the coach from the
-Laid-Over Pool when it next calls. This pattern needs no meeting and costs about
-21 to 25 interactions. The local must have a free slot in its order that the
-coach can fill, and the coach must be in the pool with a permissive Recipient.
+Laid-Over Pool when it next calls. This pattern needs no meeting. The "Loose
+stock" tab shows the coach type and its Recipient, and "Use type" adds it to the
+local's order. The local must have a free slot in its order that the coach can
+fill, and the coach must be in the pool with a permissive Recipient.
 
 The second pattern is the robust one, and the interface presents it as a side
 effect of the "Leftover vehicles" control rather than as a way to attach a coach
@@ -236,45 +275,34 @@ free slot, and the coach's Recipient.
 
 ### Discoverability
 
-- The stop row carries no marker for an order, a `couple` flag or an `uncouple`
-  flag. `gui_schedule_entry_t::update_label` sets the row's `couple_order`
-  component from the trigger bitfields `condition_bitfield_receiver` and
-  `condition_bitfield_broadcaster`, so those numbers are triggers. A player
-  cannot see from the stop list which stops re-form, take or give vehicles [CODE].
-- The slot row has no front or rear marker. The order runs from the front of the
-  train to the rear in the direction of travel; on a consist that is running
-  reversed, that is the reverse of the on-screen formation. A player editing a
-  reversed formation can take the left-hand end for the front [CODE].
 - The feature is three levels deep: schedule window, "Consist re-formation" tab,
   "Modify consist at this stop". A player who never opens the second tab does not
   meet the feature. The tab label names the mechanism, not a task such as
   changing locomotives or leaving carriages [CODE].
-- The stop's Loose Stock is not visible in the order window. The "Consist copier"
-  list defaults to "This line only" when the order window is opened at a halt
-  (`bt_filter_line_convoy.pressed = halt.is_bound()`), and the filter panel is
+- The "Consist copier" still defaults to "This line only" at a halt
+  (`bt_filter_line_convoy.pressed = halt.is_bound()`), and its filter panel is
   collapsed behind "Consist filter options"
   (`cont_convoy_filter.set_visible(false)`). The consist that
   `convoi_t::commit_recombined_consist` creates for displaced vehicles has an
   empty schedule and is not in `haltestelle_t::registered_convoys`, because
   `convoi_t::register_stops` registers the stops of a schedule, so the "Narrow
   down to consists that use this stop" filter would not list it either.
-  The Laid-Over Pool (`haltestelle_t::get_laid_over()`) also holds scheduled
-  consists in `convoi_t::LAYOVER`, which keep their line and schedule [CODE].
-- The order check does not say that the vehicle already in a position satisfies
-  the slot and will be kept, or that a Replace Flag slot will take a different
-  vehicle. A consist-bound schedule knows its consist, so it could compare the
-  order with that formation; a line-bound schedule could compare it with a
-  selected consist [CODE].
+  The "Loose stock" tab lists the pool directly [CODE].
+- The order check warns when a Replace slot has no other matching vehicle in the
+  representative consist or the stop's pool, and the "Loose stock" tab shows the
+  candidates it can draw on. It does not show which arriving vehicle satisfies a
+  slot and will be kept, or a before-and-after formation preview [CODE].
 
 ### Effort
 
-- An order is a complete end state of specific types: a one-vehicle change
-  reproduces the whole formation. There is no "keep the rest" action or
-  before-and-after preview [CODE].
+- An order is a complete end state of specific types. "Fill" copies the
+  representative consist's whole formation; an operation on an empty order fills
+  first, so positions the player does not edit keep the representative types.
+  There is no separate "Keep the rest" action or before-and-after preview [CODE].
 - The list is one card per position and scrolls horizontally [CODE].
-- Closing the order window does not apply the order to the line or consist; the
-  schedule window's close does. The "(*)" marker beside the Modify consist button
-  is the only indication that the working copy holds an order [CODE].
+- Closing the order window writes the order into the schedule window's working
+  copy and refreshes the "(*)" marker beside "Modify consist"; the copy reaches
+  the line or consist only when the schedule window closes [CODE].
 - The order window keeps its old entry when the schedule window selects another
   stop; the stop name in the order window is the only cue [CODE].
 
@@ -284,12 +312,12 @@ free slot, and the coach's Recipient.
   (`convoi_t::report_consist_order_failed`) naming the consist and stop but not
   the position or the missing vehicle type, and the consist continues unchanged
   [CODE].
-- A consist in `convoi_t::AWAITING_RECOMBINATION` shows no alert in the consist
-  list row (`gui_convoiinfo_t::update_label`), unlike
-  `convoi_t::AWAITING_TRIGGER`. The information window
-  (`convoi_info_t::update_labels`) shows the caution text "Waiting for a coupling
-  partner." without naming the target. In the consist lists, a jammed auxiliary
-  service therefore looks like an ordinary stopped train [CODE].
+- A consist in `convoi_t::AWAITING_RECOMBINATION` now shows the same alert icon
+  in the consist list row (`gui_convoiinfo_t::update_label`) as
+  `convoi_t::AWAITING_TRIGGER`, and the information window
+  (`convoi_info_t::update_labels`) names the target line or consist. A named
+  target that never arrives still waits without a timeout; the alert and the
+  named target are the cue [CODE].
 - Loose Stock cannot be retrieved from a stop. `gui_halt_loose_vehicles_t` lets
   the player change Recipients only; `haltestelle_t::evacuate_loose_vehicles`
   runs only when the stop is destroyed. A trailer left at a stop stays there
