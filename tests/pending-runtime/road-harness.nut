@@ -3,7 +3,26 @@
 // (see LICENSE.txt)
 //
 // Road-vehicle operations runtime cases: same-tile following (queue), a vehicle
-// passing a loading vehicle at a through stop, and terminal stand capacity.
+// passing a loading vehicle at a through stop, terminal stand capacity, a
+// tractor and trailer exchange at a stop, and loose-stock replenishment at a
+// halt. The trailer exchange runs the trailer-swap case (two trailer types) and
+// the trailer-swap-same-type case (one trailer type with the Replace Flag). The
+// replenishment case is horse-replenish.
+//
+// Terms used by these cases: the laid-over pool of a halt is the loose stock
+// that the halt stores for consist orders (haltestelle_t::get_laid_over_list()),
+// where loose stock is a vehicle whose travel is no longer part of a running
+// Convoy. The Replace Flag is the per-slot setting
+// consist_order_element_t::replace: it directs the position to be filled from the
+// consist's other vehicles and the halt's laid-over pool instead of keeping the
+// vehicle already in that position. The subject of a case is the Convoy whose
+// vehicle performs the operation under test; the donor is the Convoy that leaves
+// a vehicle in the pool before the subject arrives. A replenishment point is a
+// depot or a halt with a matching replenishment facility (a building whose
+// descriptor has building_desc_t::replenish_enable for the halt's waytype), and
+// a halt refreshes loose stock that has been loose there for the vehicle's
+// replenishment duration when a Convoy first visits it
+// (haltestelle_t::refresh_loose_stock_replenishment()).
 //
 // A case selects itself by setting ::case_kind before including this file. The
 // runner scripts/run-pending-runtime-tests.sh stages the case's scenario.nut,
@@ -98,6 +117,43 @@ local ONCOMING_STREAM_CONVOYS = 10
 local VEHICLE_STEPS_PER_CARUNIT = 16
 local VEHICLE_STEPS_PER_TILE = 256
 
+// The road replenishment case leaves a horse at the halt's laid-over pool long
+// enough for its replenishment duration, then offers it to a collector whose
+// second order slot carries the Replace Flag. The halt's replenishment facility
+// is the StagingInn, a road station building that has replenish_enable() for the
+// road waytype. The pool stand is a terminal on a short branch beside the
+// collector's stop, so the loose horse does not stand on the collector's travel
+// lane; the two stops merge into one halt.
+local REPLENISH_STOP = coord3d(7, 2, 0)
+local REPLENISH_POOL_STOP = coord3d(7, 3, 0)
+local REPLENISH_DONOR_STOP_ENTRY_ID = 421
+local REPLENISH_DONOR_DEPOT_ENTRY_ID = 422
+local REPLENISH_STOP_ENTRY_ID = 431
+local REPLENISH_DEPOT_ENTRY_ID = 432
+// vehicle_desc_t::get_replenishment_seconds() is not readable from a script, so
+// the case waits one and an eighth world months, which exceeds the measured
+// replenishment duration of the fixture stock (road-horse-pony-single on
+// pak128.Britain-Ex replenishes for 983,404 ticks, measured with a forced range
+// stop at a StagingInn halt). The progress line records the bound.
+local REPLENISH_WAIT_MONTHS_NUMERATOR = 9
+local REPLENISH_WAIT_MONTHS_DENOMINATOR = 8
+
+// A through stop for the trailer-swap case's start and swap halts. The donor's
+// stand is a terminal on a short branch beside the swap stop, so the trailer it
+// releases does not stand on the swap stop's travel lane; the two stops merge
+// into one halt, so the released trailer is in the swap stop's laid-over pool.
+local SWAP_START_STOP = coord3d(3, 2, 0)
+local SWAP_STOP = coord3d(7, 2, 0)
+local SWAP_POOL_STOP = coord3d(7, 3, 0)
+local SWAP_DEST = coord3d(12, 2, 0)
+local SWAP_START_ENTRY_ID = 401
+local SWAP_OUT_ENTRY_ID = 402
+local SWAP_DEST_ENTRY_ID = 403
+local SWAP_BACK_ENTRY_ID = 404
+local SWAP_DEPOT_ENTRY_ID = 405
+local SWAP_DONOR_STOP_ENTRY_ID = 411
+local SWAP_DONOR_DEPOT_ENTRY_ID = 412
+
 // The fixture pakset, pak128.Britain-Ex, sets meters_per_tile to 125. The
 // moving-gap lower bound is expressed at that scale; the road group is run
 // against that pakset only.
@@ -178,7 +234,19 @@ local fixture = {
 	trigger_steps = 0,
 	trigger_arrival_ticks = 0,
 	trigger_wait_ticks = 0,
-	trigger_left = false
+	trigger_left = false,
+	// trailer-swap
+	swap_phase = "donor",
+	donor = null,
+	cab = null,
+	trailer_a = null,
+	trailer_b = null,
+	donor_release_tick = 0,
+	// horse-replenish
+	horse = null,
+	rep_phase = "donor",
+	replenish_loose_tick = 0,
+	replenish_wait_ticks = 0
 }
 
 
@@ -474,6 +542,11 @@ function length_steps(slot)
 // positions on the assumption that both convoys face the same way; a convoy
 // reversing at a dead end does not.
 local CONVOI_STATE_REVERSING = 17
+
+// convoi_t::SHUNTING in simconvoi.h. A consist order is applied while the
+// Convoy is in this state, so a case that reads the final consist waits until
+// the Convoy has left the stop.
+local CONVOI_STATE_SHUNTING = 29
 
 
 // Asserts that a follower does not overlap the vehicle in front: a vehicle
@@ -2960,9 +3033,828 @@ function observe_through_pass_oncoming()
 }
 
 
+// A consist order whose slot at position i names descs[i]. The Replace Flag is
+// set on the slot positions listed in replace_slots. The order's recipient is
+// the Any setting (no recipient id and no flags), so a vehicle it releases can
+// be collected by another Convoy at the same halt.
+function make_road_order(descs, replace_slots)
+{
+	local order = consist_order_x()
+	order.available_to_flags = 0
+	local slots = []
+	for (local i = 0; i < descs.len(); i++)
+	{
+		local slot = consist_order_element_x()
+		slot.catg = consist_order_element_x.any_catg
+		local alternative = vehicle_description_x()
+		alternative.specific_vehicle = descs[i]
+		slot.alternatives = [alternative]
+		slot.replace = replace_slots.find(i) != null
+		slots.append(slot)
+	}
+	order.slots = slots
+	return order
+}
+
+
+// Builds one convoy whose vehicles are descs[0] (the front) onwards in depot.
+function build_consist_at(depot, pl, descs, what)
+{
+	local before = convoy_ids()
+	local cnv = null
+	for (local i = 0; i < descs.len(); i++)
+	{
+		if (i == 0)
+		{
+			if (!check_tool(depot.append_vehicle(pl, convoy_x(0), descs[i]), "add the first vehicle of " + what))
+			{
+				return null
+			}
+			cnv = find_new_convoy(before)
+			if (!check(cnv != null, "the " + what + " convoy was not found after adding its first vehicle"))
+			{
+				return null
+			}
+		}
+		else if (!check_tool(depot.append_vehicle(pl, cnv, descs[i]), "add vehicle " + (i + 1) + " of " + what))
+		{
+			return null
+		}
+	}
+	return cnv
+}
+
+
+// The vehicles standing loose in the laid-over pool of the halt at pos.
+function pool_vehicles_at(pl, pos)
+{
+	local halt = halt_x.get_halt(pos, pl)
+	local out = []
+	if (halt == null)
+	{
+		return out
+	}
+	foreach (loose in halt.get_laid_over_list())
+	{
+		if (loose == null || !loose.is_valid())
+		{
+			continue
+		}
+		foreach (slot in loose.get_vehicle_snapshot())
+		{
+			out.append(slot)
+		}
+	}
+	return out
+}
+
+
+// A powered road vehicle that can lead and haul, and a trailer type that it can
+// couple to. For the distinct-type variant the two trailers are of different
+// types; for the same-type variant both are the same type, so the Replace Flag
+// is what displaces the trailer already in the position.
+function select_trailer_stock(distinct)
+{
+	local cabs = []
+	local trailers = []
+	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_road))
+	{
+		if (desc.needs_electrification()) { continue }
+		if (desc.get_power() > 0)
+		{
+			if (desc.get_total_capacity() > 0 && desc.can_be_first() && desc.can_be_last() && desc.get_successors().len() == 0)
+			{
+				cabs.append(desc)
+			}
+			continue
+		}
+		if (desc.can_be_last() && desc.get_total_capacity() > 0 && desc.get_successors().len() == 0)
+		{
+			trailers.append(desc)
+		}
+	}
+	foreach (cab in cabs)
+	{
+		local first = null
+		foreach (trailer in trailers)
+		{
+			if (!vehicle_desc_x.is_coupling_allowed(cab, trailer)) { continue }
+			if (first == null)
+			{
+				first = trailer
+				if (!distinct)
+				{
+					// The same-type variant uses one descriptor for both
+					// trailers, so no second descriptor is needed.
+					return { cab = cab, trailer_a = first, trailer_b = first }
+				}
+				continue
+			}
+			if (first.is_equal(trailer)) { continue }
+			return { cab = cab, trailer_a = first, trailer_b = trailer }
+		}
+	}
+	return null
+}
+
+
+// A cab arrives at the swap stop with trailer A. The swap order keeps the cab
+// and takes trailer B from the stop's pool, so trailer A becomes loose. The
+// destination order detaches trailer B. The cab returns to the swap stop and
+// collects trailer A.
+function setup_trailer_swap(pl)
+{
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	if (!check(road != null, "no flat road is available"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, DEPOT_POS, SWAP_DEST, road, true), "build the trailer-swap road"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, coord3d(5, 2, 0), coord3d(5, 3, 0), road, true), "build the pool-stop branch"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, coord3d(5, 3, 0), SWAP_POOL_STOP, road, true), "build the pool-stop road"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, SWAP_START_STOP), "build the start stop"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, SWAP_STOP), "build the swap stop"))
+	{
+		return false
+	}
+	if (!check(build_terminal(pl, SWAP_POOL_STOP), "build the donor's pool stop"))
+	{
+		return false
+	}
+	if (!check(build_terminal(pl, SWAP_DEST), "build the terminal beyond the swap stop"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_depot(pl, DEPOT_POS, depot_desc_for(wt_road)), "build the road depot"))
+	{
+		return false
+	}
+	fixture.depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
+	if (!check(fixture.depot != null, "the road depot was not found after building"))
+	{
+		return false
+	}
+	local swap_halt = halt_x.get_halt(SWAP_STOP, pl)
+	local pool_halt = halt_x.get_halt(SWAP_POOL_STOP, pl)
+	if (!check(swap_halt != null && pool_halt != null, "the swap stop or the donor's pool stop is not a halt"))
+	{
+		return false
+	}
+	if (!check(swap_halt.id == pool_halt.id, "the donor's pool stop is not part of the swap stop's halt"))
+	{
+		return false
+	}
+
+	local distinct = case_name == "trailer-swap"
+	local stock = select_trailer_stock(distinct)
+	if (!check(stock != null,
+		"no powered road vehicle and " + (distinct ? "two trailer types" : "a trailer type") + " with compatible couplings are available"))
+	{
+		return false
+	}
+	fixture.cab = stock.cab
+	fixture.trailer_a = stock.trailer_a
+	fixture.trailer_b = stock.trailer_b
+
+	// The donor leaves trailer B in the pool at the swap stop. Its order keeps
+	// the cab alone, so the trailer is released and the donor remains powered.
+	local donor = build_consist_at(fixture.depot, pl, [stock.cab, stock.trailer_b], "donor")
+	if (donor == null)
+	{
+		return false
+	}
+	local donor_stop_entry = make_entry(SWAP_POOL_STOP, SWAP_DONOR_STOP_ENTRY_ID, 0)
+	local donor_depot_entry = make_entry(DEPOT_POS, SWAP_DONOR_DEPOT_ENTRY_ID, 0)
+	donor_depot_entry.reverse = 1
+	local donor_schedule = schedule_x(wt_road, [donor_stop_entry, donor_depot_entry])
+	donor_schedule.orders.rawset(SWAP_DONOR_STOP_ENTRY_ID, make_road_order([stock.cab], []))
+	if (!check_tool(donor.change_schedule(pl, donor_schedule), "commit the donor schedule"))
+	{
+		return false
+	}
+	fixture.donor = donor
+
+	// The subject: [cab, trailer A] from the depot. It passes the start stop,
+	// swaps at the swap stop, runs to the terminal, returns to the swap stop and
+	// collects trailer A.
+	local subject = build_consist_at(fixture.depot, pl, [stock.cab, stock.trailer_a], "subject")
+	if (subject == null)
+	{
+		return false
+	}
+	fixture.convoys = [subject]
+	local start_entry = make_entry(SWAP_START_STOP, SWAP_START_ENTRY_ID, 0)
+	local out_entry = make_entry(SWAP_STOP, SWAP_OUT_ENTRY_ID, 0)
+	local dest_entry = make_entry(SWAP_DEST, SWAP_DEST_ENTRY_ID, 0)
+	dest_entry.reverse = 1
+	local back_entry = make_entry(SWAP_STOP, SWAP_BACK_ENTRY_ID, 0)
+	local depot_entry = make_entry(DEPOT_POS, SWAP_DEPOT_ENTRY_ID, 0)
+	depot_entry.reverse = 1
+	local subject_schedule = schedule_x(wt_road, [start_entry, out_entry, dest_entry, back_entry, depot_entry])
+	subject_schedule.orders.rawset(SWAP_OUT_ENTRY_ID, make_road_order([stock.cab, stock.trailer_b], [1]))
+	subject_schedule.orders.rawset(SWAP_DEST_ENTRY_ID, make_road_order([stock.cab], []))
+	subject_schedule.orders.rawset(SWAP_BACK_ENTRY_ID, make_road_order([stock.cab, stock.trailer_a], []))
+	if (!check_tool(subject.change_schedule(pl, subject_schedule), "commit the subject schedule"))
+	{
+		return false
+	}
+
+	if (!check_tool(fixture.depot.start_convoy(pl, donor), "start the donor"))
+	{
+		return false
+	}
+	fixture.swap_phase = "donor"
+	return true
+}
+
+
+function observe_trailer_swap()
+{
+	local subject = fixture.convoys[0]
+	if (subject == null || !subject.is_valid())
+	{
+		fail("the subject convoy disappeared")
+		return
+	}
+	local distinct = case_name == "trailer-swap"
+	if ((fixture.observations % 200) == 0)
+	{
+		local donor = fixture.donor
+		local donor_slot = donor != null && donor.is_valid() ? front_slot(donor) : null
+		local subject_slot = front_slot(subject)
+		print("RUNTIME CASE " + case_name + ": phase " + fixture.swap_phase
+			+ ", swap pool " + pool_vehicles_at(player_x(0), SWAP_STOP).len()
+			+ ", subject " + (subject_slot == null ? "no front" : (pos_text(subject_slot.pos) + " state " + subject.get_state()
+				+ " stop " + subject.get_current_stop() + " vehicles " + subject.get_vehicle_snapshot().len()))
+			+ ", donor " + (donor_slot == null ? "gone" : (pos_text(donor_slot.pos) + " state " + donor.get_state())))
+	}
+
+	if (fixture.swap_phase == "donor")
+	{
+		local loose = pool_vehicles_at(player_x(0), SWAP_STOP)
+		if (loose.len() < 1)
+		{
+			return
+		}
+		if (!check(loose.len() == 1, "the swap stop's pool holds " + loose.len() + " vehicles after the donor call, expected 1"))
+		{
+			return
+		}
+		if (!check(loose[0].desc != null && loose[0].desc.is_equal(fixture.trailer_b), "the pooled vehicle is not trailer B"))
+		{
+			return
+		}
+		if (!check(loose[0].loose_recipient_is_any, "the pooled trailer B is not available to any line or consist"))
+		{
+			return
+		}
+		fixture.donor_release_tick = loose[0].collection_loose_since
+		if (!check(fixture.donor_release_tick > 0, "the pooled trailer B was not marked loose"))
+		{
+			return
+		}
+		if (!check_tool(fixture.donor.destroy(player_x(0)), "remove the donor after it released trailer B"))
+		{
+			return
+		}
+		if (!check_tool(fixture.depot.start_convoy(player_x(0), subject), "start the subject after the donor released trailer B"))
+		{
+			return
+		}
+		fixture.swap_phase = "outbound"
+		return
+	}
+
+	if (fixture.swap_phase == "outbound")
+	{
+		// The schedule cursor advances past the start stop to the swap stop, and
+		// past the swap stop when the swap order has run. The order is applied
+		// while the convoy is SHUNTING, so the consist is read only after the
+		// convoy has left the stop.
+		local slot = front_slot(subject)
+		if (slot == null || subject.get_current_stop() < 2 || same_pos(slot.pos, SWAP_STOP)
+			|| subject.get_state() == CONVOI_STATE_SHUNTING)
+		{
+			return
+		}
+		local snapshot = subject.get_vehicle_snapshot()
+		if (!check(snapshot.len() == 2, "the subject has " + snapshot.len() + " vehicles after the swap stop, expected 2"))
+		{
+			return
+		}
+		if (!check(snapshot[0].desc != null && snapshot[0].desc.is_equal(fixture.cab), "the cab left the swap stop without its cab at the front"))
+		{
+			return
+		}
+		if (!check(snapshot[1].desc != null && snapshot[1].desc.is_equal(fixture.trailer_b), "the subject did not take trailer B from the pool"))
+		{
+			return
+		}
+		local loose = pool_vehicles_at(player_x(0), SWAP_STOP)
+		if (!check(loose.len() == 1, "the swap stop's pool holds " + loose.len() + " vehicles after the swap, expected trailer A"))
+		{
+			return
+		}
+		if (distinct)
+		{
+			if (!check(loose[0].desc != null && loose[0].desc.is_equal(fixture.trailer_a), "the displaced trailer in the swap stop's pool is not trailer A"))
+			{
+				return
+			}
+		}
+		else if (!check(loose[0].collection_loose_since > fixture.donor_release_tick,
+			"the pooled trailer became loose at tick " + loose[0].collection_loose_since
+			+ ", which is not later than the donor's release at tick " + fixture.donor_release_tick
+			+ ", so the subject kept trailer A instead of taking trailer B"))
+		{
+			return
+		}
+		if (!check(loose[0].loose_recipient_is_any, "the displaced trailer A is not available to any line or consist"))
+		{
+			return
+		}
+		print("RUNTIME CASE " + case_name + ": the cab swapped to trailer B and trailer A is in the swap stop's pool")
+		fixture.swap_phase = "destination"
+		return
+	}
+
+	if (fixture.swap_phase == "destination")
+	{
+		// The cursor passes the destination entry after its order has run. The
+		// detached trailer stands at the terminal, so the consist is read after
+		// the cab has left the terminal tile.
+		local slot = front_slot(subject)
+		if (slot == null || subject.get_current_stop() < 3 || same_pos(slot.pos, SWAP_DEST)
+			|| subject.get_state() == CONVOI_STATE_SHUNTING)
+		{
+			return
+		}
+		local snapshot = subject.get_vehicle_snapshot()
+		if (!check(snapshot.len() == 1, "the subject has " + snapshot.len() + " vehicles after the destination, expected the cab alone"))
+		{
+			return
+		}
+		if (!check(snapshot[0].desc != null && snapshot[0].desc.is_equal(fixture.cab), "the subject's remaining vehicle after the destination is not the cab"))
+		{
+			return
+		}
+		local loose = pool_vehicles_at(player_x(0), SWAP_DEST)
+		if (!check(loose.len() == 1, "the destination's pool holds " + loose.len() + " vehicles after the destination call, expected trailer B"))
+		{
+			return
+		}
+		if (!check(loose[0].desc != null && loose[0].desc.is_equal(fixture.trailer_b), "the detached trailer at the destination is not trailer B"))
+		{
+			return
+		}
+		if (!check(loose[0].loose_recipient_is_any, "the detached trailer B is not available to any line or consist"))
+		{
+			return
+		}
+		print("RUNTIME CASE " + case_name + ": the cab detached trailer B at the destination")
+		fixture.swap_phase = "return"
+		return
+	}
+
+	if (fixture.swap_phase == "return")
+	{
+		// The cursor passes the return swap entry after its order has run, and
+		// the consist is read after the convoy has left the stop.
+		local slot = front_slot(subject)
+		if (slot == null || subject.get_current_stop() < 4 || same_pos(slot.pos, SWAP_STOP)
+			|| subject.get_state() == CONVOI_STATE_SHUNTING)
+		{
+			return
+		}
+		local snapshot = subject.get_vehicle_snapshot()
+		if (!check(snapshot.len() == 2, "the subject has " + snapshot.len() + " vehicles after the return swap stop, expected the cab and trailer A; consist" + consist_text(subject)))
+		{
+			return
+		}
+		// The cab reversed at the destination terminal, so the return leg is
+		// driven in reverse and the vehicle array is in the reversed order. The
+		// case therefore asserts the vehicle set here; the array order of a
+		// reversing departure is covered by the rail departure-reversal case.
+		if (!check(snapshot_contains(snapshot, fixture.cab), "the cab is not in the consist after the return swap stop; consist" + consist_text(subject)))
+		{
+			return
+		}
+		if (!check(snapshot_contains(snapshot, fixture.trailer_a), "trailer A is not in the consist after the return swap stop; consist" + consist_text(subject)))
+		{
+			return
+		}
+		local loose = pool_vehicles_at(player_x(0), SWAP_STOP)
+		if (!check(loose.len() == 0, "the swap stop's pool holds " + loose.len() + " vehicles after the return collection, expected none"))
+		{
+			return
+		}
+		print("RUNTIME CASE " + case_name + ": the cab collected trailer A at the return visit")
+		pass()
+	}
+}
+
+
+// A readable description of a convoy's vehicle order, for failure messages and
+// progress lines. Each slot is shown as the descriptor name and whether the
+// vehicle is reversed.
+function consist_text(cnv)
+{
+	if (cnv == null || !cnv.is_valid())
+	{
+		return "invalid";
+	}
+	local text = ""
+	foreach (slot in cnv.get_vehicle_snapshot())
+	{
+		text = text + " [" + (slot.desc != null ? slot.desc.get_name() : "null")
+			+ (slot.reversed ? " reversed" : "") + " at " + pos_text(slot.pos) + " steps " + slot.steps + "]"
+	}
+	return text;
+}
+
+
+// True when desc appears in the slots of a vehicle snapshot.
+function snapshot_contains(slots, desc)
+{
+	foreach (slot in slots)
+	{
+		if (slot.desc != null && slot.desc.is_equal(desc))
+		{
+			return true
+		}
+	}
+	return false
+}
+
+
+// A powered road vehicle that can be coupled to another of its own type and has
+// a non-zero range, so that it can be left tired in the laid-over pool and
+// replenished there. A horse-drawn vehicle is preferred because a horse left at
+// a coaching inn is the operation the case models; any qualifying vehicle is
+// used if the pakset has no horse.
+function select_replenish_vehicle()
+{
+	local fallback = null
+	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_road))
+	{
+		if (desc.get_power() == 0 || desc.get_total_capacity() != 0 || desc.get_range() == 0)
+		{
+			continue
+		}
+		if (!desc.can_be_first() || !desc.can_be_last())
+		{
+			continue
+		}
+		if (!vehicle_desc_x.is_coupling_allowed(desc, desc))
+		{
+			continue
+		}
+		if (desc.get_name().find("horse") != null)
+		{
+			return desc
+		}
+		if (fallback == null)
+		{
+			fallback = desc
+		}
+	}
+	return fallback
+}
+
+
+// The donor leaves a tired horse in the pool at the halt. The case waits until
+// the horse has stood there for longer than its replenishment duration, then
+// starts the collector. The collector's second slot carries the Replace Flag,
+// so it must take the replenished pool horse rather than keep its own tired
+// horse. The halt refreshes loose stock on the collector's first visit to it, so
+// the horse is still tired while it stands alone and fresh when the order runs.
+function setup_horse_replenish(pl)
+{
+	// The fixture save predates Extended 15, so loading it enables simplified
+	// maintenance. This case needs the normal replenishment model: the tired
+	// counters must survive the donor's stop so that the released horse is still
+	// tired in the pool.
+	if (!check(set_simplified_maintenance_for_testing(false), "disable simplified maintenance"))
+	{
+		return false
+	}
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	if (!check(road != null, "no flat road is available"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, DEPOT_POS, coord3d(10, 2, 0), road, true), "build the replenishment road"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, coord3d(5, 2, 0), coord3d(5, 3, 0), road, true), "build the pool-stop branch"))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_way(pl, coord3d(5, 3, 0), REPLENISH_POOL_STOP, road, true), "build the pool-stop road"))
+	{
+		return false
+	}
+	if (!check(build_through_stop(pl, REPLENISH_STOP), "build the replenishment stop"))
+	{
+		return false
+	}
+	// The StagingInn is a road station building with replenish_enable(), so the
+	// halt that contains it can replenish road vehicles. It is a terminus, so it
+	// is built on the dead end of the branch.
+	//
+	// The fixture map is year 1930 and the StagingInn's last year is 1844, so the
+	// station tool's script helper (command_x.build_station) refuses it as
+	// retired. The halt's replenishment query does not depend on the building's
+	// timeline window, so the fixture builds the descriptor through the generic
+	// tool call, which has no availability gate. A pakset whose road
+	// replenishment facility is available at the fixture date would not need
+	// this construction.
+	local inn = null
+	foreach (desc in building_desc_x.get_building_list(building_desc_x.station))
+	{
+		if (desc.get_type() == building_desc_x.station && desc.get_waytype() == wt_road && desc.replenish_enable())
+		{
+			inn = desc
+			break
+		}
+	}
+	if (!check(inn != null, "no road station building with replenish_enable() is available in the pakset"))
+	{
+		return false
+	}
+	local inn_built = false
+	local inn_error = null
+	foreach (rotation in [0, 1, 2, 3])
+	{
+		try {
+			command_x(tool_build_station).work(pl, REPLENISH_POOL_STOP, inn.get_name() + "," + rotation)
+			inn_built = true
+			break
+		}
+		catch (e) {
+			inn_error = e
+		}
+	}
+	if (!check(inn_built, "build the " + inn.get_name() + " replenishment stop at "
+		+ pos_text(REPLENISH_POOL_STOP) + ": " + inn_error))
+	{
+		return false
+	}
+	if (!check_tool(command_x.build_depot(pl, DEPOT_POS, depot_desc_for(wt_road)), "build the road depot"))
+	{
+		return false
+	}
+	fixture.depot = depot_x(DEPOT_POS.x, DEPOT_POS.y, DEPOT_POS.z)
+	if (!check(fixture.depot != null, "the road depot was not found after building"))
+	{
+		return false
+	}
+	local stop_halt = halt_x.get_halt(REPLENISH_STOP, pl)
+	local pool_halt = halt_x.get_halt(REPLENISH_POOL_STOP, pl)
+	if (!check(stop_halt != null && pool_halt != null, "the collector's stop or the replenishment stop is not a halt"))
+	{
+		return false
+	}
+	if (!check(stop_halt.id == pool_halt.id, "the replenishment stop is not part of the collector's halt"))
+	{
+		return false
+	}
+	if (!check(stop_halt.can_replenish(wt_road),
+		"the halt at " + pos_text(REPLENISH_STOP) + " cannot replenish road vehicles after building the "
+		+ inn.get_name() + " stop"))
+	{
+		return false
+	}
+
+	local horse = select_replenish_vehicle()
+	if (!check(horse != null, "no powered road vehicle with a non-zero range that couples to itself is available"))
+	{
+		return false
+	}
+	fixture.horse = horse
+
+	// The donor: [horse, horse]. Its order keeps the leading horse and releases
+	// the other, which is set tired before the release.
+	local donor = build_consist_at(fixture.depot, pl, [horse, horse], "replenishment donor")
+	if (donor == null)
+	{
+		return false
+	}
+	fixture.donor = donor
+	if (!check(donor.set_replenishment_distance_for_testing(0, 0), "set the donor's retained horse to a fully replenished state"))
+	{
+		return false
+	}
+	if (!check(donor.set_replenishment_distance_for_testing(1, 1), "set the donor's released horse to a tired state"))
+	{
+		return false
+	}
+	local donor_stop_entry = make_entry(REPLENISH_POOL_STOP, REPLENISH_DONOR_STOP_ENTRY_ID, 0)
+	local donor_depot_entry = make_entry(DEPOT_POS, REPLENISH_DONOR_DEPOT_ENTRY_ID, 0)
+	donor_depot_entry.reverse = 1
+	local donor_schedule = schedule_x(wt_road, [donor_stop_entry, donor_depot_entry])
+	donor_schedule.orders.rawset(REPLENISH_DONOR_STOP_ENTRY_ID, make_road_order([horse], []))
+	if (!check_tool(donor.change_schedule(pl, donor_schedule), "commit the donor schedule"))
+	{
+		return false
+	}
+
+	// The subject: [horse, horse]. Its second slot carries the Replace Flag, so
+	// the position must be refilled with the replenished pool horse.
+	local subject = build_consist_at(fixture.depot, pl, [horse, horse], "replenishment subject")
+	if (subject == null)
+	{
+		return false
+	}
+	fixture.convoys = [subject]
+	if (!check(subject.set_replenishment_distance_for_testing(0, 0), "set the subject's leading horse to a fully replenished state"))
+	{
+		return false
+	}
+	if (!check(subject.set_replenishment_distance_for_testing(1, 1), "set the subject's trailing horse to a tired state"))
+	{
+		return false
+	}
+	local stop_entry = make_entry(REPLENISH_STOP, REPLENISH_STOP_ENTRY_ID, 0)
+	local depot_entry = make_entry(DEPOT_POS, REPLENISH_DEPOT_ENTRY_ID, 0)
+	depot_entry.reverse = 1
+	local subject_schedule = schedule_x(wt_road, [stop_entry, depot_entry])
+	subject_schedule.orders.rawset(REPLENISH_STOP_ENTRY_ID, make_road_order([horse, horse], [1]))
+	if (!check_tool(subject.change_schedule(pl, subject_schedule), "commit the subject schedule"))
+	{
+		return false
+	}
+
+	if (!check_tool(fixture.depot.start_convoy(pl, donor), "start the donor"))
+	{
+		return false
+	}
+	fixture.rep_phase = "donor"
+	return true
+}
+
+
+function observe_horse_replenish()
+{
+	local subject = fixture.convoys[0]
+	if (subject == null || !subject.is_valid())
+	{
+		fail("the subject convoy disappeared")
+		return
+	}
+	local horse = fixture.horse
+	if ((fixture.observations % 200) == 0)
+	{
+		local slot = front_slot(subject)
+		print("RUNTIME CASE " + case_name + ": phase " + fixture.rep_phase
+			+ ", pool " + pool_vehicles_at(player_x(0), REPLENISH_STOP).len()
+			+ ", subject " + (slot == null ? "no front" : (pos_text(slot.pos) + " state " + subject.get_state()
+				+ " stop " + subject.get_current_stop())))
+	}
+
+	if (fixture.rep_phase == "donor")
+	{
+		local loose = pool_vehicles_at(player_x(0), REPLENISH_STOP)
+		if (loose.len() < 1)
+		{
+			return
+		}
+		if (!check(loose.len() == 1, "the halt's pool holds " + loose.len() + " vehicles after the donor call, expected 1"))
+		{
+			return
+		}
+		if (!check(loose[0].desc != null && loose[0].desc.is_equal(horse), "the pooled vehicle is not the horse type"))
+		{
+			return
+		}
+		if (!check(loose[0].km_since_last_replenish > 0,
+			"the pooled horse has " + loose[0].km_since_last_replenish + " km since replenishment, expected a tired vehicle"))
+		{
+			return
+		}
+		if (!check(loose[0].collection_loose_since > 0, "the pooled horse was not marked loose"))
+		{
+			return
+		}
+		fixture.replenish_loose_tick = loose[0].collection_loose_since
+		fixture.replenish_wait_ticks = (world.get_time().ticks_per_month * REPLENISH_WAIT_MONTHS_NUMERATOR)
+			/ REPLENISH_WAIT_MONTHS_DENOMINATOR
+		print("RUNTIME CASE " + case_name + ": the tired horse is loose at the halt since tick "
+			+ fixture.replenish_loose_tick + "; waiting " + fixture.replenish_wait_ticks + " ticks")
+		if (!check_tool(fixture.donor.destroy(player_x(0)), "remove the donor after it released the horse"))
+		{
+			return
+		}
+		fixture.rep_phase = "waiting"
+		return
+	}
+
+	if (fixture.rep_phase == "waiting")
+	{
+		local loose = pool_vehicles_at(player_x(0), REPLENISH_STOP)
+		if (loose.len() != 1)
+		{
+			fail("the halt's pool holds " + loose.len() + " vehicles while waiting, expected the released horse")
+			return
+		}
+		local now = world.get_time().ticks
+		if (now - fixture.replenish_loose_tick < fixture.replenish_wait_ticks)
+		{
+			return
+		}
+		// The halt refreshes loose stock only when a Convoy first visits it, not
+		// while the vehicle stands alone. The horse must therefore still be
+		// tired at this point; if it is already fresh, the case would not
+		// distinguish a visit-triggered refresh from continuous replenishment.
+		if (!check(loose[0].km_since_last_replenish > 0,
+			"the loose horse was replenished while it stood alone at the halt, before any Convoy visited it"))
+		{
+			return
+		}
+		print("RUNTIME CASE " + case_name + ": the horse has stood for "
+			+ (now - fixture.replenish_loose_tick) + " ticks and is still tired; starting the collector")
+		if (!check_tool(fixture.depot.start_convoy(player_x(0), subject), "start the collector"))
+		{
+			return
+		}
+		fixture.rep_phase = "collector"
+		return
+	}
+
+	if (fixture.rep_phase == "collector")
+	{
+		local slot = front_slot(subject)
+		if (slot == null || subject.get_current_stop() < 1 || same_pos(slot.pos, REPLENISH_STOP)
+			|| subject.get_state() == CONVOI_STATE_SHUNTING)
+		{
+			return
+		}
+		local snapshot = subject.get_vehicle_snapshot()
+		if (!check(snapshot.len() == 2, "the subject has " + snapshot.len() + " vehicles after the stop, expected 2"))
+		{
+			return
+		}
+		if (!check(snapshot[0].desc != null && snapshot[0].desc.is_equal(horse)
+			&& snapshot[1].desc != null && snapshot[1].desc.is_equal(horse),
+			"the subject's consist is not two horses after the stop; consist" + consist_text(subject)))
+		{
+			return
+		}
+		if (!check(snapshot[0].km_since_last_replenish == 0, "the subject's leading horse is not fully replenished"))
+		{
+			return
+		}
+		if (!check(snapshot[1].km_since_last_replenish == 0,
+			"the replenished pool horse in the second position still has " + snapshot[1].km_since_last_replenish
+			+ " km since replenishment, expected the halt to have replenished it before the Replace Flag slot ran"))
+		{
+			return
+		}
+		local loose = pool_vehicles_at(player_x(0), REPLENISH_STOP)
+		if (!check(loose.len() == 1, "the halt's pool holds " + loose.len() + " vehicles after the collection, expected 1"))
+		{
+			return
+		}
+		if (!check(loose[0].desc != null && loose[0].desc.is_equal(horse), "the displaced vehicle in the pool is not the horse type"))
+		{
+			return
+		}
+		if (!check(loose[0].km_since_last_replenish > 0,
+			"the displaced horse in the pool is not the subject's tired horse (it has "
+			+ loose[0].km_since_last_replenish + " km since replenishment)"))
+		{
+			return
+		}
+		print("RUNTIME CASE " + case_name + ": the collector took the replenished horse and left its tired horse in the pool")
+		pass()
+	}
+}
+
+
 function setup()
 {
 	local pl = player_x(0)
+	if (case_name == "horse-replenish")
+	{
+		return setup_horse_replenish(pl)
+	}
+	if (case_name == "trailer-swap" || case_name == "trailer-swap-same-type")
+	{
+		return setup_trailer_swap(pl)
+	}
 	if (case_name == "queue")
 	{
 		return setup_queue(pl)
@@ -3050,12 +3942,20 @@ function setup()
 function observe()
 {
 	++fixture.observations
-	if (fixture.observations > 20000)
+	if (fixture.observations > (case_name == "horse-replenish" ? 60000 : 20000))
 	{
 		fail("timed out after " + fixture.observations + " observations in phase " + fixture.phase)
 		return
 	}
-	if (case_name == "queue")
+	if (case_name == "horse-replenish")
+	{
+		observe_horse_replenish()
+	}
+	else if (case_name == "trailer-swap" || case_name == "trailer-swap-same-type")
+	{
+		observe_trailer_swap()
+	}
+	else if (case_name == "queue")
 	{
 		observe_queue()
 	}
