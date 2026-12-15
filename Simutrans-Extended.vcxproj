@@ -2464,6 +2464,7 @@
     <ClCompile Include="gui\factorylist_stats_t.cc" />
     <ClCompile Include="dataobj\schedule.cc" />
     <ClCompile Include="gui\schedule_gui.cc" />
+    <ClCompile Include="gui\schedule_leg_evaluator.cc" />
     <ClCompile Include="dataobj\freelist.cc" />
     <ClCompile Include="boden\fundament.cc" />
     <ClCompile Include="descriptor\reader\good_reader.cc" />
@@ -2957,6 +2958,7 @@
     <ClInclude Include="ifc\simtestdriver.h" />
     <ClInclude Include="dataobj\schedule.h" />
     <ClInclude Include="gui\schedule_gui.h" />
+    <ClInclude Include="gui\schedule_leg_evaluator.h" />
     <ClInclude Include="tpl\fixed_list_tpl.h" />
     <ClInclude Include="dataobj\freelist.h" />
     <ClInclude Include="boden\fundament.h" />

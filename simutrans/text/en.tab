@@ -6884,6 +6884,28 @@ This consist waits %s here to replenish. Change consist can take fresh vehicles 
 This consist waits %s here to replenish. Change consist can take fresh vehicles instead of waiting.
 Fresh vehicles from this stop; shunting only.
 Fresh vehicles from this stop; shunting only.
+Cannot reach the next stop: no route for this consist.
+Cannot reach the next stop: no route for this consist.
+Cannot reach the next stop: the way at %s is not electrified, and this consist needs electrification.
+Cannot reach the next stop: the way at %s is not electrified, and this consist needs electrification.
+Cannot reach the next stop: way restrictions at %s exclude this consist.
+Cannot reach the next stop: way restrictions at %s exclude this consist.
+Cannot reach the next stop: the leg is too long or complex for the route search.
+Cannot reach the next stop: the leg is too long or complex for the route search.
+Cannot reach the next stop: this consist is too heavy for a weight limit on the way.
+Cannot reach the next stop: this consist is too heavy for a weight limit on the way.
+This consist's axle load is %u t; a way on the route to %s is limited to %u t.
+This consist's axle load is %u t; a way on the route to %s is limited to %u t.
+This consist's weight on a bridge is %u t; a bridge on the route to %s is limited to %u t.
+This consist's weight on a bridge is %u t; a bridge on the route to %s is limited to %u t.
+It can pass only at reduced speed (a third of the line speed).
+It can pass only at reduced speed (a third of the line speed).
+It can pass only at reduced speed (a tenth of the line speed).
+It can pass only at reduced speed (a tenth of the line speed).
+Under the current weight limit setting the consist cannot route there at all.
+Under the current weight limit setting the consist cannot route there at all.
+The consist may be different after this stop's order.
+The consist may be different after this stop's order.
 Position %u of %u.
 Position %u of %u.
 No position selected.

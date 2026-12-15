@@ -609,6 +609,28 @@ protected:
 public:
 	sint32 calc_speed_limit(const weg_t *weg, const weg_t *weg_previous, fixed_list_tpl<sint16, 192>* cornering_data, uint32 bridge_tiles, ribi_t::ribi current_direction, ribi_t::ribi previous_direction);
 
+	/**
+	 * The weight in tonnes of the part of this consist standing on a bridge
+	 * of bridge_tiles tiles: the consist's total weight scaled by
+	 * max(bridge_tiles - 2, 1) over the consist's tile length, capped at the
+	 * total weight (the two end tiles are treated as not borne by the
+	 * bridge). The weight-limit speed restriction in calc_speed_limit and
+	 * the schedule window's leg compatibility display both use this.
+	 */
+	uint32 get_bridge_load(uint32 bridge_tiles) const;
+
+	/**
+	 * The speed divisor implied by the way's weight limits alone,
+	 * independent of the enforce_weight_limits setting: 1 when neither the
+	 * axle load nor the bridge load exceeds its limit; otherwise 3 when
+	 * both limits are non-zero and both loads are at most 110 per cent of
+	 * their limits, and 10 in every other case.
+	 * calc_speed_limit applies the setting; the schedule window's leg
+	 * compatibility display calls this per route tile so its grading cannot
+	 * disagree with the running consist.
+	 */
+	uint8 get_overweight_speed_divisor(const weg_t *w, uint32 bridge_tiles) const;
+
 	bool check_next_tile(const grund_t* ) const OVERRIDE {return false;}
 
 	bool check_way_constraints(const weg_t &way) const;

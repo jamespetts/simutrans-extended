@@ -215,6 +215,7 @@ target_sources(simutrans-extended PRIVATE
 	gui/scenario_frame.cc
 	gui/scenario_info.cc
 	gui/schedule_gui.cc
+	gui/schedule_leg_evaluator.cc
 	gui/schedule_list.cc
 	gui/server_frame.cc
 	gui/settings_frame.cc

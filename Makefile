@@ -438,6 +438,7 @@ SOURCES += gui/factory_legend.cc
 SOURCES += gui/factorylist_frame_t.cc
 SOURCES += gui/factorylist_stats_t.cc
 SOURCES += gui/schedule_gui.cc
+SOURCES += gui/schedule_leg_evaluator.cc
 SOURCES += gui/goods_frame_t.cc
 SOURCES += gui/goods_stats_t.cc
 SOURCES += gui/ground_info.cc

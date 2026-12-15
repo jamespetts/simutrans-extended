@@ -22,6 +22,8 @@
 #include "components/gui_schedule_item.h"
 #include "components/gui_line_lettercode.h"
 
+#include "schedule_leg_evaluator.h"
+
 #include "../convoihandle_t.h"
 #include "../linehandle_t.h"
 #include "../halthandle_t.h"
@@ -129,6 +131,15 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	bool replenishment_wait_covered = false;
 	gui_label_buf_t lb_refuel_wait;
 	cbuffer_t refuel_wait_tooltip;
+	// Route Compatibility Marker: the leg from this entry to the next
+	// schedule visit, graded by schedule_leg_evaluator_t. An exclamation
+	// mark beside the Change consist button when the consist cannot route
+	// there (COL_DANGER) or can route only at reduced speed (COL_CAUTION);
+	// the tooltip names the reason with its numbers. Hidden otherwise.
+	gui_label_buf_t lb_leg_warning;
+	cbuffer_t leg_warning_tooltip;
+	uint32 leg_marker_revision = 0xFFFFFFFFu;
+	uint8 leg_marker_grade = 0;
 	cbuffer_t reformation_tooltip;
 	gui_wait_loading_schedule_t *wait_loading;
 	button_t bt_del, bt_swap;
@@ -162,6 +173,15 @@ public:
 	 * states the exchange instead of the reformation details.
 	 */
 	void set_range_stop_marker(bool automatic, bool forced, uint32 wait_seconds = 0, bool wait_covered = false);
+
+	/**
+	 * Sets the Route Compatibility Marker of this row from the leg
+	 * evaluator's published result: grade is
+	 * schedule_leg_evaluator_t::leg_grade_t (2 = slow, 3 = blocked show the
+	 * mark), revision is the evaluator's publish counter (an unchanged
+	 * revision skips the update), tooltip is the reason text.
+	 */
+	void set_leg_marker(uint8 grade, uint32 revision, const char *tooltip);
 
 	void update_entry(schedule_entry_t e) {
 		entry = e;
@@ -270,12 +290,18 @@ private:
 	uint8 range_stop_start_index = 0;
 	bool range_stop_start_reversed = false;
 
-	// The consists whose types give the Replenishment Wait Label values:
-	// either one consist (consist view) or every consist of a line (line
-	// view, the maximum over the consists, as for the range inputs above).
-	// Both NULL: no wait labels. Set beside set_range_stop_state.
-	const convoi_t *replenishment_convoy = NULL;
-	const simline_t *replenishment_line = NULL;
+	// The consists the per-entry displays read: either one consist (consist
+	// view) or every consist of a line (line view, the worst or longest
+	// value over the consists, as for the range inputs above). Feeds the
+	// Replenishment Wait Labels and the leg compatibility evaluation.
+	// Both NULL: no wait labels, no leg markers. Set beside
+	// set_range_stop_state.
+	convoi_t *display_convoy = NULL;
+	const simline_t *display_line = NULL;
+
+	// Client-side leg compatibility evaluation for the Route Compatibility
+	// Markers; see gui/schedule_leg_evaluator.h for the safety contract.
+	schedule_leg_evaluator_t leg_evaluator;
 
 	/**
 	 * The replenishment dwell in seconds at the entry e: the longest
@@ -327,11 +353,12 @@ public:
 		range_stop_start_reversed = start_reversed;
 	}
 
-	// Sets the replenishment source for the Replenishment Wait Labels:
-	// convoy in a consist view, line in a line view, both NULL for neither.
-	void set_replenishment_source(const convoi_t *convoy, const simline_t *line) {
-		replenishment_convoy = convoy;
-		replenishment_line = line;
+	// Sets the consists the per-entry displays read (Replenishment Wait
+	// Labels, leg compatibility markers): convoy in a consist view, line in
+	// a line view, both NULL for neither.
+	void set_display_source(convoi_t *convoy, const simline_t *line) {
+		display_convoy = convoy;
+		display_line = line;
 	}
 
 	void set_line_color_index(uint8 idx = 254) { line_color_index = idx; }

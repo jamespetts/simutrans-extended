@@ -2052,6 +2052,34 @@ void vehicle_t::hop(grund_t* gr)
 	gr->set_all_obj_dirty();
 }
 
+uint32 vehicle_t::get_bridge_load(uint32 bridge_tiles) const
+{
+	const uint32 total_weight = cnv->get_weight_summary().weight / 1000;
+	uint32 adjusted_convoy_weight = cnv->get_tile_length() == 0 ? total_weight : (total_weight * max(bridge_tiles - 2, 1)) / cnv->get_tile_length();
+	return min(adjusted_convoy_weight, total_weight);
+}
+
+
+uint8 vehicle_t::get_overweight_speed_divisor(const weg_t *w, uint32 bridge_tiles) const
+{
+	const uint32 max_axle_load = w->get_max_axle_load();
+	const uint32 bridge_weight_limit = w->get_bridge_weight_limit();
+	const uint32 highest_axle_load = cnv->get_highest_axle_load();
+	const uint32 bridge_load = get_bridge_load(bridge_tiles);
+	if (highest_axle_load > max_axle_load || bridge_load > bridge_weight_limit)
+	{
+		if ((max_axle_load != 0 && (highest_axle_load * 100) / max_axle_load <= 110) && (bridge_weight_limit != 0 && (bridge_load * 100) / bridge_weight_limit <= 110))
+		{
+			// Overweight by up to 10% - reduce speed limit to a third.
+			return 3;
+		}
+		// Overweight by more than 10%, or a zero limit - a tenth.
+		return 10;
+	}
+	return 1;
+}
+
+
 /* Calculates the modified speed limit of the current way,
  * taking into account the curve and weight limit.
  * @author: jamespetts/Bernd Gabriel
@@ -2073,31 +2101,16 @@ sint32 vehicle_t::calc_speed_limit(const weg_t *w, const weg_t *weg_previous, fi
 	const bool is_tilting = desc->get_tilting();
 	const bool using_electric = cnv != NULL ? cnv->is_using_electric_power() : desc->get_engine_type() == vehicle_desc_t::electric;
 	const sint32 base_limit = desc->get_override_way_speed() && !(slope_specific_speed && is_slope) ? SINT32_MAX_VALUE : kmh_to_speed(w->get_max_speed(using_electric));
-	const uint32 max_axle_load = w->get_max_axle_load();
-	const uint32 bridge_weight_limit = w->get_bridge_weight_limit();
-	const sint32 total_weight = cnv->get_weight_summary().weight / 1000;
 	sint32 overweight_speed_limit = base_limit;
 	sint32 corner_speed_limit = base_limit;
 	sint32 new_limit = base_limit;
-	const uint32 highest_axle_load = cnv->get_highest_axle_load();
 
-	// Reduce speed for overweight vehicles
-
-	uint32 adjusted_convoy_weight = cnv->get_tile_length() == 0 ? total_weight : (total_weight * max(bridge_tiles - 2, 1)) / cnv->get_tile_length();
-	adjusted_convoy_weight = min(adjusted_convoy_weight, total_weight);
-
-	if((highest_axle_load > max_axle_load || adjusted_convoy_weight > bridge_weight_limit) && (welt->get_settings().get_enforce_weight_limits() == 1 || welt->get_settings().get_enforce_weight_limits() == 3))
+	// Reduce speed for overweight vehicles. The divisor comes from
+	// get_overweight_speed_divisor so the schedule window's leg
+	// compatibility display grades with the same rule.
+	if (welt->get_settings().get_enforce_weight_limits() == 1 || welt->get_settings().get_enforce_weight_limits() == 3)
 	{
-		if((max_axle_load != 0 && (highest_axle_load * 100) / max_axle_load <= 110) && (bridge_weight_limit != 0 && (adjusted_convoy_weight * 100) / bridge_weight_limit <= 110))
-		{
-			// Overweight by up to 10% - reduce speed limit to a third.
-			overweight_speed_limit = base_limit / 3;
-		}
-		else if((max_axle_load == 0 || (highest_axle_load * 100) / max_axle_load > 110) || (bridge_weight_limit == 0 || (adjusted_convoy_weight * 100) / bridge_weight_limit > 110))
-		{
-			// Overweight by more than 10% - reduce speed limit by a factor of 10.
-			overweight_speed_limit = base_limit / 10;
-		}
+		overweight_speed_limit = base_limit / get_overweight_speed_divisor(w, bridge_tiles);
 	}
 
 	waytype_t waytype = cnv->get_schedule()->get_waytype();

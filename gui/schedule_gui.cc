@@ -180,7 +180,7 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 	}
 	end_table();
 
-	add_table(9,1); //5
+	add_table(10,1); //5
 	{
 		img_nc_alert.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
 		img_nc_alert.set_tooltip(translator::translate("NO CONTROL TOWER"));
@@ -199,6 +199,10 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 		bt_reform.set_visible(false);
 		bt_reform.add_listener(this);
 		add_component(&bt_reform);
+
+		lb_leg_warning.set_rigid(false);
+		lb_leg_warning.set_visible(false);
+		add_component(&lb_leg_warning);
 
 		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(1) : IMG_EMPTY, true);
 		img_refuel.set_tooltip(translator::translate("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop"));
@@ -397,6 +401,29 @@ void gui_schedule_entry_t::update_range_stop_marker()
 			? translator::translate("Fresh vehicles from this stop; shunting only.")
 			: (const char*)reformation_tooltip);
 	}
+}
+
+
+void gui_schedule_entry_t::set_leg_marker(uint8 grade, uint32 revision, const char *tooltip)
+{
+	if (revision == leg_marker_revision && grade == leg_marker_grade) {
+		return;
+	}
+	leg_marker_revision = revision;
+	leg_marker_grade = grade;
+	// 2 = leg_slow, 3 = leg_blocked (schedule_leg_evaluator_t::leg_grade_t).
+	const bool show = grade >= 2;
+	if (show) {
+		lb_leg_warning.buf().clear();
+		lb_leg_warning.buf().append("!");
+		lb_leg_warning.set_color(grade == 3 ? COL_DANGER : COL_CAUTION);
+		lb_leg_warning.update();
+		leg_warning_tooltip.clear();
+		leg_warning_tooltip.append(tooltip);
+		// Already-translated text: set_tooltip stores it untranslated.
+		lb_leg_warning.set_tooltip(leg_warning_tooltip);
+	}
+	lb_leg_warning.set_visible(show);
 }
 
 
@@ -986,7 +1013,7 @@ void schedule_gui_stats_t::update_range_stop_markers()
 uint32 schedule_gui_stats_t::get_replenishment_wait(const schedule_entry_t &e, bool &covered)
 {
 	covered = false;
-	if (replenishment_convoy == NULL && replenishment_line == NULL) {
+	if (display_convoy == NULL && display_line == NULL) {
 		return 0;
 	}
 	const bool has_order = schedule->entry_has_consist_order(e.unique_entry_id)
@@ -995,9 +1022,9 @@ uint32 schedule_gui_stats_t::get_replenishment_wait(const schedule_entry_t &e, b
 		// The runtime's own limiting dwell, from the same function the
 		// runtime sets its wait from, so the label cannot disagree with the
 		// enforced wait. A line shows the maximum over its consists.
-		return replenishment_convoy != NULL
-			? replenishment_convoy->get_limiting_replenishment_time()
-			: replenishment_line->get_max_replenishment_time();
+		return display_convoy != NULL
+			? display_convoy->get_limiting_replenishment_time()
+			: display_line->get_max_replenishment_time();
 	}
 	// With an order, a position carrying the Replace Flag is exchanged, not
 	// replenished, and contributes no wait. Order position i covers vehicle
@@ -1008,9 +1035,9 @@ uint32 schedule_gui_stats_t::get_replenishment_wait(const schedule_entry_t &e, b
 	uint32 longest = 0;
 	bool any_limited = false;
 	bool any_unreplaced_limited = false;
-	const uint32 cnv_count = replenishment_convoy != NULL ? 1 : replenishment_line->count_convoys();
+	const uint32 cnv_count = display_convoy != NULL ? 1 : display_line->count_convoys();
 	for (uint32 c = 0; c < cnv_count; c++) {
-		const convoi_t *cnv = replenishment_convoy != NULL ? replenishment_convoy : replenishment_line->get_convoy(c).get_rep();
+		const convoi_t *cnv = display_convoy != NULL ? display_convoy : display_line->get_convoy(c).get_rep();
 		if (cnv == NULL) {
 			continue;
 		}
@@ -1038,6 +1065,17 @@ void schedule_gui_stats_t::draw(scr_coord offset)
 {
 	update_schedule();
 	update_range_stop_markers();
+	// Route Compatibility Markers: at most one route search per frame,
+	// results published per entry (see gui/schedule_leg_evaluator.h).
+	leg_evaluator.step(schedule, player, display_convoy, display_line);
+	uint row_count = entries.get_count();
+	if (row_count > schedule->get_count()) {
+		row_count = schedule->get_count();
+	}
+	for (uint i = 0; i < row_count; i++) {
+		entries[i]->set_leg_marker((uint8)leg_evaluator.get_result((uint8)i).grade,
+			leg_evaluator.get_revision((uint8)i), leg_evaluator.get_tooltip((uint8)i));
+	}
 	if (size!=get_min_size()) {
 		set_size(get_min_size()); // This is necessary to display the component in the correct position immediately after opening the dialog
 	}
@@ -3715,7 +3753,7 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 		range_stop_traction_types = line->get_traction_types();
 	}
 	stats->set_range_stop_state(range_stop_full_km, range_stop_remaining_km, range_stop_traction_types, range_stop_start_index, range_stop_start_reversed);
-	stats->set_replenishment_source(cnv.is_bound() ? cnv.get_rep() : NULL,
+	stats->set_display_source(cnv.is_bound() ? cnv.get_rep() : NULL,
 		!cnv.is_bound() && line.is_bound() ? line.get_rep() : NULL);
 	update_range_stop_note();
 	if (cnv.is_bound()) {
