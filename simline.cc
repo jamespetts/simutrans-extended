@@ -1130,6 +1130,20 @@ uint16 simline_t::get_min_range() const
 	return min_range == UINT16_MAX ? 0 : min_range;
 }
 
+uint32 simline_t::get_max_replenishment_time() const
+{
+	uint32 longest = 0;
+	for (auto line_managed_convoy : line_managed_convoys)
+	{
+		const uint32 time = line_managed_convoy->get_limiting_replenishment_time();
+		if (time > longest)
+		{
+			longest = time;
+		}
+	}
+	return longest;
+}
+
 uint16 simline_t::get_min_top_speed_kmh() const
 {
 	uint16 min_top_speed = 65535;

@@ -6878,6 +6878,12 @@ The formation shown is this consist's formation now. Orders at earlier stops may
 The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop.
 The consist whose formation is shown below and copied by Fill. The line's consists are listed.
 The consist whose formation is shown below and copied by Fill. The line's consists are listed.
+Change vehicles at this stop: Change consist at this stop.
+Change vehicles at this stop: Change consist at this stop.
+This consist waits %s here to replenish. Change consist can take fresh vehicles instead of waiting.
+This consist waits %s here to replenish. Change consist can take fresh vehicles instead of waiting.
+Fresh vehicles from this stop; shunting only.
+Fresh vehicles from this stop; shunting only.
 Position %u of %u.
 Position %u of %u.
 No position selected.
@@ -7065,7 +7071,7 @@ Filter by line
 entry_setting_1
 Details
 entry_setting_2
-Consist re-formation
+Change consist
 This entry sets both Couple and Divide, which is invalid.
 This entry sets both Couple and Divide, which is invalid.
 Couples at this stop.

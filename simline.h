@@ -473,6 +473,11 @@ public:
 
 	uint16 get_min_range() const;
 
+	// The longest replenishment dwell among the line's consists, in seconds
+	// (the maximum of convoi_t::get_limiting_replenishment_time). Zero when
+	// no consist on the line has a range-limited vehicle.
+	uint32 get_max_replenishment_time() const;
+
 	// for UI purpose
 	uint16 get_min_top_speed_kmh() const;
 

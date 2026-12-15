@@ -131,7 +131,6 @@ void gui_schedule_couple_order_t::draw(scr_coord offset)
 
 gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uint n, bool air_wt, uint8 line_color_index) :
 	referring_plate(0),
-	reformation_badge(SYSCOL_TH_TEXT_TOP, gui_label_t::centered, SYSCOL_TH_BACKGROUND_TOP),
 	entry_no(n, pl->get_player_nr(), 0), wpbox(0,0,e.pos) // <-- mod here for EX15
 {
 	player = pl;
@@ -181,7 +180,7 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 	}
 	end_table();
 
-	add_table(8,1); //5
+	add_table(9,1); //5
 	{
 		img_nc_alert.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
 		img_nc_alert.set_tooltip(translator::translate("NO CONTROL TOWER"));
@@ -190,36 +189,45 @@ gui_schedule_entry_t::gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uin
 
 		couple_order = new_component<gui_schedule_couple_order_t>(entry.condition_bitfield_receiver, entry.condition_bitfield_broadcaster); // 5-2
 		//new_component<gui_margin_t>(1); //5-2 dummy for prefix // UI TODO
-		reformation_badge.set_visible(false);
-		reformation_badge.set_rigid(false);
-		reformation_badge.set_padding(scr_size(3, 1));
-		add_component(&reformation_badge);
+		bt_reform.init(button_t::roundbox, NULL, scr_coord(0,0), scr_size(D_BUTTON_HEIGHT, D_BUTTON_HEIGHT));
+		// roundbox does not initialise the image union member.
+		bt_reform.set_image(IMG_EMPTY);
+		// Marker letters and dynamically built tooltips are already
+		// translated content: never translate them a second time.
+		bt_reform.set_no_translate(true);
+		bt_reform.set_rigid(false);
+		bt_reform.set_visible(false);
+		bt_reform.add_listener(this);
+		add_component(&bt_reform);
 
 		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(1) : IMG_EMPTY, true);
 		img_refuel.set_tooltip(translator::translate("if_this_is_set,_this_stop_will_at_all_times_be_considered_a_range_stop"));
 		img_refuel.set_rigid(false);
 		img_refuel.set_visible(false);
 		add_component(&img_refuel); //5-3
-		add_component(&stop); // 5-4
+		lb_refuel_wait.set_rigid(false);
+		lb_refuel_wait.set_visible(false);
+		add_component(&lb_refuel_wait); //5-4
+		add_component(&stop); // 5-5
 
 		img_ignore_choose.set_image(skinverwaltung_t::ignore_choose ? skinverwaltung_t::ignore_choose->get_image_id(0) : skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(1) : IMG_EMPTY, true);
 		img_ignore_choose.set_tooltip(translator::translate("If this is set, choose signals will be ignored while this convoy is heading to this destination."));
 		img_ignore_choose.set_rigid(false);
 		img_ignore_choose.set_visible(false);
-		add_component(&img_ignore_choose); //5-5
+		add_component(&img_ignore_choose); //5-6
 
 		lb_reverse.set_visible(true);
 		lb_reverse.buf().append("[<<]");
 		lb_reverse.set_color(SYSCOL_TEXT_STRONG);
 		lb_reverse.update();
-		add_component(&lb_reverse); // 5-6
+		add_component(&lb_reverse); // 5-7
 
 		referring_marker.set_table_layout(2,1);
 		referring_marker.set_spacing(scr_size(1,0));
 		referring_marker.add_component(&referring_plate);
 		referring_marker.add_component(&lb_referring_more);
 		referring_marker.set_visible(false);
-		add_component(&referring_marker); // 5-7
+		add_component(&referring_marker); // 5-8
 	}
 	end_table();
 
@@ -288,11 +296,13 @@ void gui_schedule_entry_t::update_label()
 		// Depot check must come first, as depot and dock tiles can overlap at sea
 		entry_no.set_number_style(gui_schedule_entry_number_t::number_style::depot);
 		entry_no.set_color(player->get_player_color1());
+		is_stop_entry = true;
 	}
 	else if (halt.is_bound()) {
 		const bool is_interchange = (halt->registered_lines.get_count() + halt->registered_convoys.get_count())>1;
 		entry_no.set_number_style(is_interchange ? gui_schedule_entry_number_t::number_style::interchange : gui_schedule_entry_number_t::number_style::halt);
 		entry_no.set_color(halt->get_owner()->get_player_color1());
+		is_stop_entry = true;
 
 		if (is_air_wt) {
 			img_nc_alert.set_visible(halt->has_no_control_tower());
@@ -305,8 +315,13 @@ void gui_schedule_entry_t::update_label()
 		entry_no.set_number_style(gui_schedule_entry_number_t::number_style::waypoint);
 		entry_no.set_color(player->get_player_color1()); // can't get the owner of the way without passing the value of waytype
 		wpbox.set_visible(true);
+		is_stop_entry = false;
 	}
 	entry_no.set_visible(!wpbox.is_visible());
+	// The Change consist button exists only at halts and depots, where an
+	// order can run. Invisible and non-rigid, it takes no space on waypoints
+	// and in display-only uses.
+	bt_reform.set_visible(reform_button_allowed && is_stop_entry);
 
 	img_layover.set_visible(entry.is_flag_set(schedule_entry_t::lay_over));
 
@@ -334,13 +349,16 @@ void gui_schedule_entry_t::update_label()
 	lb_speed_limit.update();
 }
 
-void gui_schedule_entry_t::set_range_stop_marker(bool automatic, bool forced)
+void gui_schedule_entry_t::set_range_stop_marker(bool automatic, bool forced, uint32 wait_seconds, bool wait_covered)
 {
-	if (automatic == range_stop_automatic && forced == range_stop_forced) {
+	if (automatic == range_stop_automatic && forced == range_stop_forced
+		&& wait_seconds == replenishment_wait_seconds && wait_covered == replenishment_wait_covered) {
 		return;
 	}
 	range_stop_automatic = automatic;
 	range_stop_forced = forced;
+	replenishment_wait_seconds = wait_seconds;
+	replenishment_wait_covered = wait_covered;
 	update_range_stop_marker();
 }
 
@@ -354,27 +372,57 @@ void gui_schedule_entry_t::update_range_stop_marker()
 		img_refuel.set_image(skinverwaltung_t::refuel ? skinverwaltung_t::refuel->get_image_id(0) : IMG_EMPTY, true);
 		img_refuel.set_tooltip(translator::translate("This stop is selected automatically because the remaining range of the consist does not reach the next stop where it can be replenished."));
 	}
-	img_refuel.set_visible(range_stop_forced || range_stop_automatic);
+	const bool marked = range_stop_forced || range_stop_automatic;
+	img_refuel.set_visible(marked);
+
+	// Replenishment Wait Label: the dwell the runtime enforces while the
+	// consist replenishes here, beside the refuel image.
+	const bool show_wait = marked && replenishment_wait_seconds > 0;
+	if (show_wait) {
+		char time_buf[32];
+		welt->sprintf_time_secs(time_buf, lengthof(time_buf), replenishment_wait_seconds);
+		lb_refuel_wait.buf().clear();
+		lb_refuel_wait.buf().append(time_buf);
+		lb_refuel_wait.update();
+		refuel_wait_tooltip.clear();
+		refuel_wait_tooltip.printf(translator::translate("This consist waits %s here to replenish. Change consist can take fresh vehicles instead of waiting."), time_buf);
+		lb_refuel_wait.set_tooltip(refuel_wait_tooltip);
+	}
+	lb_refuel_wait.set_visible(show_wait);
+
+	// An order that replaces every range-limited position exchanges instead
+	// of replenishing: the marker letter's details give way to that fact.
+	if (reformation_marker_present) {
+		bt_reform.set_tooltip(replenishment_wait_covered
+			? translator::translate("Fresh vehicles from this stop; shunting only.")
+			: (const char*)reformation_tooltip);
+	}
 }
 
 
 void gui_schedule_entry_t::set_reformation_marker(schedule_t *sch, uint32 index)
 {
-	if (sch == NULL || index >= sch->entries.get_count())
+	bool couple = false;
+	bool uncouple = false;
+	bool has_order = false;
+	if (sch != NULL && index < sch->entries.get_count())
 	{
-		reformation_badge.set_visible(false);
+		const schedule_entry_t &entry = sch->entries[index];
+		couple = entry.is_flag_set(schedule_entry_t::couple);
+		uncouple = entry.is_flag_set(schedule_entry_t::uncouple);
+		has_order = sch->entry_has_consist_order(entry.unique_entry_id)
+			&& sch->get_consist_order(entry.unique_entry_id).get_count() > 0;
+	}
+	reformation_marker_present = couple || uncouple || has_order;
+	if (!reformation_marker_present)
+	{
+		// Neutral Change consist button: no order or flags at this entry.
+		bt_reform.set_text(NULL);
+		bt_reform.set_image(skinverwaltung_t::gadget->get_image_id(SKIN_BUTTON_NEXT));
+		bt_reform.set_tooltip(translator::translate("Change vehicles at this stop: Change consist at this stop."));
 		return;
 	}
 	const schedule_entry_t &e = sch->entries[index];
-	const bool couple = e.is_flag_set(schedule_entry_t::couple);
-	const bool uncouple = e.is_flag_set(schedule_entry_t::uncouple);
-	const bool has_order = sch->entry_has_consist_order(e.unique_entry_id)
-		&& sch->get_consist_order(e.unique_entry_id).get_count() > 0;
-	if (!couple && !uncouple && !has_order)
-	{
-		reformation_badge.set_visible(false);
-		return;
-	}
 
 	reformation_tooltip.clear();
 	char badge = 'R';
@@ -454,12 +502,14 @@ void gui_schedule_entry_t::set_reformation_marker(schedule_t *sch, uint32 index)
 		}
 	}
 
-	reformation_badge.buf().clear();
-	reformation_badge.buf().printf("%c", badge);
-	reformation_badge.set_color(colour);
-	reformation_badge.update();
-	reformation_badge.set_tooltip(reformation_tooltip);
-	reformation_badge.set_visible(true);
+	reform_letter[0] = badge;
+	reform_letter[1] = '\0';
+	bt_reform.set_image(IMG_EMPTY);
+	bt_reform.set_text(reform_letter);
+	bt_reform.text_color = colour;
+	// Applies the tooltip: update_range_stop_marker owns the covered-order
+	// override (a fully replaced wait shows the exchange sentence instead).
+	update_range_stop_marker();
 }
 
 void gui_schedule_entry_t::set_referring(const schedule_reference_summary_t &summary)
@@ -575,6 +625,10 @@ bool gui_schedule_entry_t::action_triggered(gui_action_creator_t *c, value_t )
 	}
 	else if ( c == &bt_swap ) {
 		call_listeners( DOWN_FLAG | number);
+		return true;
+	}
+	else if ( c == &bt_reform ) {
+		call_listeners( REFORM_FLAG | number);
 		return true;
 	}
 
@@ -918,9 +972,66 @@ void schedule_gui_stats_t::update_range_stop_markers()
 		row_count = count;
 	}
 	for (uint i = 0; i < row_count; i++) {
-		entries[i]->set_range_stop_marker(!simplified_maintenance && automatic[i],
-			!simplified_maintenance && schedule->entries[i].is_flag_set(schedule_entry_t::force_range_stop));
+		const bool automatic_stop = !simplified_maintenance && automatic[i];
+		const bool forced_stop = !simplified_maintenance && schedule->entries[i].is_flag_set(schedule_entry_t::force_range_stop);
+		uint32 wait_seconds = 0;
+		bool wait_covered = false;
+		if (automatic_stop || forced_stop) {
+			wait_seconds = get_replenishment_wait(schedule->entries[i], wait_covered);
+		}
+		entries[i]->set_range_stop_marker(automatic_stop, forced_stop, wait_seconds, wait_covered);
 	}
+}
+
+uint32 schedule_gui_stats_t::get_replenishment_wait(const schedule_entry_t &e, bool &covered)
+{
+	covered = false;
+	if (replenishment_convoy == NULL && replenishment_line == NULL) {
+		return 0;
+	}
+	const bool has_order = schedule->entry_has_consist_order(e.unique_entry_id)
+		&& schedule->get_consist_order(e.unique_entry_id).get_count() > 0;
+	if (!has_order) {
+		// The runtime's own limiting dwell, from the same function the
+		// runtime sets its wait from, so the label cannot disagree with the
+		// enforced wait. A line shows the maximum over its consists.
+		return replenishment_convoy != NULL
+			? replenishment_convoy->get_limiting_replenishment_time()
+			: replenishment_line->get_max_replenishment_time();
+	}
+	// With an order, a position carrying the Replace Flag is exchanged, not
+	// replenished, and contributes no wait. Order position i covers vehicle
+	// position i of the consist's current formation; positions beyond the
+	// order's length are never replaced. A line takes the maximum over its
+	// consists, as without an order.
+	const consist_order_t &order = schedule->get_consist_order(e.unique_entry_id);
+	uint32 longest = 0;
+	bool any_limited = false;
+	bool any_unreplaced_limited = false;
+	const uint32 cnv_count = replenishment_convoy != NULL ? 1 : replenishment_line->count_convoys();
+	for (uint32 c = 0; c < cnv_count; c++) {
+		const convoi_t *cnv = replenishment_convoy != NULL ? replenishment_convoy : replenishment_line->get_convoy(c).get_rep();
+		if (cnv == NULL) {
+			continue;
+		}
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++) {
+			const vehicle_t *v = cnv->get_vehicle(i);
+			if (!v->has_limited_range()) {
+				continue;
+			}
+			any_limited = true;
+			if (i < order.get_count() && order.get_order(i).is_replace()) {
+				continue;
+			}
+			any_unreplaced_limited = true;
+			const uint32 seconds = v->get_desc()->get_replenishment_seconds();
+			if (seconds > longest) {
+				longest = seconds;
+			}
+		}
+	}
+	covered = any_limited && !any_unreplaced_limited;
+	return longest;
 }
 
 void schedule_gui_stats_t::draw(scr_coord offset)
@@ -1102,6 +1213,25 @@ void schedule_gui_t::update_range_stop_note()
 	lb_range_stop_note.set_visible(false);
 	lb_min_range.set_tooltip(NULL);
 	img_refuel.set_visible(min_range && min_range != UINT16_MAX);
+}
+
+
+void schedule_gui_t::open_consist_order()
+{
+	// Opens new window to alter the consist order at the selected entry.
+	const uint16 entry_id = schedule->entries[schedule->get_current_stop()].unique_entry_id;
+	consist_order_frame_t *win = dynamic_cast<consist_order_frame_t*>(win_get_magic(magic_consist_order));
+	if (!win) {
+		create_win({ -1, -1 }, new consist_order_frame_t(player, this, entry_id), w_info, magic_consist_order);
+		win = dynamic_cast<consist_order_frame_t*>(win_get_magic(magic_consist_order));
+	}
+	else {
+		// Re-target the singleton to this schedule/entry (saves
+		// any unsaved edits to the previous target first, even on
+		// a same-entry-id schedule switch).
+		win->retarget(this, entry_id);
+	}
+	top_win(win);
 }
 
 
@@ -2320,6 +2450,7 @@ void schedule_gui_t::update_uncouple_entry_display()
 				if (target->entries[i].unique_entry_id == uid) {
 					uncouple_entry_row = cont_uncouple_entry.new_component<gui_schedule_entry_t>(player, target->entries[i], i);
 					uncouple_entry_row->hide_swap_button();
+					uncouple_entry_row->hide_reform_button();
 					uncouple_entry_row->add_listener(this);
 					shown = true;
 					break;
@@ -2344,6 +2475,7 @@ void schedule_gui_t::update_couple_entry_display()
 				if (target->entries[i].unique_entry_id == uid) {
 					couple_entry_row = cont_couple_entry.new_component<gui_schedule_entry_t>(player, target->entries[i], i);
 					couple_entry_row->hide_swap_button();
+					couple_entry_row->hide_reform_button();
 					couple_entry_row->add_listener(this);
 					shown = true;
 					break;
@@ -2843,17 +2975,25 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 	}
 	else if (comp == stats) {
 		// click on one of the schedule entries
-		const int line = p.i;
+		const int line = p.i & 0x00FF;
 
 		if(  line >= 0 && line < schedule->get_count()  ) {
 			schedule->set_current_stop( line );
 			close_entry_picker(); // entry switch: picker snapshot is stale
-			if(  mode == removing  ) {
-				stats->highlight_schedule( schedule, false );
-				schedule->remove();
-				action_triggered( &bt_add, value_t() );
+			if(  p.i & REFORM_FLAG  ) {
+				// The row's Change consist button: open the entry's order
+				// directly, whatever the active tab or mode.
+				update_selection();
+				open_consist_order();
 			}
-			update_selection();
+			else {
+				if(  mode == removing  ) {
+					stats->highlight_schedule( schedule, false );
+					schedule->remove();
+					action_triggered( &bt_add, value_t() );
+				}
+				update_selection();
+			}
 		}
 	}
 	else if (!schedule->empty()) {
@@ -3444,20 +3584,7 @@ DBG_MESSAGE("schedule_gui_t::action_triggered()","comp=%p combo=%p",comp,&line_s
 			}
 		}
 		else if (comp == &bt_consist_order || comp == &bt_depot_consist_order) {
-			// Opens new window to alter the consist order
-			const uint16 entry_id = schedule->entries[schedule->get_current_stop()].unique_entry_id;
-			consist_order_frame_t *win = dynamic_cast<consist_order_frame_t*>(win_get_magic(magic_consist_order));
-			if (!win) {
-				create_win({ -1, -1 }, new consist_order_frame_t(player, this, entry_id), w_info, magic_consist_order);
-				win = dynamic_cast<consist_order_frame_t*>(win_get_magic(magic_consist_order));
-			}
-			else {
-				// Re-target the singleton to this schedule/entry (saves
-				// any unsaved edits to the previous target first, even on
-				// a same-entry-id schedule switch).
-				win->retarget(this, entry_id);
-			}
-			top_win(win);
+			open_consist_order();
 		}
 	}
 
@@ -3588,6 +3715,8 @@ void schedule_gui_t::draw(scr_coord pos, scr_size size)
 		range_stop_traction_types = line->get_traction_types();
 	}
 	stats->set_range_stop_state(range_stop_full_km, range_stop_remaining_km, range_stop_traction_types, range_stop_start_index, range_stop_start_reversed);
+	stats->set_replenishment_source(cnv.is_bound() ? cnv.get_rep() : NULL,
+		!cnv.is_bound() && line.is_bound() ? line.get_rep() : NULL);
 	update_range_stop_note();
 	if (cnv.is_bound()) {
 		if (cnv->get_goods_catg_index().is_contained(goods_manager_t::INDEX_PAS)) {

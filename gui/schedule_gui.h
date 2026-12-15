@@ -36,7 +36,7 @@ class loadsave_t;
 class gui_schedule_entry_t;
 
 #define DELETE_FLAG (0x8000)
-//#define UP_FLAG (0x4000)
+#define REFORM_FLAG (0x4000)
 #define DOWN_FLAG (0x2000)
 
 class gui_wait_loading_schedule_t : public gui_component_t
@@ -108,7 +108,27 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	gui_waypoint_box_t wpbox;
 	gui_colored_route_bar_t *route_bar;
 	gui_schedule_couple_order_t *couple_order;
-	gui_colored_label_t reformation_badge;
+	// Change consist button: the schedule-entry marker letter (R, C, D or !)
+	// with reformation_tooltip when the entry has an order or couple/uncouple
+	// flags, a neutral icon otherwise. Pressing it selects the entry and opens
+	// the consist order window on it (REFORM_FLAG in action_triggered).
+	button_t bt_reform;
+	// Stable storage for the one-character marker label of bt_reform.
+	char reform_letter[2];
+	bool reformation_marker_present = false;
+	// False in display-only uses (picker list, inline target-entry display).
+	bool reform_button_allowed = true;
+	// True when the entry is a halt or a depot; waypoints get no button.
+	// Recomputed by update_label.
+	bool is_stop_entry = false;
+	// Replenishment Wait Label state: the dwell in seconds the runtime
+	// enforces while the consist replenishes at this stop, and whether the
+	// entry's order replaces every range-limited position instead (label
+	// hidden, button tooltip states the exchange).
+	uint32 replenishment_wait_seconds = 0;
+	bool replenishment_wait_covered = false;
+	gui_label_buf_t lb_refuel_wait;
+	cbuffer_t refuel_wait_tooltip;
 	cbuffer_t reformation_tooltip;
 	gui_wait_loading_schedule_t *wait_loading;
 	button_t bt_del, bt_swap;
@@ -135,8 +155,13 @@ public:
 	 * skinverwaltung_t::refuel image id 0. The image stays visible while either
 	 * state applies, and the forced state takes precedence in the image and
 	 * tooltip because it applies at every visit.
+	 * wait_seconds is the Replenishment Wait Label value: the replenishment
+	 * dwell in seconds, shown beside the refuel image; zero hides the label.
+	 * wait_covered tells that the entry's order replaces every range-limited
+	 * position: the label stays hidden and the Change consist button's tooltip
+	 * states the exchange instead of the reformation details.
 	 */
-	void set_range_stop_marker(bool automatic, bool forced);
+	void set_range_stop_marker(bool automatic, bool forced, uint32 wait_seconds = 0, bool wait_covered = false);
 
 	void update_entry(schedule_entry_t e) {
 		entry = e;
@@ -146,8 +171,11 @@ public:
 	// Removal/addition buttons are meaningless in display-only uses
 	// (picker list, selected-entry display): hidden buttons collapse
 	// (invisible + non-rigid takes no space) and leave focus handling.
-	void hide_action_buttons() { bt_del.set_visible(false); bt_swap.set_visible(false); }
+	void hide_action_buttons() { bt_del.set_visible(false); bt_swap.set_visible(false); hide_reform_button(); }
 	void hide_swap_button() { bt_swap.set_visible(false); }
+	// The inline target-entry display keeps its remove button (it clears the
+	// selection) but gets no Change consist button.
+	void hide_reform_button() { reform_button_allowed = false; bt_reform.set_visible(false); }
 
 	void draw(scr_coord offset) OVERRIDE;
 	bool infowin_event(const event_t *ev) OVERRIDE;
@@ -242,6 +270,23 @@ private:
 	uint8 range_stop_start_index = 0;
 	bool range_stop_start_reversed = false;
 
+	// The consists whose types give the Replenishment Wait Label values:
+	// either one consist (consist view) or every consist of a line (line
+	// view, the maximum over the consists, as for the range inputs above).
+	// Both NULL: no wait labels. Set beside set_range_stop_state.
+	const convoi_t *replenishment_convoy = NULL;
+	const simline_t *replenishment_line = NULL;
+
+	/**
+	 * The replenishment dwell in seconds at the entry e: the longest
+	 * vehicle_desc_t::get_replenishment_seconds() among the range-limited
+	 * vehicles of the replenishment source that the entry's consist order
+	 * does not replace (order position i covers vehicle position i).
+	 * covered reports that range-limited vehicles exist and the order
+	 * replaces all of them, so the consist exchanges instead of waiting.
+	 */
+	uint32 get_replenishment_wait(const schedule_entry_t &e, bool &covered);
+
 	/**
 	 * Recomputes the range-stop marker of every row from the inputs above and
 	 * the entries of the current schedule. A replenishment point is a depot
@@ -280,6 +325,13 @@ public:
 		range_stop_traction_types = traction_types;
 		range_stop_start_index = start_index;
 		range_stop_start_reversed = start_reversed;
+	}
+
+	// Sets the replenishment source for the Replenishment Wait Labels:
+	// convoy in a consist view, line in a line view, both NULL for neither.
+	void set_replenishment_source(const convoi_t *convoy, const simline_t *line) {
+		replenishment_convoy = convoy;
+		replenishment_line = line;
 	}
 
 	void set_line_color_index(uint8 idx = 254) { line_color_index = idx; }
@@ -487,6 +539,10 @@ protected:
 	 * range.
 	 */
 	void update_range_stop_note();
+	// Opens (or retargets) the consist order window on the selected entry.
+	// Shared by the "Modify consist at this stop" buttons and the row's
+	// Change consist button (REFORM_FLAG).
+	void open_consist_order();
 	void update_referring_markers();
 	// Fills one summary per entry of this schedule for the live line or convoy
 	// schedules whose couple or uncouple target names that entry.
