@@ -134,6 +134,7 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	consist_order_t *order;
 	uint32 slot_index = 0;
 	waytype_t way_type; // use for grid size and (player favorite) livery scheme
+	consist_order_frame_t *frame = nullptr;
 
 	gui_colorbox_t state_prev, state_next;
 	button_t bt_can_empty;
@@ -143,6 +144,20 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	button_t bt_add_rule;
 	gui_label_buf_t lb_catg;
 	gui_label_t *rule_header = nullptr;
+
+	// Compact form (design P4): the full control set below is hidden and a
+	// badges line (R/O/L) plus an expander button stand in for it. The
+	// sub-containers are kept as members so apply_compact() can hide them.
+	button_t bt_expand;
+	gui_label_buf_t lb_badges;
+	// The badge tooltip text: set_tooltip stores the pointer, not a copy,
+	// so the text lives here until the next update().
+	cbuffer_t badge_tip;
+	gui_aligned_container_t *load_row = nullptr;
+	gui_aligned_container_t *catg_row = nullptr;
+	gui_aligned_container_t *state_tbl = nullptr;
+	gui_aligned_container_t *rule_wrap = nullptr;
+	void apply_compact();
 
 	// Rule-based alternatives (specific_vehicle == nullptr) in this slot are listed
 	// here with an edit/remove row each; rebuilt by update(). rule_alt_indices maps
@@ -161,7 +176,7 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	gui_scrollpane_t scrolly;
 
 public:
-	gui_vehicle_description_element_t(consist_order_t *order, uint32 index, waytype_t wt);
+	gui_vehicle_description_element_t(consist_order_t *order, uint32 index, waytype_t wt, consist_order_frame_t *frame);
 
 	void update();
 
@@ -223,7 +238,6 @@ class cont_order_overview_t : public gui_aligned_container_t
 	uint32 old_mod_count=0; // reflesh flag for changes that keep the element count (slot reorder)
 
 	sint16 selected_index = 0; // target index from consist_order_frame_t
-	sint16 operation_selected = -1; // selected position for the operation bar
 	bool selection_dirty = false;
 
 	cbuffer_t buf;
@@ -242,10 +256,11 @@ public:
 		init_table();
 	}
 
-	void set_operation_selected_index(sint16 new_index = -1) {
-		operation_selected = new_index;
-		selection_dirty = true;
-	}
+	// The operation-bar selection lives in the frame (a set of positions, see
+	// consist_order_frame_t::selected_slots); the cards read it at rebuild.
+	// Mark dirty so draw() rebuilds rather than rebuilding inside the click
+	// that changed the selection.
+	void mark_selection_dirty() { selection_dirty = true; }
 
 	// Move the picker's insertion marker without rebuilding inside the click
 	// that changed the selection; draw() rebuilds through selection_dirty.
@@ -298,6 +313,12 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	// this floor or the cards' current height, whichever is larger).
 	scr_coord_val order_pane_min_floor = 0;
 	scr_coord_val order_pane_cap = -1;
+	// Whether the horizontal scrollbar was visible when the window minimum
+	// was last computed: a visibility flip alone must also refresh the
+	// minimum, because reset_order_min_windowsize reserves the scrollbar's
+	// height only while it is visible.
+	bool order_pane_xbar = false;
+	void reset_order_min_windowsize();
 	uint32 old_order_count = 0;
 	uint32 old_order_mod_count = 0;
 
@@ -332,6 +353,17 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	button_t bt_fill_from_representative, bt_replace_operation, bt_attach_operation, bt_detach_operation, bt_clear_selection;
 	gui_label_buf_t lb_selected_position;
 	sint16 selected_operation_slot = -1;
+	// Selected Positions (design P3): the set of positions the operation bar
+	// acts on. selected_operation_slot is its first element (the primary) and
+	// drives the picker position box and the single-slot verbs; selection_anchor
+	// is the last position clicked without shift, the base of a shift-click range.
+	vector_tpl<uint32> selected_slots;
+	sint16 selection_anchor = -1;
+	void set_primary_slot(sint16 i);
+	// Compact slot cards (design P4): compact by default; a per-card expander
+	// reveals the full control set for that one position.
+	bool compact_cards = true;
+	vector_tpl<bool> expanded_slots;
 	void update_representative();
 	void update_operation_bar();
 	// The picker's insertion marker follows the position box, but only while
@@ -444,9 +476,23 @@ public:
 	// when the new entry is a waypoint, which can carry no consist order.
 	void retarget(schedule_gui_t *owner, uint16 unique_entry_id);
 
-	// Select one position in the order for the operation bar. Called by the
-	// slot cards and by the picker's position controls.
-	void select_operation_slot(uint32 index);
+	// Select positions for the operation bar: a plain click selects one,
+	// shift-click selects the range from the anchor, ctrl-click toggles one.
+	// Called by the slot cards and by the picker's position controls.
+	void select_operation_slot(uint32 index, uint8 key_mod = 0);
+	// Selection-set and card-form queries used by the cards and the overview.
+	bool is_slot_selected(uint32 i) const;
+	bool is_compact_slot(uint32 i) const;
+	void set_slot_expanded(uint32 i, bool expanded);
+	// Keep the per-position expanded-card flags aligned when the shifter
+	// swaps two neighbouring positions or removes one.
+	void swap_expanded(uint32 a, uint32 b);
+	void remove_expanded(uint32 i);
+	// Keep the Selected Positions with their slots through the same shifter
+	// edits: the selection must not slide onto another slot when a lower
+	// position is removed or two positions exchange places.
+	void selection_after_remove(uint32 i);
+	void selection_after_swap(uint32 a, uint32 b);
 	void fill_from_representative();
 	void toggle_replace_operation();
 	void attach_operation();

@@ -459,19 +459,31 @@ bool gui_consist_order_shifter_t::action_triggered(gui_action_creator_t *comp, v
 
 	if (comp == &bt_select) {
 		if (frame) {
-			frame->select_operation_slot(slot_index);
+			frame->select_operation_slot(slot_index, (uint8)event_get_last_control_shift());
 		}
 		return true;
 	}
 	if (comp == &bt_remove) {
 		order->remove_order(slot_index);
+		if (frame) {
+			frame->remove_expanded(slot_index);
+			frame->selection_after_remove(slot_index);
+		}
 	}
 	if (comp == &bt_forward && slot_index > 0) {
 		order->move_element(slot_index, slot_index - 1);
+		if (frame) {
+			frame->swap_expanded(slot_index, slot_index - 1);
+			frame->selection_after_swap(slot_index, slot_index - 1);
+		}
 	}
 	if (comp == &bt_backward) {
 		// move_element ignores the out-of-range target when already last
 		order->move_element(slot_index, slot_index + 1);
+		if (frame) {
+			frame->swap_expanded(slot_index, slot_index + 1);
+			frame->selection_after_swap(slot_index, slot_index + 1);
+		}
 	}
 	return true;
 }
@@ -553,13 +565,14 @@ static void rule_summary(cbuffer_t &buf, uint32 number, const vehicle_descriptio
 }
 
 
-gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_order_t *order_, uint32 index, waytype_t wt) :
+gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_order_t *order_, uint32 index, waytype_t wt, consist_order_frame_t *frame_) :
 	vde(&vde_vec),
 	scrolly(&vde, false, true)
 {
 	order = order_;
 	slot_index = index;
 	way_type = wt;
+	frame = frame_;
 
 	if (slot_index < order->get_count()) {
 		set_table_layout(1,0);
@@ -588,7 +601,7 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 		bt_replace.add_listener(this);
 		add_component(&bt_replace);
 
-		add_table(2,1);
+		load_row = add_table(2,1);
 		{
 			new_component<gui_label_t>("Required load state");
 			load_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Any load state"), SYSCOL_TEXT);
@@ -601,7 +614,7 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 
 		// Category label indented like the slot contents.
 		{
-			gui_aligned_container_t *catg_row = add_table(2,1);
+			catg_row = add_table(2,1);
 			catg_row->set_alignment(ALIGN_TOP | ALIGN_CENTER_V);
 			new_component<gui_margin_t>(D_H_SPACE, 0);
 			catg_row->add_component(&lb_catg);
@@ -609,9 +622,9 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 		}
 
 		// constraints check indicator
-		gui_aligned_container_t *tbl = add_table(2,1);
-		tbl->set_spacing(scr_size(0, 0));
-		tbl->set_force_equal_columns(true);
+		state_tbl = add_table(2,1);
+		state_tbl->set_spacing(scr_size(0, 0));
+		state_tbl->set_force_equal_columns(true);
 		{
 			state_prev.set_show_frame(false);
 			state_next.set_show_frame(false);
@@ -641,7 +654,7 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 
 		// Rule alternatives are indented under the slot like its images, so
 		// wrap them (header + list) in a container with a left margin.
-		gui_aligned_container_t *rule_wrap = add_table(1,0);
+		rule_wrap = add_table(1,0);
 		rule_wrap->set_table_layout(1,0);
 		rule_wrap->set_margin(scr_size(D_H_SPACE,0), scr_size(0,0));
 		rule_wrap->set_alignment(ALIGN_TOP);
@@ -658,9 +671,42 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 		bt_add_rule.add_listener(this);
 		add_component(&bt_add_rule);
 
+		// Compact form (design P4): a badges line stands in for the controls
+		// that apply_compact() hides, and the expander reveals them again.
+		add_component(&lb_badges);
+		bt_expand.init(button_t::roundbox, "Details");
+		bt_expand.set_tooltip(translator::translate("Show or hide the full settings for this position."));
+		bt_expand.add_listener(this);
+		add_component(&bt_expand);
+
 		update();
 	}
 }
+
+
+// Compact form: the image, the badges line and the Details expander stand
+// in for the full control set. The hidden components stay alive with their
+// state; only visibility and the expander label change.
+void gui_vehicle_description_element_t::apply_compact()
+{
+	if (load_row == nullptr) {
+		// Constructed for an out-of-range slot: no controls were built.
+		return;
+	}
+	const bool compact = frame && frame->is_compact_slot(slot_index);
+	bt_can_empty.set_visible(!compact);
+	bt_optional.set_visible(!compact);
+	bt_replace.set_visible(!compact);
+	load_row->set_visible(!compact);
+	catg_row->set_visible(!compact);
+	state_tbl->set_visible(!compact);
+	rule_wrap->set_visible(!compact);
+	bt_add_rule.set_visible(!compact);
+	lb_badges.set_visible(compact);
+	// button_t::set_text translates exactly once, so pass untranslated keys.
+	bt_expand.set_text(compact ? "Details" : "Hide details");
+}
+
 
 void gui_vehicle_description_element_t::update()
 {
@@ -771,7 +817,50 @@ void gui_vehicle_description_element_t::update()
 		state_prev.set_color(order->get_constraint_state_color(slot_index, false));
 		state_next.set_color(order->get_constraint_state_color(slot_index));
 
+		// Compact badges: one letter per active setting, so the compact card
+		// shows the position's configuration without the full control set.
+		// "-" when nothing is active keeps a hover target for the tooltip.
+		cbuffer_t badges;
+		if (elem.is_replace()) {
+			badges.append("R");
+		}
+		if (elem.is_optional()) {
+			badges.append(badges.len() ? " O" : "O");
+		}
+		for (uint32 i = 0; i < old_count; i++) {
+			if (elem.get_vehicle_description(i).load_requirement != vehicle_description_element::load_any) {
+				badges.append(badges.len() ? " L" : "L");
+				break;
+			}
+		}
+		if (!badges.len()) {
+			badges.append("-");
+		}
+		lb_badges.buf().clear();
+		lb_badges.buf().append(badges);
+		lb_badges.update();
+
+		// Badge tooltip: the slot's named types, then the letters spelled
+		// out with the full form's checkbox wording.
+		badge_tip.clear();
+		bool named = false;
+		for (uint32 i = 0; i < old_count; i++) {
+			if (const vehicle_desc_t *veh_type = elem.get_vehicle_description(i).specific_vehicle) {
+				if (named) {
+					badge_tip.append(", ");
+				}
+				badge_tip.append(translator::translate(veh_type->get_name()));
+				named = true;
+			}
+		}
+		if (!named) {
+			badge_tip.append(translator::translate("none"));
+		}
+		badge_tip.append(". ");
+		badge_tip.append(translator::translate("R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted."));
+		lb_badges.set_tooltip(badge_tip);
 	}
+	apply_compact();
 	set_size(get_min_size());
 }
 
@@ -820,6 +909,12 @@ bool gui_vehicle_description_element_t::action_triggered(gui_action_creator_t *c
 {
 	if (order->get_count() <= slot_index) { return false; }
 
+	if (comp == &bt_expand) {
+		if (frame) {
+			frame->set_slot_expanded(slot_index, frame->is_compact_slot(slot_index));
+		}
+		return true;
+	}
 	if (comp == &bt_can_empty) {
 		// square_automatic has already flipped pressed; store it slot-wide.
 		consist_order_element_t &elem = order->access_order(slot_index);
@@ -890,6 +985,9 @@ cont_order_overview_t::cont_order_overview_t(consist_order_t *order, waytype_t w
 	this->order = order;
 	way_type = wt;
 	frame = frame_;
+	// The frame constructs this before its own selection members, but the
+	// order is still empty here, so the card loop below (which queries the
+	// frame's selection set) does not run until a later rebuild.
 	init_table();
 }
 
@@ -1829,7 +1927,7 @@ void cont_order_overview_t::init_table()
 				tbl_orders->set_spacing(scr_size(0,0));
 				new_component<gui_consist_order_shifter_t>(order, col, frame);
 				new_component<gui_margin_t>(0,D_V_SPACE);
-				new_component<gui_consist_order_element_t>(order, col, way_type, col == operation_selected, frame);
+				new_component<gui_consist_order_element_t>(order, col, way_type, frame->is_slot_selected(col), frame);
 				end_table();
 			}
 		}
@@ -1856,7 +1954,7 @@ gui_consist_order_element_t::gui_consist_order_element_t(consist_order_t *order,
 	th->set_padding(scr_size(0,3));
 	th->update();
 
-	new_component<gui_vehicle_description_element_t>(order, index, wt);
+	new_component<gui_vehicle_description_element_t>(order, index, wt, frame);
 	set_size(get_min_size());
 }
 
@@ -1869,7 +1967,7 @@ bool gui_consist_order_element_t::infowin_event(const event_t *ev)
 		return true;
 	}
 	if (frame && ev->ev_class == EVENT_CLICK && !IS_RIGHTCLICK(ev)) {
-		frame->select_operation_slot(slot_index);
+		frame->select_operation_slot(slot_index, (uint8)((IS_SHIFT_PRESSED(ev) ? SIM_MOD_SHIFT : 0) | (IS_CONTROL_PRESSED(ev) ? SIM_MOD_CTRL : 0)));
 		return true;
 	}
 	return false;
@@ -1955,7 +2053,9 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 	scrollx_arriving(&arriving_formation, true, false),
 	scl_vehicles(gui_scrolled_list_t::listskin, vehicle_scrollitem_t::compare),
 	scl_convoys(gui_scrolled_list_t::listskin, consist_scrollitem_t::compare),
-	scroll_order(&cont_order, true, false),
+	// Vertical scroll keeps expanded cards reachable when the window minimum
+	// is clamped to the screen and the pane cannot grow to fit them.
+	scroll_order(&cont_order, true, true),
 	scrollx_departure(&cont_departure_preview, true, false),
 	img_convoy(convoihandle_t()),
 	formation(convoihandle_t(), false),
@@ -2073,20 +2173,46 @@ void consist_order_frame_t::update_representative()
 
 void consist_order_frame_t::update_operation_bar()
 {
-	if (selected_operation_slot >= (sint16)order.get_count()) {
-		selected_operation_slot = order.get_count() > 0 ? (sint16)(order.get_count() - 1) : -1;
+	// Drop positions that no longer exist (order shrank); the primary is
+	// always the first selected position.
+	for (uint32 i = selected_slots.get_count(); i-- > 0;) {
+		if (selected_slots[i] >= order.get_count()) {
+			selected_slots.remove_at(i);
+		}
 	}
-	const bool has_selection = selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count();
+	while (expanded_slots.get_count() > order.get_count()) {
+		expanded_slots.remove_at(expanded_slots.get_count() - 1);
+	}
+	selected_operation_slot = selected_slots.empty() ? -1 : (sint16)selected_slots[0];
+	const bool has_selection = !selected_slots.empty();
 	bt_replace_operation.enable(has_selection);
 	bt_detach_operation.enable(has_selection);
-	bt_replace_operation.pressed = has_selection && order.get_order(selected_operation_slot).is_replace();
+	bool all_replace = has_selection;
+	for (uint32 i = 0; i < selected_slots.get_count(); i++) {
+		if (!order.get_order(selected_slots[i]).is_replace()) {
+			all_replace = false;
+			break;
+		}
+	}
+	bt_replace_operation.pressed = all_replace;
 	bt_change_to_type.enable(has_selection && selected_vehicle != NULL);
 	for (uint32 i = 0; i < loose_stock_change_buttons.get_count(); i++) {
 		loose_stock_change_buttons[i]->enable(has_selection);
 	}
 	lb_selected_position.buf().clear();
 	if (has_selection) {
-		lb_selected_position.buf().printf(translator::translate("Position %u of %u."), selected_operation_slot + 1, order.get_count());
+		const uint32 first = selected_slots[0];
+		const uint32 last = selected_slots[selected_slots.get_count() - 1];
+		const bool contiguous = (last - first + 1) == selected_slots.get_count();
+		if (selected_slots.get_count() == 1) {
+			lb_selected_position.buf().printf(translator::translate("Position %u of %u."), first + 1, order.get_count());
+		}
+		else if (contiguous) {
+			lb_selected_position.buf().printf(translator::translate("Positions %u-%u of %u."), first + 1, last + 1, order.get_count());
+		}
+		else {
+			lb_selected_position.buf().printf(translator::translate("%u positions of %u."), selected_slots.get_count(), order.get_count());
+		}
 	}
 	else {
 		lb_selected_position.buf().append(translator::translate(representative_convoy.is_bound() ? "No position selected." : "No consist assigned."));
@@ -2104,15 +2230,164 @@ void consist_order_frame_t::sync_picker_marker()
 }
 
 
-void consist_order_frame_t::select_operation_slot(uint32 index)
+void consist_order_frame_t::set_primary_slot(sint16 i)
+{
+	selected_operation_slot = i;
+	selection_anchor = i;
+	selected_slots.clear();
+	if (i >= 0) {
+		selected_slots.append((uint32)i);
+	}
+}
+
+
+bool consist_order_frame_t::is_slot_selected(uint32 i) const
+{
+	return selected_slots.is_contained(i);
+}
+
+
+bool consist_order_frame_t::is_compact_slot(uint32 i) const
+{
+	return compact_cards && !(i < expanded_slots.get_count() && expanded_slots[i]);
+}
+
+
+void consist_order_frame_t::set_slot_expanded(uint32 i, bool expanded)
+{
+	while (expanded_slots.get_count() <= i) {
+		expanded_slots.append(false);
+	}
+	expanded_slots[i] = expanded;
+	cont_order_overview.mark_selection_dirty();
+}
+
+
+void consist_order_frame_t::swap_expanded(uint32 a, uint32 b)
+{
+	if (a < expanded_slots.get_count() && b < expanded_slots.get_count()) {
+		const bool t = expanded_slots[a];
+		expanded_slots[a] = expanded_slots[b];
+		expanded_slots[b] = t;
+	}
+}
+
+
+void consist_order_frame_t::remove_expanded(uint32 i)
+{
+	if (i < expanded_slots.get_count()) {
+		expanded_slots.remove_at(i);
+	}
+}
+
+
+void consist_order_frame_t::selection_after_remove(uint32 i)
+{
+	for (uint32 s = selected_slots.get_count(); s-- > 0;) {
+		if (selected_slots[s] == i) {
+			selected_slots.remove_at(s);
+		}
+		else if (selected_slots[s] > i) {
+			selected_slots[s]--;
+		}
+	}
+	if (selection_anchor == (sint16)i) {
+		selection_anchor = -1;
+	}
+	else if (selection_anchor > (sint16)i) {
+		selection_anchor--;
+	}
+	selected_operation_slot = selected_slots.empty() ? -1 : (sint16)selected_slots[0];
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
+	cont_order_overview.mark_selection_dirty();
+	update_operation_bar();
+}
+
+
+void consist_order_frame_t::selection_after_swap(uint32 a, uint32 b)
+{
+	if (a >= order.get_count() || b >= order.get_count()) {
+		// The reorder did not happen (move_element ignores an out-of-range
+		// target, e.g. moving the last position back).
+		return;
+	}
+	const bool had_a = selected_slots.is_contained(a);
+	const bool had_b = selected_slots.is_contained(b);
+	if (had_a != had_b) {
+		// Exactly one of the two positions is selected: move it to the other
+		// index, keeping the set in position order. Both or neither selected
+		// leaves the set unchanged.
+		const uint32 from = had_a ? a : b;
+		const uint32 to = had_a ? b : a;
+		for (uint32 s = 0; s < selected_slots.get_count(); s++) {
+			if (selected_slots[s] == from) {
+				selected_slots.remove_at(s);
+				break;
+			}
+		}
+		uint32 pos = 0;
+		while (pos < selected_slots.get_count() && selected_slots[pos] < to) {
+			pos++;
+		}
+		selected_slots.insert_at(pos, to);
+	}
+	if (selection_anchor == (sint16)a) {
+		selection_anchor = (sint16)b;
+	}
+	else if (selection_anchor == (sint16)b) {
+		selection_anchor = (sint16)a;
+	}
+	selected_operation_slot = selected_slots.empty() ? -1 : (sint16)selected_slots[0];
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
+	cont_order_overview.mark_selection_dirty();
+	update_operation_bar();
+}
+
+
+void consist_order_frame_t::select_operation_slot(uint32 index, uint8 key_mod)
 {
 	if (index >= order.get_count()) {
 		return;
 	}
-	selected_operation_slot = (sint16)index;
-	cont_order_overview.set_operation_selected_index((sint16)index);
-	numimp_append_target.set_value(index + 1);
+	if ((key_mod & SIM_MOD_SHIFT) && selection_anchor >= 0 && (uint32)selection_anchor < order.get_count()) {
+		// Shift-click: the contiguous range from the anchor to this position.
+		const uint32 a = min((uint32)selection_anchor, index);
+		const uint32 b = max((uint32)selection_anchor, index);
+		selected_slots.clear();
+		for (uint32 i = a; i <= b; i++) {
+			selected_slots.append(i);
+		}
+	}
+	else if (key_mod & SIM_MOD_CTRL) {
+		// Ctrl-click: toggle this position in the set.
+		if (selected_slots.is_contained(index)) {
+			for (uint32 i = 0; i < selected_slots.get_count(); i++) {
+				if (selected_slots[i] == index) {
+					selected_slots.remove_at(i);
+					break;
+				}
+			}
+		}
+		else {
+			uint32 pos = 0;
+			while (pos < selected_slots.get_count() && selected_slots[pos] < index) {
+				pos++;
+			}
+			selected_slots.insert_at(pos, index);
+		}
+		selection_anchor = (sint16)index;
+	}
+	else {
+		selected_slots.clear();
+		selected_slots.append(index);
+		selection_anchor = (sint16)index;
+	}
+	selected_operation_slot = selected_slots.empty() ? -1 : (sint16)selected_slots[0];
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
 	sync_picker_marker();
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 }
 
@@ -2124,29 +2399,40 @@ void consist_order_frame_t::fill_from_representative()
 	}
 	order.set_convoy_order(representative_convoy);
 	order.touch();
-	selected_operation_slot = order.get_count() > 0 ? 0 : -1;
+	expanded_slots.clear();
+	set_primary_slot(order.get_count() > 0 ? 0 : -1);
 	init_input_value_range();
 	// The picker's position box follows the selected position, not the end
 	// of the list: after Fill an insert targets the selected slot.
 	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
 	sync_picker_marker();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
 
 void consist_order_frame_t::toggle_replace_operation()
 {
-	if (selected_operation_slot < 0 || (uint32)selected_operation_slot >= order.get_count()) {
+	if (selected_slots.empty()) {
 		return;
 	}
-	consist_order_element_t &elem = order.access_order(selected_operation_slot);
-	elem.set_replace(!elem.is_replace());
+	// Set the flag on every selected position when any lacks it; clear all
+	// when all already have it (design P3).
+	bool any_lacks = false;
+	for (uint32 i = 0; i < selected_slots.get_count(); i++) {
+		if (!order.get_order(selected_slots[i]).is_replace()) {
+			any_lacks = true;
+			break;
+		}
+	}
+	for (uint32 i = 0; i < selected_slots.get_count(); i++) {
+		order.access_order(selected_slots[i]).set_replace(any_lacks);
+	}
 	order.touch();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
 }
@@ -2175,40 +2461,45 @@ void consist_order_frame_t::attach_operation()
 	new_elem.append_vehicle(selected_vehicle);
 	order.insert_at(insert_at, new_elem);
 	order.touch();
-	selected_operation_slot = (sint16)insert_at;
+	if (insert_at < expanded_slots.get_count()) {
+		expanded_slots.insert_at(insert_at, false);
+	}
+	set_primary_slot((sint16)insert_at);
 	init_input_value_range();
 	numimp_append_target.set_value(insert_at + 1);
 	sync_picker_marker();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
 
 void consist_order_frame_t::detach_operation()
 {
-	if (selected_operation_slot < 0 || (uint32)selected_operation_slot >= order.get_count()) {
+	if (selected_slots.empty()) {
 		return;
 	}
-	order.remove_order((uint32)selected_operation_slot);
-	order.touch();
-	if (order.get_count() == 0 || (uint32)selected_operation_slot >= order.get_count()) {
-		// The removed position was the last one. Clearing the selection makes
-		// the next Attach append, which is the natural way to put a different
-		// vehicle at the end of the formation.
-		selected_operation_slot = -1;
+	// Remove every selected position, highest index first so the lower
+	// indices stay valid while removing (design P3).
+	for (uint32 i = selected_slots.get_count(); i-- > 0;) {
+		order.remove_order(selected_slots[i]);
+		remove_expanded(selected_slots[i]);
 	}
+	order.touch();
+	// Clearing the selection makes the next Attach append, the natural way to
+	// put a different vehicle at the end of the formation.
+	set_primary_slot(-1);
 	init_input_value_range();
-	// The position box follows the selection: a kept selection targets that
-	// slot, a cleared selection targets the end of the list.
-	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	// The position box follows the selection: a cleared selection targets the
+	// end of the list.
+	numimp_append_target.set_value(order.get_count() + 1);
 	sync_picker_marker();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
@@ -2244,13 +2535,17 @@ void consist_order_frame_t::retarget(schedule_gui_t *owner_, uint16 entry_id)
 		return;
 	}
 	init(owner_, entry_id);
+	// A different entry means a different order: the previous selection and
+	// expanded cards belong to the previous entry's positions.
+	set_primary_slot(-1);
+	expanded_slots.clear();
 	cont_order_overview.set_waytype(schedule->get_waytype());
 	destroy_win(magic_consist_rule_editor);
 	update();
 	cont_order_overview.set_selected_index(0);
 	build_vehicle_list();
 	init_input_value_range();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
@@ -2331,7 +2626,7 @@ void consist_order_frame_t::rdwr(loadsave_t *file)
 		cont_order_overview.set_selected_index(0);
 		build_vehicle_list();
 		init_input_value_range();
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		set_windowsize( size );
 	}
 }
@@ -2426,10 +2721,12 @@ void consist_order_frame_t::init_table()
 	const scr_coord grid = gui_convoy_assembler_t::get_grid(way_type);
 	const scr_coord_val order_min_height = cont_order.get_min_size().h;
 	// Keep room for the slot cards in the window minimum even when the
-	// Departure Preview below claims space: cap the height the pane requests
-	// at three card rows or the order's own height, whichever is larger.
+	// Departure Preview below claims space. The floor estimates one compact
+	// card column (position header + shifter row + image grid + badges line
+	// + Details button); expanded cards raise the cap in draw() once the
+	// cards have measured themselves.
 	// (gui_scrollpane_t::set_min_height stores a value nothing reads.)
-	order_pane_min_floor = grid.y + LINESPACE + D_BUTTON_HEIGHT*3 + D_INDICATOR_HEIGHT + D_V_SPACE*5;
+	order_pane_min_floor = grid.y + LINESPACE*2 + D_BUTTON_HEIGHT*2 + D_V_SPACE*5;
 	scroll_order.set_max_height(max(order_pane_min_floor, order_min_height));
 	scroll_order.set_maximize(true);
 	left_pane->add_component(&scroll_order);
@@ -2800,7 +3097,7 @@ void consist_order_frame_t::init_table()
 	update_representative();
 	update_operation_bar();
 	update_loose_stock();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	const scr_size min_size = get_min_windowsize();
 	set_min_windowsize(scr_size(min_size.w, max(min_size.h, 520)));
 	set_windowsize(get_min_windowsize());
@@ -2830,7 +3127,7 @@ void consist_order_frame_t::update_convoy_info()
 	cont_convoy_copier.set_size(cont_convoy_copier.get_min_size());
 	// adjust the size if the tab is open
 	if (tabs.get_active_tab_index() == 1) {
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		resize(scr_size(0,0));
 	}
 }
@@ -3034,16 +3331,16 @@ void consist_order_frame_t::use_loose_stock_type(const vehicle_desc_t *desc)
 		elem.append_vehicle(desc);
 		order.insert_at(order.get_count(), elem);
 		order.touch();
-		selected_operation_slot = (sint16)(order.get_count() - 1);
+		set_primary_slot((sint16)(order.get_count() - 1));
 	}
 	init_input_value_range();
 	// The position box follows the selection, as in attach_operation.
 	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
 	sync_picker_marker();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
@@ -3065,11 +3362,11 @@ void consist_order_frame_t::change_slot_to_type(const vehicle_desc_t *desc)
 	elem.append_vehicle(desc);
 	elem.access_vehicle_description(0).load_requirement = load;
 	order.touch();
-	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	cont_order_overview.mark_selection_dirty();
 	update_operation_bar();
 	update_order_check();
 	init_input_value_range();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
@@ -3359,6 +3656,21 @@ void consist_order_frame_t::init_input_value_range()
 }
 
 
+void consist_order_frame_t::reset_order_min_windowsize()
+{
+	reset_min_windowsize();
+	// The horizontal scrollbar takes its height out of the pane's viewport
+	// (gui_scrollpane_t::set_size), but gui_scrollpane_t::get_min_size clamps
+	// the pane minimum DOWN to the content minimum and never above it, so
+	// the reservation must live in the window minimum: without it the cards'
+	// bottom row sits one scrollbar height below the viewport and needs
+	// vertical scrolling even on an unclamped screen.
+	if (scroll_order.is_scroll_x_visible()) {
+		set_min_windowsize(get_min_windowsize() + scr_size(0, D_SCROLLBAR_HEIGHT));
+	}
+}
+
+
 void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 {
 	if (player != welt->get_active_player() || !schedule->get_count()) { destroy_win(this); }
@@ -3366,17 +3678,19 @@ void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 	// them, so the order pane's minimum follows its content here; a
 	// construction-time cap alone clips the cards' last row.
 	const scr_coord_val order_cap = max(order_pane_min_floor, cont_order.get_min_size().h);
-	if (order_cap != order_pane_cap) {
+	const bool order_xbar = scroll_order.is_scroll_x_visible();
+	if (order_cap != order_pane_cap || order_xbar != order_pane_xbar) {
 		order_pane_cap = order_cap;
+		order_pane_xbar = order_xbar;
 		scroll_order.set_max_height(order_cap);
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		resize(scr_size(0,0));
 	}
 	// Cheap when nothing changed; keeps the verdict in step with edits that do
 	// not change the element count.
 	if (update_order_check())
 	{
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		resize(scr_size(0,0));
 	}
 	if( schedule->get_count() != old_entry_count ) {
@@ -3391,14 +3705,14 @@ void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 		// permanently overflowing (overlapping rows/buttons).
 		cont_order_overview.init_table();
 		update_operation_bar();
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		resize(scr_size(0,0));
 	}
 	update_representative();
 	update_loose_stock();
 	if (update_departure_preview())
 	{
-		reset_min_windowsize();
+		reset_order_min_windowsize();
 		resize(scr_size(0,0));
 	}
 	gui_frame_t::draw(pos, size);
@@ -3437,8 +3751,8 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		return true;
 	}
 	else if (comp == &bt_clear_selection) {
-		selected_operation_slot = -1;
-		cont_order_overview.set_operation_selected_index(-1);
+		set_primary_slot(-1);
+		cont_order_overview.mark_selection_dirty();
 		numimp_append_target.set_value(order.get_count() + 1);
 		sync_picker_marker();
 		update_operation_bar();
@@ -3571,7 +3885,7 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		cont_picker_frame.set_size(cont_picker_frame.get_min_size());
 		// adjust the size if the tab is open
 		if (tabs.get_active_tab_index() == 2) {
-			reset_min_windowsize();
+			reset_order_min_windowsize();
 			resize(scr_size(0,0));
 		}
 	}
@@ -3982,7 +4296,7 @@ void consist_order_frame_t::build_vehicle_list()
 		selected_convoy = convoihandle_t();
 	}
 	update_convoy_info();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
@@ -4132,7 +4446,7 @@ void consist_order_frame_t::set_leftover_recipient(uint16 recipient_id, bool is_
 	order.set_available_to(recipient_id, is_convoy);
 	order.touch();
 	update_leftover_selection();
-	reset_min_windowsize();
+	reset_order_min_windowsize();
 	resize(scr_size(0, 0));
 }
 

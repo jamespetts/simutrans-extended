@@ -6944,6 +6944,16 @@ No consist assigned.
 No consist assigned.
 Position %u carries Replace, but no other matching vehicle is in this consist or at this stop.
 Position %u carries Replace, but no other matching vehicle is in this consist or at this stop.
+Positions %u-%u of %u.
+Positions %u-%u of %u.
+%u positions of %u.
+%u positions of %u.
+Hide details
+Hide details
+Show or hide the full settings for this position.
+Show or hide the full settings for this position.
+R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted.
+R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted.
 open_consist_filter_option
 Consist filter options
 add_elem_at
