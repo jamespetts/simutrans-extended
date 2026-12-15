@@ -1196,11 +1196,6 @@ void halt_detail_t::show_vehicles_tab()
 	// The Vehicles tab is the third always-present tab; the Passengers/mail
 	// and Freight tabs precede it only when the stop handles that traffic.
 	tabs.set_active_tab_index((uint8)((show_pas_info ? 1 : 0) + (show_freight_info ? 1 : 0) + 2));
-	// set_tab_opened computes the window height from the vehicles
-	// container's stored size, which is stale before the tab has been
-	// opened once; give the container its content size here so the
-	// window opens tall enough to show the vehicles.
-	cont_vehicles.set_size(cont_vehicles.get_min_size());
 	set_tab_opened();
 }
 
