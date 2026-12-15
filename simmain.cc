@@ -1892,6 +1892,10 @@ int simu_main(int argc, char** argv)
 		if(  getenv("SIMUTRANS_UI_SHOT") != NULL  ) {
 			static bool ui_shot_clicks_queued = false;
 			static bool ui_shot_move_done = false;
+			// Remembered before SIMUTRANS_UI_SHOT_MOVE lowers the tooltip
+			// delay, restored after the snapshot so the settings file written
+			// on exit keeps the player's own value.
+			static uint32 ui_shot_saved_tooltip_delay = env_t::tooltip_delay;
 			gui_frame_t* top = win_get_top();
 			// Dismiss transient news boxes and message windows left on top by
 			// loading, so clicks target the window under test and not a modal
@@ -1914,6 +1918,15 @@ int simu_main(int argc, char** argv)
 				const scr_coord_val pin_y = max(0, min(120, display_get_height() - top->get_windowsize().h - win_get_statusbar_height()));
 				win_set_pos(top, scr_coord(0, pin_y));
 			}
+			// Lay out the windows before injecting clicks: aligned containers
+			// assign component positions during draw, and interactive() above
+			// can return without drawing a frame when the quit month is
+			// already reached, leaving every hit rect unset. Two passes, as
+			// for the capture below: a frame may resize itself on first draw.
+			view->display(true);
+			intr_refresh_display(true);
+			view->display(true);
+			intr_refresh_display(true);
 			if(  !ui_shot_clicks_queued  &&  getenv("SIMUTRANS_UI_SHOT_CLICKS") != NULL  ) {
 				// Inject synthetic left clicks at window-relative positions from
 				// SIMUTRANS_UI_SHOT_CLICKS ("x,y;x,y;...") and pump them through the
@@ -1931,10 +1944,23 @@ int simu_main(int argc, char** argv)
 					strncpy(buf, getenv("SIMUTRANS_UI_SHOT_CLICKS"), sizeof(buf) - 1);
 					buf[sizeof(buf) - 1] = 0;
 					char* token = strtok(buf, ";");
+					int click_count = 0;
 					while(  token != NULL  ) {
 						int x = 0, y = 0;
 						if(  sscanf(token, "%i,%i", &x, &y) == 2  ) {
 							const scr_coord p(scr_coord_val(wpos.x + x), scr_coord_val(wpos.y + y));
+							// Every container drops the first event it sees to
+							// clear its list_dirty flag from construction, so a
+							// bare press/release pair is eaten before it reaches
+							// a deeply nested component. Prime the chain of
+							// containers under the click point with moves first;
+							// one move clears one nesting level.
+							for(  int m = 0; m < 8; m++  ) {
+								event_t* move = new event_t(EVENT_MOVE);
+								move->mouse_pos = p;
+								move->click_pos = p;
+								queue_event(move);
+							}
 							event_t* down = new event_t(EVENT_CLICK);
 							down->ev_code = MOUSE_LEFTBUTTON;
 							down->mouse_pos = p;
@@ -1947,22 +1973,24 @@ int simu_main(int argc, char** argv)
 							up->click_pos = p;
 							up->button_state = 0;
 							queue_event(up);
+							click_count++;
 						}
 						token = strtok(NULL, ";");
 					}
+					ui_shot_clicks_queued = true;
+					printf("UI-AUTO: queued %i clicks; top window %p (%s) at %i,%i; open windows %i\n", click_count, (void*)topw, topw != NULL ? topw->get_name() : "<none>", topw != NULL ? win_get_pos(topw).x : -1, topw != NULL ? win_get_pos(topw).y : -1, win_get_open_count());
+					fflush(stdout);
+					// Pump the queued move/click/release sequences through the
+					// GUI now; one check_events() call swallows up to 4 dummy
+					// events, so run it several times per click to let every
+					// sequence through.
+					for(  int i = 0; i < 8 * click_count + 6; i++  ) {
+						eventmanager->check_events();
+					}
+					top = win_get_top();
+					printf("UI-AUTO: clicks processed; top window %p (%s); open windows %i\n", (void*)top, top != NULL ? top->get_name() : "<none>", win_get_open_count());
+					fflush(stdout);
 				}
-				ui_shot_clicks_queued = true;
-				printf("UI-AUTO: queued clicks; top window %p (%s) at %i,%i; open windows %i\n", (void*)topw, topw != NULL ? topw->get_name() : "<none>", topw != NULL ? win_get_pos(topw).x : -1, topw != NULL ? win_get_pos(topw).y : -1, win_get_open_count());
-				fflush(stdout);
-				// Pump the queued click/release pairs through the GUI now; one
-				// check_events() call swallows up to 4 dummy events, so run it
-				// a few times to let every pair through.
-				for(  int i = 0;  i < 6;  i++  ) {
-					eventmanager->check_events();
-				}
-				top = win_get_top();
-				printf("UI-AUTO: clicks processed; top window %p (%s); open windows %i\n", (void*)top, top != NULL ? top->get_name() : "<none>", win_get_open_count());
-				fflush(stdout);
 			}
 			if(  !ui_shot_move_done  &&  getenv("SIMUTRANS_UI_SHOT_MOVE") != NULL  ) {
 				// Place the mouse at a window-relative position from
@@ -1980,6 +2008,13 @@ int simu_main(int argc, char** argv)
 						const scr_coord p(scr_coord_val(wpos.x + x), scr_coord_val(wpos.y + y));
 						sys_event.mx = p.x;
 						sys_event.my = p.y;
+						// Tooltips normally appear only after env_t::tooltip_delay
+						// milliseconds of hovering. The render passes below run
+						// back-to-back, so remove the delay to let the hovered
+						// component's tooltip register on the first pass and draw
+						// on the second. The original value is restored after the
+						// snapshot, before the settings file is written on exit.
+						env_t::tooltip_delay = 0;
 						printf("UI-AUTO: mouse set to %i,%i on top window %p (%s); get_mouse_pos now %i,%i\n", x, y, (void*)topw, topw->get_name(), get_mouse_pos().x, get_mouse_pos().y);
 						fflush(stdout);
 					}
@@ -2021,6 +2056,7 @@ int simu_main(int argc, char** argv)
 			const bool shot_ok = display_snapshot(shot_area);
 			printf("UI-AUTO: display_snapshot returned %i\n", shot_ok ? 1 : 0);
 			fflush(stdout);
+			env_t::tooltip_delay = ui_shot_saved_tooltip_delay;
 			env_t::quit_simutrans = true;
 		}
 #endif
