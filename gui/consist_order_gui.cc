@@ -106,6 +106,17 @@ int consist_scrollitem_t::sort_mode = convoi_frame_t::by_name;
 bool consist_scrollitem_t::sortreverse = false;
 
 
+// Non-editable consist entry for the representative selector: choosing the
+// consist to fill from must not offer the inline rename that
+// convoy_scrollitem_t's editable entries add to a combobox.
+class representative_scrollitem_t : public convoy_scrollitem_t
+{
+public:
+	representative_scrollitem_t(convoihandle_t c) : convoy_scrollitem_t(c, false) { }
+	bool is_editable() const OVERRIDE { return false; }
+};
+
+
 bool consist_scrollitem_t::compare(const gui_component_t *aa, const gui_component_t *bb)
 {
 	const consist_scrollitem_t *a = dynamic_cast<const consist_scrollitem_t*>(aa);
@@ -1873,6 +1884,58 @@ void gui_consist_order_element_t::draw(scr_coord offset)
 	gui_aligned_container_t::draw(offset);
 }
 
+
+sint32 gui_arriving_formation_t::position_at(scr_coord_val x) const
+{
+	// The cell grid of gui_convoy_formation_t::draw_formation.
+	const scr_coord_val grid_width = D_BUTTON_WIDTH / 3;
+	const scr_coord_val cell_x = x - D_MARGIN_LEFT;
+	if (!cnv.is_bound() || cell_x < 0) {
+		return -1;
+	}
+	const uint32 index = (uint32)(cell_x / grid_width);
+	return index < cnv->get_vehicle_count() ? (sint32)index : -1;
+}
+
+
+bool gui_arriving_formation_t::infowin_event(const event_t *ev)
+{
+	// Act on release, not press: the enclosing scroll pane starts a content
+	// drag from an unswallowed press, so pressing and dragging still scrolls
+	// a long formation and only a release without a drag selects. click_pos
+	// is the press position, which is the cell the click started in.
+	if (IS_LEFTRELEASE(ev) && ev->click_pos.y >= 0 && ev->click_pos.y < size.h) {
+		const sint32 index = position_at(ev->click_pos.x);
+		if (index >= 0) {
+			call_listeners(value_t(index));
+			return true;
+		}
+	}
+	return false;
+}
+
+
+void gui_arriving_formation_t::draw(scr_coord offset)
+{
+	gui_convoy_formation_t::draw(offset);
+	if (!cnv.is_bound()) {
+		return;
+	}
+	// offset already contains this component's position (gui_container_t::draw
+	// passes pos + offset down), so subtract only offset.
+	const scr_coord local = get_mouse_pos() - offset;
+	if (local.y < 0 || local.y >= size.h) {
+		return;
+	}
+	const sint32 index = position_at(local.x);
+	if (index < 0) {
+		return;
+	}
+	tooltip_buf.clear();
+	tooltip_buf.printf("%u: %s", (uint32)(index + 1), translator::translate(cnv->get_vehicle(index)->get_desc()->get_name()));
+	win_set_tooltip(get_mouse_pos() + TOOLTIP_MOUSE_OFFSET, tooltip_buf.get_str(), this);
+}
+
 void cont_order_overview_t::draw(scr_coord offset)
 {
 	if (order) {
@@ -1888,6 +1951,8 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 	: gui_frame_t(translator::translate("consist_order")),
 	halt_number(255),
 	cont_order_overview(&order, owner && owner->get_edit_schedule() ? owner->get_edit_schedule()->get_waytype() : invalid_wt, this),
+	arriving_formation(convoihandle_t()),
+	scrollx_arriving(&arriving_formation, true, false),
 	scl_vehicles(gui_scrolled_list_t::listskin, vehicle_scrollitem_t::compare),
 	scl_convoys(gui_scrolled_list_t::listskin, consist_scrollitem_t::compare),
 	scroll_order(&cont_order, true, false),
@@ -1924,35 +1989,74 @@ void consist_order_frame_t::save_order()
 }
 
 
-// Choose the consist whose current formation the editor fills and previews.
-// A consist-bound schedule always uses its own consist; a line-bound schedule
-// uses the selected consist in the copier, or the line's first consist.
+// Choose the consist whose current formation the editor fills and shows in
+// the arriving strip. A consist-bound schedule always uses its own consist; a
+// line-bound schedule uses the consist chosen in the selector beside the
+// strip label, defaulting to the line's first consist. draw() calls this
+// every frame; only a change of the line's consists rebuilds the selector.
 void consist_order_frame_t::update_representative()
 {
-	representative_convoy = convoihandle_t();
-	if (owner && owner->get_cnv().is_bound()) {
-		representative_convoy = owner->get_cnv();
+	const bool consist_bound = owner && owner->get_cnv().is_bound();
+	const linehandle_t line = owner ? owner->get_line() : linehandle_t();
+	const bool line_bound = !consist_bound && line.is_bound();
+
+	uint32 signature = 1u;
+	if (consist_bound) {
+		signature = signature * 33u + owner->get_cnv().get_id();
 	}
-	else if (selected_convoy.is_bound()) {
-		representative_convoy = selected_convoy;
-	}
-	else if (owner && owner->get_line().is_bound()) {
-		const linehandle_t line = owner->get_line();
-		if (line->count_convoys() > 0) {
-			representative_convoy = line->get_convoy(0);
+	else if (line_bound) {
+		signature = signature * 33u + line.get_id();
+		for (uint32 i = 0; i < line->count_convoys(); i++) {
+			signature = signature * 33u + line->get_convoy(i).get_id();
 		}
 	}
+	if (signature != representative_signature) {
+		representative_signature = signature;
+		const convoihandle_t keep = representative_convoy;
+		int keep_index = -1;
+		representative_selector.clear_elements();
+		if (line_bound) {
+			for (uint32 i = 0; i < line->count_convoys(); i++) {
+				const convoihandle_t cnv = line->get_convoy(i);
+				representative_selector.new_component<representative_scrollitem_t>(cnv);
+				if (cnv == keep) {
+					keep_index = (int)i;
+				}
+			}
+		}
+		if (representative_selector.count_elements() > 0) {
+			representative_selector.set_selection(max(keep_index, 0));
+		}
+		representative_selector.set_visible(line_bound && representative_selector.count_elements() > 0);
+	}
+
+	representative_convoy = convoihandle_t();
+	if (consist_bound) {
+		representative_convoy = owner->get_cnv();
+	}
+	else if (line_bound && representative_selector.count_elements() > 0) {
+		const representative_scrollitem_t *item = dynamic_cast<const representative_scrollitem_t*>(representative_selector.get_element(representative_selector.get_selection()));
+		if (item) {
+			representative_convoy = item->get_convoy();
+		}
+	}
+	arriving_formation.set_cnv(representative_convoy);
 
 	lb_representative.buf().clear();
+	representative_tooltip.clear();
+	representative_tooltip.append(translator::translate("Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order."));
 	if (representative_convoy.is_bound()) {
 		lb_representative.buf().printf("%s: %s", translator::translate("Arriving formation"), representative_convoy->get_name());
-		if (!owner || !owner->get_cnv().is_bound()) {
+		if (line_bound) {
 			lb_representative.buf().append(translator::translate(" (representative)"));
+			representative_tooltip.append("\n");
+			representative_tooltip.append(translator::translate("The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop."));
 		}
 	}
 	else {
 		lb_representative.buf().append(translator::translate("Arriving formation: no consist assigned"));
 	}
+	lb_representative.set_tooltip(representative_tooltip.get_str());
 	lb_representative.update();
 	bt_fill_from_representative.enable(representative_convoy.is_bound());
 }
@@ -1978,6 +2082,15 @@ void consist_order_frame_t::update_operation_bar()
 }
 
 
+void consist_order_frame_t::sync_picker_marker()
+{
+	const sint16 value = (sint16)numimp_append_target.get_value();
+	cont_order_overview.set_picker_index(tabs.get_active_tab_index() == 2
+		? (edit_action_selector.get_selection() == 0 ? value : (sint16)-value)
+		: 0);
+}
+
+
 void consist_order_frame_t::select_operation_slot(uint32 index)
 {
 	if (index >= order.get_count()) {
@@ -1986,6 +2099,7 @@ void consist_order_frame_t::select_operation_slot(uint32 index)
 	selected_operation_slot = (sint16)index;
 	cont_order_overview.set_operation_selected_index((sint16)index);
 	numimp_append_target.set_value(index + 1);
+	sync_picker_marker();
 	update_operation_bar();
 }
 
@@ -1999,8 +2113,10 @@ void consist_order_frame_t::fill_from_representative()
 	order.touch();
 	selected_operation_slot = order.get_count() > 0 ? 0 : -1;
 	init_input_value_range();
-	numimp_append_target.set_value(order.get_count() + 1);
-	cont_order_overview.set_selected_index((sint16)(order.get_count() + 1));
+	// The picker's position box follows the selected position, not the end
+	// of the list: after Fill an insert targets the selected slot.
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
 	cont_order_overview.set_operation_selected_index(selected_operation_slot);
 	update_operation_bar();
 	update_order_check();
@@ -2026,11 +2142,22 @@ void consist_order_frame_t::toggle_replace_operation()
 void consist_order_frame_t::attach_operation()
 {
 	if (!selected_vehicle) {
-		tabs.set_active_tab_index(1);
+		// Tab index 2 is the Vehicle picker, where a vehicle to attach is chosen.
+		tabs.set_active_tab_index(2);
 		create_win(new news_img("No vehicle selected!"), w_time_delete, magic_none);
 		return;
 	}
-	const uint32 insert_at = selected_operation_slot >= 0 ? (uint32)selected_operation_slot : order.get_count();
+	// Fill first (authoring-usability.md's fill rule): adding into an empty
+	// order would create a one-slot order holding only the added type and
+	// silently drop the rest of the arriving formation.
+	const bool filled = order.get_count() == 0 && representative_convoy.is_bound();
+	if (filled) {
+		fill_from_representative();
+	}
+	// The player's target on an empty order was the end of the empty list,
+	// so the add appends after the filled list rather than using the
+	// selection that the fill made.
+	const uint32 insert_at = (!filled && selected_operation_slot >= 0) ? (uint32)selected_operation_slot : order.get_count();
 	consist_order_element_t new_elem;
 	new_elem.append_vehicle(selected_vehicle);
 	order.insert_at(insert_at, new_elem);
@@ -2038,7 +2165,7 @@ void consist_order_frame_t::attach_operation()
 	selected_operation_slot = (sint16)insert_at;
 	init_input_value_range();
 	numimp_append_target.set_value(insert_at + 1);
-	cont_order_overview.set_selected_index((sint16)(order.get_count() + 1));
+	sync_picker_marker();
 	cont_order_overview.set_operation_selected_index(selected_operation_slot);
 	update_operation_bar();
 	update_order_check();
@@ -2061,8 +2188,10 @@ void consist_order_frame_t::detach_operation()
 		selected_operation_slot = -1;
 	}
 	init_input_value_range();
-	numimp_append_target.set_value(order.get_count() + 1);
-	cont_order_overview.set_selected_index((sint16)(order.get_count() + 1));
+	// The position box follows the selection: a kept selection targets that
+	// slot, a cleared selection targets the end of the list.
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
 	cont_order_overview.set_operation_selected_index(selected_operation_slot);
 	update_operation_bar();
 	update_order_check();
@@ -2240,13 +2369,27 @@ void consist_order_frame_t::init_table()
 	bt_clear_selection.init(button_t::roundbox, "Clear");
 	bt_clear_selection.set_tooltip("Clear the selected position.");
 	bt_clear_selection.add_listener(this);
-	left_pane->add_table(3,1);
+	left_pane->add_table(4,1);
 	{
 		left_pane->add_component(&lb_representative);
+		// A line-bound schedule chooses its representative consist here;
+		// update_representative hides the selector otherwise. Fixed width so
+		// a long consist name cannot stretch the row.
+		representative_selector.set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
+		representative_selector.set_width_fixed(true);
+		representative_selector.set_tooltip(translator::translate("The consist whose formation is shown below and copied by Fill. The line's consists are listed."));
+		representative_selector.add_listener(this);
+		left_pane->add_component(&representative_selector);
 		left_pane->add_component(&bt_fill_from_representative);
 		left_pane->add_component(&bt_replace_operation);
 	}
 	left_pane->end_table();
+	// The arriving formation, front vehicle at the left as in the Consist
+	// copier tab. A click selects that position for the operation bar.
+	arriving_formation.add_listener(this);
+	scrollx_arriving.set_maximize(true);
+	scrollx_arriving.set_size_corner(false);
+	left_pane->add_component(&scrollx_arriving);
 	left_pane->add_table(4,1);
 	{
 		left_pane->add_component(&lb_selected_position);
@@ -2826,7 +2969,17 @@ void consist_order_frame_t::use_loose_stock_type(const vehicle_desc_t *desc)
 	{
 		return;
 	}
-	if (selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count())
+	// Fill-first rule as in attach_operation: no add into an empty order
+	// may silently drop the rest of the arriving formation. The pre-fill
+	// selection governs: on an empty order there was no selected slot, so
+	// the type becomes a new slot after the filled list, not an alternative
+	// on the slot the fill selected.
+	const bool filled = order.get_count() == 0 && representative_convoy.is_bound();
+	if (filled)
+	{
+		fill_from_representative();
+	}
+	if (!filled && selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count())
 	{
 		if (order.append_vehicle_at((uint32)selected_operation_slot, desc))
 		{
@@ -2842,6 +2995,9 @@ void consist_order_frame_t::use_loose_stock_type(const vehicle_desc_t *desc)
 		selected_operation_slot = (sint16)(order.get_count() - 1);
 	}
 	init_input_value_range();
+	// The position box follows the selection, as in attach_operation.
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
 	cont_order_overview.set_operation_selected_index(selected_operation_slot);
 	update_operation_bar();
 	update_order_check();
@@ -2887,6 +3043,7 @@ void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 		reset_min_windowsize();
 		resize(scr_size(0,0));
 	}
+	update_representative();
 	update_loose_stock();
 	gui_frame_t::draw(pos, size);
 }
@@ -2926,8 +3083,26 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 	else if (comp == &bt_clear_selection) {
 		selected_operation_slot = -1;
 		cont_order_overview.set_operation_selected_index(-1);
+		numimp_append_target.set_value(order.get_count() + 1);
+		sync_picker_marker();
 		update_operation_bar();
 		update_order_check();
+		return true;
+	}
+	else if (comp == &arriving_formation) {
+		// Clicking a vehicle image is the edit gesture: an empty order is
+		// filled from the arriving formation first, then the clicked
+		// position is selected. A position beyond the order's length (the
+		// order can differ from the arriving formation) is ignored by
+		// select_operation_slot.
+		if (order.get_count() == 0) {
+			fill_from_representative();
+		}
+		select_operation_slot((uint32)v.i);
+		return true;
+	}
+	else if (comp == &representative_selector) {
+		update_representative();
 		return true;
 	}
 	// [CONVOY COPIER]
@@ -2936,7 +3111,6 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		convoy_scrollitem_t *item = (convoy_scrollitem_t*)scl_convoys.get_element(v.i);
 		selected_convoy = item->get_convoy();
 		update_convoy_info();
-		update_representative();
 		update_operation_bar();
 		update_order_check();
 	}

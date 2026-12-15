@@ -6872,6 +6872,12 @@ Arriving formation
  (representative)
 Arriving formation: no consist assigned
 Arriving formation: no consist assigned
+Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order.
+Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order.
+The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop.
+The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop.
+The consist whose formation is shown below and copied by Fill. The line's consists are listed.
+The consist whose formation is shown below and copied by Fill. The line's consists are listed.
 Position %u of %u.
 Position %u of %u.
 No position selected.

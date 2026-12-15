@@ -183,6 +183,23 @@ public:
 };
 
 
+// Clickable strip of the vehicles of the consist that consist_order_frame_t
+// fills the order from (its representative consist). The cells are the fixed
+// grid of gui_convoy_formation_t's formation mode. A left-button release on a
+// cell reports that vehicle position (0-based) to the listeners; hovering a
+// cell shows the position number and the vehicle name.
+class gui_arriving_formation_t : public gui_convoy_formation_t, public gui_action_creator_t
+{
+	cbuffer_t tooltip_buf;
+	// The vehicle position under a strip-local x coordinate, or -1.
+	sint32 position_at(scr_coord_val x) const;
+public:
+	gui_arriving_formation_t(convoihandle_t cnv) : gui_convoy_formation_t(cnv, false) {}
+	void draw(scr_coord offset) OVERRIDE;
+	bool infowin_event(const event_t *ev) OVERRIDE;
+};
+
+
 class cont_order_overview_t : public gui_aligned_container_t
 {
 	consist_order_t *order;
@@ -214,6 +231,15 @@ public:
 
 	void set_operation_selected_index(sint16 new_index = -1) {
 		operation_selected = new_index;
+		selection_dirty = true;
+	}
+
+	// Move the picker's insertion marker without rebuilding inside the click
+	// that changed the selection; draw() rebuilds through selection_dirty.
+	// The sign convention matches set_selected_index: positive marks an
+	// insert position, negative an append-alternative target.
+	void set_picker_index(sint16 new_index) {
+		selected_index = new_index;
 		selection_dirty = true;
 	}
 };
@@ -261,11 +287,22 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	// action into the ordinary end-state list; no operation is stored.
 	convoihandle_t representative_convoy;
 	gui_label_buf_t lb_representative;
+	cbuffer_t representative_tooltip;
+	// Line-bound schedules choose the representative consist here; the entry
+	// list is rebuilt when the line's consists change (representative_signature).
+	gui_combobox_t representative_selector;
+	uint32 representative_signature = 0xFFFFFFFF;
+	gui_arriving_formation_t arriving_formation;
+	gui_scrollpane_t scrollx_arriving;
 	button_t bt_fill_from_representative, bt_replace_operation, bt_attach_operation, bt_detach_operation, bt_clear_selection;
 	gui_label_buf_t lb_selected_position;
 	sint16 selected_operation_slot = -1;
 	void update_representative();
 	void update_operation_bar();
+	// The picker's insertion marker follows the position box, but only while
+	// the Vehicle picker tab is active; the other tabs show no marker (see
+	// the tabs handler in action_triggered).
+	void sync_picker_marker();
 	bool update_replace_warning();
 
 	// [ORDER CHECK] Whether the list describes a train that can be formed, and,
