@@ -1892,6 +1892,42 @@ public:
 
 	enum consist_order_process_result { fail, succeed, no_change_needed };
 
+	// Why a consist order could not be carried out. Diagnostic only: filled on
+	// the failure paths of process_consist_order and match_consist_order for
+	// the warning message, never saved, never sent over the network and never
+	// read by simulation logic.
+	struct consist_order_failure_t
+	{
+		enum reason_t
+		{
+			none,
+			// No available vehicle could fill the slot: no type match, or the
+			// matching vehicles could not stand in that position.
+			no_candidate,
+			// A Replace slot found no other matching vehicle in the consist or
+			// at the stop.
+			replace_no_candidate,
+			// Every arrangement the order allows lacks a powered vehicle.
+			no_power,
+			// The owner of the leading powered vehicle has not granted access
+			// to the owner of another vehicle in the assembled consist.
+			access_refused,
+			// The stop or depot was deleted before the order could be carried
+			// out.
+			location_missing
+		};
+		reason_t reason = none;
+		// The authored slot index (zero-based, before optional omissions) for
+		// no_candidate and replace_no_candidate.
+		uint32 slot = 0;
+		// access_refused: the refused vehicle's type.
+		const vehicle_desc_t *type = nullptr;
+		// access_refused: the refused vehicle's owner and the owner of the
+		// leading powered vehicle.
+		player_t *vehicle_owner = nullptr;
+		player_t *operator_owner = nullptr;
+	};
+
 	// True when the given goods category uses the passenger system at a
 	// recombination: passengers always, mail when the consist has a TPO,
 	// freight never.
@@ -1944,8 +1980,9 @@ public:
 	// null, it receives the extra shunting time needed to turn the vehicles whose chosen
 	// orientation differs from their current one. If coupling_operations is not null, it
 	// receives the number of couplings and uncouplings that the commit performs; the caller
-	// converts that count into the shunting delay.
-	consist_order_process_result process_consist_order(const consist_order_t &order, halthandle_t halt, depot_t* dep, convoihandle_t joining_convoy, convoihandle_t *split_candidate = nullptr, uint32 *turn_ticks = nullptr, uint32 *coupling_operations = nullptr, const cargo_service_context_t *cargo_service = nullptr);
+	// converts that count into the shunting delay. If failure is not null, it is reset on
+	// entry and receives the reason when the return value is fail.
+	consist_order_process_result process_consist_order(const consist_order_t &order, halthandle_t halt, depot_t* dep, convoihandle_t joining_convoy, convoihandle_t *split_candidate = nullptr, uint32 *turn_ticks = nullptr, uint32 *coupling_operations = nullptr, const cargo_service_context_t *cargo_service = nullptr, consist_order_failure_t *failure = nullptr);
 
 	// True when any vehicle supplies power: a powerless consist cannot run.
 	bool has_power() const;
@@ -2120,7 +2157,7 @@ public:
 
 		// A consist order that could not be carried out leaves the consist
 		// unchanged; say so once, rather than failing silently.
-		void report_consist_order_failed(halthandle_t halt) const;
+		void report_consist_order_failed(halthandle_t halt, const consist_order_t &order, const consist_order_failure_t &failure) const;
 
 		// An uncouple entry's resolved target: its line (also used when the
 		// named convoy is bound to a line), its lineless convoy, and the target
@@ -2236,7 +2273,7 @@ public:
 		// state. On success, final_consist holds the forward-oriented result
 		// before any re-reversal, and final_reversed holds the chosen
 		// orientation of each vehicle in the same order.
-		consist_order_process_result match_consist_order(const consist_order_t &order, const vector_tpl<vehicle_t*> &available, const vector_tpl<vehicle_t*> &shadow, vector_tpl<vehicle_t*> &final_consist, vector_tpl<bool> &final_reversed, const cargo_service_context_t *cargo_service = nullptr) const;
+		consist_order_process_result match_consist_order(const consist_order_t &order, const vector_tpl<vehicle_t*> &available, const vector_tpl<vehicle_t*> &shadow, vector_tpl<vehicle_t*> &final_consist, vector_tpl<bool> &final_reversed, const cargo_service_context_t *cargo_service = nullptr, consist_order_failure_t *failure = nullptr) const;
 
 	private:
 		// Solve a pair without changing any state: search for a disjoint pair of

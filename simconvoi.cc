@@ -2812,6 +2812,17 @@ void convoi_t::step()
 			{
 				cbuffer_t buf;
 				buf.printf(translator::translate("Convoy %s cannot continue with its present vehicles: sending it to a depot."), get_name());
+				// needs_electrification() is also true when no vehicle supplies
+				// power, so the power test names the cause first.
+				const bool unpowered = !has_power();
+				buf.append(" ");
+				buf.append(translator::translate(unpowered
+					? "It has no powered vehicle."
+					: "Its electric traction needs electrified track."));
+				buf.append(" ");
+				buf.append(translator::translate(unpowered
+					? "A change to a powered vehicle at a stop lets it continue; see Consist Recombination in the help."
+					: "A locomotive change at the last electrified stop lets it continue; see Consist Recombination in the help."));
 				welt->get_message()->add_message(buf, front()->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
 				emergency_go_to_depot();
 				return;
@@ -12170,7 +12181,8 @@ convoi_t::consist_order_process_result convoi_t::process_current_entry_consist_o
 	const consist_order_t &order = schedule->get_consist_order(schedule->get_current_entry().unique_entry_id);
 	uint32 turn_ticks = 0;
 	uint32 operations = 0;
-	const consist_order_process_result result = process_consist_order(order, halt, nullptr, joining_convoy, split_candidate, &turn_ticks, &operations);
+	consist_order_failure_t order_failure;
+	const consist_order_process_result result = process_consist_order(order, halt, nullptr, joining_convoy, split_candidate, &turn_ticks, &operations, nullptr, &order_failure);
 	if (coupling_operations)
 	{
 		*coupling_operations = operations;
@@ -12192,16 +12204,67 @@ convoi_t::consist_order_process_result convoi_t::process_current_entry_consist_o
 		// The order could not be carried out here. Report it once per stop, not
 		// on every step of a wait for a coupling target.
 		recombination_failure_reported_entry = schedule->get_current_entry().unique_entry_id;
-		report_consist_order_failed(halt);
+		report_consist_order_failed(halt, order, order_failure);
 	}
 	return result;
 }
 
 
-void convoi_t::report_consist_order_failed(halthandle_t halt) const
+void convoi_t::report_consist_order_failed(halthandle_t halt, const consist_order_t &order, const consist_order_failure_t &failure) const
 {
 	cbuffer_t buf;
-	buf.printf(translator::translate("Convoy %s: the vehicles listed in the consist order for %s cannot be formed into a train, so the convoy is left as it is."), get_name(), halt.is_bound() ? halt->get_name() : get_pos().get_str());
+	const char *const halt_name = halt.is_bound() ? halt->get_name() : get_pos().get_str();
+	buf.printf(translator::translate("Convoy %s: the vehicles listed in the consist order for %s cannot be formed into a train, so the convoy is left as it is."), get_name(), halt_name);
+	switch (failure.reason)
+	{
+		case consist_order_failure_t::no_candidate:
+		case consist_order_failure_t::replace_no_candidate:
+			if (failure.slot < order.get_count())
+			{
+				// Name every alternative: a two-alternative Replace slot lists the
+				// arriving type first, and naming only that would point at the
+				// vehicle already present instead of the missing supply.
+				const consist_order_element_t &element = order.get_order(failure.slot);
+				cbuffer_t names;
+				for (uint32 i = 0; i < element.get_count(); i++)
+				{
+					if (i > 0)
+					{
+						names.append(", ");
+					}
+					const vehicle_desc_t *const desc = element.get_vehicle_description(i).specific_vehicle;
+					names.append(desc ? translator::translate(desc->get_name()) : translator::translate("Rule"));
+				}
+				if (element.get_count() == 0)
+				{
+					names.append(translator::translate("no alternative"));
+				}
+				buf.append(" ");
+				buf.printf(translator::translate(failure.reason == consist_order_failure_t::replace_no_candidate
+					? "Position %u (%s) carries Replace, but no other matching vehicle is in this consist or at this stop."
+					: "Position %u (%s) could not be filled from the vehicles in this consist and at this stop."),
+					failure.slot + 1, names.get_str());
+			}
+			break;
+		case consist_order_failure_t::no_power:
+			buf.append(" ");
+			buf.append(translator::translate("No arrangement of the available vehicles includes a powered vehicle."));
+			break;
+		case consist_order_failure_t::access_refused:
+			if (failure.type && failure.vehicle_owner && failure.operator_owner)
+			{
+				buf.append(" ");
+				buf.printf(translator::translate("The %s at %s belongs to %s, and %s has not granted that player access; the change was not made."),
+					translator::translate(failure.type->get_name()), halt_name, failure.vehicle_owner->get_name(), failure.operator_owner->get_name());
+			}
+			break;
+		case consist_order_failure_t::location_missing:
+			buf.append(" ");
+			buf.append(translator::translate("The stop or depot at which the order was to be carried out no longer exists."));
+			break;
+		default:
+			break;
+	}
 	welt->get_message()->add_message(buf, get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
 }
 
@@ -12327,6 +12390,24 @@ struct optional_consist_matcher_t
 	vector_tpl<vehicle_t*> chosen;
 	vector_tpl<bool> chosen_reversed;
 
+	// Failure diagnostics for convoi_t::consist_order_failure_t; they never
+	// affect the search. failure_slot records the deepest authored slot at
+	// which the search ran out of candidates (or whose chosen vehicle failed
+	// the rear test), because a shallower slot may have been fillable under a
+	// different combination that was already tried. UINT32_MAX_VALUE means no
+	// slot failure was recorded.
+	uint32 failure_slot = UINT32_MAX_VALUE;
+	uint32 last_chosen_slot = 0;
+	bool saw_unpowered_complete = false;
+
+	void record_failure(uint32 slot)
+	{
+		if (failure_slot == UINT32_MAX_VALUE || slot > failure_slot)
+		{
+			failure_slot = slot;
+		}
+	}
+
 	bool search(uint32 slot)
 	{
 		const uint32 slot_count = order->get_count();
@@ -12341,7 +12422,17 @@ struct optional_consist_matcher_t
 			{
 				powered |= v->get_desc()->get_power() > 0;
 			}
-			return powered && consist_vehicle_can_be_at_rear(chosen.back(), chosen_reversed.back());
+			if (!powered)
+			{
+				saw_unpowered_complete = true;
+				return false;
+			}
+			if (!consist_vehicle_can_be_at_rear(chosen.back(), chosen_reversed.back()))
+			{
+				record_failure(last_chosen_slot);
+				return false;
+			}
+			return true;
 		}
 
 		const consist_order_element_t &element = order->get_order(slot);
@@ -12378,7 +12469,12 @@ struct optional_consist_matcher_t
 				}
 			}
 		}
-		return element.is_optional() && search(slot + 1);
+		if (!element.is_optional())
+		{
+			record_failure(slot);
+			return false;
+		}
+		return search(slot + 1);
 	}
 
 	bool try_candidate(vehicle_t *candidate, const consist_order_element_t &element, uint32 priority, uint32 slot)
@@ -12400,6 +12496,7 @@ struct optional_consist_matcher_t
 		}
 		chosen.append(candidate);
 		chosen_reversed.append(reversed);
+		last_chosen_slot = slot;
 		if (search(slot + 1))
 		{
 			return true;
@@ -12963,12 +13060,16 @@ struct paired_exchange_solver_t
 };
 
 
-convoi_t::consist_order_process_result convoi_t::process_consist_order(const consist_order_t &order, halthandle_t halt, depot_t* dep, convoihandle_t joining_convoy, convoihandle_t *split_candidate, uint32 *turn_ticks, uint32 *coupling_operations, const cargo_service_context_t *cargo_service)
+convoi_t::consist_order_process_result convoi_t::process_consist_order(const consist_order_t &order, halthandle_t halt, depot_t* dep, convoihandle_t joining_convoy, convoihandle_t *split_candidate, uint32 *turn_ticks, uint32 *coupling_operations, const cargo_service_context_t *cargo_service, consist_order_failure_t *failure)
 
 {
 	// Overall scheme: assemble a vector of vehicles based on the priority of slots and whether it is driveable,
 	// then if, and only if driveable and complete, commit the result.
 
+	if (failure)
+	{
+		*failure = consist_order_failure_t();
+	}
 	if (turn_ticks)
 	{
 		*turn_ticks = 0;
@@ -13002,6 +13103,10 @@ convoi_t::consist_order_process_result convoi_t::process_consist_order(const con
 	if (!get_recombination_available_vehicles(halt, dep, joining_convoy, available_vehicles, cargo_service))
 	{
 		dbg->warning("void convoi_t::process_consist_order()", "Deleted halt or depot on processing a consist order.");
+		if (failure)
+		{
+			failure->reason = consist_order_failure_t::location_missing;
+		}
 		return fail;
 	}
 
@@ -13032,7 +13137,7 @@ convoi_t::consist_order_process_result convoi_t::process_consist_order(const con
 	}
 	else
 	{
-		success = match_consist_order(order, available_vehicles, shadow_consist, final_consist, final_reversed, cargo_service);
+		success = match_consist_order(order, available_vehicles, shadow_consist, final_consist, final_reversed, cargo_service, failure);
 	}
 
 	if (success == succeed)
@@ -13223,7 +13328,7 @@ void convoi_t::get_forward_consist(vector_tpl<vehicle_t*> &consist) const
 // use its ways. The paired solver applies the same rule incrementally while it
 // searches; this check covers the single-order matcher and its optional-slot
 // variant.
-static bool consist_owners_permitted(const vector_tpl<vehicle_t*> &consist)
+static bool consist_owners_permitted(const vector_tpl<vehicle_t*> &consist, convoi_t::consist_order_failure_t *failure = nullptr)
 {
 	player_t *operator_owner = nullptr;
 	for (vehicle_t *const v : consist)
@@ -13243,6 +13348,13 @@ static bool consist_owners_permitted(const vector_tpl<vehicle_t*> &consist)
 		player_t *const owner = v->get_owner();
 		if (owner && owner != operator_owner && !operator_owner->allows_access_to(owner->get_player_nr()))
 		{
+			if (failure)
+			{
+				failure->reason = convoi_t::consist_order_failure_t::access_refused;
+				failure->type = v->get_desc();
+				failure->vehicle_owner = owner;
+				failure->operator_owner = operator_owner;
+			}
 			return false;
 		}
 	}
@@ -13250,7 +13362,46 @@ static bool consist_owners_permitted(const vector_tpl<vehicle_t*> &consist)
 }
 
 
-convoi_t::consist_order_process_result convoi_t::match_consist_order(const consist_order_t &order, const vector_tpl<vehicle_t*> &available_vehicles, const vector_tpl<vehicle_t*> &shadow_consist, vector_tpl<vehicle_t*> &final_consist, vector_tpl<bool> &final_reversed, const cargo_service_context_t *cargo_service) const
+// Fill the failure diagnostic for an authored slot that the matcher could not
+// fill. A Replace slot whose type matches no other available vehicle gets the
+// explicit no-other-candidate reason; otherwise the matching vehicles may have
+// existed but been unable to stand in that position (type, coupling or load
+// requirement), which the general reason covers. Runs only on the failure path
+// and reads nothing that the matching itself does not read.
+static void set_slot_failure(const consist_order_t &order, const vector_tpl<vehicle_t*> &available, const vector_tpl<vehicle_t*> &shadow, uint32 slot, convoi_t::consist_order_failure_t *failure)
+{
+	if (!failure || slot >= order.get_count())
+	{
+		return;
+	}
+	const consist_order_element_t &element = order.get_order(slot);
+	failure->slot = slot;
+	failure->reason = convoi_t::consist_order_failure_t::no_candidate;
+	if (!element.is_replace())
+	{
+		return;
+	}
+	for (vehicle_t *const v : available)
+	{
+		if (slot < shadow.get_count() && v == shadow.get_element(slot))
+		{
+			// The vehicle already in this position is never a candidate for a
+			// Replace slot.
+			continue;
+		}
+		for (uint32 j = 0; j < element.get_count(); j++)
+		{
+			if (v->matches_consist_order_element(element, j))
+			{
+				return;
+			}
+		}
+	}
+	failure->reason = convoi_t::consist_order_failure_t::replace_no_candidate;
+}
+
+
+convoi_t::consist_order_process_result convoi_t::match_consist_order(const consist_order_t &order, const vector_tpl<vehicle_t*> &available_vehicles, const vector_tpl<vehicle_t*> &shadow_consist, vector_tpl<vehicle_t*> &final_consist, vector_tpl<bool> &final_reversed, const cargo_service_context_t *cargo_service, consist_order_failure_t *failure) const
 {
 	convoi_t::consist_order_process_result success = fail;
 
@@ -13278,11 +13429,27 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 				unchanged = final_consist.get_element(i) == shadow_consist.get_element(i)
 					&& final_reversed.get_element(i) == final_consist.get_element(i)->is_reversed();
 			}
-			if (!unchanged && !consist_owners_permitted(final_consist))
+			if (!unchanged && !consist_owners_permitted(final_consist, failure))
 			{
 				return fail;
 			}
 			return unchanged ? no_change_needed : succeed;
+		}
+		if (failure)
+		{
+			if (matcher.failure_slot != UINT32_MAX_VALUE)
+			{
+				set_slot_failure(order, available_vehicles, shadow_consist, matcher.failure_slot, failure);
+			}
+			else if (matcher.saw_unpowered_complete)
+			{
+				failure->reason = consist_order_failure_t::no_power;
+			}
+			else
+			{
+				// Every slot is optional and none could be filled.
+				set_slot_failure(order, available_vehicles, shadow_consist, 0, failure);
+			}
 		}
 		return fail;
 	}
@@ -13290,6 +13457,7 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 	final_reversed.clear();
 	const uint32 element_count = order.get_count();
 	uint32 existing_vehicle_count = 0;
+	uint32 missing_slot = UINT32_MAX_VALUE;
 
 	for (uint32 k = 0; k < element_count && (k == 0 || k < element_count - 1u) && final_consist.get_count() < element_count; k++)
 	{
@@ -13309,10 +13477,14 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 			final_consist.clear();
 			final_reversed.clear();
 		}
+		// Reset after the early break: a pass that scans no slots keeps the
+		// previous pass's missing slot.
+		missing_slot = UINT32_MAX_VALUE;
 
 		for (uint32 i = 0; i < element_count; i++)
 		{
 			const consist_order_element_t& element = order.get_order(i);
+			const uint32 filled_before = final_consist.get_count();
 			const uint32 priority_count = element.get_count();
 			// A replace slot must not keep the vehicle already in this position.
 			// Its candidates come from the consist's other vehicles and from the
@@ -13372,6 +13544,10 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 					}
 				}
 			}
+			if (final_consist.get_count() == filled_before && missing_slot == UINT32_MAX_VALUE)
+			{
+				missing_slot = i;
+			}
 		}
 	}
 
@@ -13404,11 +13580,26 @@ convoi_t::consist_order_process_result convoi_t::match_consist_order(const consi
 				}
 			}
 
-			if (has_power && consist_owners_permitted(final_consist))
+			if (!has_power)
+			{
+				if (failure)
+				{
+					failure->reason = consist_order_failure_t::no_power;
+				}
+			}
+			else if (consist_owners_permitted(final_consist, failure))
 			{
 				success = succeed;
 			}
 		}
+	}
+	else if (failure)
+	{
+		// The first authored slot that appended no vehicle in the last pass;
+		// when a retry pass ended early, the first index beyond the vehicles
+		// chosen so far.
+		set_slot_failure(order, available_vehicles, shadow_consist,
+			missing_slot != UINT32_MAX_VALUE ? missing_slot : final_consist.get_count(), failure);
 	}
 
 	return success;
@@ -15125,7 +15316,7 @@ const char *convoi_t::paired_failure_reason(pair_failure_t failure) const
 		case pair_failure_unsatisfiable:
 			return translator::translate("no arrangement of the two consists and the stop's loose vehicles satisfies both consist orders");
 		case pair_failure_access:
-			return translator::translate("the resulting consist would combine vehicles whose owners do not grant access to the owner of the leading powered vehicle");
+			return translator::translate("the owner of the leading powered vehicle has not granted access to every other vehicle owner in the resulting consist");
 		case pair_failure_budget:
 			return translator::translate("the search for an arrangement reached its computation limit");
 		default:

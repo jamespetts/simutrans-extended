@@ -9,7 +9,7 @@
 // consist_order_element_t::replace: it directs the position to be filled from
 // the consist's other vehicles and the halt's laid-over pool instead of keeping
 // the vehicle already in that position, and the matcher prefers a candidate
-// that does not need replenishment. Three case kinds share the fixture
+// that does not need replenishment. Four case kinds share the fixture
 // builders:
 //
 //   fresh-preference and rotation-reload: a same-type rotation. The collector's
@@ -26,6 +26,13 @@
 //   visit is a separate schedule entry with an order that names the electric
 //   locomotive, so the non-electric locomotive is displaced and the electric
 //   locomotive is reattached.
+//
+//   boundary-missing-candidate: the same boundary fixture without the donor,
+//   so the outbound Replace order names a non-electric locomotive that stands
+//   nowhere. The order fails with the named slot/type/reason warning, the train
+//   keeps its electric consist, and the unelectrified section beyond the
+//   boundary turns it back to the depot with the electrification-cause warning.
+//   The runner asserts both warning texts in the log.
 //
 //   replenish-cycle: a collector with a Replace Flag slot after a tired vehicle
 //   has stood loose at the stop for longer than its replenishment duration. A
@@ -65,11 +72,12 @@
 local case_name = ::case_kind
 local RELOAD = case_name == "rotation-reload"
 local ELECTRIFICATION_BOUNDARY = case_name == "electrification-boundary"
+local BOUNDARY_MISSING = case_name == "boundary-missing-candidate"
 local REPLENISH_CYCLE = case_name == "replenish-cycle"
 
-// The electrification boundary case needs a fixture date at which an overhead
+// The electrification boundary cases need a fixture date at which an overhead
 // line is available; the plain empty world is the 1900-era save.
-map.file = ELECTRIFICATION_BOUNDARY ? "empty-16x16-1992.sve" : "empty-16x16.sve"
+map.file = ELECTRIFICATION_BOUNDARY || BOUNDARY_MISSING ? "empty-16x16-1992.sve" : "empty-16x16.sve"
 
 scenario.short_description = "Consist rotation runtime case: " + case_name
 scenario.author = "Simutrans-Extended automated tests"
@@ -836,6 +844,117 @@ function observe_electrification_boundary()
 }
 
 
+// boundary-missing-candidate: the same train, schedule and outbound Replace
+// order as electrification-boundary, but no donor leaves a non-electric
+// locomotive in the pool. The order fails at the boundary and the warning must
+// name the slot, the type and the no-other-candidate reason (the runner
+// asserts the message text). The train keeps its electric consist, cannot
+// route beyond the electrification boundary, and the NO_ROUTE handling in
+// convoi_t::step sends it to the depot with the electrification cause and the
+// locomotive-change remedy (also asserted by the runner).
+function setup_boundary_missing_candidate(pl)
+{
+	if (!build_rail_fixture(pl, FAR_STOP_POS, true)) { return false }
+	if (!electrify(pl, DEPOT_POS, DONOR_STOP_POS)) { return false }
+	local boundary_way = tile_x(DONOR_STOP_POS.x, DONOR_STOP_POS.y, DONOR_STOP_POS.z).get_way(wt_rail)
+	if (!check(boundary_way != null && boundary_way.is_electrified(),
+		"the boundary stop tile " + pos_text(DONOR_STOP_POS) + " is not electrified after building the overhead line")) { return false }
+	local east = coord3d(DONOR_STOP_POS.x + 3, DONOR_STOP_POS.y, DONOR_STOP_POS.z)
+	local east_way = tile_x(east.x, east.y, east.z).get_way(wt_rail)
+	if (!check(east_way != null && !east_way.is_electrified(),
+		"the tile " + pos_text(east) + " east of the boundary is electrified, so the fixture has no unelectrified section")) { return false }
+
+	local stock = select_electrification_stock()
+	if (!check(stock != null, "no non-electric locomotive, electric locomotive and two passenger coaches with compatible couplings are available"))
+	{
+		return false
+	}
+	fixture.non_electric = stock.non_electric
+	fixture.electric = stock.electric
+	fixture.coach_a = stock.coach_a
+	fixture.coach_b = stock.coach_b
+
+	local train = build_consist(pl, [stock.electric, stock.coach_a, stock.coach_b])
+	if (train == null) { return false }
+	fixture.train = train
+	local out_entry = make_entry(DONOR_STOP_POS, BOUNDARY_OUT_ENTRY_ID)
+	local far_entry = make_entry(FAR_STOP_POS, FAR_ENTRY_ID)
+	far_entry.reverse = 1
+	local back_entry = make_entry(DONOR_STOP_POS, BOUNDARY_BACK_ENTRY_ID)
+	local train_depot_entry = make_entry(DEPOT_POS, BOUNDARY_DEPOT_ENTRY_ID)
+	train_depot_entry.reverse = 1
+	local train_schedule = schedule_x(wt_rail, [out_entry, far_entry, back_entry, train_depot_entry])
+	// The Replace slot names the non-electric locomotive, which stands nowhere:
+	// not in the train and not at the stop.
+	train_schedule.orders.rawset(BOUNDARY_OUT_ENTRY_ID,
+		make_varied_order([stock.non_electric, stock.coach_a, stock.coach_b], [0]))
+	if (!check_tool(train.change_schedule(pl, train_schedule), "commit the train schedule")) { return false }
+
+	if (!check_tool(fixture.depot.start_convoy(pl, train), "start the train")) { return false }
+	fixture.phase = "outbound"
+	fixture.stage = "observing"
+	return true
+}
+
+
+function observe_boundary_missing_candidate()
+{
+	if (!count_step()) { return }
+
+	local train = fixture.train
+	if (train == null || !train.is_valid())
+	{
+		fail("the train disappeared before the case finished")
+		return
+	}
+
+	local pos = train.get_pos()
+	if (fixture.phase == "return" && pos.x == DEPOT_POS.x && pos.y == DEPOT_POS.y)
+	{
+		print("RUNTIME CASE " + case_name + ": the failed boundary order left the consist unchanged and the electrification route failure sent the train back to the depot at "
+			+ pos_text(DEPOT_POS))
+		pass()
+		return
+	}
+
+	local snapshot = train.get_vehicle_snapshot()
+	if (!check(snapshot.len() == 3, "the train has " + snapshot.len() + " vehicles after the failed order, expected 3")) { return }
+	// The invariant is the vehicle set, not its sequence: when the train
+	// turns back, shunting re-forms the sequence and flips the vehicles'
+	// facing (observed: loco, coach_b, coach_a, all reversed).
+	local expected = [fixture.electric, fixture.coach_a, fixture.coach_b]
+	local unmatched = false
+	foreach (slot in snapshot)
+	{
+		local idx = null
+		foreach (j, want in expected)
+		{
+			if (slot.desc != null && slot.desc.is_equal(want)) { idx = j; break }
+		}
+		if (idx == null) { unmatched = true; break }
+		expected.remove(idx)
+	}
+	if (unmatched)
+	{
+		local seen = ""
+		foreach (slot in snapshot)
+		{
+			seen += " [" + (slot.desc != null ? slot.desc.get_name() : "null")
+				+ " rev=" + slot.reversed + " at " + pos_text(slot.pos) + "]"
+		}
+		fail("the failed boundary order changed the consist:" + seen
+			+ "; expected electric=" + fixture.electric.get_name()
+			+ " coach_a=" + fixture.coach_a.get_name() + " coach_b=" + fixture.coach_b.get_name())
+		return
+	}
+
+	if (fixture.phase == "outbound" && snapshot[0].pos.x >= DONOR_STOP_POS.x)
+	{
+		fixture.phase = "return"
+	}
+}
+
+
 // True when the pakset offers a rail station building or station extension that
 // replenishes a Convoy. The loose-stock case needs such a building to make its
 // stop a replenishment point.
@@ -991,6 +1110,10 @@ function setup()
 	{
 		return setup_electrification_boundary(player_x(0))
 	}
+	if (BOUNDARY_MISSING)
+	{
+		return setup_boundary_missing_candidate(player_x(0))
+	}
 	if (REPLENISH_CYCLE)
 	{
 		return setup_replenish_cycle(player_x(0))
@@ -1004,6 +1127,11 @@ function observe()
 	if (ELECTRIFICATION_BOUNDARY)
 	{
 		observe_electrification_boundary()
+		return
+	}
+	if (BOUNDARY_MISSING)
+	{
+		observe_boundary_missing_candidate()
 		return
 	}
 	if (REPLENISH_CYCLE)

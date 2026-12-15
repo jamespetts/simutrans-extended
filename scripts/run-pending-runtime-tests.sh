@@ -51,10 +51,10 @@
 #   PENDING_RUNTIME_FAST_FORWARD   1 to run the simulation as fast as the
 #                                  machine allows, 0 for wall-clock speed
 #                                  (default 1)
-#   PENDING_RUNTIME_DEBUG          engine -debug level (default 1). The three
-#                                  cases that assert an in-game message
-#                                  always use level 3, because those messages
-#                                  are logged only at that level.
+#   PENDING_RUNTIME_DEBUG          engine -debug level (default 1). The cases
+#                                  that assert an in-game message or depot
+#                                  alert always use level 3, because those
+#                                  messages are logged only at that level.
 #   PENDING_RUNTIME_TIMEOUT        overall timeout per case, seconds (default 300)
 #   PENDING_RUNTIME_PICKUP_TIMEOUT overall timeout for a slow pick-up goods case
 #                                  (default 600: those cases build a consumer
@@ -275,7 +275,7 @@ fi
 warning_case_level()
 {
 	case "$1" in
-		target-unreachable|unresolvable-order|pair-unresolvable|maintenance-overhaul|manual-withdraw) echo 3 ;;
+		target-unreachable|unresolvable-order|pair-unresolvable|maintenance-overhaul|manual-withdraw|ownership-denied|boundary-missing-candidate) echo 3 ;;
 		*) echo "$debug_level" ;;
 	esac
 }
@@ -308,6 +308,19 @@ withdrawal_alert_found()
 	[ -n "$depot_name" ] || return 1
 	grep -qF "withdrawn from service at $depot_name." "$1" || return 1
 	! grep -qF "has entered" "$1"
+}
+
+# The boundary-missing-candidate case requires both named-failure warnings: the
+# consist order failure naming position 1 and the Replace no-other-candidate
+# reason, and the NO_ROUTE self-healing warning naming the electrification
+# cause and the locomotive-change remedy. The type name inside the parentheses
+# varies by pakset, so the assertions match the fixed text around it.
+boundary_failure_messages_found()
+{
+	grep -qF "Position 1 (" "$1" || return 1
+	grep -qF ") carries Replace, but no other matching vehicle is in this consist or at this stop." "$1" || return 1
+	grep -qF "Its electric traction needs electrified track." "$1" || return 1
+	grep -qF "A locomotive change at the last electrified stop lets it continue; see Consist Recombination in the help." "$1"
 }
 
 case_scenario()
@@ -511,6 +524,14 @@ do
 			elif [ "$case_name" = "manual-withdraw" ] && ! withdrawal_alert_found "$log_file"
 			then
 				echo "Case $case_name: FAILED (missing withdrawal alert naming the depot, or a depot-entry message was posted)"
+				finish_case "$case_name" 1
+			elif [ "$case_name" = "ownership-denied" ] && ! grep -qF "has not granted that player access; the change was not made." "$log_file"
+			then
+				echo "Case $case_name: FAILED (missing access-refusal warning naming the vehicle owner and the operator)"
+				finish_case "$case_name" 1
+			elif [ "$case_name" = "boundary-missing-candidate" ] && ! boundary_failure_messages_found "$log_file"
+			then
+				echo "Case $case_name: FAILED (missing named order-failure or electrification-cause warning)"
 				finish_case "$case_name" 1
 			else
 				finish_case "$case_name" 0

@@ -6954,6 +6954,26 @@ Show or hide the full settings for this position.
 Show or hide the full settings for this position.
 R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted.
 R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted.
+Position %u (%s) could not be filled from the vehicles in this consist and at this stop.
+Position %u (%s) could not be filled from the vehicles in this consist and at this stop.
+Position %u (%s) carries Replace, but no other matching vehicle is in this consist or at this stop.
+Position %u (%s) carries Replace, but no other matching vehicle is in this consist or at this stop.
+No arrangement of the available vehicles includes a powered vehicle.
+No arrangement of the available vehicles includes a powered vehicle.
+The %s at %s belongs to %s, and %s has not granted that player access; the change was not made.
+The %s at %s belongs to %s, and %s has not granted that player access; the change was not made.
+The stop or depot at which the order was to be carried out no longer exists.
+The stop or depot at which the order was to be carried out no longer exists.
+It has no powered vehicle.
+It has no powered vehicle.
+Its electric traction needs electrified track.
+Its electric traction needs electrified track.
+A locomotive change at the last electrified stop lets it continue; see Consist Recombination in the help.
+A locomotive change at the last electrified stop lets it continue; see Consist Recombination in the help.
+A change to a powered vehicle at a stop lets it continue; see Consist Recombination in the help.
+A change to a powered vehicle at a stop lets it continue; see Consist Recombination in the help.
+no alternative
+no alternative
 open_consist_filter_option
 Consist filter options
 add_elem_at
