@@ -9,6 +9,7 @@
 #include "fleet_management_frame.h"
 #include "convoi_frame.h"
 #include "convoy_item.h"
+#include "halt_detail.h"
 #include "schedule_gui.h"
 #include "simwin.h"
 #include "messagebox.h"
@@ -149,7 +150,9 @@ struct leftover_recipient_choice_t
 // Picker model for a named leftover-vehicle recipient. It lists the lines
 // and consists of the schedule's way type registered at the edited stop, and
 // reports the chosen line or consist to the consist-order window while that
-// window is still open.
+// window is still open. With a target convoy and vehicle index it serves the
+// Loose stock tab's per-row Recipient edit instead: the report sends the
+// recipient tool command for that one pool vehicle.
 class leftover_recipient_picker_model_t : public fleet_picker_model_t
 {
 	consist_order_frame_t *frame;
@@ -159,6 +162,8 @@ class leftover_recipient_picker_model_t : public fleet_picker_model_t
 	uint16 current_id;
 	bool current_is_convoy;
 	const char *title;
+	convoihandle_t target_convoy;
+	uint8 target_index;
 	vector_tpl<leftover_recipient_choice_t> entries;
 
 	void collect_candidates(bool, waytype_t) OVERRIDE
@@ -243,7 +248,13 @@ class leftover_recipient_picker_model_t : public fleet_picker_model_t
 		if (!choice.is_valid() || !is_host_live()) {
 			return;
 		}
-		frame->set_leftover_recipient(choice.get_id(), choice.is_convoy);
+		if (target_convoy.is_bound()) {
+			frame->set_loose_vehicle_recipient(target_convoy, target_index, choice.get_id(),
+				choice.is_convoy ? (uint8)vehicle_t::loose_recipient_is_convoy : 0);
+		}
+		else {
+			frame->set_leftover_recipient(choice.get_id(), choice.is_convoy);
+		}
 	}
 
 	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
@@ -258,10 +269,11 @@ class leftover_recipient_picker_model_t : public fleet_picker_model_t
 	}
 
 public:
-	leftover_recipient_picker_model_t(consist_order_frame_t *frame_, player_t *player_, halthandle_t halt_, waytype_t waytype_, uint16 current_id_, bool current_is_convoy_) :
+	leftover_recipient_picker_model_t(consist_order_frame_t *frame_, player_t *player_, halthandle_t halt_, waytype_t waytype_, uint16 current_id_, bool current_is_convoy_, convoihandle_t target_convoy_ = convoihandle_t(), uint8 target_index_ = 0) :
 		frame(frame_), player(player_), halt(halt_), waytype(waytype_),
 		current_id(current_id_), current_is_convoy(current_is_convoy_),
-		title(translator::translate("Choose a line or consist"))
+		title(translator::translate("Choose a line or consist")),
+		target_convoy(target_convoy_), target_index(target_index_)
 	{
 	}
 
@@ -2076,6 +2088,9 @@ consist_order_frame_t::~consist_order_frame_t()
 	for (auto tip : departure_tooltips) {
 		delete tip;
 	}
+	for (auto text : loose_stock_texts) {
+		delete text;
+	}
 }
 
 
@@ -3133,14 +3148,38 @@ void consist_order_frame_t::update_convoy_info()
 }
 
 
-// Rebuild the Loose stock tab. The rows are read-only except for "Use type".
-// The signature covers the pool membership, each vehicle's load, readiness and
-// recipient, so a change in any of them rebuilds the rows; the readiness state
-// changes by itself when a vehicle's replenishment duration elapses.
+// Rebuild the Loose stock tab. Ineligible vehicles stay visible, greyed with
+// the reason as the tooltip; eligibility is the runtime's pool rule
+// (convoi_t::pool_vehicle_ineligibility plus the cargo service rule), so the
+// panel greys exactly the vehicles the runtime would not draw on. The player's
+// own vehicles get an inline Recipient combobox; another player's vehicles
+// show the owner's name and a read-only Recipient. The signature covers the
+// pool membership, each vehicle's load, readiness, recipient and donor state,
+// the collecting identity, the selected position and the working schedule's
+// stops, so anything that changes eligibility or presentation rebuilds the
+// rows; the readiness state also changes by itself when a vehicle's
+// replenishment duration elapses.
 void consist_order_frame_t::update_loose_stock()
 {
 	const sint64 now = welt->get_ticks();
+	// The collecting identity mirrors the runtime rule: the acting consist
+	// and its line. While authoring, the representative consist stands in for
+	// the acting consist, and the edited line (or the representative's line)
+	// for its line.
+	const linehandle_t taker_line = owner && owner->get_line().is_bound() ? owner->get_line()
+		: (representative_convoy.is_bound() ? representative_convoy->get_line() : linehandle_t());
+	const uint16 taker_line_id = taker_line.is_bound() ? taker_line.get_id() : 0;
+	const uint16 taker_convoy_id = representative_convoy.is_bound() ? representative_convoy.get_id() : 0;
 	uint32 signature = halt.is_bound() ? (uint32)halt.get_id() * 33u + 1u : 0u;
+	signature = signature * 33u + taker_convoy_id;
+	signature = signature * 33u + taker_line_id;
+	signature = signature * 33u + (uint32)(selected_operation_slot + 1);
+	if (schedule) {
+		signature = signature * 33u + schedule->entries.get_count();
+		for (uint32 i = 0; i < schedule->entries.get_count(); i++) {
+			signature = signature * 33u + (uint32)schedule->entries[i].pos.x + (uint32)schedule->entries[i].pos.y * 33u;
+		}
+	}
 	if (halt.is_bound())
 	{
 		for (auto cnv : halt->get_laid_over())
@@ -3150,6 +3189,7 @@ void consist_order_frame_t::update_loose_stock()
 				continue;
 			}
 			signature = signature * 33u + cnv.get_id();
+			signature = signature * 33u + (uint32)cnv->get_state();
 			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
 			{
 				const vehicle_t *const v = cnv->get_vehicle(i);
@@ -3172,6 +3212,11 @@ void consist_order_frame_t::update_loose_stock()
 	loose_stock_types.clear();
 	loose_stock_use_buttons.clear();
 	loose_stock_change_buttons.clear();
+	loose_stock_rows.clear();
+	for (auto tip : loose_stock_texts) {
+		delete tip;
+	}
+	loose_stock_texts.clear();
 
 	if (!halt.is_bound())
 	{
@@ -3180,6 +3225,27 @@ void consist_order_frame_t::update_loose_stock()
 		cont_loose_stock.set_size(cont_loose_stock.get_min_size());
 		return;
 	}
+
+	// The cargo rule runs against the working schedule from the edited entry,
+	// in the representative consist's current travel direction (outbound when
+	// there is no representative).
+	convoi_t::cargo_service_context_t context;
+	context.schedule = schedule;
+	context.entry = 0;
+	context.reverse = representative_convoy.is_bound() ? representative_convoy->is_reversed() : false;
+	context.owner = player;
+	context.halt = halt;
+	if (schedule) {
+		for (uint32 i = 0; i < schedule->entries.get_count(); i++) {
+			if (schedule->entries[i].unique_entry_id == unique_entry_id) {
+				context.entry = (uint8)i;
+				break;
+			}
+		}
+	}
+
+	const waytype_t waytype = schedule ? schedule->get_waytype() : invalid_wt;
+	const bool have_slot = selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count();
 
 	cont_loose_stock.set_table_layout(6, 0);
 	cont_loose_stock.set_spacing(scr_size(D_H_SPACE, 2));
@@ -3206,12 +3272,126 @@ void consist_order_frame_t::update_loose_stock()
 			}
 			have_vehicle = true;
 
-			gui_label_buf_t *lb_name = cont_loose_stock.new_component<gui_label_buf_t>();
-			lb_name->buf().printf("%s", translator::translate(v->get_desc()->get_name()));
-			lb_name->set_tooltip(v->get_owner() ? v->get_owner()->get_name() : translator::translate("Unowned"));
+			const convoi_t::pool_ineligibility_t reason =
+				convoi_t::pool_vehicle_ineligibility(v, cnv.get_rep(), waytype, taker_convoy_id, taker_line_id);
+			const bool eligible = reason == convoi_t::pool_eligible && convoi_t::vehicle_cargo_is_served_by(v, context);
+			const bool own_vehicle = v->get_owner() == player;
+			// The row highlight: the vehicle would satisfy the selected
+			// position under the matcher's own predicate, and the runtime
+			// could actually take it.
+			bool fits_slot = false;
+			if (eligible && have_slot) {
+				const consist_order_element_t &elem = order.get_order((uint32)selected_operation_slot);
+				for (uint32 alt = 0; alt < elem.get_count(); alt++) {
+					if (v->matches_consist_order_element(elem, alt)) {
+						fits_slot = true;
+						break;
+					}
+				}
+			}
+
+			// Recipient display text, shared by the label/combo and the
+			// refusal tooltip.
+			cbuffer_t recipient;
+			const char *recipient_name = NULL;
+			bool recipient_is_convoy = false;
+			if (v->is_loose_recipient_any())
+			{
+				recipient.append(translator::translate("Any"));
+			}
+			else if (v->get_loose_recipient_is_same())
+			{
+				recipient.append(translator::translate("Same"));
+			}
+			else if (v->get_loose_recipient_is_convoy())
+			{
+				convoihandle_t c;
+				c.set_id(v->get_loose_recipient_id());
+				if (c.is_bound())
+				{
+					recipient_name = c->get_name();
+					recipient_is_convoy = true;
+					recipient.printf("%s: %s", translator::translate("Consist"), recipient_name);
+				}
+			}
+			else
+			{
+				linehandle_t l;
+				l.set_id(v->get_loose_recipient_id());
+				if (l.is_bound())
+				{
+					recipient_name = l->get_name();
+					recipient.printf("%s: %s", translator::translate("Line"), recipient_name);
+				}
+			}
+			if (recipient.len() == 0)
+			{
+				recipient.append(translator::translate("None"));
+			}
+
+			// A fitting row is drawn as a selected list row (selected text on
+			// the selected background): the pair stays legible in every theme,
+			// where the selected text colour alone does not on a light panel.
+			gui_label_buf_t *lb_name = fits_slot
+				? cont_loose_stock.new_component<gui_colored_label_t>(SYSCOL_LIST_TEXT_SELECTED_FOCUS, gui_label_t::left, SYSCOL_LIST_BACKGROUND_SELECTED_F)
+				: cont_loose_stock.new_component<gui_label_buf_t>();
+			if (own_vehicle) {
+				lb_name->buf().printf("%s", translator::translate(v->get_desc()->get_name()));
+			}
+			else {
+				lb_name->buf().printf("%s (%s)", translator::translate(v->get_desc()->get_name()),
+					v->get_owner() ? v->get_owner()->get_name() : translator::translate("Unowned"));
+			}
+			if (!eligible) {
+				lb_name->set_color(SYSCOL_TEXT_INACTIVE);
+			}
+			// The reason (when ineligible) and the read-only note (for another
+			// player's vehicle) go into one heap-allocated tooltip per row.
+			cbuffer_t *tip = new cbuffer_t();
+			if (!eligible) {
+				switch (reason) {
+					case convoi_t::pool_donor_working:
+						tip->append(translator::translate("The consist holding this vehicle is being maintained, overhauled, replenished or shunted, so its vehicles cannot be taken."));
+						break;
+					case convoi_t::pool_mothballed:
+						tip->append(translator::translate("This vehicle is mothballed and cannot be taken."));
+						break;
+					case convoi_t::pool_wrong_waytype:
+						tip->append(translator::translate("This vehicle cannot run on this schedule's way type."));
+						break;
+					case convoi_t::pool_recipient_other:
+						if (recipient_name != NULL) {
+							tip->printf(translator::translate(recipient_is_convoy
+								? "Only the consist %s may take this vehicle."
+								: "Only the line %s may take this vehicle."), recipient_name);
+						}
+						else {
+							tip->append(translator::translate("Only its named recipient may take this vehicle."));
+						}
+						break;
+					default:
+						// Eligibility failed with no donor-side reason: the
+						// cargo rule refused the vehicle.
+						tip->append(translator::translate("This vehicle carries cargo that this schedule cannot carry onwards from this stop."));
+						break;
+				}
+			}
+			if (!own_vehicle) {
+				if (tip->len() > 0) {
+					tip->append("\n");
+				}
+				tip->append(translator::translate("The Recipient of another player's vehicle can only be changed by its owner."));
+			}
+			if (tip->len() > 0) {
+				lb_name->set_tooltip(tip->get_str());
+			}
+			loose_stock_texts.append(tip);
 			lb_name->update();
 
-			cont_loose_stock.new_component<gui_label_t>(v->get_total_cargo() > 0 ? "Loaded" : (v->get_is_mothballed() ? "Mothballed" : "Empty"));
+			gui_label_t *lb_load = cont_loose_stock.new_component<gui_label_t>(v->get_total_cargo() > 0 ? "Loaded" : (v->get_is_mothballed() ? "Mothballed" : "Empty"));
+			if (!eligible) {
+				lb_load->set_color(SYSCOL_TEXT_INACTIVE);
+			}
 
 			cbuffer_t readiness;
 			if (!v->needs_replenishment())
@@ -3238,46 +3418,62 @@ void consist_order_frame_t::update_loose_stock()
 			}
 			gui_label_buf_t *lb_readiness = cont_loose_stock.new_component<gui_label_buf_t>();
 			lb_readiness->buf().append(readiness);
+			if (!eligible) {
+				lb_readiness->set_color(SYSCOL_TEXT_INACTIVE);
+			}
 			lb_readiness->update();
 
-			cbuffer_t recipient;
-			if (v->is_loose_recipient_any())
-			{
-				recipient.append(translator::translate("Any"));
-			}
-			else if (v->get_loose_recipient_is_same())
-			{
-				recipient.append(translator::translate("Same"));
-			}
-			else if (v->get_loose_recipient_is_convoy())
-			{
-				convoihandle_t c;
-				c.set_id(v->get_loose_recipient_id());
-				if (c.is_bound())
-				{
-					recipient.printf("%s: %s", translator::translate("Consist"), c->get_name());
+			loose_stock_row_t row;
+			row.donor = cnv;
+			row.index = i;
+			if (own_vehicle) {
+				// The same three choices as the Leftover vehicles block:
+				// Same, Any, or the shared picker for a named line or consist.
+				// A named recipient is shown as a fourth, current-state entry.
+				gui_combobox_t *sel = cont_loose_stock.new_component<gui_combobox_t>();
+				sel->clear_elements();
+				sel->new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Same line or consist"), SYSCOL_TEXT);
+				sel->new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Any line or consist"), SYSCOL_TEXT);
+				sel->new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Choose line or consist..."), SYSCOL_TEXT);
+				sint32 current;
+				if (v->is_loose_recipient_any()) {
+					current = 1;
 				}
-			}
-			else
-			{
-				linehandle_t l;
-				l.set_id(v->get_loose_recipient_id());
-				if (l.is_bound())
-				{
-					recipient.printf("%s: %s", translator::translate("Line"), l->get_name());
+				else if (v->get_loose_recipient_is_same()) {
+					current = 0;
 				}
+				else {
+					cbuffer_t *entry_text = new cbuffer_t();
+					entry_text->append(recipient);
+					loose_stock_texts.append(entry_text);
+					sel->new_component<gui_scrolled_list_t::const_text_scrollitem_t>(entry_text->get_str(), SYSCOL_TEXT);
+					current = 3;
+				}
+				sel->set_selection(current);
+				sel->set_tooltip(translator::translate("Who may take this vehicle when it stands here. The change is sent to the consist holding it."));
+				sel->set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
+				sel->set_width_fixed(true);
+				sel->add_listener(this);
+				if (!eligible) {
+					// Ineligible for other reasons is no bar to fixing the
+					// Recipient - that is the repair this edit exists for.
+					sel->enable(reason != convoi_t::pool_donor_working);
+				}
+				row.recipient_selector = sel;
 			}
-			if (recipient.len() == 0)
-			{
-				recipient.append(translator::translate("None"));
+			else {
+				gui_label_buf_t *lb_recipient = cont_loose_stock.new_component<gui_label_buf_t>();
+				lb_recipient->buf().append(recipient);
+				lb_recipient->set_color(SYSCOL_TEXT_INACTIVE);
+				lb_recipient->update();
 			}
-			gui_label_buf_t *lb_recipient = cont_loose_stock.new_component<gui_label_buf_t>();
-			lb_recipient->buf().append(recipient);
-			lb_recipient->update();
+			loose_stock_rows.append(row);
 
 			button_t *bt_use = cont_loose_stock.new_component<button_t>();
-			bt_use->init(button_t::roundbox, "Use type");
-			bt_use->set_tooltip(translator::translate("Add this vehicle type to the selected position, or add a new position when no position is selected."));
+			bt_use->init(button_t::roundbox, have_slot ? "Add as alternative" : "Attach at end");
+			bt_use->set_tooltip(translator::translate(have_slot
+				? "Add this vehicle type as another alternative of the selected position."
+				: "Add a new position with this vehicle type at the end of the order."));
 			bt_use->add_listener(this);
 			loose_stock_types.append(v->get_desc());
 			loose_stock_use_buttons.append(bt_use);
@@ -3285,7 +3481,7 @@ void consist_order_frame_t::update_loose_stock()
 			button_t *bt_change = cont_loose_stock.new_component<button_t>();
 			bt_change->init(button_t::roundbox, "Change to this type");
 			bt_change->set_tooltip(translator::translate("Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings."));
-			bt_change->enable(selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count());
+			bt_change->enable(have_slot);
 			bt_change->add_listener(this);
 			loose_stock_change_buttons.append(bt_change);
 		}
@@ -3297,8 +3493,38 @@ void consist_order_frame_t::update_loose_stock()
 		{
 			cont_loose_stock.new_component<gui_empty_t>();
 		}
+		cont_loose_stock.new_component<gui_label_t>("Vehicles left here by an order, or carried here by a consist that lays over at this stop, appear in this list.")->set_color(SYSCOL_TEXT_INACTIVE);
+		for (uint8 i = 0; i < 5; i++)
+		{
+			cont_loose_stock.new_component<gui_empty_t>();
+		}
+	}
+	bt_open_stop_vehicles = cont_loose_stock.new_component<button_t>();
+	bt_open_stop_vehicles->init(button_t::roundbox, "Open stop vehicles tab");
+	bt_open_stop_vehicles->set_tooltip(translator::translate("Open the stop's Vehicles tab in the station window, where the Recipient of several vehicles can be changed at once."));
+	bt_open_stop_vehicles->add_listener(this);
+	for (uint8 i = 0; i < 5; i++)
+	{
+		cont_loose_stock.new_component<gui_empty_t>();
 	}
 	cont_loose_stock.set_size(cont_loose_stock.get_min_size());
+}
+
+
+void consist_order_frame_t::set_loose_vehicle_recipient(convoihandle_t donor, uint8 index, uint16 recipient_id, uint8 flags)
+{
+	// The same validation as gui_halt_loose_vehicles_t::apply_recipient: the
+	// tool command only applies to a laid-over consist, and only the player's
+	// own vehicles may be edited here.
+	if (!donor.is_bound() || index >= donor->get_vehicle_count()
+		|| donor->get_state() != convoi_t::LAYOVER || donor->get_owner() != player)
+	{
+		return;
+	}
+	cbuffer_t extra;
+	extra.printf("%u,%u,%u", (unsigned int)index, (unsigned int)recipient_id, (unsigned int)flags);
+	donor->call_convoi_tool('r', extra);
+	loose_stock_signature = 0xFFFFFFFF;
 }
 
 
@@ -4005,6 +4231,49 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 			change_slot_to_type(loose_stock_types[i]);
 			return true;
 		}
+	}
+	for (uint32 i = 0; i < loose_stock_rows.get_count(); i++) {
+		const loose_stock_row_t &row = loose_stock_rows[i];
+		if (row.recipient_selector == NULL || comp != row.recipient_selector) {
+			continue;
+		}
+		if (!row.donor.is_bound() || row.index >= row.donor->get_vehicle_count()) {
+			return true;
+		}
+		vehicle_t *const v = row.donor->get_vehicle(row.index);
+		const uint8 convoy_flag = v->get_loose_recipient_is_convoy() ? (uint8)vehicle_t::loose_recipient_is_convoy : 0;
+		const sint32 sel = row.recipient_selector->get_selection();
+		if (sel == 0) {
+			set_loose_vehicle_recipient(row.donor, row.index, v->get_loose_recipient_id(), convoy_flag | (uint8)vehicle_t::loose_recipient_is_same);
+		}
+		else if (sel == 1) {
+			set_loose_vehicle_recipient(row.donor, row.index, v->get_loose_recipient_id(), convoy_flag | (uint8)vehicle_t::loose_recipient_is_any);
+		}
+		else if (sel == 2 && schedule) {
+			create_win(new fleet_picker_frame_t(
+				new leftover_recipient_picker_model_t(this, player, halt, schedule->get_waytype(),
+					v->get_loose_recipient_id(), v->get_loose_recipient_is_convoy(), row.donor, row.index), false),
+				w_info, magic_none);
+			// The combo returns to the entry showing the vehicle's current
+			// recipient; a named pick arrives through the picker's report.
+			const sint32 current = v->is_loose_recipient_any() ? 1 : (v->get_loose_recipient_is_same() ? 0 : 3);
+			row.recipient_selector->set_selection(current);
+		}
+		return true;
+	}
+	if (comp == bt_open_stop_vehicles) {
+		if (halt.is_bound()) {
+			halt_detail_t *w = dynamic_cast<halt_detail_t*>(win_get_magic(magic_halt_detail + halt.get_id()));
+			if (w == NULL) {
+				w = new halt_detail_t(halt);
+				create_win(w, w_info, magic_halt_detail + halt.get_id());
+			}
+			else {
+				top_win(w);
+			}
+			w->show_vehicles_tab();
+		}
+		return true;
 	}
 	// others
 	if (comp == &tabs) {

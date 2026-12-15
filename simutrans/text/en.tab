@@ -6974,6 +6974,38 @@ A change to a powered vehicle at a stop lets it continue; see Consist Recombinat
 A change to a powered vehicle at a stop lets it continue; see Consist Recombination in the help.
 no alternative
 no alternative
+The consist holding this vehicle is being maintained, overhauled, replenished or shunted, so its vehicles cannot be taken.
+The consist holding this vehicle is being maintained, overhauled, replenished or shunted, so its vehicles cannot be taken.
+This vehicle is mothballed and cannot be taken.
+This vehicle is mothballed and cannot be taken.
+This vehicle cannot run on this schedule's way type.
+This vehicle cannot run on this schedule's way type.
+Only the consist %s may take this vehicle.
+Only the consist %s may take this vehicle.
+Only the line %s may take this vehicle.
+Only the line %s may take this vehicle.
+Only its named recipient may take this vehicle.
+Only its named recipient may take this vehicle.
+This vehicle carries cargo that this schedule cannot carry onwards from this stop.
+This vehicle carries cargo that this schedule cannot carry onwards from this stop.
+The Recipient of another player's vehicle can only be changed by its owner.
+The Recipient of another player's vehicle can only be changed by its owner.
+Who may take this vehicle when it stands here. The change is sent to the consist holding it.
+Who may take this vehicle when it stands here. The change is sent to the consist holding it.
+Add as alternative
+Add as alternative
+Attach at end
+Attach at end
+Add this vehicle type as another alternative of the selected position.
+Add this vehicle type as another alternative of the selected position.
+Add a new position with this vehicle type at the end of the order.
+Add a new position with this vehicle type at the end of the order.
+Vehicles left here by an order, or carried here by a consist that lays over at this stop, appear in this list.
+Vehicles left here by an order, or carried here by a consist that lays over at this stop, appear in this list.
+Open stop vehicles tab
+Open stop vehicles tab
+Open the stop's Vehicles tab in the station window, where the Recipient of several vehicles can be changed at once.
+Open the stop's Vehicles tab in the station window, where the Recipient of several vehicles can be changed at once.
 open_consist_filter_option
 Consist filter options
 add_elem_at

@@ -7271,7 +7271,7 @@ static bool schedule_serves_packet_from(const schedule_t *schedule, uint8 start_
 // True when every packet aboard the vehicle is served by the context's
 // schedule from the context's entry, or is delivered at the context's stop.
 // A vehicle that fails this test must not be placed in that portion.
-static bool vehicle_cargo_is_served_by(const vehicle_t *v, const convoi_t::cargo_service_context_t &context)
+bool convoi_t::vehicle_cargo_is_served_by(const vehicle_t *v, const cargo_service_context_t &context)
 {
 	if (!v || !context.schedule)
 	{
@@ -12483,7 +12483,7 @@ struct optional_consist_matcher_t
 		{
 			return false;
 		}
-		if (cargo_service && !vehicle_cargo_is_served_by(candidate, *cargo_service))
+		if (cargo_service && !convoi_t::vehicle_cargo_is_served_by(candidate, *cargo_service))
 		{
 			return false;
 		}
@@ -12714,7 +12714,7 @@ struct paired_exchange_solver_t
 		{
 			return;
 		}
-		if (cargo_service[side] && !vehicle_cargo_is_served_by(v, *cargo_service[side]))
+		if (cargo_service[side] && !convoi_t::vehicle_cargo_is_served_by(v, *cargo_service[side]))
 		{
 			return;
 		}
@@ -13214,6 +13214,38 @@ convoi_t::consist_order_process_result convoi_t::process_consist_order(const con
 }
 
 
+convoi_t::pool_ineligibility_t convoi_t::pool_vehicle_ineligibility(const vehicle_t *v, const convoi_t *donor, waytype_t waytype, uint16 taker_convoy_id, uint16 taker_line_id)
+{
+	const int donor_state = donor->get_state();
+	if (donor_state == MAINTENANCE || donor_state == OVERHAUL || donor_state == REPLENISHING || donor_state == SHUNTING)
+	{
+		return pool_donor_working;
+	}
+	if (v->get_is_mothballed())
+	{
+		return pool_mothballed;
+	}
+	if (v->get_desc()->get_waytype() != waytype)
+	{
+		return pool_wrong_waytype;
+	}
+	// A released vehicle may name the line or convoy that is allowed to
+	// collect it. Zero means any recipient.
+	if (!v->is_loose_recipient_any())
+	{
+		const uint16 recipient_id = v->get_loose_recipient_id();
+		const bool reserved = v->get_loose_recipient_is_convoy()
+			? recipient_id != taker_convoy_id
+			: (taker_line_id == 0 || recipient_id != taker_line_id);
+		if (reserved)
+		{
+			return pool_recipient_other;
+		}
+	}
+	return pool_eligible;
+}
+
+
 bool convoi_t::get_recombination_available_vehicles(halthandle_t halt, depot_t* dep, convoihandle_t joining_convoy, vector_tpl<vehicle_t*> &available, const cargo_service_context_t *cargo_service) const
 {
 	const auto cargo_served = [this, halt, cargo_service](const vehicle_t *v) -> bool
@@ -13254,6 +13286,7 @@ bool convoi_t::get_recombination_available_vehicles(halthandle_t halt, depot_t* 
 
 	slist_tpl<convoihandle_t> &available_convoys = halt.is_bound() ? halt->get_laid_over() : dep->access_convoy_list();
 	const waytype_t waytype = get_schedule()->get_waytype();
+	const uint16 taker_line_id = get_line().is_bound() ? get_line().get_id() : 0;
 
 	for (auto cnv : available_convoys)
 	{
@@ -13263,30 +13296,9 @@ bool convoi_t::get_recombination_available_vehicles(halthandle_t halt, depot_t* 
 			for (uint8 i = 0; i < cnv_vehicle_count; i++)
 			{
 				vehicle_t *const v = cnv->get_vehicle(i);
-				if (cnv->get_state() != MAINTENANCE && cnv->get_state() != OVERHAUL && cnv->get_state() != REPLENISHING && cnv->get_state() != SHUNTING && !v->get_is_mothballed()
-					&& v->get_desc()->get_waytype() == waytype)
+				if (pool_vehicle_ineligibility(v, cnv.get_rep(), waytype, self.get_id(), taker_line_id) == pool_eligible && cargo_served(v))
 				{
-					// A released vehicle may name the line or convoy that is
-					// allowed to collect it. Zero means any recipient.
-					const uint16 recipient_id = v->get_loose_recipient_id();
-					if (!v->is_loose_recipient_any())
-					{
-						if (v->get_loose_recipient_is_convoy())
-						{
-							if (recipient_id != self.get_id())
-							{
-								continue;
-							}
-						}
-						else if (!get_line().is_bound() || get_line().get_id() != recipient_id)
-						{
-							continue;
-						}
-					}
-					if (cargo_served(v))
-					{
-						available.append(v);
-					}
+					available.append(v);
 				}
 			}
 		}

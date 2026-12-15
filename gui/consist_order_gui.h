@@ -439,15 +439,32 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void update_convoy_info();
 
 	// [LOOSE STOCK] The vehicles at this stop that an order may draw on.
-	// Read-only except for "Use type" and "Change to this type", which fill
-	// or retype the selected slot or add a slot. The rows are rebuilt when
-	// the pool, load or readiness changes.
+	// Ineligible vehicles are greyed with the reason as the tooltip, rows that
+	// fit the selected position are highlighted, and the player's own vehicles
+	// get an inline Recipient edit (the committed tool command). "Use type" /
+	// "Change to this type" fill or retype the selected slot or add a slot.
+	// The rows are rebuilt when the pool, load, readiness, recipient,
+	// eligibility or selection changes.
 	gui_aligned_container_t cont_loose_stock;
 	gui_scrollpane_t scroll_loose_stock;
 	uint32 loose_stock_signature = 0xFFFFFFFF;
 	vector_tpl<const vehicle_desc_t*> loose_stock_types;
 	vector_tpl<button_t*> loose_stock_use_buttons;
 	vector_tpl<button_t*> loose_stock_change_buttons;
+	// Per-row state aligned with loose_stock_types. donor and index address
+	// the vehicle for the recipient tool command; recipient_selector is NULL
+	// for another player's vehicles, whose Recipient is read-only.
+	struct loose_stock_row_t {
+		convoihandle_t donor;
+		uint8 index = 0;
+		gui_combobox_t *recipient_selector = nullptr;
+	};
+	vector_tpl<loose_stock_row_t> loose_stock_rows;
+	// Heap-allocated row texts (reason tooltips and named-recipient combobox
+	// entries): the components store pointers, not copies, so the texts live
+	// here until the next rebuild.
+	vector_tpl<cbuffer_t*> loose_stock_texts;
+	button_t *bt_open_stop_vehicles = nullptr;
 	void update_loose_stock();
 	void use_loose_stock_type(const vehicle_desc_t *desc);
 	void change_slot_to_type(const vehicle_desc_t *desc);
@@ -498,6 +515,10 @@ public:
 	void attach_operation();
 	void detach_operation();
 	void set_leftover_recipient(uint16 recipient_id, bool is_convoy);
+	// Send the recipient tool command for one pool vehicle, with the same
+	// validation and command shape as gui_halt_loose_vehicles_t::apply_recipient.
+	// Public because the fleet picker model reports through it.
+	void set_loose_vehicle_recipient(convoihandle_t donor, uint8 index, uint16 recipient_id, uint8 flags);
 
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 

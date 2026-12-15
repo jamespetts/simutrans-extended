@@ -1972,6 +1972,29 @@ public:
 		cargo_service_context_t() : schedule(nullptr), entry(0), reverse(false), owner(nullptr) {}
 	};
 
+	// Why a vehicle standing in a laid-over convoy cannot be drawn into a
+	// consist order. pool_eligible means every donor-side check passed; the
+	// caller still applies the cargo rule separately with
+	// vehicle_cargo_is_served_by.
+	enum pool_ineligibility_t {
+		pool_eligible = 0,
+		pool_donor_working,  // the standing convoy is in MAINTENANCE, OVERHAUL, REPLENISHING or SHUNTING
+		pool_mothballed,     // the vehicle is mothballed
+		pool_wrong_waytype,  // the vehicle's waytype differs from the collecting schedule's waytype
+		pool_recipient_other // the vehicle's loose Recipient names another line or convoy
+	};
+
+	// The donor-side eligibility rule for a pooled vehicle, shared by
+	// get_recombination_available_vehicles and the consist order window's
+	// loose stock panel. taker_convoy_id and taker_line_id identify who would
+	// collect the vehicle; pass 0 as the line id when the taker has no line.
+	static pool_ineligibility_t pool_vehicle_ineligibility(const vehicle_t *v, const convoi_t *donor, waytype_t waytype, uint16 taker_convoy_id, uint16 taker_line_id);
+
+	// True when every packet aboard v is either delivered at the context's
+	// halt or served onwards by the context's schedule from the context's
+	// entry. Shared by the runtime matchers and the loose stock panel.
+	static bool vehicle_cargo_is_served_by(const vehicle_t *v, const cargo_service_context_t &context);
+
 	// The return value is whether the consist order can be processed at the current time (i.e., whether there are
 	// sufficient of the right number of vehicles to do so).
 	// If split_candidate is not null, the vehicles displaced from this convoy are collected

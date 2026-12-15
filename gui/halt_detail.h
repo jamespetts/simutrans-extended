@@ -230,6 +230,12 @@ public:
 
 	void init();
 
+	// Select the Vehicles tab from another window (the consist order window's
+	// "Open stop vehicles tab" button), accounting for the optional
+	// Passengers/mail and Freight tabs, and size the window as a tab click
+	// would.
+	void show_vehicles_tab();
+
 	const char * get_help_filename() const OVERRIDE { return "station_details.txt"; }
 
 	// Set window size and adjust component sizes and/or positions accordingly
