@@ -200,6 +200,19 @@ public:
 };
 
 
+// The container the order pane scrolls. gui_scrollpane_t::get_min_size
+// reports only the scrollbar unless the scrolled component claims a minimum
+// scroll size, which let the window minimum squeeze the slot cards to a
+// sliver once the Departure Preview claimed space under them. Claim it, so
+// the pane requests the cards' minimum height, capped by its max_height
+// (set in consist_order_frame_t::init_table).
+class cont_order_t : public gui_aligned_container_t
+{
+public:
+	scr_size get_min_scroll_size() const OVERRIDE { return scr_size(1, 1); }
+};
+
+
 class cont_order_overview_t : public gui_aligned_container_t
 {
 	consist_order_t *order;
@@ -277,11 +290,33 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void update_leftover_selection();
 
 	// [ORDER] The list of vehicles the train must have.
-	gui_aligned_container_t cont_order;
+	cont_order_t cont_order;
 	cont_order_overview_t cont_order_overview;
 	gui_scrollpane_t scroll_order;
+	// Floor for the order pane's minimum height: room for a few card rows
+	// even with an empty order (set in init_table; draw caps the pane at
+	// this floor or the cards' current height, whichever is larger).
+	scr_coord_val order_pane_min_floor = 0;
+	scr_coord_val order_pane_cap = -1;
 	uint32 old_order_count = 0;
 	uint32 old_order_mod_count = 0;
+
+	// [DEPARTURE PREVIEW] The formation that leaves this stop when the order
+	// runs, read against the arriving formation position by position: kept,
+	// exchanged, replaced or added, with a candidate source named per
+	// position. Types only: gui_convoy_formation_t shows live vehicles and
+	// cannot serve. Rebuilt when the order, the representative consist or the
+	// stop's pool changes (departure_signature).
+	gui_label_t lb_departure_preview;
+	gui_aligned_container_t cont_departure_preview;
+	gui_scrollpane_t scrollx_departure;
+	cbuffer_t departure_buf; // consequence and alternation sentences under the strip
+	// The cell tooltip texts: gui_image_t and gui_label_t store the pointer,
+	// not a copy, so the texts live here until the next rebuild.
+	vector_tpl<cbuffer_t*> departure_tooltips;
+	uint32 departure_signature = UINT32_MAX_VALUE;
+	// Returns whether the preview was rebuilt, so the window can resize.
+	bool update_departure_preview();
 
 	// [OPERATIONS] The general authoring controls. They compile the player's
 	// action into the ordinary end-state list; no operation is stored.
@@ -330,6 +365,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void init_input_value_range();
 	button_t bt_add_vehicle;
 	button_t bt_add_rule_slot;
+	button_t bt_change_to_type;
 	void open_rule_editor(consist_order_t *order, uint32 slot_index, uint32 alt_index);
 
 	button_t bt_sort_order_veh, bt_show_hide_vehicle_filter, bt_connectable_vehicle_filter;
@@ -371,15 +407,18 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void update_convoy_info();
 
 	// [LOOSE STOCK] The vehicles at this stop that an order may draw on.
-	// Read-only except for "Use type", which fills the selected slot or adds a
-	// slot. The rows are rebuilt when the pool, load or readiness changes.
+	// Read-only except for "Use type" and "Change to this type", which fill
+	// or retype the selected slot or add a slot. The rows are rebuilt when
+	// the pool, load or readiness changes.
 	gui_aligned_container_t cont_loose_stock;
 	gui_scrollpane_t scroll_loose_stock;
 	uint32 loose_stock_signature = 0xFFFFFFFF;
 	vector_tpl<const vehicle_desc_t*> loose_stock_types;
 	vector_tpl<button_t*> loose_stock_use_buttons;
+	vector_tpl<button_t*> loose_stock_change_buttons;
 	void update_loose_stock();
 	void use_loose_stock_type(const vehicle_desc_t *desc);
+	void change_slot_to_type(const vehicle_desc_t *desc);
 
 	gui_tab_panel_t tabs;
 
@@ -393,6 +432,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 
 public:
 	consist_order_frame_t(player_t* player=NULL, schedule_gui_t *owner=NULL, uint16 unique_entry_id=65535);
+	~consist_order_frame_t();
 
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 

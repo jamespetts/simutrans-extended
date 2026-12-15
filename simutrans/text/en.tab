@@ -6906,6 +6906,36 @@ Under the current weight limit setting the consist cannot route there at all.
 Under the current weight limit setting the consist cannot route there at all.
 The consist may be different after this stop's order.
 The consist may be different after this stop's order.
+Departure preview
+Departure preview
+What leaves this stop after the order runs: each position is kept, exchanged, replaced or added.
+What leaves this stop after the order runs: each position is kept, exchanged, replaced or added.
+Kept: the arriving vehicle already fits this position.
+Kept: the arriving vehicle already fits this position.
+Replaced: this position never keeps the arriving vehicle.
+Replaced: this position never keeps the arriving vehicle.
+Exchanged: the arriving vehicle does not fit this position.
+Exchanged: the arriving vehicle does not fit this position.
+Added: the arriving formation has no vehicle at this position.
+Added: the arriving formation has no vehicle at this position.
+First match for this position: position %u of this consist.
+First match for this position: position %u of this consist.
+First match for this position: %s at this stop.
+First match for this position: %s at this stop.
+Not at this stop yet.
+Not at this stop yet.
+Leaves %s here for %s.
+Leaves %s here for %s.
+Position %u alternates between %s and %s: each visit takes the type the consist does not already have. This works only while exactly one spare waits here and only this consist uses this position.
+Position %u alternates between %s and %s: each visit takes the type the consist does not already have. This works only while exactly one spare waits here and only this consist uses this position.
+vehicle
+vehicle
+More than one %s is available here; this position may take the type the consist already has. Keep exactly one spare at this stop.
+More than one %s is available here; this position may take the type the consist already has. Keep exactly one spare at this stop.
+Change to this type
+Change to this type
+Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings.
+Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings.
 Position %u of %u.
 Position %u of %u.
 No position selected.

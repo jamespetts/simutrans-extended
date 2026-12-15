@@ -1956,6 +1956,7 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 	scl_vehicles(gui_scrolled_list_t::listskin, vehicle_scrollitem_t::compare),
 	scl_convoys(gui_scrolled_list_t::listskin, consist_scrollitem_t::compare),
 	scroll_order(&cont_order, true, false),
+	scrollx_departure(&cont_departure_preview, true, false),
 	img_convoy(convoihandle_t()),
 	formation(convoihandle_t(), false),
 	scrollx_formation(&formation, true, false),
@@ -1966,6 +1967,14 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 		set_owner(player);
 		init(owner, entry_id);
 		init_table();
+	}
+}
+
+
+consist_order_frame_t::~consist_order_frame_t()
+{
+	for (auto tip : departure_tooltips) {
+		delete tip;
 	}
 }
 
@@ -2071,6 +2080,10 @@ void consist_order_frame_t::update_operation_bar()
 	bt_replace_operation.enable(has_selection);
 	bt_detach_operation.enable(has_selection);
 	bt_replace_operation.pressed = has_selection && order.get_order(selected_operation_slot).is_replace();
+	bt_change_to_type.enable(has_selection && selected_vehicle != NULL);
+	for (uint32 i = 0; i < loose_stock_change_buttons.get_count(); i++) {
+		loose_stock_change_buttons[i]->enable(has_selection);
+	}
 	lb_selected_position.buf().clear();
 	if (has_selection) {
 		lb_selected_position.buf().printf(translator::translate("Position %u of %u."), selected_operation_slot + 1, order.get_count());
@@ -2412,9 +2425,24 @@ void consist_order_frame_t::init_table()
 	}
 	const scr_coord grid = gui_convoy_assembler_t::get_grid(way_type);
 	const scr_coord_val order_min_height = cont_order.get_min_size().h;
-	scroll_order.set_min_height(max(grid.y + LINESPACE + D_BUTTON_HEIGHT*3 + D_INDICATOR_HEIGHT + D_V_SPACE*5 + D_SCROLLBAR_HEIGHT, order_min_height + D_SCROLLBAR_HEIGHT));
+	// Keep room for the slot cards in the window minimum even when the
+	// Departure Preview below claims space: cap the height the pane requests
+	// at three card rows or the order's own height, whichever is larger.
+	// (gui_scrollpane_t::set_min_height stores a value nothing reads.)
+	order_pane_min_floor = grid.y + LINESPACE + D_BUTTON_HEIGHT*3 + D_INDICATOR_HEIGHT + D_V_SPACE*5;
+	scroll_order.set_max_height(max(order_pane_min_floor, order_min_height));
 	scroll_order.set_maximize(true);
 	left_pane->add_component(&scroll_order);
+
+	// [DEPARTURE PREVIEW] What leaves this stop after the order runs, under
+	// the list it is read from. Types, not live vehicles: the order describes
+	// an end state, so the arriving formation strip cannot serve here.
+	lb_departure_preview.set_text("Departure preview");
+	lb_departure_preview.set_tooltip(translator::translate("What leaves this stop after the order runs: each position is kept, exchanged, replaced or added."));
+	left_pane->add_component(&lb_departure_preview);
+	scrollx_departure.set_size_corner(false);
+	left_pane->add_component(&scrollx_departure);
+	left_pane->new_component<gui_textarea_t>(&departure_buf);
 
 	// [ORDER CHECK] Directly under the list it judges: whether the vehicles
 	// listed make a train that can run, and which part of a divided or joined
@@ -2500,7 +2528,7 @@ void consist_order_frame_t::init_table()
 	cont_picker_frame.set_alignment(ALIGN_TOP);
 	{
 		cont_picker_frame.new_component<gui_label_t>("Filter:");
-		cont_picker_frame.add_table(4,1);
+		cont_picker_frame.add_table(5,1);
 		{
 			edit_action_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("add_elem_at"), SYSCOL_TEXT); // add consist_order_element_t at certain position
 			edit_action_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("append_vde"), SYSCOL_TEXT); // append the vehicle as a vehicle description element
@@ -2523,6 +2551,11 @@ void consist_order_frame_t::init_table()
 			bt_add_rule_slot.set_tooltip(translator::translate("Add a new slot with a rule-based alternative"));
 			bt_add_rule_slot.add_listener(this);
 			cont_picker_frame.add_component(&bt_add_rule_slot);
+			bt_change_to_type.init(button_t::roundbox, "Change to this type");
+			bt_change_to_type.set_tooltip(translator::translate("Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings."));
+			bt_change_to_type.enable(false);
+			bt_change_to_type.add_listener(this);
+			cont_picker_frame.add_component(&bt_change_to_type);
 			cont_picker_frame.new_component<gui_fill_t>();
 		}
 		cont_picker_frame.end_table();
@@ -2841,6 +2874,7 @@ void consist_order_frame_t::update_loose_stock()
 	cont_loose_stock.remove_all();
 	loose_stock_types.clear();
 	loose_stock_use_buttons.clear();
+	loose_stock_change_buttons.clear();
 
 	if (!halt.is_bound())
 	{
@@ -2850,13 +2884,14 @@ void consist_order_frame_t::update_loose_stock()
 		return;
 	}
 
-	cont_loose_stock.set_table_layout(5, 0);
+	cont_loose_stock.set_table_layout(6, 0);
 	cont_loose_stock.set_spacing(scr_size(D_H_SPACE, 2));
 	cont_loose_stock.new_component<gui_label_t>("Vehicle");
 	cont_loose_stock.new_component<gui_label_t>("Load");
 	cont_loose_stock.new_component<gui_label_t>("Readiness");
 	cont_loose_stock.new_component<gui_label_t>("Recipient");
 	cont_loose_stock.new_component<gui_label_t>("Use");
+	cont_loose_stock.new_component<gui_label_t>("");
 
 	bool have_vehicle = false;
 	for (auto cnv : halt->get_laid_over())
@@ -2949,12 +2984,19 @@ void consist_order_frame_t::update_loose_stock()
 			bt_use->add_listener(this);
 			loose_stock_types.append(v->get_desc());
 			loose_stock_use_buttons.append(bt_use);
+
+			button_t *bt_change = cont_loose_stock.new_component<button_t>();
+			bt_change->init(button_t::roundbox, "Change to this type");
+			bt_change->set_tooltip(translator::translate("Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings."));
+			bt_change->enable(selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count());
+			bt_change->add_listener(this);
+			loose_stock_change_buttons.append(bt_change);
 		}
 	}
 	if (!have_vehicle)
 	{
 		cont_loose_stock.new_component<gui_label_t>("No loose vehicles at this stop.")->set_color(SYSCOL_TEXT_INACTIVE);
-		for (uint8 i = 0; i < 4; i++)
+		for (uint8 i = 0; i < 5; i++)
 		{
 			cont_loose_stock.new_component<gui_empty_t>();
 		}
@@ -3005,6 +3047,305 @@ void consist_order_frame_t::use_loose_stock_type(const vehicle_desc_t *desc)
 	resize(scr_size(0,0));
 }
 
+
+// Change to this type: the selected slot demands only the chosen type and
+// keeps its Replace Flag, optional flag and load requirement (taken from the
+// first alternative). The category is reset to the wildcard before appending
+// so append_vehicle refixes it from the new type: a retype across goods
+// categories works, and nothing about the verb is specific to locomotives.
+void consist_order_frame_t::change_slot_to_type(const vehicle_desc_t *desc)
+{
+	if (desc == NULL || selected_operation_slot < 0 || (uint32)selected_operation_slot >= order.get_count()) {
+		return;
+	}
+	consist_order_element_t &elem = order.access_order((uint32)selected_operation_slot);
+	const uint8 load = elem.get_count() > 0 ? elem.get_vehicle_description(0).load_requirement : (uint8)vehicle_description_element::load_any;
+	elem.clear_vehicles();
+	elem.set_catg_index(consist_order_element_t::any_catg_index);
+	elem.append_vehicle(desc);
+	elem.access_vehicle_description(0).load_requirement = load;
+	order.touch();
+	cont_order_overview.set_operation_selected_index(selected_operation_slot);
+	update_operation_bar();
+	update_order_check();
+	init_input_value_range();
+	reset_min_windowsize();
+	resize(scr_size(0,0));
+}
+
+
+// gui_textarea_t sizes itself to its longest line and does not wrap, so a
+// dynamic sentence (type names, recipient names) is wrapped here at a fixed
+// width before it reaches the buffer the textarea draws.
+static void append_wrapped(cbuffer_t &buf, const char *text, scr_coord_val max_width)
+{
+	cbuffer_t line;
+	while (*text != '\0') {
+		const char *space = strchr(text, ' ');
+		const size_t len = space != NULL ? (size_t)(space - text) : strlen(text);
+		cbuffer_t candidate;
+		candidate.append(line.get_str());
+		if (line.len() > 0) {
+			candidate.append(" ");
+		}
+		candidate.append(text, len);
+		if (line.len() > 0 && display_calc_proportional_string_len_width(candidate.get_str(), candidate.len()) > max_width) {
+			buf.append(line.get_str());
+			buf.append("\n");
+			line.clear();
+			line.append(text, len);
+		}
+		else {
+			line.clear();
+			line.append(candidate.get_str());
+		}
+		text += len + (space != NULL ? 1 : 0);
+	}
+	if (line.len() > 0) {
+		buf.append(line.get_str());
+	}
+}
+
+
+// The Departure Preview: each order position read against the arriving
+// formation as kept (the arriving vehicle fits and Replace is off), replaced
+// (Replace on), exchanged (the arriving vehicle does not fit) or added (no
+// arriving vehicle there). The tooltip names the first candidate the
+// runtime's priority order would find - alternatives in order, the consist's
+// other positions before the stop's laid-over pool - or states that none is
+// at the stop yet, in warning colour. Under the strip, one sentence states
+// what the order leaves here and for whom, and one line per alternating
+// Replace slot (Replace with two specific-type alternatives) states the
+// alternation and its one-spare precondition.
+bool consist_order_frame_t::update_departure_preview()
+{
+	uint32 signature = order.get_mod_count() * 33u + order.get_count();
+	for (uint32 i = 0; i < order.get_count(); i++) {
+		// Adding an alternative does not bump mod_count.
+		signature = signature * 33u + order.get_order(i).get_count();
+	}
+	const uint8 arriving_count = representative_convoy.is_bound() ? representative_convoy->get_vehicle_count() : 0;
+	signature = signature * 33u + (representative_convoy.is_bound() ? representative_convoy.get_id() : 0);
+	for (uint8 i = 0; i < arriving_count; i++) {
+		signature = signature * 33u + (uint32)(uintptr_t)representative_convoy->get_vehicle(i)->get_desc();
+		signature = signature * 33u + representative_convoy->get_vehicle(i)->get_total_cargo();
+	}
+	signature = signature * 33u + (halt.is_bound() ? halt.get_id() : 0);
+	if (halt.is_bound()) {
+		for (auto cnv : halt->get_laid_over()) {
+			if (!cnv.is_bound() || cnv == representative_convoy) {
+				continue;
+			}
+			signature = signature * 33u + cnv.get_id();
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++) {
+				signature = signature * 33u + (uint32)(uintptr_t)cnv->get_vehicle(i)->get_desc();
+				signature = signature * 33u + cnv->get_vehicle(i)->get_total_cargo();
+			}
+		}
+	}
+	if (signature == departure_signature) {
+		return false;
+	}
+	departure_signature = signature;
+
+	for (auto tip : departure_tooltips) {
+		delete tip;
+	}
+	departure_tooltips.clear();
+	cont_departure_preview.remove_all();
+	departure_buf.clear();
+
+	const uint32 count = order.get_count();
+	lb_departure_preview.set_visible(count > 0);
+	scrollx_departure.set_visible(count > 0);
+	if (count == 0) {
+		cont_departure_preview.set_size(scr_size(0, 0));
+		return true;
+	}
+
+	cont_departure_preview.set_table_layout(count, 2);
+	cont_departure_preview.set_alignment(ALIGN_CENTER_H | ALIGN_TOP);
+	cont_departure_preview.set_spacing(scr_size(2, 0));
+	vector_tpl<char> letters;
+	vector_tpl<PIXVAL> letter_colours;
+	cbuffer_t left_types;
+	uint32 left_count = 0;
+	for (uint32 i = 0; i < count; i++) {
+		const consist_order_element_t &elem = order.get_order(i);
+		vehicle_t *arriving = i < arriving_count ? representative_convoy->get_vehicle(i) : NULL;
+		bool fits = false;
+		if (arriving != NULL) {
+			for (uint32 alt = 0; alt < elem.get_count(); alt++) {
+				if (arriving->matches_consist_order_element(elem, alt)) {
+					fits = true;
+					break;
+				}
+			}
+		}
+		const bool kept = arriving != NULL && fits && !elem.is_replace();
+		char letter;
+		const char *state_text;
+		if (kept) {
+			letter = 'K';
+			state_text = "Kept: the arriving vehicle already fits this position.";
+		}
+		else if (elem.is_replace()) {
+			letter = 'R';
+			state_text = "Replaced: this position never keeps the arriving vehicle.";
+		}
+		else if (arriving == NULL) {
+			letter = 'A';
+			state_text = "Added: the arriving formation has no vehicle at this position.";
+		}
+		else {
+			letter = 'E';
+			state_text = "Exchanged: the arriving vehicle does not fit this position.";
+		}
+		PIXVAL letter_colour = SYSCOL_TEXT;
+		const vehicle_desc_t *shown = kept ? arriving->get_desc() : NULL;
+		cbuffer_t *tip = new cbuffer_t();
+		tip->append(translator::translate(state_text));
+		if (!kept) {
+			const vehicle_t *candidate = NULL;
+			convoihandle_t source;
+			uint8 source_pos = 0;
+			bool from_self = false;
+			for (uint32 alt = 0; alt < elem.get_count() && candidate == NULL; alt++) {
+				for (uint8 j = 0; j < arriving_count; j++) {
+					if (j == i) {
+						continue;
+					}
+					vehicle_t *v = representative_convoy->get_vehicle(j);
+					if (v->matches_consist_order_element(elem, alt)) {
+						candidate = v;
+						from_self = true;
+						source_pos = j;
+						break;
+					}
+				}
+				if (candidate == NULL && halt.is_bound()) {
+					for (auto cnv : halt->get_laid_over()) {
+						if (!cnv.is_bound() || cnv == representative_convoy) {
+							continue;
+						}
+						for (uint8 j = 0; j < cnv->get_vehicle_count(); j++) {
+							vehicle_t *v = cnv->get_vehicle(j);
+							if (v->matches_consist_order_element(elem, alt)) {
+								candidate = v;
+								source = cnv;
+								break;
+							}
+						}
+						if (candidate != NULL) {
+							break;
+						}
+					}
+				}
+			}
+			tip->append(" ");
+			if (candidate != NULL) {
+				shown = candidate->get_desc();
+				if (from_self) {
+					tip->printf(translator::translate("First match for this position: position %u of this consist."), source_pos + 1);
+				}
+				else {
+					tip->printf(translator::translate("First match for this position: %s at this stop."), source->get_name());
+				}
+			}
+			else {
+				// No candidate here: show the first alternative's type where
+				// one is named (a rule-only slot has no type image yet).
+				if (elem.get_count() > 0) {
+					shown = elem.get_vehicle_description(0).specific_vehicle;
+				}
+				tip->append(translator::translate("Not at this stop yet."));
+				letter_colour = COL_WARNING;
+			}
+		}
+		if (shown != NULL) {
+			tip->append(" ");
+			tip->append(translator::translate(shown->get_name()));
+		}
+		gui_image_t *img = cont_departure_preview.new_component<gui_image_t>(shown != NULL ? shown->get_image_id(ribi_t::dir_southwest, goods_manager_t::none) : IMG_EMPTY, player->get_player_nr(), ALIGN_CENTER_H, true);
+		img->set_tooltip(tip->get_str());
+		departure_tooltips.append(tip);
+		letters.append(letter);
+		letter_colours.append(letter_colour);
+		if (!kept && arriving != NULL) {
+			if (left_count > 0) {
+				left_types.append(", ");
+			}
+			left_types.append(translator::translate(arriving->get_desc()->get_name()));
+			left_count++;
+		}
+	}
+	// Arriving vehicles beyond the order's length are left here too.
+	for (uint32 i = count; i < arriving_count; i++) {
+		if (left_count > 0) {
+			left_types.append(", ");
+		}
+		left_types.append(translator::translate(representative_convoy->get_vehicle(i)->get_desc()->get_name()));
+		left_count++;
+	}
+	for (uint32 i = 0; i < count; i++) {
+		gui_label_buf_t *lb = cont_departure_preview.new_component<gui_label_buf_t>(letter_colours[i], gui_label_t::centered);
+		lb->buf().printf("%c", letters[i]);
+		lb->set_tooltip(departure_tooltips[i]->get_str());
+		lb->update();
+	}
+	cont_departure_preview.set_size(cont_departure_preview.get_min_size());
+
+	if (left_count > 0) {
+		cbuffer_t recipient;
+		if (order.is_available_to_any()) {
+			recipient.append(translator::translate("Any line or consist"));
+		}
+		else if (!order.is_available_to_same()) {
+			if (order.get_available_to_is_convoy()) {
+				convoihandle_t c;
+				c.set_id(order.get_available_to_id());
+				if (c.is_bound()) {
+					recipient.printf("%s: %s", translator::translate("Consist"), c->get_name());
+				}
+			}
+			else {
+				linehandle_t l;
+				l.set_id(order.get_available_to_id());
+				if (l.is_bound()) {
+					recipient.printf("%s: %s", translator::translate("Line"), l->get_name());
+				}
+			}
+		}
+		if (recipient.len() == 0) {
+			// Same, or a stored named recipient that no longer exists:
+			// update_leftover_selection reverts that to Same.
+			recipient.append(translator::translate("Same line or consist"));
+		}
+		cbuffer_t sentence;
+		sentence.printf(translator::translate("Leaves %s here for %s."), (const char *)left_types, (const char *)recipient);
+		append_wrapped(departure_buf, sentence.get_str(), 480);
+	}
+	for (uint32 i = 0; i < count; i++) {
+		const consist_order_element_t &elem = order.get_order(i);
+		if (!elem.is_replace() || elem.get_count() != 2) {
+			continue;
+		}
+		const vehicle_desc_t *a = elem.get_vehicle_description(0).specific_vehicle;
+		const vehicle_desc_t *b = elem.get_vehicle_description(1).specific_vehicle;
+		if (a == NULL || b == NULL) {
+			continue;
+		}
+		if (departure_buf.len() > 0) {
+			departure_buf.append("\n");
+		}
+		cbuffer_t sentence;
+		sentence.printf(translator::translate("Position %u alternates between %s and %s: each visit takes the type the consist does not already have. This works only while exactly one spare waits here and only this consist uses this position."),
+			i + 1, translator::translate(a->get_name()), translator::translate(b->get_name()));
+		append_wrapped(departure_buf, sentence.get_str(), 480);
+	}
+	return true;
+}
+
 void consist_order_frame_t::init_input_value_range()
 {
 	numimp_append_target.enable(!(edit_action_selector.get_selection() == 1 && !order.get_count()));
@@ -3021,6 +3362,16 @@ void consist_order_frame_t::init_input_value_range()
 void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 {
 	if (player != welt->get_active_player() || !schedule->get_count()) { destroy_win(this); }
+	// The cards finish sizing on their first draw, after init_table measured
+	// them, so the order pane's minimum follows its content here; a
+	// construction-time cap alone clips the cards' last row.
+	const scr_coord_val order_cap = max(order_pane_min_floor, cont_order.get_min_size().h);
+	if (order_cap != order_pane_cap) {
+		order_pane_cap = order_cap;
+		scroll_order.set_max_height(order_cap);
+		reset_min_windowsize();
+		resize(scr_size(0,0));
+	}
 	// Cheap when nothing changed; keeps the verdict in step with edits that do
 	// not change the element count.
 	if (update_order_check())
@@ -3045,6 +3396,11 @@ void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 	}
 	update_representative();
 	update_loose_stock();
+	if (update_departure_preview())
+	{
+		reset_min_windowsize();
+		resize(scr_size(0,0));
+	}
 	gui_frame_t::draw(pos, size);
 }
 
@@ -3205,10 +3561,12 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		selected_vehicle = item->get_vehicle();
 		if( selected_vehicle==NULL ) {
 			bt_add_vehicle.disable();
+			bt_change_to_type.disable();
 		}
 		else {
 			open_vehicle_detail(selected_vehicle);
 			bt_add_vehicle.enable();
+			bt_change_to_type.enable(selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count());
 		}
 		cont_picker_frame.set_size(cont_picker_frame.get_min_size());
 		// adjust the size if the tab is open
@@ -3299,6 +3657,9 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		init_input_value_range();
 		open_rule_editor(&order, append_target_index-1, 0);
 	}
+	else if( comp==&bt_change_to_type ) {
+		change_slot_to_type(selected_vehicle);
+	}
 	// [LEFTOVER VEHICLES]
 	else if (comp == &bt_leftover_same) {
 		order.set_available_to_same();
@@ -3322,6 +3683,12 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 	for (uint32 i = 0; i < loose_stock_use_buttons.get_count(); i++) {
 		if (comp == loose_stock_use_buttons[i]) {
 			use_loose_stock_type(loose_stock_types[i]);
+			return true;
+		}
+	}
+	for (uint32 i = 0; i < loose_stock_change_buttons.get_count(); i++) {
+		if (comp == loose_stock_change_buttons[i]) {
+			change_slot_to_type(loose_stock_types[i]);
 			return true;
 		}
 	}
@@ -4027,6 +4394,83 @@ bool consist_order_frame_t::update_order_check()
 		order_check_buf.append(translator::translate("The list runs from the front of the train\nto the rear, in the direction it travels."));
 	}
 
+	// Alternation guardrail: a Replace slot with two specific-type
+	// alternatives takes whichever of the two types the consist does not
+	// already have, but only while exactly one spare waits at the stop for
+	// it. A second candidate of the first alternative's type defeats the
+	// exclusion: the slot may then take the type the consist already has.
+	// Candidates are counted over the same availability the Replace warning
+	// above uses (the consist's other positions and the stop's pool).
+	for (uint32 i = 0; i < order.get_count(); i++)
+	{
+		const consist_order_element_t &element = order.get_order(i);
+		if (!element.is_replace() || element.get_count() != 2
+			|| element.get_vehicle_description(0).specific_vehicle == NULL
+			|| element.get_vehicle_description(1).specific_vehicle == NULL)
+		{
+			continue;
+		}
+		uint32 spares = 0;
+		bool arriving_first = false;
+		if (representative_convoy.is_bound())
+		{
+			for (uint8 j = 0; j < representative_convoy->get_vehicle_count(); j++)
+			{
+				if (!representative_convoy->get_vehicle(j)->matches_consist_order_element(element, 0))
+				{
+					continue;
+				}
+				if (j == i)
+				{
+					arriving_first = true;
+				}
+				else
+				{
+					spares++;
+				}
+			}
+		}
+		if (halt.is_bound())
+		{
+			for (auto cnv : halt->get_laid_over())
+			{
+				if (!cnv.is_bound() || cnv == representative_convoy)
+				{
+					continue;
+				}
+				for (uint8 j = 0; j < cnv->get_vehicle_count(); j++)
+				{
+					if (cnv->get_vehicle(j)->matches_consist_order_element(element, 0))
+					{
+						spares++;
+					}
+				}
+			}
+		}
+		if (spares >= 2 || (spares >= 1 && arriving_first))
+		{
+			if (order_check_buf.len() > 0)
+			{
+				order_check_buf.append("\n");
+			}
+			// The none-goods category (vehicles with no capacity, such as
+			// horses) has no player-meaningful name; say "vehicle" for it as
+			// for the wildcard category.
+			const char *catg_name = element.get_catg_index() == consist_order_element_t::any_catg_index
+				|| element.get_catg_index() == goods_manager_t::none->get_catg_index()
+				? translator::translate("vehicle")
+				: translator::translate(goods_manager_t::get_info_catg_index(element.get_catg_index())->get_catg_name());
+			cbuffer_t sentence;
+			sentence.printf(translator::translate("More than one %s is available here; this position may take the type the consist already has. Keep exactly one spare at this stop."), catg_name);
+			append_wrapped(order_check_buf, sentence.get_str(), 480);
+			if (colour == SYSCOL_TEXT)
+			{
+				colour = COL_WARNING;
+			}
+			break;
+		}
+	}
+
 	lb_order_check.set_color(colour);
 	lb_order_check.update();
 	return true;
@@ -4037,6 +4481,7 @@ bool consist_order_frame_t::update_order_check()
 void consist_order_frame_t::update()
 {
 	halt = halthandle_t();
+	departure_signature = UINT32_MAX_VALUE;
 	old_entry_count = schedule->get_count();
 	// serach entry and halt
 	uint8 entry_idx = 255;
