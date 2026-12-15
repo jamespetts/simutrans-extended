@@ -345,7 +345,7 @@ public:
 	 */
 	static sint32 show_names;
 
-	/// Show own depot name label
+	/// Show depot name labels in the main view
 	static bool show_depot_names;
 
 	/// Display detail level of station freight waiting bar

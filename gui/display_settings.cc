@@ -681,10 +681,10 @@ label_settings_t::label_settings_t()
 	}
 	end_table();
 
-	// Show own depot name
-	buttons[IDBTN_SHOW_DEPOT_NAME].init(button_t::square_state, "Show own depot names");
+	// Show depot names
+	buttons[IDBTN_SHOW_DEPOT_NAME].init(button_t::square_state, "Show depot names");
 	buttons[IDBTN_SHOW_DEPOT_NAME].pressed = env_t::show_depot_names;
-	buttons[IDBTN_SHOW_DEPOT_NAME].set_tooltip("Show the name of own depots in the main game window.");
+	buttons[IDBTN_SHOW_DEPOT_NAME].set_tooltip("Show the names of depots in the main game window.");
 	add_component(buttons + IDBTN_SHOW_DEPOT_NAME);
 
 	new_component<gui_divider_t>();

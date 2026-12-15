@@ -575,8 +575,8 @@ show_month = 8
 #   2 = box in player color left of name in yellow outline
 #station_label_style = 1
 
-# Show the name of depot above own depots
-#show_depot_names = 0
+# Show the names of depots in the main game window
+#show_depot_names = 1
 
 # show a tooltip on consists at several conditions
 # 0 no messages

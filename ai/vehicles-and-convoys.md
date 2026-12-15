@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09); simplified-maintenance halt replenishment (2026-12-13 working tree)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf plus working tree (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 plus working tree (2026-11-25); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30 working tree); multi-traction planned status corrected (2026-12-01 working tree); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02 working tree); conditional depot replenishment visits (2026-12-02 working tree); route-search traction-mode selection (2026-12-02 working tree); depot re-entry and stored-convoy start invariant (2026-12-02 working tree); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03 working tree); work-based fuel charge, fuel duty and revision 31 (2026-12-03 working tree); signed fuel remainder and revision 32 (2026-12-04 working tree); exhaust smoke movement and acceleration gating (2026-12-07 working tree); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09); simplified-maintenance halt replenishment (2026-12-13 working tree); depot maintenance queue bar display (2026-12-15 working tree)
 ---
 # Vehicles, consists & convoys
 
@@ -47,6 +47,10 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
   current schedule entry. A vehicle becomes due for overhaul when any one of its distance,
   flight-cycle (takeoff) or time limits is exceeded; `vehicle_t::is_overhaul_due()` is the single
   test. [CODE ex-15 @ e440e8710]
+- `depot_t::display_status` draws the maintenance queue bar in the main view from
+  `depot_t::count_in_progress_depot_jobs()` and the waiting jobs in
+  `depot_t::maintenance_queue`; the display conditions and colours are in
+  [gui](gui.md#depot-labels-and-maintenance-bar-in-the-main-view).
 
 ## Multi-traction vehicles [CODE 2026-11-30 working tree]
 

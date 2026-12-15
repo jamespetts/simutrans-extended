@@ -245,7 +245,7 @@ void env_t::init()
 	signalbox_coverage_show = 0;
 
 	show_names = 3;
-	show_depot_names = false;
+	show_depot_names = true;
 	freight_waiting_bar_level = 2;
 	classes_waiting_bar = false;
 	show_cnv_nameplates = 0;

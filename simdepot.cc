@@ -9,6 +9,9 @@
 
 #include "simconvoi.h"
 #include "vehicle/vehicle.h"
+#include "display/simgraph.h"
+#include "simcolor.h"
+#include "gui/gui_theme.h"
 #include "gui/simwin.h"
 #include "player/simplay.h"
 #include "player/finance.h"
@@ -2652,6 +2655,51 @@ uint8 depot_t::count_in_progress_depot_jobs() const
 		}
 	}
 	return count;
+}
+
+void depot_t::display_status(sint16 xpos, sint16 ypos) const
+{
+	if (welt->get_settings().get_simplified_maintenance())
+	{
+		return;
+	}
+
+	const uint32 capacity = max(1, (int)get_tile()->get_desc()->get_max_vehicles_under_maintenance());
+	const uint32 in_progress = count_in_progress_depot_jobs();
+	uint32 waiting = 0;
+	for (vehicle_t *const v : maintenance_queue)
+	{
+		if (v && v->get_depot_job_state() == vehicle_t::depot_job_waiting)
+		{
+			waiting++;
+		}
+	}
+	if (in_progress == 0 && waiting == 0)
+	{
+		return;
+	}
+
+	// The green part grows with the jobs in progress up to the capacity; the
+	// waiting jobs extend the bar above it in a colour that shows the backlog.
+	const scr_coord_val max_height = D_LABEL_HEIGHT * 4;
+	const uint32 scale = max(capacity, in_progress + waiting);
+	const scr_coord_val green_height = in_progress ? max((scr_coord_val)1, (scr_coord_val)((in_progress * max_height + scale / 2) / scale)) : 0;
+	const scr_coord_val queue_height = waiting ? max((scr_coord_val)1, (scr_coord_val)((waiting * max_height + scale / 2) / scale)) : 0;
+
+	const PIXVAL queue_colour = (in_progress == 0 || waiting >= in_progress * 2) ? COL_DANGER
+		: (waiting * 10 >= in_progress * 13) ? COL_WARNING
+		: COL_CAUTION;
+
+	const scr_coord_val bar_x = xpos - (D_WAITINGBAR_WIDTH - get_tile_raster_width()) / 2;
+	const scr_coord_val bar_base = ypos - D_LABEL_HEIGHT / 2 - D_WAITINGBAR_WIDTH;
+	const auto draw_segment = [bar_x](scr_coord_val bottom, scr_coord_val height, PIXVAL colour) {
+		display_fillbox_wh_clip_rgb(bar_x, bottom - height, 1, height, color_idx_to_rgb(COL_GREY4), false);
+		display_fillbox_wh_clip_rgb(bar_x + 1, bottom - height, D_WAITINGBAR_WIDTH - 2, height, colour, false);
+		display_fillbox_wh_clip_rgb(bar_x + D_WAITINGBAR_WIDTH - 1, bottom - height, 1, height, color_idx_to_rgb(COL_GREY1), false);
+	};
+
+	draw_segment(bar_base, green_height, COL_CLEAR);
+	draw_segment(bar_base - green_height, queue_height, queue_colour);
 }
 
 void depot_t::reproject_depot_jobs()

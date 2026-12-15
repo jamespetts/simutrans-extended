@@ -432,6 +432,9 @@ public:
 	// Number of vehicles currently being worked on.
 	uint8 count_in_progress_depot_jobs() const;
 
+	// Draw the maintenance queue bar above the depot name in the main view.
+	void display_status(sint16 xpos, sint16 ypos) const;
+
 	// Rebuild maintenance_queue from the saved per-vehicle fields after a load.
 	void rebuild_maintenance_queue();
 

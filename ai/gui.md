@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4 plus working tree (simplified-maintenance replenishment displays, 2026-12-13); consist-order two-pane window and stop-row operation badge @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14); replenishment tooltip capability and per-Traction-Type glyphs @ working tree (2026-12-14)
+verified: ex-15 @ 027e37249a plus working-tree depot labels and maintenance bar (2026-12-15)
 ---
 # GUI
 
@@ -185,6 +185,37 @@ generic `skinverwaltung_t::vehicle_fuel` drop, and a single electric depot uses
 the small `skinverwaltung_t::electricity` bolt rather than the 21x27
 `vehicle_fuel_electric` table symbol. A depot with no powered traction types hides
 the fuel symbol.
+
+## Depot labels and maintenance bar in the main view
+
+`grund_t::display_overlay` draws a depot name above every depot when
+`env_t::show_depot_names` is true. The flag defaults to true for new games and is
+a display preference stored in the game's settings, so a savegame made with the
+flag off keeps that choice. `tool_show_depot_name_t` (simtool.h) toggles the flag,
+and the **Show depot names** checkbox in `label_settings_t`, on the
+Tooltips/overlays tab of `color_gui_t` (gui/display_settings.cc), sets it for the
+session.
+
+Depot names use `display_text_label`, the function that draws stop names. The
+label therefore follows the label-visibility bit `env_t::show_names & 1` and the
+label style in `env_t::show_names >> 2`. The label appears for every depot
+regardless of its owner.
+
+`depot_t::display_status` (simdepot.cc) draws a vertical maintenance bar when the
+station waiting-bar bit `env_t::show_names & 2` is set and
+`settings_t::get_simplified_maintenance()` is false. The bar uses the
+`haltestelle_t::display_status` style: a `D_WAITINGBAR_WIDTH` wide bar with grey
+edges, above the depot name. Its lower green segment is proportional to the
+count from `depot_t::count_in_progress_depot_jobs()`, which counts the vehicles
+in `depot_t::maintenance_queue` whose job is in progress. The scale is
+`max(1, building_desc_t::get_max_vehicles_under_maintenance())`, the depot's
+maintenance places. The upper segment represents vehicles waiting in the queue:
+its length is proportional to the number of waiting vehicles, and its colour is
+`COL_CAUTION` while the queue is shorter than 1.3 times the number in progress,
+`COL_WARNING` from 1.3 up to twice that number, and `COL_DANGER` at twice or
+more. With a waiting queue and no vehicle in progress, the upper segment is
+`COL_DANGER`. When both counts are zero, `depot_t::display_status` returns before
+drawing.
 
 ## Depot vehicle specification
 
