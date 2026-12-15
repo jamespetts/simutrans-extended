@@ -1896,6 +1896,22 @@ int simu_main(int argc, char** argv)
 			// delay, restored after the snapshot so the settings file written
 			// on exit keeps the player's own value.
 			static uint32 ui_shot_saved_tooltip_delay = env_t::tooltip_delay;
+			// Pin the captured window below the game toolbar and its subtool
+			// strips, which draw above windows and swallow clicks in their area.
+			// Created windows can also be cascaded partly off the right edge;
+			// display_snapshot clips the rect to the display, silently cropping the
+			// right side and putting click coordinates on the wrong pixels. A
+			// window taller than the space below y=120 is raised towards the top
+			// so its whole height stays on screen above the status bar. The pin
+			// depends on the window height, so it reruns after every render pass
+			// that can resize the window: the click coordinates read off an
+			// earlier capture must share their origin with this capture.
+			const auto pin_top = [](gui_frame_t* w) {
+				if(  w != NULL  ) {
+					const scr_coord_val pin_y = max(0, min(120, display_get_height() - w->get_windowsize().h - win_get_statusbar_height()));
+					win_set_pos(w, scr_coord(0, pin_y));
+				}
+			};
 			gui_frame_t* top = win_get_top();
 			// Dismiss transient news boxes and message windows left on top by
 			// loading, so clicks target the window under test and not a modal
@@ -1907,17 +1923,7 @@ int simu_main(int argc, char** argv)
 				destroy_win(top);
 				top = win_get_top();
 			}
-			// Pin the captured window below the game toolbar and its subtool
-			// strips, which draw above windows and swallow clicks in their area.
-			// Created windows can also be cascaded partly off the right edge;
-			// display_snapshot clips the rect to the display, silently cropping the
-			// right side and putting click coordinates on the wrong pixels. A
-			// window taller than the space below y=120 is raised towards the top
-			// so its whole height stays on screen above the status bar.
-			if(  top != NULL  ) {
-				const scr_coord_val pin_y = max(0, min(120, display_get_height() - top->get_windowsize().h - win_get_statusbar_height()));
-				win_set_pos(top, scr_coord(0, pin_y));
-			}
+			pin_top(top);
 			// Lay out the windows before injecting clicks: aligned containers
 			// assign component positions during draw, and interactive() above
 			// can return without drawing a frame when the quit month is
@@ -1925,8 +1931,19 @@ int simu_main(int argc, char** argv)
 			// for the capture below: a frame may resize itself on first draw.
 			view->display(true);
 			intr_refresh_display(true);
+			// Force the window to its minimum size through the same event the
+			// title bar uses: settings.xml remembers the previous run's window
+			// size, and a remembered larger size changes the pane layout
+			// (scrollbar visibility, maximized panes), so clicks and captures
+			// would depend on which run happened last.
+			if(  top != NULL  ) {
+				event_t min_ev(WINDOW_MAKE_MIN_SIZE);
+				top->infowin_event(&min_ev);
+			}
+			pin_top(top);
 			view->display(true);
 			intr_refresh_display(true);
+			pin_top(top);
 			if(  !ui_shot_clicks_queued  &&  getenv("SIMUTRANS_UI_SHOT_CLICKS") != NULL  ) {
 				// Inject synthetic left clicks at window-relative positions from
 				// SIMUTRANS_UI_SHOT_CLICKS ("x,y;x,y;...") and pump them through the
@@ -1947,6 +1964,16 @@ int simu_main(int argc, char** argv)
 					int click_count = 0;
 					while(  token != NULL  ) {
 						int x = 0, y = 0;
+						unsigned int key_mod = SIM_MOD_NONE;
+						// Optional modifier prefixes on a click token:
+						// "S+x,y" shift-click, "C+x,y" ctrl-click, "SC+" both.
+						while(  *token == 'S' || *token == 'C'  ) {
+							key_mod |= (*token == 'S') ? SIM_MOD_SHIFT : SIM_MOD_CTRL;
+							token++;
+							if(  *token == '+'  ) {
+								token++;
+							}
+						}
 						if(  sscanf(token, "%i,%i", &x, &y) == 2  ) {
 							const scr_coord p(scr_coord_val(wpos.x + x), scr_coord_val(wpos.y + y));
 							// Every container drops the first event it sees to
@@ -1966,12 +1993,14 @@ int simu_main(int argc, char** argv)
 							down->mouse_pos = p;
 							down->click_pos = p;
 							down->button_state = MOUSE_LEFTBUTTON;
+							down->ev_key_mod = key_mod;
 							queue_event(down);
 							event_t* up = new event_t(EVENT_RELEASE);
 							up->ev_code = MOUSE_LEFTBUTTON;
 							up->mouse_pos = p;
 							up->click_pos = p;
 							up->button_state = 0;
+							up->ev_key_mod = key_mod;
 							queue_event(up);
 							click_count++;
 						}
@@ -2021,11 +2050,12 @@ int simu_main(int argc, char** argv)
 				}
 				ui_shot_move_done = true;
 			}
-			// A click may have opened a new top window at a cascade position; pin
-			// it before rendering so the back buffer matches the capture rect.
-			// Gameplay news raised while the clicks were pumped (for example a
-			// stuck-vehicle message) is dismissed first, so the capture shows
-			// the window under test rather than an unrelated message box.
+			// A click may have opened a new top window at a cascade position,
+			// and gameplay news raised while the clicks were pumped (for
+			// example a stuck-vehicle message) is dismissed first, so the
+			// capture shows the window under test rather than an unrelated
+			// message box. The settle loop below pins every pass, so the back
+			// buffer matches the capture rect.
 			top = win_get_top();
 			while(  top != NULL  &&  win_get_open_count() > 1  ) {
 				if(  dynamic_cast<news_img*>(top) == NULL  &&  dynamic_cast<news_window*>(top) == NULL  ) {
@@ -2034,19 +2064,31 @@ int simu_main(int argc, char** argv)
 				destroy_win(top);
 				top = win_get_top();
 			}
-			if(  top != NULL  ) {
-				const scr_coord_val pin_y = max(0, min(120, display_get_height() - top->get_windowsize().h - win_get_statusbar_height()));
-				win_set_pos(top, scr_coord(0, pin_y));
+			// Render until the top window's size settles: a frame may resize
+			// itself during a draw (see prices_frame_t::fit_to_content()), and
+			// a rebuild triggered by the injected clicks needs one draw to
+			// construct components and a further draw to apply the resulting
+			// size cap, so the size change lags the rebuild by one pass.
+			// Require two consecutive unchanged reads before capturing.
+			{
+				gui_frame_t *settled = win_get_top();
+				scr_size prev_size = settled != NULL ? settled->get_windowsize() : scr_size(0, 0);
+				int stable = 0;
+				for(  int pass = 0; pass < 6  &&  stable < 2; pass++  ) {
+					if(  settled != NULL  ) {
+						event_t min_ev(WINDOW_MAKE_MIN_SIZE);
+						settled->infowin_event(&min_ev);
+					}
+					pin_top(settled);
+					view->display(true);
+					intr_refresh_display(true);
+					settled = win_get_top();
+					const scr_size now = settled != NULL ? settled->get_windowsize() : scr_size(0, 0);
+					stable = (now == prev_size) ? stable + 1 : 0;
+					prev_size = now;
+				}
+				pin_top(settled);
 			}
-			// Render first: a frame may resize itself during its first draw (see
-			// prices_frame_t::fit_to_content()), and the snapshot rect must reflect
-			// the size the window actually ends up with. The first pass paints the
-			// window at its pre-resize size, so a second pass paints it at the new
-			// size before the back buffer is captured.
-			view->display(true);
-			intr_refresh_display(true);
-			view->display(true);
-			intr_refresh_display(true);
 			top = win_get_top();
 			const scr_rect shot_area = top != NULL
 				? scr_rect(win_get_pos(top), top->get_windowsize())
