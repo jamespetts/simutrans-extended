@@ -27,6 +27,9 @@ void display_framed_circle_rgb(scr_coord_val x0, scr_coord_val  y0, int radius, 
 class gui_colored_route_bar_t : public gui_component_t
 {
 	uint8 alert_level=0;
+	bool broken = false;
+	scr_coord_val break_center_y = -1;
+	const char *leg_tooltip = NULL;
 
 protected:
 	bool flexible_height;
@@ -50,10 +53,15 @@ public:
 	void draw(scr_coord offset) OVERRIDE;
 
 	void set_line_style(uint8 style_) { style = style_; }
+	uint8 get_line_style() const { return style; }
 	void set_color(uint8 color_idx) { base_color = color_idx_to_rgb(color_idx - color_idx%8 + 3); }
 	void set_color(PIXVAL colval) { base_color = colval; }
 	// Color the edges of the line according to the warning level.  0=ok(none), 1=yellow, 2=orange, 3=red
 	void set_alert_level(uint8 level) { alert_level = level; }
+	// Draw a jagged craze-shaped break across the route bar when the leg is impassable.
+	void set_broken(bool yesno) { broken = yesno; }
+	void set_break_center_y(scr_coord_val y) { break_center_y = y; }
+	void set_tooltip(const char *t) { leg_tooltip = t; }
 
 	void set_flexible_height(bool yesno) { flexible_height=yesno; }
 

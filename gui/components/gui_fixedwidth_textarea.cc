@@ -82,7 +82,8 @@ bool parse_text_links(const char *text, cbuffer_t &plain, slist_tpl<gui_text_lin
 
 gui_fixedwidth_textarea_t::gui_fixedwidth_textarea_t(cbuffer_t* buf_, const sint16 width) :
 	plain_text_used(false),
-	reserved_area(0, 0)
+	reserved_area(0, 0),
+	text_color(SYSCOL_TEXT)
 {
 	buf = buf_;
 	set_width(width);
@@ -238,7 +239,7 @@ scr_size gui_fixedwidth_textarea_t::calc_display_text(const scr_coord offset, co
 
 		// start of new line or end of text
 		if(draw  &&  (line_end-line_start)!=0) {
-			display_text_proportional_len_clip_rgb( offset.x, offset.y+y, (const char *)line_start, ALIGN_LEFT | DT_CLIP, SYSCOL_TEXT, true, (size_t)(line_end - line_start) );
+			display_text_proportional_len_clip_rgb( offset.x, offset.y+y, (const char *)line_start, ALIGN_LEFT | DT_CLIP, text_color, true, (size_t)(line_end - line_start) );
 
 			// Record a clickable rectangle for every link part on this line and
 			// underline it.

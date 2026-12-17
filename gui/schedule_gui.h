@@ -21,6 +21,7 @@
 #include "components/gui_scrollpane.h"
 #include "components/gui_schedule_item.h"
 #include "components/gui_line_lettercode.h"
+#include "components/gui_fixedwidth_textarea.h"
 
 #include "schedule_leg_evaluator.h"
 
@@ -36,10 +37,33 @@ class player_t;
 class cbuffer_t;
 class loadsave_t;
 class gui_schedule_entry_t;
+class fleet_selector_t;
 
 #define DELETE_FLAG (0x8000)
-#define REFORM_FLAG (0x4000)
+//#define UP_FLAG (0x4000)
 #define DOWN_FLAG (0x2000)
+
+/**
+ * Wrapping text area whose maximum size equals its current wrapped size, so
+ * trailing row badges sit tightly beside the stop name while the row's fill
+ * pushes the coordinate column to the right edge.
+ */
+class gui_schedule_stop_label_t : public gui_fixedwidth_textarea_t
+{
+public:
+	gui_schedule_stop_label_t(cbuffer_t *buf_, const sint16 width) :
+		gui_fixedwidth_textarea_t(buf_, width) {}
+
+	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
+
+	void draw(scr_coord offset) OVERRIDE {
+		const scr_coord_val text_h = get_min_size().h;
+		const scr_coord_val y_pad = (size.h > text_h) ? (size.h - text_h) / 2 : 0;
+		const scr_size saved_size = size;
+		gui_fixedwidth_textarea_t::draw(offset + scr_coord(0, y_pad));
+		size = saved_size;
+	}
+};
 
 class gui_wait_loading_schedule_t : public gui_component_t
 {
@@ -88,6 +112,41 @@ struct schedule_reference_summary_t
 };
 
 /**
+ * Physical and schedule facts for a row's replenishment sub-row and dynamic
+ * tooltip. Filled by schedule_gui_stats_t from the consist(s) and schedule.
+ */
+struct schedule_range_stop_info_t
+{
+	bool automatic = false;
+	bool forced = false;
+	bool is_depot = false;
+	bool conditional_depot = false;
+	bool halt_replenishes = false;
+	uint32 wait_seconds = 0;
+	// Full unreplaced replenishment wait in seconds (used for the fallback
+	// sentence when every range-limited vehicle is covered by a consist order).
+	uint32 full_wait_seconds = 0;
+	bool wait_covered = false;
+	uint8 replaced_positions = 0;
+	waytype_t waytype = road_wt;
+	// Physical properties of the unreplaced range-limited vehicle(s).
+	bool has_bio_limiting = false;
+	bool has_electric_rechargeable_limiting = false;
+	bool is_multi_vehicle = false;
+
+	bool operator==(const schedule_range_stop_info_t &o) const {
+		return automatic == o.automatic && forced == o.forced
+			&& is_depot == o.is_depot && conditional_depot == o.conditional_depot
+			&& halt_replenishes == o.halt_replenishes
+			&& wait_seconds == o.wait_seconds && full_wait_seconds == o.full_wait_seconds
+			&& wait_covered == o.wait_covered && replaced_positions == o.replaced_positions
+			&& waytype == o.waytype && has_bio_limiting == o.has_bio_limiting
+			&& has_electric_rechargeable_limiting == o.has_electric_rechargeable_limiting
+			&& is_multi_vehicle == o.is_multi_vehicle;
+	}
+};
+
+/**
  * One entry in the list of schedule entries.
  */
 class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_creator_t, public action_listener_t
@@ -95,8 +154,7 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	schedule_entry_t entry;
 	bool is_current;
 	bool is_air_wt;
-	bool range_stop_automatic = false;
-	bool range_stop_forced = false;
+	schedule_range_stop_info_t range_info;
 	uint number;
 	player_t* player;
 	gui_image_t img_hourglass, img_nc_alert, img_layover, img_refuel, img_ignore_choose;
@@ -104,53 +162,46 @@ class gui_schedule_entry_t : public gui_aligned_container_t, public gui_action_c
 	gui_line_lettercode_t referring_plate;
 	gui_label_buf_t lb_referring_more;
 	cbuffer_t referring_tooltip;
-	gui_label_buf_t stop;
+	cbuffer_t stop_buf;
+	gui_schedule_stop_label_t stop;
 	gui_label_buf_t lb_reverse, lb_distance, lb_pos, lb_speed_limit;
 	gui_schedule_entry_number_t entry_no;
 	gui_waypoint_box_t wpbox;
 	gui_colored_route_bar_t *route_bar;
 	gui_schedule_couple_order_t *couple_order;
-	// Change consist button: the schedule-entry marker letter (R, C, D or !)
-	// with reformation_tooltip when the entry has an order or couple/uncouple
-	// flags, a neutral icon otherwise. Pressing it selects the entry and opens
-	// the consist order window on it (REFORM_FLAG in action_triggered).
-	button_t bt_reform;
-	// Stable storage for the one-character marker label of bt_reform.
-	char reform_letter[2];
-	bool reformation_marker_present = false;
-	// False in display-only uses (picker list, inline target-entry display).
-	bool reform_button_allowed = true;
-	// True when the entry is a halt or a depot; waypoints get no button.
-	// Recomputed by update_label.
-	bool is_stop_entry = false;
-	// Replenishment Wait Label state: the dwell in seconds the runtime
-	// enforces while the consist replenishes at this stop, and whether the
-	// entry's order replaces every range-limited position instead (label
-	// hidden, button tooltip states the exchange).
-	uint32 replenishment_wait_seconds = 0;
-	bool replenishment_wait_covered = false;
+	// Display-only marker letter (R, C, D or !) shown only when this entry
+	// has a consist order or couple/uncouple flag; hidden otherwise.
+	gui_colored_label_t reformation_badge;
+	// Replenishment wait sub-row shown underneath the stop name when this stop
+	// replenishes the consist: fuel-pump glyph beside the wait duration text.
 	gui_label_buf_t lb_refuel_wait;
-	cbuffer_t refuel_wait_tooltip;
-	// Route Compatibility Marker: the leg from this entry to the next
-	// schedule visit, graded by schedule_leg_evaluator_t. An exclamation
-	// mark beside the Change consist button when the consist cannot route
-	// there (COL_DANGER) or can route only at reduced speed (COL_CAUTION);
-	// the tooltip names the reason with its numbers. Hidden otherwise.
-	gui_label_buf_t lb_leg_warning;
+	cbuffer_t refuel_tooltip;
+	// Leg compatibility state applied to route_bar (jagged break for blocked,
+	// amber highlight for weight-slow, with hover tooltip on the bar).
 	cbuffer_t leg_warning_tooltip;
 	uint32 leg_marker_revision = 0xFFFFFFFFu;
 	uint8 leg_marker_grade = 0;
 	cbuffer_t reformation_tooltip;
 	gui_wait_loading_schedule_t *wait_loading;
-	button_t bt_del, bt_swap;
+	button_t bt_del;
 	button_t bt_pos;
+	gui_aligned_container_t *cont_entry_no = NULL;
+	gui_aligned_container_t *cont_stop_block = NULL;
+	gui_aligned_container_t *cont_stop_row = NULL;
+	gui_aligned_container_t *cont_refuel_row = NULL;
+	gui_aligned_container_t *cont_pos = NULL;
+	scr_coord_val available_row_width = 0;
 
 	void update_range_stop_marker();
+	void update_refuel_color();
+	void update_stop_wrap();
 
 public:
 	gui_schedule_entry_t(player_t* pl, schedule_entry_t e, uint n, bool air_wt = false, uint8 line_color_index = 254);
 
 	void update_label();
+	void set_available_width(scr_coord_val row_width);
+	void set_pos_text_width(scr_coord_val width);
 	void set_distance(koord3d next_pos, uint32 distance_to_next_halt = 0, uint16 range_limit = 0);
 	void set_speed_limit(uint32 speed);
 	void set_line_style(uint8 s);
@@ -159,27 +210,14 @@ public:
 	void set_reformation_marker(schedule_t *schedule, uint32 index);
 
 	/**
-	 * Sets the range-stop marker of this row. A forced range stop (the entry
-	 * carries schedule_entry_t::force_range_stop) uses
-	 * skinverwaltung_t::refuel image id 1. An automatic range stop, a
-	 * replenishment point that the remaining range selects, uses
-	 * skinverwaltung_t::refuel image id 0. The image stays visible while either
-	 * state applies, and the forced state takes precedence in the image and
-	 * tooltip because it applies at every visit.
-	 * wait_seconds is the Replenishment Wait Label value: the replenishment
-	 * dwell in seconds, shown beside the refuel image; zero hides the label.
-	 * wait_covered tells that the entry's order replaces every range-limited
-	 * position: the label stays hidden and the Change consist button's tooltip
-	 * states the exchange instead of the reformation details.
+	 * Sets the range-stop marker and dynamic tooltip inputs for this row.
 	 */
-	void set_range_stop_marker(bool automatic, bool forced, uint32 wait_seconds = 0, bool wait_covered = false);
+	void set_range_stop_marker(const schedule_range_stop_info_t &info);
 
 	/**
-	 * Sets the Route Compatibility Marker of this row from the leg
-	 * evaluator's published result: grade is
-	 * schedule_leg_evaluator_t::leg_grade_t (2 = slow, 3 = blocked show the
-	 * mark), revision is the evaluator's publish counter (an unchanged
-	 * revision skips the update), tooltip is the reason text.
+	 * Applies the leg evaluator's published result to this row's route_bar:
+	 * grade 3 (leg_blocked) draws a jagged craze-shaped break across the route
+	 * bar, grade 2 (leg_slow) highlights it amber, and both attach tooltip.
 	 */
 	void set_leg_marker(uint8 grade, uint32 revision, const char *tooltip);
 
@@ -188,14 +226,9 @@ public:
 		update_label();
 	}
 
-	// Removal/addition buttons are meaningless in display-only uses
-	// (picker list, selected-entry display): hidden buttons collapse
-	// (invisible + non-rigid takes no space) and leave focus handling.
-	void hide_action_buttons() { bt_del.set_visible(false); bt_swap.set_visible(false); hide_reform_button(); }
-	void hide_swap_button() { bt_swap.set_visible(false); }
-	// The inline target-entry display keeps its remove button (it clears the
-	// selection) but gets no Change consist button.
-	void hide_reform_button() { reform_button_allowed = false; bt_reform.set_visible(false); }
+	// Removal button is meaningless in display-only uses (picker list):
+	// hidden button collapses (invisible + non-rigid takes no space).
+	void hide_action_buttons() { bt_del.set_visible(false); }
 
 	void draw(scr_coord offset) OVERRIDE;
 	bool infowin_event(const event_t *ev) OVERRIDE;
@@ -304,14 +337,10 @@ private:
 	schedule_leg_evaluator_t leg_evaluator;
 
 	/**
-	 * The replenishment dwell in seconds at the entry e: the longest
-	 * vehicle_desc_t::get_replenishment_seconds() among the range-limited
-	 * vehicles of the replenishment source that the entry's consist order
-	 * does not replace (order position i covers vehicle position i).
-	 * covered reports that range-limited vehicles exist and the order
-	 * replaces all of them, so the consist exchanges instead of waiting.
+	 * Populates the replenishment timing and consist-category flags in info
+	 * for schedule entry e from the display consist(s).
 	 */
-	uint32 get_replenishment_wait(const schedule_entry_t &e, bool &covered);
+	void fill_replenishment_info(const schedule_entry_t &e, schedule_range_stop_info_t &info);
 
 	/**
 	 * Recomputes the range-stop marker of every row from the inputs above and
@@ -370,6 +399,9 @@ public:
 	// Draw the component
 	void draw(scr_coord offset) OVERRIDE;
 
+	void set_size(scr_size size) OVERRIDE;
+	scr_size get_min_size() const OVERRIDE;
+
 	void update_schedule();
 
 	void update_current_entry() { entries[schedule->get_current_stop()]->update_entry(schedule->get_current_entry()); }
@@ -402,10 +434,12 @@ class schedule_gui_t : public gui_frame_t, public action_listener_t
 
 	// UI TODO: Make the below features work with the new UI (ignore choose, layover, range stop, consist order)
 	// always needed
-	button_t bt_add, bt_insert, bt_consist_order; // stop management
+	button_t bt_add, bt_insert, bt_move_up, bt_move_down, bt_consist_order; // stop management
 	gui_aligned_container_t cont_depot_order;
 	button_t bt_depot_consist_order;
 	gui_label_buf_t lb_depot_order_status;
+	cbuffer_t depot_order_explanation_buf;
+	gui_schedule_stop_label_t depot_order_explanation;
 	button_t bt_bidirectional, bt_mirror, bt_same_spacing_shift;
 	button_t bt_wait_for_time, bt_discharge_payload, bt_setdown_only, bt_pickup_only;
 	button_t bt_conditional_skip;
@@ -446,24 +480,33 @@ class schedule_gui_t : public gui_frame_t, public action_listener_t
 	button_t bt_send_trigger, bt_cond_before_wait, bt_cond_after_wait;
 	button_t bt_trigger_is_line, bt_trigger_is_cnv;
 	button_t bt_clear_triggers_on_dep, bt_trigger_one_only;
-	gui_combobox_t condition_line_selector;
-	gui_combobox_t couple_target_selector;
-	gui_combobox_t uncouple_target_selector;
+	fleet_selector_t *condition_line_selector = NULL;
+	fleet_selector_t *condition_consist_selector = NULL;
+	fleet_selector_t *couple_line_selector = NULL;
+	fleet_selector_t *couple_consist_selector = NULL;
+	fleet_selector_t *uncouple_line_selector = NULL;
+	fleet_selector_t *uncouple_consist_selector = NULL;
+	friend class schedule_target_picker_model_t;
 	// Radio default for one Line/Consist pair: line mode if any eligible
 	// line calls at this halt, consist mode otherwise. Only used for the
 	// no-target-yet state; stored targets restore their own mode.
 	void default_target_mode(bool &line_pressed, bool &cnv_pressed);
-	void disable_couple_target_selector(bool is_uncouple=false);
 	// Greys controls whose data the runtime never reads while disarmed:
 	// receiver number and clear-on-departure need Before/After; broadcaster
 	// number, trigger target controls and one-only need Send (one-only also
 	// needs a line target); couple/uncouple targets need their arm flag.
 	// Stored values are preserved while greyed. Called from
-	// update_selection() after the selectors are rebuilt, and from the arm
-	// checkbox handlers so checking takes effect immediately.
+	// update_selection() and from the arm checkbox handlers so checking
+	// takes effect immediately.
 	void update_arm_gating();
-	void update_target_line_selection(bool condition, bool couple, bool uncouple);
-	void update_target_convoy_selection(bool couple, bool uncouple, bool condition);
+	// Refreshes the six line/Consist selectors from the selected entry: shows
+	// the selector for the active Line/Consist mode, displays the stored
+	// target, and enables the Choose button only while its order is armed.
+	void refresh_target_selectors();
+	void open_target_picker(bool consist_mode, sint32 purpose, uint16 current_id);
+	void apply_picked_target(sint32 purpose, linehandle_t line, convoihandle_t cnv);
+	ptrdiff_t get_window_magic() const;
+	bool is_window_open() const;
 
 	// Opens the target-entry picker; text follows the Line/Convoy toggle
 	// mode ("Use this target line/consist/schedule from..."). The couple and
@@ -501,7 +544,7 @@ class schedule_gui_t : public gui_frame_t, public action_listener_t
 	button_t bt_couple_sch_reversed, bt_uncouple_sch_reversed;
 	void update_direction_controls();
 
-	gui_aligned_container_t cont_settings_1, cont_settings_2;
+	gui_aligned_container_t cont_settings_1, cont_settings_2, cont_settings_3;
 	gui_tab_panel_t tabs;
 
 	// to add new lines automatically

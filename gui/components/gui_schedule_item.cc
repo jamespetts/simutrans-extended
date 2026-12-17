@@ -4,6 +4,7 @@
  */
 
 #include "gui_schedule_item.h"
+#include "../simwin.h"
 
 #include "../../simworld.h"
 #include "../../simhalt.h"
@@ -47,9 +48,75 @@ void gui_colored_route_bar_t::draw(scr_coord offset)
 		size = scr_size(D_ENTRY_NO_WIDTH, LINESPACE);
 	}
 
+	const bool draw_break = broken && style != line_style::reversed && style != line_style::none && size.h >= 10;
+	scr_coord_val cy = (break_center_y >= 0) ? (offset.y + break_center_y) : (offset.y + size.h / 2);
+	if (draw_break) {
+		const scr_coord_val min_cy = offset.y + 4;
+		const scr_coord_val max_cy = offset.y + size.h - 5;
+		if (cy < min_cy) { cy = min_cy; }
+		if (cy > max_cy) { cy = max_cy; }
+	}
+	const scr_coord_val crack_left = offset.x + offset_x - 4;
+	const scr_coord_val crack_right = offset.x + offset_x + width + 4;
+	const scr_coord_val crack_span = max((scr_coord_val)8, crack_right - crack_left);
+	auto crack_dy = [&](scr_coord_val px) -> scr_coord_val {
+		const scr_coord_val dx = clamp(px - crack_left, (scr_coord_val)0, crack_span);
+		const scr_coord_val q1 = crack_span / 4;
+		const scr_coord_val q2 = (crack_span * 55) / 100;
+		const scr_coord_val q3 = (crack_span * 80) / 100;
+		if (dx <= q1) {
+			return q1 > 0 ? (scr_coord_val)(1 - (3 * dx) / q1) : (scr_coord_val)-2;
+		}
+		if (dx <= q2) {
+			return q2 > q1 ? (scr_coord_val)(-2 + (4 * (dx - q1)) / (q2 - q1)) : (scr_coord_val)2;
+		}
+		if (dx <= q3) {
+			return q3 > q2 ? (scr_coord_val)(2 - (4 * (dx - q2)) / (q3 - q2)) : (scr_coord_val)-2;
+		}
+		return crack_span > q3 ? (scr_coord_val)(-2 + (3 * (dx - q3)) / (crack_span - q3)) : (scr_coord_val)1;
+	};
+
+	// Helper: draw one vertical column x0..x0+w-1 across [offset.y, offset.y+size.h),
+	// carving out the jagged craze gap when draw_break is true.
+	auto draw_vstripe = [&](scr_coord_val x0, scr_coord_val w, PIXVAL col, bool dashed_stripe) {
+		if (!draw_break) {
+			if (!dashed_stripe) {
+				display_fillbox_wh_clip_rgb(x0, offset.y, w, size.h, col, true);
+			}
+			else {
+				for (int h = 1; h + 2 < size.h; h += 4) {
+					display_fillbox_wh_clip_rgb(x0, offset.y + h, w, 2, col, true);
+				}
+			}
+			return;
+		}
+		for (scr_coord_val px = x0; px < x0 + w; px++) {
+			const scr_coord_val cut = cy + crack_dy(px);
+			const scr_coord_val top_end = min(offset.y + size.h, cut - 2);
+			const scr_coord_val bot_start = max(offset.y, cut + 3);
+			if (!dashed_stripe) {
+				if (top_end > offset.y) {
+					display_vline_wh_clip_rgb(px, offset.y, top_end - offset.y, col, true);
+				}
+				if (offset.y + size.h > bot_start) {
+					display_vline_wh_clip_rgb(px, bot_start, (offset.y + size.h) - bot_start, col, true);
+				}
+			}
+			else {
+				for (int h = 1; h + 2 < size.h; h += 4) {
+					const scr_coord_val y0 = offset.y + h;
+					const scr_coord_val y1 = y0 + 2;
+					if (y1 <= top_end || y0 >= bot_start) {
+						display_vline_wh_clip_rgb(px, y0, 2, col, true);
+					}
+				}
+			}
+		}
+	};
+
 	const PIXVAL alert_colval = (alert_level==1) ? COL_CAUTION : (alert_level==2) ? COL_WARNING : color_idx_to_rgb(COL_RED+1);
-	// edge lines
-	if (alert_level) {
+	// edge lines (only when not broken; a broken leg shows the jagged tear instead)
+	if (alert_level && !draw_break) {
 		switch (style) {
 		default:
 			display_blend_wh_rgb(offset.x + offset_x-2, offset.y, width+4, size.h, alert_colval, 60);
@@ -68,19 +135,19 @@ void gui_colored_route_bar_t::draw(scr_coord offset)
 	switch (style) {
 		case line_style::solid:
 		default:
-			display_fillbox_wh_clip_rgb(offset.x + offset_x, offset.y, width, size.h, base_color, true);
+			draw_vstripe(offset.x + offset_x, width, base_color, false);
 			break;
 		case line_style::thin:
 		{
 			const uint8 border_width = 2 + D_ENTRY_NO_WIDTH % 2;
-			display_fillbox_wh_clip_rgb(offset.x + D_ENTRY_NO_WIDTH/2-3, offset.y, border_width, size.h, base_color, true);
+			draw_vstripe(offset.x + D_ENTRY_NO_WIDTH/2 - 3, border_width, base_color, false);
 			break;
 		}
 		case line_style::doubled:
 		{
 			const uint8 border_width = width > 6 ? 3 : 2;
-			display_fillbox_wh_clip_rgb(offset.x + offset_x, offset.y, border_width, size.h, base_color, true);
-			display_fillbox_wh_clip_rgb(offset.x + D_ENTRY_NO_WIDTH-4-offset_x-border_width, offset.y, border_width, size.h, base_color, true);
+			draw_vstripe(offset.x + offset_x, border_width, base_color, false);
+			draw_vstripe(offset.x + D_ENTRY_NO_WIDTH - 4 - offset_x - border_width, border_width, base_color, false);
 			break;
 		}
 		case line_style::downward:
@@ -89,9 +156,7 @@ void gui_colored_route_bar_t::draw(scr_coord offset)
 			}
 			break;
 		case line_style::dashed:
-			for (int h=1; h+2 < size.h; h+=4) {
-				display_fillbox_wh_clip_rgb(offset.x + offset_x+1, offset.y + h, width-2, 2, base_color, true);
-			}
+			draw_vstripe(offset.x + offset_x + 1, width - 2, base_color, true);
 			break;
 		case line_style::reversed:
 			if (skinverwaltung_t::reverse_arrows) {
@@ -104,6 +169,26 @@ void gui_colored_route_bar_t::draw(scr_coord offset)
 		case line_style::none:
 			size = scr_size(0,0);
 			break;
+	}
+
+	if (draw_break) {
+		// Draw the crisp horizontal lightning-bolt fracture across the tear gap.
+		scr_coord_val prev_y = cy + crack_dy(crack_left);
+		for (scr_coord_val px = crack_left; px <= crack_right; px++) {
+			const scr_coord_val cur_y = cy + crack_dy(px);
+			const scr_coord_val y_top = min(prev_y, cur_y);
+			const scr_coord_val y_bot = max(prev_y, cur_y);
+			display_vline_wh_clip_rgb(px, y_top, (y_bot - y_top) + 2, COL_DANGER, true);
+			prev_y = cur_y;
+		}
+	}
+
+	if (leg_tooltip != NULL && leg_tooltip[0] != '\0') {
+		const scr_coord mouse = get_mouse_pos();
+		if (mouse.x >= crack_left - 1 && mouse.x <= crack_right + 1
+			&& mouse.y >= offset.y && mouse.y <= offset.y + size.h) {
+			win_set_tooltip(mouse + TOOLTIP_MOUSE_OFFSET, leg_tooltip, this);
+		}
 	}
 	if (size != get_size()) {
 		set_size(size);

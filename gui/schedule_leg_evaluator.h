@@ -69,17 +69,19 @@ public:
 	struct leg_result_t {
 		leg_grade_t grade;
 		leg_reason_t reason;
-		uint8 slow_factor;    ///< 3 or 10 when grade is leg_slow
-		uint32 consist_tons;  ///< the consist's value against the binding limit
-		uint32 limit_tons;    ///< the binding weight limit (0 = none named)
-		bool bridge_limit;    ///< true: bridge weight limit, false: axle load limit
-		bool at_arrival;      ///< the named stop tile is the leg's arrival
-		uint8 arrival_index;  ///< schedule index of the leg's arrival entry
-		sint32 worst_convoy;  ///< line view: id of the consist giving the grade; -1 in consist view
+		uint8 slow_factor;      ///< 3 or 10 when grade is leg_slow
+		uint32 consist_tons;    ///< the consist's value against the binding limit
+		uint32 limit_tons;      ///< the binding weight limit (0 = none named)
+		bool bridge_limit;      ///< true: bridge weight limit, false: axle load limit
+		bool at_arrival;        ///< the named stop tile is the leg's arrival
+		uint8 departure_index;  ///< schedule index of the leg's departure entry
+		uint8 arrival_index;    ///< schedule index of the leg's arrival entry
+		bool both_blocked;      ///< mirrored segment: both directions are blocked
+		sint32 worst_convoy;    ///< line view: id of the consist giving the grade; -1 in consist view
 
 		leg_result_t() : grade(leg_pending), reason(reason_none), slow_factor(0),
 			consist_tons(0), limit_tons(0), bridge_limit(false), at_arrival(false),
-			arrival_index(0), worst_convoy(-1) {}
+			departure_index(0), arrival_index(0), both_blocked(false), worst_convoy(-1) {}
 	};
 
 private:
@@ -126,11 +128,11 @@ private:
 	 * consist. Does not diagnose failures beyond reason_too_complex.
 	 */
 	route_t::route_result_t search_leg(convoi_t *cnv, const schedule_t *schedule,
-		uint8 index, bool reversed, bool unlimited, leg_result_t &out);
+		uint8 from_index, uint8 to_index, bool unlimited, leg_result_t &out);
 
 	/// Names a movement reason at a stop tile, or returns false.
 	bool tile_movement_reason(convoi_t *cnv, const schedule_t *schedule,
-		uint8 index, leg_result_t &out);
+		leg_result_t &out);
 
 	/// Finds the binding weight limit along the last found route, for the reason text.
 	void name_weight_limit(convoi_t *cnv, leg_result_t &out);

@@ -77,6 +77,9 @@ private:
 	/// Reserved area in the upper right corner
 	scr_size reserved_area;
 
+	/// Foreground colour of the drawn text.
+	PIXVAL text_color;
+
 	/**
 	 * For calculating text height and/or displaying the text.
 	 */
@@ -87,6 +90,8 @@ public:
 
 	// call this after buffer size changes
 	void recalc_size();
+
+	void set_color(PIXVAL color) { text_color = color; }
 
 	// this sets a maximum width. The actual width may be smaller, depending on the text
 	void set_width(scr_coord_val width) OVERRIDE;

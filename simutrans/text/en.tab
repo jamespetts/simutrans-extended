@@ -7185,7 +7185,87 @@ Filter by line
 entry_setting_1
 Details
 entry_setting_2
-Change consist
+Modify consist
+entry_setting_3
+Triggers
+Move the selected schedule entry up.
+Move the selected schedule entry up.
+Move the selected schedule entry down.
+Move the selected schedule entry down.
+Route impassable: this consist is too heavy for a weight limit on the way.
+Route impassable: this consist is too heavy for a weight limit on the way.
+Route impassable: the way at %s is not electrified, and this consist needs electrification.
+Route impassable: the way at %s is not electrified, and this consist needs electrification.
+Route impassable: way restrictions at %s exclude this consist.
+Route impassable: way restrictions at %s exclude this consist.
+Route impassable: the leg is too long or complex for the route search.
+Route impassable: the leg is too long or complex for the route search.
+Route impassable between %s and %s: no valid route for this consist.
+Route impassable between %s and %s: no valid route for this consist.
+Route impassable from %s to %s: no valid route for this consist.
+Route impassable from %s to %s: no valid route for this consist.
+No replenishment here
+No replenishment here
+Force range stop is set, but this stop has no facility to replenish this consist. Add a suitable building here, clear Force range stop in Details, or add a depot to the schedule.
+Force range stop is set, but this stop has no facility to replenish this consist. Add a suitable building here, clear Force range stop in Details, or add a depot to the schedule.
+Replenish in depot (if needed)
+Replenish in depot (if needed)
+Conditional depot visit: visited only when maintenance or replenishment is needed. The depot restores range during the visit with no separate wait.
+Conditional depot visit: visited only when maintenance or replenishment is needed. The depot restores range during the visit with no separate wait.
+Depot replenishment: the depot restores this consist's range during the visit with no separate wait.
+Depot replenishment: the depot restores this consist's range during the visit with no separate wait.
+The consist order here replaces every range-limited vehicle, avoiding the %s replenishment wait (a brief shunting pause still applies). If no fresh vehicle is waiting here, the consist waits %s to replenish instead.
+The consist order here replaces every range-limited vehicle, avoiding the %s replenishment wait (a brief shunting pause still applies). If no fresh vehicle is waiting here, the consist waits %s to replenish instead.
+Forced replenishment stop: draught animals rest here for %s on every visit. To avoid this long wait, stage fresh animals at this stop and swap them in using a consist order on the Modify consist tab; the tired animals will recover here while the service continues.
+Forced replenishment stop: draught animals rest here for %s on every visit. To avoid this long wait, stage fresh animals at this stop and swap them in using a consist order on the Modify consist tab; the tired animals will recover here while the service continues.
+Draught animals rest here for %s because remaining range does not reach the next replenishment point. To avoid this long wait, stage fresh animals at this stop and swap them in using a consist order on the Modify consist tab; the tired animals will recover here while the service continues.
+Draught animals rest here for %s because remaining range does not reach the next replenishment point. To avoid this long wait, stage fresh animals at this stop and swap them in using a consist order on the Modify consist tab; the tired animals will recover here while the service continues.
+Forced replenishment stop: draught animals rest here for %s on every visit. Because this is a single indivisible vehicle, the animals cannot be swapped separately at this stop.
+Forced replenishment stop: draught animals rest here for %s on every visit. Because this is a single indivisible vehicle, the animals cannot be swapped separately at this stop.
+Draught animals rest here for %s because remaining range does not reach the next replenishment point. Because this is a single indivisible vehicle, the animals cannot be swapped separately at this stop.
+Draught animals rest here for %s because remaining range does not reach the next replenishment point. Because this is a single indivisible vehicle, the animals cannot be swapped separately at this stop.
+Forced replenishment stop: refuels here alongside loading on every visit (%s).
+Forced replenishment stop: refuels here alongside loading on every visit (%s).
+Refuels here alongside loading (%s), as remaining range does not reach the next replenishment point.
+Refuels here alongside loading (%s), as remaining range does not reach the next replenishment point.
+Forced replenishment stop: recharges here alongside loading on every visit (%s). Electrifying more of the route allows this consist to recharge while running on electric power instead of stopping.
+Forced replenishment stop: recharges here alongside loading on every visit (%s). Electrifying more of the route allows this consist to recharge while running on electric power instead of stopping.
+Recharges here alongside loading (%s). Electrifying more of the route allows this consist to recharge while running on electric power instead of stopping.
+Recharges here alongside loading (%s). Electrifying more of the route allows this consist to recharge while running on electric power instead of stopping.
+Forced replenishment stop: replenishes here alongside loading on every visit (%s). To avoid a long wait, a fresh powered vehicle waiting at this stop can be swapped in using a consist order on the Modify consist tab.
+Forced replenishment stop: replenishes here alongside loading on every visit (%s). To avoid a long wait, a fresh powered vehicle waiting at this stop can be swapped in using a consist order on the Modify consist tab.
+Replenishes here alongside loading (%s). To avoid a long wait, a fresh powered vehicle waiting at this stop can be swapped in using a consist order on the Modify consist tab.
+Replenishes here alongside loading (%s). To avoid a long wait, a fresh powered vehicle waiting at this stop can be swapped in using a consist order on the Modify consist tab.
+Forced replenishment stop: replenishes here alongside loading on every visit (%s).
+Forced replenishment stop: replenishes here alongside loading on every visit (%s).
+Replenishes here alongside loading (%s), as remaining range does not reach the next replenishment point.
+Replenishes here alongside loading (%s), as remaining range does not reach the next replenishment point.
+%u range-limited vehicle(s) are already replaced by the order here; the wait is for the rest.
+%u range-limited vehicle(s) are already replaced by the order here; the wait is for the rest.
+Replenish: %s
+Replenish: %s
+Replenish: %s (forced)
+Replenish: %s (forced)
+Replenish: 0:00 (replaced)
+Replenish: 0:00 (replaced)
+Replenish in depot
+Replenish in depot
+A depot restores the consist's range during the visit.
+A depot restores the consist's range during the visit.
+Forced range stop
+Forced range stop
+Replenish
+Replenish
+Range: %u km
+Range: %u km
+Maximum distance this consist can travel before it must replenish.
+Maximum distance this consist can travel before it must replenish.
+This stop is a replenishment point, but the consist order replaces every range-limited vehicle here.
+This stop is a replenishment point, but the consist order replaces every range-limited vehicle here.
+Forced range stop: this consist replenishes here on every visit (%s).
+Forced range stop: this consist replenishes here on every visit (%s).
+Automatic replenishment stop: remaining range does not reach the next replenishment point (wait: %s).
+Automatic replenishment stop: remaining range does not reach the next replenishment point (wait: %s).
 This entry sets both Couple and Divide, which is invalid.
 This entry sets both Couple and Divide, which is invalid.
 Couples at this stop.

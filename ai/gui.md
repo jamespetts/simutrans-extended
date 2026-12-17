@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 027e37249a plus working-tree depot labels and maintenance bar (2026-12-15)
+verified: ex-15 @ 0c70dabf9a plus working-tree depot labels, maintenance bar, schedule target selectors and coordinate alignment (2026-12-17)
 ---
 # GUI
 
@@ -695,6 +695,35 @@ rebuild therefore ends by passing the tab's scroll pane (`scroll_fleet` or
 `scroll_depots`) to `relayout_scrollpane`, which applies the pane's current
 size twice: the first call lays the rebuilt components out, and the second call
 recomputes the scrollbar visibility from the content's new size.
+
+## Schedule editor entry rows and target selectors
+
+Every stop row in the schedule editor window (`schedule_gui_t`, including the line-bound
+`line_management_gui_t` subclass) shows a go-to-position button (`gui_schedule_entry_t::bt_pos`,
+the glyph that jumps the map to the entry's coordinates) immediately before its coordinate
+label (`gui_schedule_entry_t::lb_pos`). `schedule_gui_stats_t::update_schedule()` measures the
+widest coordinate string among the schedule's entries and calls
+`gui_schedule_entry_t::set_pos_text_width()` on every row with that width. The coordinate label
+is right-aligned in a fixed width equal to that maximum plus `D_H_SPACE`, so the go-to-position
+glyph occupies the same horizontal position in every row, and the space between the glyph and
+the opening bracket of the coordinate text is at least `D_H_SPACE` and grows as the coordinate
+text gets shorter.
+
+The couple-target, uncouple-target and trigger-target controls in the right-hand pane of the
+schedule window are `fleet_selector_t` rows. Each target has a line selector and a Consist
+selector; the **Line** and **Consist** mode buttons show the selector that matches the active
+mode and hide the other. A selector shows the selected line's colour plate or the selected
+Consist's front-vehicle image, the object's name, and a button labelled **Choose line...** or
+**Choose consist...**. The button is enabled only while its order is armed (`couple`,
+`uncouple` or `send_trigger`) and `haltestelle_t::get_halt()` returns a bound handle for the
+selected entry. Choosing opens `fleet_picker_frame_t` with
+`schedule_target_picker_model_t`. The model lists the lines or Consists of the schedule's
+waytype registered at the current stop (`haltestelle_t::registered_lines` or
+`haltestelle_t::registered_convoys`); the line list excludes `old_line`, the line being edited.
+A **No line** or **No consist** row clears the stored target. The picker reports the choice to
+`schedule_gui_t::apply_picked_target()`, and `schedule_gui_t::refresh_target_selectors()` writes
+the stored target and enabled state to the six selectors after each selection, arm change and
+mode change.
 
 ## Schedule range-stop markers
 

@@ -90,15 +90,13 @@ uint64 schedule_leg_evaluator_t::build_consist_signature(convoi_t *convoy, const
 
 
 route_t::route_result_t schedule_leg_evaluator_t::search_leg(convoi_t *cnv, const schedule_t *schedule,
-	uint8 index, bool reversed, bool unlimited, leg_result_t &out)
+	uint8 from_index, uint8 to_index, bool unlimited, leg_result_t &out)
 {
 	vehicle_t *driver = cnv->front();
-	const koord3d from = schedule->entries[index].pos;
-	uint8 next = index;
-	bool next_reversed = reversed;
-	schedule->increment_index(&next, &next_reversed);
-	const koord3d to = schedule->entries[next].pos;
-	out.arrival_index = next;
+	const koord3d from = schedule->entries[from_index].pos;
+	const koord3d to = schedule->entries[to_index].pos;
+	out.departure_index = from_index;
+	out.arrival_index = to_index;
 
 	const uint32 axle_load = unlimited ? 0 : cnv->get_highest_axle_load();
 	const uint32 weight_tons = unlimited ? 0 : (uint32)(cnv->get_weight_summary().weight / 1000);
@@ -171,11 +169,11 @@ route_t::route_result_t schedule_leg_evaluator_t::search_leg(convoi_t *cnv, cons
 
 
 bool schedule_leg_evaluator_t::tile_movement_reason(convoi_t *cnv, const schedule_t *schedule,
-	uint8 index, leg_result_t &out)
+	leg_result_t &out)
 {
 	// The departure tile first, then the arrival tile.
 	for (int end = 0; end < 2; end++) {
-		const uint8 at = end == 0 ? index : out.arrival_index;
+		const uint8 at = end == 0 ? out.departure_index : out.arrival_index;
 		const grund_t *gr = world()->lookup(schedule->entries[at].pos);
 		const weg_t *w = gr != NULL ? gr->get_weg(cnv->front()->get_waytype()) : NULL;
 		if (w == NULL) {
@@ -268,8 +266,9 @@ void schedule_leg_evaluator_t::publish(schedule_t *schedule, player_t *player, u
 				c.tooltip.printf("%s: ", h->get_name());
 			}
 		}
+		const koord3d departure_pos = schedule->entries[r.departure_index].pos;
 		const koord3d arrival_pos = schedule->entries[r.arrival_index].pos;
-		const koord3d reason_pos = schedule->entries[r.at_arrival ? r.arrival_index : index].pos;
+		const koord3d reason_pos = schedule->entries[r.at_arrival ? r.arrival_index : r.departure_index].pos;
 		switch (r.grade == leg_slow ? 0 : r.reason) {
 			case 0: // leg_slow
 			case reason_weight: {
@@ -291,29 +290,36 @@ void schedule_leg_evaluator_t::publish(schedule_t *schedule, player_t *player, u
 					c.tooltip.append(translator::translate("Under the current weight limit setting the consist cannot route there at all."));
 				}
 				else {
-					c.tooltip.append(translator::translate("Cannot reach the next stop: this consist is too heavy for a weight limit on the way."));
+					c.tooltip.append(translator::translate("Route impassable: this consist is too heavy for a weight limit on the way."));
 				}
 				break;
 			}
 			case reason_electrification:
-				c.tooltip.printf(translator::translate("Cannot reach the next stop: the way at %s is not electrified, and this consist needs electrification."),
+				c.tooltip.printf(translator::translate("Route impassable: the way at %s is not electrified, and this consist needs electrification."),
 					leg_stop_name(reason_pos, player));
 				break;
 			case reason_way_restriction:
-				c.tooltip.printf(translator::translate("Cannot reach the next stop: way restrictions at %s exclude this consist."),
+				c.tooltip.printf(translator::translate("Route impassable: way restrictions at %s exclude this consist."),
 					leg_stop_name(reason_pos, player));
 				break;
 			case reason_too_complex:
-				c.tooltip.append(translator::translate("Cannot reach the next stop: the leg is too long or complex for the route search."));
+				c.tooltip.append(translator::translate("Route impassable: the leg is too long or complex for the route search."));
 				break;
 			default:
-				c.tooltip.append(translator::translate("Cannot reach the next stop: no route for this consist."));
+				if (r.both_blocked) {
+					c.tooltip.printf(translator::translate("Route impassable between %s and %s: no valid route for this consist."),
+						leg_stop_name(departure_pos, player), leg_stop_name(arrival_pos, player));
+				}
+				else {
+					c.tooltip.printf(translator::translate("Route impassable from %s to %s: no valid route for this consist."),
+						leg_stop_name(departure_pos, player), leg_stop_name(arrival_pos, player));
+				}
 				break;
 		}
 		// No prediction through orders: the display grades the consist as
 		// it stands, and says so where an order may change it.
-		if (schedule->entry_has_consist_order(schedule->entries[index].unique_entry_id)
-			&& schedule->get_consist_order(schedule->entries[index].unique_entry_id).get_count() > 0) {
+		if (schedule->entry_has_consist_order(schedule->entries[r.departure_index].unique_entry_id)
+			&& schedule->get_consist_order(schedule->entries[r.departure_index].unique_entry_id).get_count() > 0) {
 			c.tooltip.append(" ");
 			c.tooltip.append(translator::translate("The consist may be different after this stop's order."));
 		}
@@ -372,8 +378,11 @@ void schedule_leg_evaluator_t::step(schedule_t *schedule, player_t *player, conv
 	for (uint8 i = 0; i < count; i++) {
 		entry_cache_t &c = *cache[i];
 		const schedule_entry_t &e = schedule->entries[i];
+		const uint8 next_i = (i + 1 < count) ? (uint8)(i + 1) : (uint8)0;
+		const schedule_entry_t &en = schedule->entries[next_i];
 		uint64 sig = 1469598103934665603ULL;
 		sig = leg_hash_mix(sig, (uint64)(uint16)e.pos.x + ((uint64)(uint16)e.pos.y << 16) + ((uint64)(uint16)e.pos.z << 32));
+		sig = leg_hash_mix(sig, (uint64)(uint16)en.pos.x + ((uint64)(uint16)en.pos.y << 16) + ((uint64)(uint16)en.pos.z << 32));
 		sig = leg_hash_mix(sig, e.flags);
 		sig = leg_hash_mix(sig, e.unique_entry_id);
 		sig = leg_hash_mix(sig, schedule->is_mirrored() ? 1 : 0);
@@ -441,22 +450,36 @@ void schedule_leg_evaluator_t::step(schedule_t *schedule, player_t *player, conv
 			c.direction = 0;
 			c.retry_unlimited = false;
 		}
-		const bool mirrored_return = schedule->is_mirrored() && count > 1 && i > 0 && i < count - 1;
+		// Segment i is the visual route bar between entry i and entry i+1
+		// (or the wrap bar from count-1 to 0 when not mirrored). On a mirrored
+		// schedule the last entry has only the turnaround icon below it and no
+		// segment of its own, because its return leg (count-1 -> count-2) is
+		// direction 1 of segment count-2.
+		if (count <= 1 || (schedule->is_mirrored() && i == count - 1)) {
+			c.accum = leg_result_t();
+			c.accum.grade = leg_ok;
+			publish(schedule, player, i, c);
+			return;
+		}
+		const uint8 next_i = (i + 1 < count) ? (uint8)(i + 1) : (uint8)0;
+		const bool mirrored_segment = schedule->is_mirrored() && (i + 1 < count);
 		for (;;) {
 			if (c.consist_index >= cnv_count) {
 				publish(schedule, player, i, c);
 				return;
 			}
 			convoi_t *cnv = get_consist(convoy, line, c.consist_index);
-			if (count <= 1 || cnv == NULL || cnv->get_vehicle_count() == 0) {
-				// No leg (single entry) or nothing to grade for this consist.
+			if (cnv == NULL || cnv->get_vehicle_count() == 0) {
+				// Nothing to grade for this consist.
 				c.consist_index++;
 				c.direction = 0;
 				c.retry_unlimited = false;
 				continue;
 			}
+			const uint8 from_idx = c.direction == 0 ? i : next_i;
+			const uint8 to_idx = c.direction == 0 ? next_i : i;
 			leg_result_t r;
-			const route_t::route_result_t result = search_leg(cnv, schedule, i, c.direction != 0, c.retry_unlimited, r);
+			const route_t::route_result_t result = search_leg(cnv, schedule, from_idx, to_idx, c.retry_unlimited, r);
 			if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short) {
 				if (c.retry_unlimited) {
 					// The real-weight search failed but the unlimited one
@@ -473,19 +496,22 @@ void schedule_leg_evaluator_t::step(schedule_t *schedule, player_t *player, conv
 				return;
 			}
 			else {
-				if (r.reason == reason_none && !tile_movement_reason(cnv, schedule, i, r)) {
+				if (r.reason == reason_none && !tile_movement_reason(cnv, schedule, r)) {
 					r.reason = reason_no_route;
 				}
 			}
 			// Worst-of merge over the combinations.
-			if (r.grade > c.accum.grade
+			if (r.grade == leg_blocked && c.accum.grade == leg_blocked && c.direction == 1) {
+				c.accum.both_blocked = true;
+			}
+			else if (r.grade > c.accum.grade
 				|| (r.grade == leg_slow && c.accum.grade == leg_slow && r.slow_factor > c.accum.slow_factor)) {
 				c.accum = r;
 				c.accum.worst_convoy = convoy == NULL ? (sint32)cnv->self.get_id() : -1;
 			}
 			// Advance to the next combination; the next attempt, if any,
 			// runs on the next call (one attempt per frame).
-			if (c.direction == 0 && mirrored_return) {
+			if (c.direction == 0 && mirrored_segment) {
 				c.direction = 1;
 			}
 			else {
