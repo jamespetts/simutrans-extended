@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14)
+verified: ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability
 
@@ -34,9 +34,15 @@ This document adds:
   already in that order position. It is stored in `consist_order_element_t::replace` and
   implemented under [Replace flag](authoring-usability-design.md#replace-flag).
 - **Representative Consist.** The consist whose current formation the order window uses for
-  "Fill" and for the Replace no-candidate warning. A consist-bound schedule uses its own
+  "Copy existing" and for the Replace no-candidate warning. A consist-bound schedule uses its own
   consist; a line-bound schedule uses the selected consist in the "Consist copier", or the
   line's first consist when none is selected.
+- **Powered Traction Unit.** A vehicle whose descriptor has `get_power() > 0` and
+  `get_total_capacity() == 0`: a locomotive or a horse in a horse team.
+- **Compulsory Companion.** A vehicle returned alongside a Powered Traction Unit by
+  `get_compulsory_coupling_chain`, such as a locomotive's tender.
+- **Traction Change Shortcut.** The `change_traction_frame_t` window opened from
+  `consist_order_frame_t` by the "Change locomotive here..." or "Change horses here..." button.
 
 ## The authoring path
 
@@ -58,13 +64,13 @@ buttons "Same line or consist" and "Any line or consist", and the button
 `fleet_picker_frame_t` window with `leftover_recipient_picker_model_t`, which
 lists the lines and consists of the schedule's way type registered at the edited
 stop. The chosen line or consist is shown beside the Choose button [CODE]. The
-operation bar has "Fill", "Replace", "Attach", "Detach" and "Clear"; each slot
+operation bar has "Copy existing", "Replace", "Attach", "Detach" and "Clear"; each slot
 card has a "Select" button and the checkboxes "Any
 vehicle may occupy this slot", "This slot may be omitted" and "Replace the
 vehicle here", and the "Required load state" selector
 (`gui_vehicle_description_element_t`) [CODE].
 
-"Fill" replaces the order with the current formation of the representative
+"Copy existing" replaces the order with the current formation of the representative
 consist and selects its first position. "Replace" toggles
 `consist_order_element_t::replace` on the selected position. "Attach" adds the
 vehicle selected in the "Vehicle picker" at the selected position, or appends a
@@ -74,7 +80,7 @@ order; the displaced vehicle follows the "Leftover vehicles" setting. The
 `haltestelle_t::get_laid_over()` with their load, readiness and Recipient; "Use
 type" adds the vehicle type to the selected position [CODE].
 
-The order row states "Front of train -> rear" above the slot cards, and the
+The order row states "Front of consist -> rear" above the slot cards, and the
 schedule stop row shows an R/C/D badge (`gui_schedule_entry_t::set_reformation_marker`)
 with a tooltip for the slot count, Replace count and target. The trigger numbers
 remain in the row's `couple_order` component [CODE].
@@ -106,7 +112,7 @@ At each change point the player states:
 - the Recipient of vehicles the order releases (`available_to_id`,
   `available_to_flags`).
 
-The list runs from the front of the train to the rear in the direction of
+The list runs from the front of the consist to the rear in the direction of
 travel; on a consist that is running reversed, this is the reverse of the
 on-screen vehicle order. The order check (`consist_order_t::check`, displayed by
 `consist_order_frame_t::update_order_check`) reports the first structural problem
@@ -121,6 +127,73 @@ those types [CODE].
 
 The counts below are approximate, derived from the widget sequence [UNVERIFIED].
 
+## Traction change shortcut and spare staging
+
+`consist_order_frame_t::update_change_traction_button` enables the "Change locomotive here..."
+button (`bt_change_traction`) when the representative consist has at least one group of Powered
+Traction Units and Compulsory Companions returned by `get_compulsory_coupling_chain`, followed by at
+least one unpowered vehicle with `get_total_capacity() > 0`. When every powered descriptor in those
+groups has only the `vehicle_desc_t::bio` traction type bit, the button reads "Change horses here...";
+otherwise it reads "Change locomotive here...". The button is below the Arriving formation strip in
+the left pane [CODE].
+
+The button opens `change_traction_frame_t` (`magic_change_traction`). Its top strip shows the
+vehicles that will be replaced. In the left column, a replacement preview sits above the three
+choice buttons; the right column explains each choice:
+<br>- "Same type" keeps the original types and sets `consist_order_element_t::replace` on the
+replaced slots. It is marked "(recommended)" when the edited entry is a range stop for the
+representative consist (`traction_entry_is_range_stop`), the stop is a replenishment point, and a
+powered descriptor in a replaced group has `get_range() > 0` and
+`get_replenishment_seconds() > 900`.
+<br>- "Different type..." opens `traction_type_picker_t` (`magic_traction_type_picker`), which lists
+powered vehicle types with `get_total_capacity() == 0` that satisfy `traction_order_valid` for the
+analysed consist. The chosen type brings its Compulsory Companions from
+`get_compulsory_coupling_chain`; the order repeats the chain for each original Powered Traction Unit.
+This choice is marked "(recommended)" when `traction_entry_is_electrification_boundary` is true on a
+rail way type: every leg from schedule entry 0 to the edited entry has the same route electrification
+state and the next leg has the opposite state.
+<br>- "Flexible..." opens `traction_rule_picker_t` (`magic_traction_rule_picker`), a compact rule
+editor with a Traction type selector and ticked or unticked minimum and maximum bounds for power,
+tractive effort, top speed, range, weight and axle load. The rule always requires a powered vehicle
+with no payload capacity. Its preview uses `gui_traction_strip_t` with `TRANSPARENT50_FLAG` to show
+one matching example in half transparency. The built order has a rule-based traction slot and
+`companion_slots` optional rule-based slots for Compulsory Companions, so a companion fills a slot
+when the matched type needs one and the slot is omitted otherwise. This choice is marked
+"(recommended)" when the line-bound schedule's consists have different traction types
+(`traction_stop_has_varied_line_consists`), or when the stop's laid-over pool has at least two
+compatible powered types and no single type supplies all `analysis.powered_units` units.
+
+On a mirrored schedule, a Different type replacement puts the new type and the original type as
+alternatives in each replaced slot, so the order works in both directions. Commit
+(`change_traction_frame_t::do_commit`) builds the end-state order with `build_traction_order`, keeps
+every non-replaced slot, copies the previous order's `available_to` recipient setting, calls
+`consist_order_frame_t::apply_traction_order` and selects the replaced positions. Cancel closes the
+window without changing the order. The order reaches the schedule when the order window and schedule
+window close, as with an order edited directly [CODE].
+
+Commit then calls `traction_count_stop_units` to compare suitable spare Powered Traction Units
+waiting in `haltestelle_t::get_laid_over()` with `max(1, analysis.powered_units) *
+line_consist_count`, where `line_consist_count` is `simline_t::count_convoys()` for a line-bound
+schedule and 1 otherwise. If fewer are waiting, `traction_spare_prompt_t`
+(`magic_traction_spare_prompt`) offers "Set up spare vehicles..." when
+`haltestelle_t::can_lay_over()` is true. That button opens `traction_spares_frame_t`
+(`magic_traction_spares`). `traction_spares_frame_t` lists owned depots of the schedule's way type
+that have a route to the destination stop (`traction_route_exists_for_vehicle`), suitable stored
+consists made only of matching zero-capacity traction and companions, and loose vehicles grouped
+with `get_compulsory_coupling_chain`. "Open depot" opens `depot_frame_t` beside the window; "Select"
+toggles each unit; "Send" calls `depot_t::call_depot_tool('T', ...)` for each depot with selected
+units, so each depot sends one special consist in a front-to-rear order that passes the coupling
+check. `tool_change_depot_t::init()` case `'T'` requires that the destination
+`haltestelle_t::can_lay_over()` is true and writes a one-entry schedule with
+`schedule_entry_t::lay_over | schedule_entry_t::disassemble`. On arrival,
+`convoi_t::disassemble_at_stop` splits the special consist into one laid-over convoy per vehicle
+with the Any recipient setting and destroys the emptied convoy; the vehicles wait as loose stock
+for the order [CODE].
+
+Closing or retargeting `consist_order_frame_t` destroys `change_traction_frame_t`,
+`traction_type_picker_t`, `traction_rule_picker_t`, `traction_spare_prompt_t` and
+`traction_spares_frame_t`. These transient windows do not persist in the window restore block.
+
 ## The four operations
 
 | Operation | Expressible | Limit |
@@ -131,7 +204,7 @@ The counts below are approximate, derived from the widget sequence [UNVERIFIED].
 | 4. Move a Through Coach from an express to a local | Yes, with a Paired Exchange or asynchronous release and collection | A Paired Exchange needs both consists at the stop; the asynchronous pattern does not |
 
 The player builds an order with the operation bar and the slot cards in
-`consist_order_frame_t`: "Fill" copies the representative consist's formation,
+`consist_order_frame_t`: "Copy existing" copies the representative consist's formation,
 "Replace" toggles the Replace Flag on the selected position, "Attach" adds the
 picker selection and "Detach" removes the selected position. "Use type" in the
 "Loose stock" tab adds a vehicle type from the stop's Laid-Over Pool. The
@@ -173,8 +246,9 @@ maintenance mode (defined in
 `convoi_t::hat_gehalten` calls `complete_replenishment` before the recombination
 [CODE].
 
-Cost: the player fills the order from the arriving formation, selects the horse
-position and presses Replace. The released horse becomes fresh after its
+Cost: the player fills the order from the arriving formation with "Copy existing",
+selects the horse position and presses Replace, or presses "Change horses here..." and commits
+the Same type choice. The released horse becomes fresh after its
 replenishment duration if the stop replenishes its transport type; the next
 order then prefers it. The slot card also carries the "Replace the vehicle here"
 checkbox.
@@ -187,16 +261,18 @@ does not satisfy the slot, so `convoi_t::match_consist_order` takes the diesel
 from the Laid-Over Pool. The electric locomotive is displaced into the pool as
 Loose Stock with the Recipient from the order [CODE].
 
-Authoring: open the schedule, select the stop, open "Consist re-formation",
-press "Modify consist at this stop", press Fill, select the locomotive position,
-press Replace, and add the wanted locomotive type as a second alternative in the
-"Vehicle picker" ("Insert here (alternative)"). The slot then lists both
-traction types with the Replace Flag; the arriving type is excluded and the
+Authoring: press "Change locomotive here..." and use "Different type..." and
+Commit, or open the schedule, select the stop, open "Consist re-formation",
+press "Modify consist at this stop", press "Copy existing", select the locomotive
+position, press Replace, and add the wanted locomotive type as a second
+alternative in the "Vehicle picker" ("Insert here (alternative)"). The slot then
+lists both traction types with the Replace Flag; the arriving type is excluded and the
 other type is taken from the pool.
 
 The spare locomotive must already be at the stop. A prior order can seed it; a
-realistic first run attaches the diesel to the electric-hauled train and drops
-the electric at the boundary [CODE]. A line with several consists that all draw
+realistic first run attaches the diesel to the electric-hauled consist and drops
+the electric at the boundary [CODE]. The shortcut's spare prompt helps stage the
+spare from a connected depot. A line with several consists that all draw
 the same spare can exhaust the pool because an order with neither flag has no
 wait state [CODE].
 
@@ -212,7 +288,7 @@ not implemented [CODE].
 If the pool has no diesel, `convoi_t::report_consist_order_failed` posts one
 warning and the consist continues unchanged. The departure route search then
 refuses a non-electrified tile for the electric locomotive
-(`rail_vehicle_t::check_next_tile_internal`), so the train stops in
+(`rail_vehicle_t::check_next_tile_internal`), so the consist stops in
 `convoi_t::NO_ROUTE` [CODE].
 
 Mental state: which traction is at each end, that the pool holds the other
@@ -221,7 +297,7 @@ traction, and that the return direction needs its own order.
 ### 3. Lorry trailer exchange
 
 The tractor unit is powered, so a plain order that omits the trailer passes the
-power check. The destination detach works: press Fill, select the trailer
+power check. The destination detach works: press "Copy existing", select the trailer
 position and press Detach; the order becomes the tractor alone. The entry does not
 need the "Divide at this stop" flag.
 
@@ -258,7 +334,7 @@ stop" and names the express. Each entry's order is its own final formation. Both
 entries must be at the same stop and use the same way type; the receiver waits in
 `convoi_t::AWAITING_RECOMBINATION` without a timeout, while the target divides
 immediately when the receiver is absent. The order window's Detach and Attach
-controls make each side's formation one Fill plus a Detach or Attach; the
+controls make each side's formation one "Copy existing" plus a Detach or Attach; the
 schedule editor's "Consist re-formation" tab still establishes the reciprocal
 couple/uncouple targets. The counterpart-entry button proposed in the
 [design](authoring-usability-design.md#pair-integrity-and-mirrored-schedules) is
@@ -282,10 +358,11 @@ free slot, and the coach's Recipient.
 
 ### Discoverability
 
-- The feature is three levels deep: schedule window, "Consist re-formation" tab,
+- Most operations are three levels deep: schedule window, "Consist re-formation" tab,
   "Modify consist at this stop". A player who never opens the second tab does not
-  meet the feature. The tab label names the mechanism, not a task such as
-  changing locomotives or leaving carriages [CODE].
+  meet those controls. The "Change locomotive here..." or "Change horses here..."
+  button in the Modify consist window provides the traction-change path directly for
+  an eligible consist [CODE].
 - The "Consist copier" still defaults to "This line only" at a halt
   (`bt_filter_line_convoy.pressed = halt.is_bound()`), and its filter panel is
   collapsed behind "Consist filter options"
@@ -297,15 +374,17 @@ free slot, and the coach's Recipient.
   The "Loose stock" tab lists the pool directly [CODE].
 - The order check warns when a Replace slot has no other matching vehicle in the
   representative consist or the stop's pool, and the "Loose stock" tab shows the
-  candidates it can draw on. It does not show which arriving vehicle satisfies a
-  slot and will be kept, or a before-and-after formation preview [CODE].
+  candidates it can draw on. The Arriving formation strip and Departure preview show
+  the representative formation and whether each position is kept, exchanged, replaced
+  or added [CODE].
 
 ### Effort
 
-- An order is a complete end state of specific types. "Fill" copies the
+- An order is a complete end state of specific types. "Copy existing" copies the
   representative consist's whole formation; an operation on an empty order fills
   first, so positions the player does not edit keep the representative types.
-  There is no separate "Keep the rest" action or before-and-after preview [CODE].
+  There is no separate "Keep the rest" action; the Departure preview shows the
+  effect on the formation [CODE].
 - The list is one card per position and scrolls horizontally [CODE].
 - Closing the order window writes the order into the schedule window's working
   copy and refreshes the "(*)" marker beside "Modify consist"; the copy reaches

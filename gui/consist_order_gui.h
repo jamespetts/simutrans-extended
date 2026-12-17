@@ -38,6 +38,11 @@
 class consist_order_t;
 class schedule_gui_t;
 class consist_order_frame_t;
+class change_traction_frame_t;
+class traction_type_picker_t;
+class traction_rule_picker_t;
+class traction_spare_prompt_t;
+class traction_spares_frame_t;
 
 
 // Scrolled list with a content-driven default size. A plain scrolled list
@@ -304,7 +309,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	cbuffer_t leftover_named_tooltip;
 	void update_leftover_selection();
 
-	// [ORDER] The list of vehicles the train must have.
+	// [ORDER] The list of vehicles the consist must have.
 	cont_order_t cont_order;
 	cont_order_overview_t cont_order_overview;
 	gui_scrollpane_t scroll_order;
@@ -351,6 +356,11 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	gui_arriving_formation_t arriving_formation;
 	gui_scrollpane_t scrollx_arriving;
 	button_t bt_fill_from_representative, bt_replace_operation, bt_attach_operation, bt_detach_operation, bt_clear_selection;
+	// Shortcut to the simplified locomotive/horse change wizard for the
+	// representative consist. Enabled only when the consist has powered
+	// traction with no payload followed by unpowered vehicles with payload.
+	button_t bt_change_traction;
+	cbuffer_t change_traction_tooltip;
 	gui_label_buf_t lb_selected_position;
 	sint16 selected_operation_slot = -1;
 	// Selected Positions (design P3): the set of positions the operation bar
@@ -365,6 +375,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	bool compact_cards = true;
 	vector_tpl<bool> expanded_slots;
 	void update_representative();
+	void update_change_traction_button();
 	void update_operation_bar();
 	// The picker's insertion marker follows the position box, but only while
 	// the Vehicle picker tab is active; the other tabs show no marker (see
@@ -372,8 +383,8 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void sync_picker_marker();
 	bool update_replace_warning();
 
-	// [ORDER CHECK] Whether the list describes a train that can be formed, and,
-	// for an entry that divides or joins a train, which part of the train the
+	// [ORDER CHECK] Whether the list describes a consist that can be formed, and,
+	// for an entry that divides or joins a consist, which part of the consist the
 	// list describes. Recomputed when the order changes.
 	gui_label_buf_t lb_order_check;
 	cbuffer_t order_check_buf;
@@ -511,6 +522,7 @@ public:
 	void selection_after_remove(uint32 i);
 	void selection_after_swap(uint32 a, uint32 b);
 	void fill_from_representative();
+	void open_change_traction();
 	void toggle_replace_operation();
 	void attach_operation();
 	void detach_operation();
@@ -531,6 +543,16 @@ public:
 	// The working copy of the consist order being edited; the rule editor
 	// binds to it when restoring.
 	consist_order_t &get_edit_order() { return order; }
+	const consist_order_t &get_edit_order_const() const { return order; }
+	convoihandle_t get_representative_convoy() const { return representative_convoy; }
+	halthandle_t get_edit_halt() const { return halt; }
+	schedule_t *get_edit_schedule() const { return schedule; }
+	player_t *get_edit_player() const { return player; }
+	schedule_gui_t *get_schedule_owner() const { return owner; }
+	uint16 get_edit_entry_id() const { return unique_entry_id; }
+	// Preconfigure the order from the traction change wizard: replaces the
+	// working order, selects the replaced positions and refreshes the view.
+	void apply_traction_order(const consist_order_t &new_order, const vector_tpl<uint32> &selected);
 
 	uint32 get_rdwr_id() OVERRIDE { return magic_consist_order_rdwr_dummy; }
 
@@ -624,6 +646,240 @@ public:
 	uint32 get_rdwr_id() OVERRIDE { return magic_consist_rule_editor; }
 
 	void rdwr(loadsave_t *file) OVERRIDE;
+};
+
+
+// One contiguous traction group in the forward consist: powered vehicles with
+// no payload and their compulsory coupling companions (a tender, for example).
+struct traction_change_group_t
+{
+	uint32 start = 0;
+	uint32 count = 0;
+	uint32 powered_units = 0;
+};
+
+struct traction_change_analysis_t
+{
+	vector_tpl<const vehicle_desc_t*> descs;
+	vector_tpl<traction_change_group_t> groups;
+	vector_tpl<bool> in_group;
+	bool eligible = false;
+	bool horses = false;
+	uint32 powered_units = 0;
+};
+
+enum traction_change_choice_t
+{
+	traction_choice_none = 0,
+	traction_choice_same,
+	traction_choice_different,
+	traction_choice_flexible
+};
+
+// The replacement rule or types chosen in the wizard, used both to build the
+// consist order and to find suitable vehicles at the stop or in depots.
+struct traction_replacement_spec_t
+{
+	traction_change_choice_t choice = traction_choice_none;
+	vector_tpl<const vehicle_desc_t*> same_types;
+	const vehicle_desc_t *target_type = nullptr;
+	vehicle_description_element rule;
+	bool has_rule = false;
+	vehicle_description_element companion_rule;
+	uint32 companion_slots = 0;
+	waytype_t waytype = invalid_wt;
+};
+
+struct traction_spare_context_t
+{
+	player_t *player = nullptr;
+	halthandle_t halt;
+	koord3d destination = koord3d::invalid;
+	waytype_t waytype = invalid_wt;
+	traction_replacement_spec_t spec;
+	uint32 needed_units = 0;
+	uint32 line_consist_count = 1;
+	bool horses = false;
+};
+
+// Horizontal strip of vehicle sprites drawn from vehicle descriptors. When
+// faded is set the strip uses the existing 50 percent blend mode.
+class gui_traction_strip_t : public gui_component_t
+{
+	vector_tpl<const vehicle_desc_t*> descs;
+	bool faded = false;
+	signed char player_nr = -1;
+	scr_size min_reserved = scr_size(0, 0);
+public:
+	void set_descs(const vector_tpl<const vehicle_desc_t*> &d) { descs = d; }
+	void set_faded(bool f) { faded = f; }
+	void set_player_nr(signed char p) { player_nr = p; }
+	void set_min_reserved(scr_size s) { min_reserved = s; }
+	scr_size get_min_size() const OVERRIDE;
+	scr_size get_max_size() const OVERRIDE { return get_min_size(); }
+	void draw(scr_coord offset) OVERRIDE;
+};
+
+// Simplified locomotive/horses change wizard opened from the Modify consist
+// window. It builds an end-state order for the selected change and hands it to
+// consist_order_frame_t::apply_traction_order on Commit.
+class change_traction_frame_t : public gui_frame_t, private action_listener_t
+{
+	friend class traction_type_picker_t;
+	friend class traction_rule_picker_t;
+
+	player_t *player = nullptr;
+	consist_order_frame_t *owner = nullptr;
+	halthandle_t halt;
+	schedule_t *schedule = nullptr;
+	uint16 unique_entry_id = 65535;
+	uint8 entry_index = 255;
+	waytype_t waytype = invalid_wt;
+	koord3d destination = koord3d::invalid;
+	convoihandle_t representative;
+	traction_change_analysis_t analysis;
+	bool line_bound = false;
+	uint32 line_consist_count = 1;
+	bool mirrored = false;
+	bool horses = false;
+	bool rec_same = false;
+	bool rec_different = false;
+	bool rec_flexible = false;
+
+	traction_change_choice_t choice = traction_choice_none;
+	const vehicle_desc_t *chosen_type = nullptr;
+	vehicle_description_element flexible_rule;
+	bool has_flexible_rule = false;
+
+	cbuffer_t same_help_buf, different_help_buf, flexible_help_buf;
+	cbuffer_t same_tip_buf, different_tip_buf, flexible_tip_buf;
+	gui_label_buf_t lb_replaced;
+	gui_traction_strip_t strip_source;
+	gui_traction_strip_t strip_replacement;
+	button_t bt_same, bt_different, bt_flexible, bt_commit, bt_cancel;
+
+	void init_help_texts();
+	void compute_recommendations();
+	void build_spec_for_choice(traction_replacement_spec_t &spec) const;
+	void build_replacement_preview(const traction_replacement_spec_t &spec, vector_tpl<const vehicle_desc_t*> &out) const;
+	void refresh_choice();
+	void open_type_picker();
+	void open_rule_picker();
+	void do_commit();
+public:
+	change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_);
+	void set_chosen_type(const vehicle_desc_t *desc);
+	void set_flexible_rule(const vehicle_description_element &rule);
+	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
+	void draw(scr_coord pos, scr_size size) OVERRIDE;
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+};
+
+// Simplified specific-type picker for a replacement locomotive or horses.
+class traction_type_picker_t : public gui_frame_t, private action_listener_t
+{
+	player_t *player = nullptr;
+	change_traction_frame_t *host = nullptr;
+	waytype_t waytype = invalid_wt;
+	vector_tpl<const vehicle_desc_t*> candidates;
+	consist_list_t scl_types;
+	gui_image_t img_selected;
+	gui_label_buf_t lb_selected;
+	button_t bt_choose, bt_cancel;
+	void build_candidates();
+	void update_selected();
+public:
+	traction_type_picker_t(player_t *player_, change_traction_frame_t *host_);
+	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+};
+
+// Compact rule picker for a flexible replacement. It constrains the traction
+// type and the performance bounds relevant to a locomotive or horse.
+class traction_rule_picker_t : public gui_frame_t, private action_listener_t
+{
+public:
+	enum { COMPACT_LINE_COUNT = 6 };
+private:
+	player_t *player = nullptr;
+	change_traction_frame_t *host = nullptr;
+	waytype_t waytype = invalid_wt;
+	gui_combobox_t engine_selector;
+	button_t bt_use[COMPACT_LINE_COUNT];
+	gui_numberinput_t num_min[COMPACT_LINE_COUNT], num_max[COMPACT_LINE_COUNT];
+	bool line_used[COMPACT_LINE_COUNT] = {};
+	gui_label_buf_t lb_matches;
+	button_t bt_ok, bt_cancel;
+	cbuffer_t matches_buf;
+
+	bool build_rule(vehicle_description_element &rule);
+	uint32 count_matches(const vehicle_description_element &rule);
+	void refresh_lines();
+	void validate();
+	void init_controls();
+public:
+	traction_rule_picker_t(player_t *player_, change_traction_frame_t *host_);
+	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+};
+
+// Warning that no suitable spare is present, inviting the player to set up
+// spare vehicles at the stop. The context is copied so the prompt outlives the
+// wizard.
+class traction_spare_prompt_t : public gui_frame_t, private action_listener_t
+{
+	traction_spare_context_t context;
+	cbuffer_t message_buf;
+	button_t bt_setup, bt_close;
+public:
+	traction_spare_prompt_t(const traction_spare_context_t &context_);
+	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+};
+
+// Helper dialogue listing suitable vehicles in depots connected to the
+// destination stop and letting the player select them for a special consignment
+// to the stop. It also opens a depot window beside itself for buying stock.
+class traction_spares_frame_t : public gui_frame_t, private action_listener_t
+{
+	struct spare_unit_t
+	{
+		depot_t *depot = nullptr;
+		bool is_convoy = false;
+		uint16 convoy_id = 0;
+		uintptr_t key = 0;
+		uint32 powered_units = 0;
+		vector_tpl<vehicle_t*> vehicles;
+		vector_tpl<const vehicle_desc_t*> descs;
+		cbuffer_t label;
+	};
+	traction_spare_context_t context;
+	gui_aligned_container_t cont_entries;
+	gui_scrollpane_t scroll_entries;
+	cbuffer_t instruction_buf;
+	gui_label_buf_t lb_status;
+	button_t bt_send, bt_cancel;
+	vector_tpl<spare_unit_t*> units;
+	vector_tpl<button_t*> unit_buttons;
+	vector_tpl<depot_t*> depot_button_depots;
+	vector_tpl<button_t*> depot_buttons;
+	vector_tpl<uintptr_t> selected_keys;
+	uint32 stock_signature = 0xFFFFFFFF;
+	bool rebuild_requested = true;
+	cbuffer_t status_buf;
+
+	void update_entries();
+	void update_status();
+	bool selected_entry(const spare_unit_t *unit) const;
+	uint32 selected_units() const;
+	void open_depot_beside(depot_t *depot);
+	bool dispatch();
+public:
+	traction_spares_frame_t(const traction_spare_context_t &context_);
+	~traction_spares_frame_t();
+	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
+	void draw(scr_coord pos, scr_size size) OVERRIDE;
+	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 };
 
 #endif

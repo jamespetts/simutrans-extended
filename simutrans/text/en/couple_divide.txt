@@ -11,7 +11,7 @@ The line or consist selected here is called the <strong>target</strong>. A sched
 
 <p><strong>Couple at this stop</strong></p>
 <p>
-<strong>Couple at this stop</strong> has three settings: whether the target is a <strong>Line</strong> or an individual <strong>Consist</strong>; the target line or consist from those that use this stop; and the consist order for this stop, which describes the train that this consist should have after taking the vehicles.
+<strong>Couple at this stop</strong> has three settings: whether the target is a <strong>Line</strong> or an individual <strong>Consist</strong>; the target line or consist from those that use this stop; and the consist order for this stop, which describes the consist after it has taken the vehicles.
 </p>
 <p>
 The transfer happens when the target is at the same stop and loading. If the target exists but has yet to arrive, this consist waits for it without a time limit. If the target line or consist has been deleted, the game reports a warning in the <a href="mailbox.txt">message log</a> and skips the order. If the target is a line and more than one of its consists is loading at the stop, the game chooses one of them to supply the vehicles.
@@ -25,7 +25,7 @@ A couple entry that takes vehicles from a named consist draws only on that consi
 
 <p><strong>Divide at this stop</strong></p>
 <p>
-<strong>Divide at this stop</strong> has these settings: whether the target is a <strong>Line</strong> or an individual <strong>Consist</strong>; the target line or consist; the entry in the target's schedule at which the split-off part continues, chosen with <strong>Use this target line from...</strong>, <strong>Use this target consist from...</strong> or <strong>Use this target schedule from...</strong>; and the consist order for this stop, which describes the part of the train that stays on this schedule. The target entry's own consist order describes the part that joins the target.
+<strong>Divide at this stop</strong> has these settings: whether the target is a <strong>Line</strong> or an individual <strong>Consist</strong>; the target line or consist; the entry in the target's schedule at which the split-off part continues, chosen with <strong>Use this target line from...</strong>, <strong>Use this target consist from...</strong> or <strong>Use this target schedule from...</strong>; and the consist order for this stop, which describes the part of the consist that stays on this schedule. The target entry's own consist order describes the part that joins the target.
 </p>
 <p>
 The target entry must exist, be at the same stop, and have its own consist order. That order may also use suitable loose vehicles at the stop. The split-off part becomes a service on the target line, or receives a copy of a target consist's schedule, only if its order can be completed into a powered consist. If the target cannot be found, the target entry lacks an order, or the split-off part cannot be completed, the displaced vehicles are left at the stop as <a href="loose_vehicles.txt">loose vehicles</a>.
@@ -53,8 +53,8 @@ A couple entry and a divide entry form a <strong>paired exchange</strong> when:
 <br>- both entries leave <a href="schedule.txt"><strong>Lay over</strong></a> unset; this is the schedule option that parks the whole consist at the stop.
 </p>
 <p>
-In a paired exchange, the consist with the couple entry is the <strong>receiver</strong> and the consist with the divide entry is the <strong>target</strong>. Both consist orders describe their own final train. The game searches for an arrangement that satisfies both orders at once, including:
-<br>- a complete, coupled train for each side;
+In a paired exchange, the consist with the couple entry is the <strong>receiver</strong> and the consist with the divide entry is the <strong>target</strong>. Both consist orders describe their own final consist. The game searches for an arrangement that satisfies both orders at once, including:
+<br>- a complete, coupled consist for each side;
 <br>- at least one powered vehicle in each final consist;
 <br>- each vehicle used in at most one final consist;
 <br>- the correct direction and coupling of every vehicle.
@@ -87,7 +87,7 @@ This option is available only when the target schedule is a mirrored schedule, w
 Meeting times depend entirely on the schedules you set. If a named target has yet to arrive and begin loading, this consist waits indefinitely for it.
 </p>
 <p>
-If this consist is approaching a choose signal while the other consist is standing at the stop, the signal can route this consist to the other consist's platform. The game first checks that the coupling can be completed. If it cannot, the signal holds the train and a warning explains why. See <a href="signals_overview.txt">Signals Overview</a>.
+If this consist is approaching a choose signal while the other consist is standing at the stop, the signal can route this consist to the other consist's platform. The game first checks that the coupling can be completed. If it cannot, the signal holds this consist and a warning explains why. See <a href="signals_overview.txt">Signals Overview</a>.
 </p>
 <p>
 The vehicles are rearranged during a shunting pause, which is the pause in which the game changes the vehicles in the consist. If the game were to turn a bidirectional vehicle (a vehicle that can travel in either direction) to face the other way, it would add the time normally taken to turn that vehicle to the pause.

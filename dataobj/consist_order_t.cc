@@ -61,7 +61,7 @@ bool consist_order_element_t::append_vehicle(const vehicle_desc_t *v)
 // consist order records vehicle types but not their facing, so the editor
 // cannot tell which way round a bidirectional vehicle will be: accept it when
 // it connects either way round. A null "other" means the element has no other
-// vehicle, so v stands at the end of the train and must suit that end.
+// vehicle, so v stands at the end of the consist and must suit that end.
 static bool vehicle_fits(const vehicle_desc_t *v, const vehicle_desc_t *other, bool to_rear)
 {
 	if (!v)
@@ -90,7 +90,7 @@ bool consist_order_element_t::can_connect(const vehicle_desc_t *v, bool to_rear)
 {
 	if (!get_count())
 	{
-		// empty slot: the vehicle stands at the end of the train
+		// empty slot: the vehicle stands at the end of the consist
 		return vehicle_fits(v, nullptr, to_rear);
 	}
 	for (uint32 i = 0; i < vehicle_description.get_count(); i++)
@@ -440,7 +440,7 @@ consist_order_check_t consist_order_t::check(const vector_tpl<const vehicle_desc
 	}
 
 	// forward[i]: the candidates of slot i that can follow some candidate of
-	// slot i-1 (for slot 0, those that can be at the front of the train).
+	// slot i-1 (for slot 0, those that can be at the front of the consist).
 	vector_tpl<vector_tpl<const vehicle_desc_t*> > forward;
 	{
 		vector_tpl<const vehicle_desc_t*> front;
@@ -484,7 +484,7 @@ consist_order_check_t consist_order_t::check(const vector_tpl<const vehicle_desc
 
 	// backward_rev[k]: the candidates of the slot k places from the rear that
 	// can be followed by some candidate of the slot behind them (for the last
-	// slot, those that can be at the rear of the train).
+	// slot, those that can be at the rear of the consist).
 	vector_tpl<vector_tpl<const vehicle_desc_t*> > backward_rev;
 	{
 		vector_tpl<const vehicle_desc_t*> rear;
@@ -521,7 +521,7 @@ consist_order_check_t consist_order_t::check(const vector_tpl<const vehicle_desc
 		backward_rev.append(reachable);
 	}
 
-	// A candidate can be part of a complete train only when it is reachable
+	// A candidate can be part of a complete consist only when it is reachable
 	// from both ends; power must come from such a candidate, not from a vehicle
 	// that could never be placed.
 	bool has_power = false;

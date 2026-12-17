@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree); Replace Flag @ working tree (2026-12-13); Replace Flag player control and authoring UI @ working tree (2026-12-14); Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14); schedule target selectors and coordinate alignment @ working tree (2026-12-17)
+verified: ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and depot disassembly command); ex-15 @ 6a9e8d963 (2026-11-16, range-stop and replenishment status); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, recipient eligibility at pickup, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); discharge boundary and paired runtime 2026-11-13; script interface ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, substitution discharge and 35-case test set); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, optional slots, loaded/empty rules, collection credit and revision 16/17 fields); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule in `convoi_t::match_consist_order`); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording); ex-15 @ e74fb897d0 (2026-11-20, committed through-pair script accessors and test case); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail continuity across splits and loose stock); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ f41b00399f (2026-11-25, AWAITING_TRIGGER sync-step handling); ex-15 @ 4d9aeccb6e plus working-tree maximum-trigger-wait and pair changes (2026-11-27, `waiting_time_shift` trigger cap, counterpart in `AWAITING_TRIGGER`, pair diagnostics); second-hand types in the order check pool (2026-11-30 working tree); range-stop runtime status and core-work status labels (2026-12-01 working tree); conditional depot replenishment visits (2026-12-02 working tree); functional-incompleteness status label, gap clarifications and whole-schedule referring markers (2026-12-08 working tree); replacement on replenishment (2026-12-08 working tree); Replace Flag @ working tree (2026-12-13); Replace Flag player control and authoring UI @ working tree (2026-12-14); Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14); schedule target selectors and coordinate alignment @ working tree (2026-12-17)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -30,7 +30,10 @@ explorer's treatment of consist orders.
   conditional_depart_after_wait, conditional_skip, send_trigger, cond_trigger_is_line_or_cnv,
   clear_stored_triggers_on_dep, trigger_one_only, couple, uncouple, couple_target_is_line_or_cnv,
   uncouple_target_is_line_or_cnv, uncouple_target_sch_is_reversed, couple_target_sch_is_reversed,
-  discharge_payload, set_down_only, pick_up_only.
+  discharge_payload, set_down_only, pick_up_only, disassemble. The `disassemble` flag occupies
+  bit 20 of the existing 32-bit `flags` field; it is written only on the one-entry schedule
+  created by `tool_change_depot_t::init()` case `'T'`, and the existing savegame and schedule
+  string serialisation of `flags` carries it without a new field or save revision.
 - Storage model: consist orders live on `schedule_t::orders` (inthashtable keyed by
   `unique_entry_id`), one per entry; entries are copied by value and heavyweight orders are kept
   apart. There is no stored whole-schedule list of referring schedules; the schedule editor computes
@@ -274,17 +277,15 @@ explorer's treatment of consist orders.
   (rules evaluated except preferences; enforces can_lead/can_follow). SHUNTING state with the delay
   in [consist-recombination](../consist-recombination.md#shunting-delay). GUI
   `consist_order_frame_t`: two panes. The left pane holds the operation bar
-  ("Fill", "Replace", "Attach", "Detach"), the order overview with a "Select"
-  button per slot card and the order check. The right pane holds the tabs
-  "Loose stock", "Consist copier" (`set_convoy_order`, reversed-consist
-  handling) and "Vehicle picker" with filters, plus the "Leftover vehicles"
-  Recipient block. The Recipient block has the mutually exclusive "Same line or
-  consist" and "Any line or consist" buttons and a "Choose line or consist..."
-  button that opens `fleet_picker_frame_t` with
-  `leftover_recipient_picker_model_t`, listing the lines and consists of the
-  schedule's way type registered at the edited stop. The "Loose stock" tab lists
-  `haltestelle_t::get_laid_over()` with load, readiness, Recipient and a "Use
-  type" button. Edits apply
+  ("Copy existing", "Replace", "Attach", "Detach", "Clear"), the "Change locomotive here..."
+  or "Change horses here..." button, the order overview with a "Select" button per slot card
+  and the order check. The right pane holds the tabs "Loose stock", "Consist copier"
+  (`set_convoy_order`, reversed-consist handling) and "Vehicle picker" with filters, plus the
+  "Leftover vehicles" Recipient block. The Recipient block has the mutually exclusive "Same line or
+  consist" and "Any line or consist" buttons and a "Choose line or consist..." button that opens
+  `fleet_picker_frame_t` with `leftover_recipient_picker_model_t`, listing the lines and consists of
+  the schedule's way type registered at the edited stop. The "Loose stock" tab lists
+  `haltestelle_t::get_laid_over()` with load, readiness, Recipient and a "Use type" button. Edits apply
   per schedule entry from line and convoy schedule windows (singleton re-targets between
   them, saving unsaved edits first). Rule-based alternatives are edited in the
   `consist_rule_editor_t` singleton (per-line limit checkboxes whose unchecked state means
@@ -307,15 +308,15 @@ explorer's treatment of consist orders.
   evaluates the whole list against a pool of vehicle types (the player's fleet, anything buyable
   new, and vehicle types currently offered second-hand by another player) and reports the first
   problem with the affected slot, which the window numbers as a
-  position from the front of the train: an empty list; a slot with no alternative; a slot whose rule
+  position from the front of the consist: an empty list; a slot with no alternative; a slot whose rule
   alternatives match no vehicle in the pool; a break in the coupling chain between two adjacent
   slots; a first vehicle that cannot be at the front; a last vehicle that cannot be at the rear; or
   no vehicle that provides power. A named vehicle is assumed to be available, because the order may
   draw it from another train.
   `consist_order_frame_t::update_order_check` shows the verdict in colour under the slot list with
   an explanation, names the counterpart of a couple or uncouple entry, states that each side of a
-  divided or joined train must be able to run on its own, and states that the list runs from the
-  front of the train to the rear in the direction it travels. The verdict is advisory: it marks
+  divided or joined consist must be able to run on its own, and states that the list runs from the
+  front of the consist to the rear in the direction it travels. The verdict is advisory: it marks
   the list and never blocks an edit or a save. `convoi_t::get_forward_consist` de-reverses the array
   for matching without changing the vehicles' `is_reversed` flags. `convoi_t::match_consist_order`
   and `paired_exchange_solver_t` try each candidate in its current `is_reversed` orientation first
@@ -328,6 +329,51 @@ explorer's treatment of consist orders.
   verdict also cannot tell whether the two lists of a divide can both be satisfied from the same
   vehicles; that is decided by `convoi_t::match_consist_order` or `paired_exchange_solver_t` from
   the vehicles actually available.
+- **Traction change shortcut, replacement pickers and spare vehicle selection window** —
+  `consist_order_frame_t::update_change_traction_button` enables
+  `consist_order_frame_t::bt_change_traction` at a stop entry when the representative consist has
+  at least one powered descriptor with `get_total_capacity() == 0` in a
+  `get_compulsory_coupling_chain` group followed by at least one unpowered descriptor with
+  `get_total_capacity() > 0`. `analyse_traction_consist` builds the replaceable groups from
+  `convoi_t::get_forward_consist`; the button text is "Change horses here..." when every powered
+  descriptor in those groups has only the `vehicle_desc_t::bio` traction type bit, and "Change
+  locomotive here..." otherwise. The button opens `change_traction_frame_t`
+  (`magic_change_traction`). The window shows the replaced vehicles in `gui_traction_strip_t`, the
+  replacement preview above the choice buttons in the left column, and the explanations in the
+  right column. The choices are Same type, Different type... (opens `traction_type_picker_t`,
+  `magic_traction_type_picker`) and Flexible... (opens `traction_rule_picker_t`,
+  `magic_traction_rule_picker`). `gui_traction_strip_t` draws a Flexible preview example with
+  `TRANSPARENT50_FLAG`. `change_traction_frame_t::compute_recommendations` marks Same type when
+  `traction_entry_is_range_stop` is true, the stop is a replenishment point, and a powered
+  descriptor in a replaced group has `get_range() > 0` and `get_replenishment_seconds() > 900`; it
+  marks Different type when `traction_entry_is_electrification_boundary` is true for rail way types
+  (`track_wt`, `narrowgauge_wt`, `monorail_wt`, `maglev_wt`), which requires every leg from schedule
+  entry 0 to the edited entry to have the same route electrification state and the next leg to have
+  the opposite state; and it marks Flexible when `traction_stop_has_varied_line_consists` is true or
+  the stop's laid-over pool contains at least two compatible powered types with no single type
+  supplying all `analysis.powered_units` units. `build_traction_order` keeps the non-replaced slots
+  unchanged, preserves each group's powered unit count (including multi-headed and horse-team
+  groups), adds compulsory companions through `get_compulsory_coupling_chain`, adds rule-based
+  traction slots with optional rule-based companion slots for Flexible, and, on a mirrored schedule
+  with Different type, puts the new type and the original type in the same replaced slot
+  alternatives. `change_traction_frame_t::do_commit` calls `apply_traction_order`, copies the old
+  order's `available_to` recipient setting, and compares `traction_count_stop_units` with
+  `max(1, analysis.powered_units) * line_consist_count`. When the stop has fewer suitable units
+  waiting, `traction_spare_prompt_t` (`magic_traction_spare_prompt`) offers "Set up spare
+  vehicles..." when `haltestelle_t::can_lay_over()` is true; the button opens
+  `traction_spares_frame_t` (`magic_traction_spares`). `traction_spares_frame_t` lists stored
+  consists made only of matching zero-capacity traction and their companions and loose vehicles
+  grouped with `get_compulsory_coupling_chain` in owned depots of the schedule's way type that have
+  a route to the destination stop (`traction_route_exists_for_vehicle`), opens a `depot_frame_t`
+  beside itself with `Open depot`, and sends each depot's selected vehicles as one special consist
+  through `depot_t::call_depot_tool('T', ...)`. `tool_change_depot_t::init()` case `'T'` parses
+  `<dest_x>,<dest_y>,<dest_z>;L<index>/C<convoy_id>;...`, requires
+  `haltestelle_t::can_lay_over()`, builds one convoy in the given front-to-rear order, gives it the
+  one-entry schedule with `schedule_entry_t::lay_over | schedule_entry_t::disassemble`, starts it,
+  and returns the vehicles to the depot pool if any validation or start step fails. On the first
+  arrival at that entry, `convoi_t::hat_gehalten` calls `convoi_t::disassemble_at_stop`, which
+  splits each vehicle into its own laid-over convoy with the Any recipient setting and destroys the
+  original convoy.
 - **Shunting completion** — a convoy completing a consist order passes through `check_departure`
   when its shunting delay expires (handled like LAYOVER), so minimum loading and spacing slots are
   honoured rather than departing immediately on the delay expiring.

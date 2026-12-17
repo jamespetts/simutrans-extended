@@ -6824,10 +6824,10 @@ Replace the vehicle here
 Replace the vehicle here
 Do not keep the vehicle already in this position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
 Do not keep the vehicle already in this position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
-Fill
-Fill
-Replace the order with the current formation of the representative consist. Later operations then change only the positions that the player edits.
-Replace the order with the current formation of the representative consist. Later operations then change only the positions that the player edits.
+Copy existing
+Copy existing
+Copy the vehicles in the arriving formation above into the order. You can then edit individual positions without changing the others.
+Copy the vehicles in the arriving formation above into the order. You can then edit individual positions without changing the others.
 Attach
 Attach
 Add the vehicle selected in the Vehicle picker to the order at the selected position, or at the end when no position is selected.
@@ -6842,8 +6842,8 @@ Clear the selected position.
 Clear the selected position.
 Select
 Select
-Select this position for the Fill, Replace, Attach and Detach operations.
-Select this position for the Fill, Replace, Attach and Detach operations.
+Select this position for the Copy existing, Replace, Attach and Detach operations.
+Select this position for the Copy existing, Replace, Attach and Detach operations.
 Loose stock
 Loose stock
 No stop at this entry.
@@ -6862,8 +6862,8 @@ Use type
 Use type
 Add this vehicle type to the selected position, or add a new position when no position is selected.
 Add this vehicle type to the selected position, or add a new position when no position is selected.
-Front of train -> rear
-Front of train -> rear
+Front of consist -> rear
+Front of consist -> rear
 Do not keep the vehicle already in the selected position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. Use this for a same-type rotation.
 Do not keep the vehicle already in the selected position. The position is filled from the other vehicles in the consist and from loose stock at this stop, preferring a vehicle that does not need replenishment. Use this for a same-type rotation.
 Arriving formation
@@ -6876,8 +6876,8 @@ Click a vehicle in the arriving formation to select its position in the order. W
 Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order.
 The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop.
 The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop.
-The consist whose formation is shown below and copied by Fill. The line's consists are listed.
-The consist whose formation is shown below and copied by Fill. The line's consists are listed.
+The consist whose formation is shown below and copied by the Copy existing button. The line's consists are listed.
+The consist whose formation is shown below and copied by the Copy existing button. The line's consists are listed.
 Change vehicles at this stop: Change consist at this stop.
 Change vehicles at this stop: Change consist at this stop.
 This consist waits %s here to replenish. Change consist can take fresh vehicles instead of waiting.
@@ -7471,7 +7471,7 @@ Consist %s: the consist is waiting at the choose signal because the coupling wit
 Convoy %s: the paired exchange with %s at %s is not carried out because %s.
 Consist %s: the paired exchange with %s at %s is not carried out because %s.
 Convoy %s: the vehicles listed in the consist order for %s cannot be formed into a train, so the convoy is left as it is.
-Consist %s: the vehicles listed in the consist order for %s cannot be formed into a train, so the consist is left as it is.
+Consist %s: the vehicles listed in the consist order for %s cannot be formed into a consist, so the consist is left as it is.
 Convoy already deleted!
 Consist already deleted!
 Convoy ID
@@ -8304,3 +8304,170 @@ Open Lane use in Road tools to view the overlay or set lane use when building or
 Open Lane use in Road tools to view the overlay or set lane use when building or upgrading roads.
 %u buildings
 %u buildings
+################################################################################
+# Traction change shortcut, replacement pickers and spare vehicle helper
+################################################################################
+A minimum is greater than its maximum.
+A minimum is greater than its maximum.
+Any
+Any
+Apply this change to the consist order.
+Apply this change to the consist order.
+Available when the arriving consist has powered locomotives or horses with no payload followed by unpowered vehicles with a payload.
+Available when the arriving consist has powered locomotives or horses with no payload followed by unpowered vehicles with a payload.
+Change horses here...
+Change horses here...
+Change locomotive here...
+Change locomotive here...
+Change the locomotive or horses for this stop using a simplified set of choices.
+Change the locomotive or horses for this stop using a simplified set of choices.
+Change to a fully replenished replacement of exactly the same type.
+Change to a fully replenished replacement of exactly the same type.
+Changes the horses for exactly the same type, but fully replenished.
+Changes the horses for exactly the same type, but fully replenished.
+Changes the horses to a different type.
+Changes the horses to a different type.
+Changes the horses to any type of horse that matches a rule you choose, rather than one exact type.
+Changes the horses to any type of horse that matches a rule you choose, rather than one exact type.
+Changes the locomotive for exactly the same type, but a fully replenished replacement.
+Changes the locomotive for exactly the same type, but a fully replenished replacement.
+Changes the locomotive to a different type, such as between steam or diesel and electric.
+Changes the locomotive to a different type, such as between steam or diesel and electric.
+Changes the locomotive to any locomotive that matches a rule you choose, rather than one exact type.
+Changes the locomotive to any locomotive that matches a rule you choose, rather than one exact type.
+Choose
+Choose
+Choose a different locomotive or horse type.
+Choose a different locomotive or horse type.
+Choose a replacement rule
+Choose a replacement rule
+Choose a rule for a flexible replacement.
+Choose a rule for a flexible replacement.
+Choose a rule to see an example of what might be chosen.
+Choose a rule to see an example of what might be chosen.
+Choose a type
+Choose a type
+Choose suitable vehicles in connected depots to send to this stop.
+Choose suitable vehicles in connected depots to send to this stop.
+Choose the replacement locomotive type:
+Choose the replacement locomotive type:
+Choose the replacement type of horse:
+Choose the replacement type of horse:
+Close
+Close
+Close this dialogue.
+Close this dialogue.
+Close this warning.
+Close this warning.
+Close without changing the consist order.
+Close without changing the consist order.
+Close without choosing a rule.
+Close without choosing a rule.
+Close without choosing a type.
+Close without choosing a type.
+Commit
+Commit
+Constrain this line (unchecked means any value).
+Constrain this line (unchecked means any value).
+Depot
+Depot
+Different type...
+Different type...
+Different type... (recommended)
+Different type... (recommended)
+Do you want to set up spare vehicles at this stop?
+Do you want to set up spare vehicles at this stop?
+Flexible...
+Flexible...
+Flexible... (recommended)
+Flexible... (recommended)
+Matching vehicle types: %u
+Matching vehicle types: %u
+No suitable spare horses are present at this stop for the selected change.
+No suitable spare horses are present at this stop for the selected change.
+No suitable spare locomotives are present at this stop for the selected change.
+No suitable spare locomotives are present at this stop for the selected change.
+No suitable spare vehicles
+No suitable spare vehicles
+No suitable type is available for this way type.
+No suitable type is available for this way type.
+No suitable type is available.
+No suitable type is available.
+No suitable vehicles in this depot. Open the depot to buy some.
+No suitable vehicles in this depot. Open the depot to buy some.
+No vehicle type matches this rule.
+No vehicle type matches this rule.
+Open depot
+Open depot
+Open this depot beside this dialogue to buy suitable vehicles.
+Open this depot beside this dialogue to buy suitable vehicles.
+Recommended because several replacement types are available or the line's consists differ.
+Recommended because several replacement types are available or the line's consists differ.
+Recommended because this is a range stop for a limited-range consist with a long replenishment time.
+Recommended because this is a range stop for a limited-range consist with a long replenishment time.
+Recommended because this stop is at an electrification boundary.
+Recommended because this stop is at an electrification boundary.
+Same type
+Same type
+Same type (recommended)
+Same type (recommended)
+Select this vehicle or consist for sending.
+Select this vehicle or consist for sending.
+Select vehicles from connected depots to send to this stop. Each depot sends one special consist.
+Select vehicles from connected depots to send to this stop. Each depot sends one special consist.
+Selected
+Selected
+Selected %u of %u likely needed.
+Selected %u of %u likely needed.
+Send
+Send
+Send the selected vehicles from each connected depot to this stop.
+Send the selected vehicles from each connected depot to this stop.
+Set up spare vehicles
+Set up spare vehicles
+Set up spare vehicles...
+Set up spare vehicles...
+Spare vehicles needed at %s: %u
+Spare vehicles needed at %s: %u
+The line has %u consists.
+The line has %u consists.
+The list makes a complete consist.
+The list makes a complete consist.
+The rule always requires a powered vehicle with no payload.
+The rule always requires a powered vehicle with no payload.
+The selected vehicles cannot be coupled into one consist.
+The selected vehicles cannot be coupled into one consist.
+This is useful at an electrification boundary.
+This is useful at an electrification boundary.
+This is useful where a different type of horse is wanted.
+This is useful where a different type of horse is wanted.
+This is useful where a locomotive needs to stop to replenish when hauling over a long distance.
+This is useful where a locomotive needs to stop to replenish when hauling over a long distance.
+This is useful where the horses in a stagecoach need to stop to replenish when hauling over a long distance.
+This is useful where the horses in a stagecoach need to stop to replenish when hauling over a long distance.
+This stop cannot hold spare vehicles.
+This stop cannot hold spare vehicles.
+This stop does not have a layover-enabled building, so spare vehicles cannot be held here.
+This stop does not have a layover-enabled building, so spare vehicles cannot be held here.
+Use this rule for the replacement.
+Use this rule for the replacement.
+Use this vehicle type for the change.
+Use this vehicle type for the change.
+Vehicles that will be replaced:
+Vehicles that will be replaced:
+Add the vehicles that the consist\nshould have at this stop.
+Add the vehicles that the consist\nshould have at this stop.
+Each side of a divided or joined consist\nmust be able to run on its own.
+Each side of a divided or joined consist\nmust be able to run on its own.
+The list runs from the front of the consist\nto the rear, in the direction it travels.
+The list runs from the front of the consist\nto the rear, in the direction it travels.
+This list is the consist after it has taken\nvehicles from %s at this stop.
+This list is the consist after it has taken\nvehicles from %s at this stop.
+This list is the consist after it has taken\nvehicles from another consist at this stop.
+This list is the consist after it has taken\nvehicles from another consist at this stop.
+This list is the part of the consist that stays.\nThe rest goes to %s at this stop.
+This list is the part of the consist that stays.\nThe rest goes to %s at this stop.
+This list is the part of the consist that stays.\nThe rest goes to another consist at this stop.
+This list is the part of the consist that stays.\nThe rest goes to another consist at this stop.
+This list is the part of the consist that stays.\nThe rest is left at this stop.
+This list is the part of the consist that stays.\nThe rest is left at this stop.

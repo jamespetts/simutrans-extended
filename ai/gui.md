@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0c70dabf9a plus working-tree depot labels, maintenance bar, schedule target selectors and coordinate alignment (2026-12-17)
+verified: ex-15 @ 646073946f plus working-tree depot labels, maintenance bar, schedule target selectors, coordinate alignment, traction change shortcut, replacement pickers and spare vehicle selection window (2026-12-17)
 ---
 # GUI
 
@@ -1406,9 +1406,30 @@ the source usability report are already addressed in Extended.
   consist-order window's working `consist_order_t`); only the commit path sends tools, and
   restore must never mutate synced state → [sync-and-determinism](sync-and-determinism.md) [CODE].
 - `consist_order_frame_t` is a two-pane window. The left pane holds the operation bar
-  ("Fill", "Replace", "Attach", "Detach", "Clear"), the slot row and the order check; each slot card has
+  ("Copy existing", "Replace", "Attach", "Detach", "Clear"), the "Change locomotive here..."
+  button (`bt_change_traction`), the slot row and the order check; each slot card has
   a "Select" button (`gui_consist_order_shifter_t`) and the "Replace the vehicle here"
-  checkbox (`gui_vehicle_description_element_t`). The right pane holds the "Loose stock",
+  checkbox (`gui_vehicle_description_element_t`). The button changes to "Change horses here..."
+  when every powered descriptor in the replaced traction groups has only the `vehicle_desc_t::bio`
+  traction type bit, and is enabled only when the consist has powered zero-capacity traction units
+  followed by an unpowered payload vehicle.
+  Pressing it opens the transient `change_traction_frame_t` (`magic_change_traction`), which shows
+  the replaced vehicles in `gui_traction_strip_t`, a replacement preview above the left-column
+  choice buttons, explanations in the right column, and Commit and Cancel at the bottom. Its
+  "Different type..." and "Flexible..." choices open the transient `traction_type_picker_t`
+  (`magic_traction_type_picker`) and `traction_rule_picker_t` (`magic_traction_rule_picker`)
+  windows. Recommendations are shown by a "(recommended)" label on the corresponding choice.
+  Committing applies a new order through `consist_order_frame_t::apply_traction_order` and, when
+  the stop has fewer suitable spare traction units than the line needs, opens the transient
+  `traction_spare_prompt_t` (`magic_traction_spare_prompt`). Its "Set up spare vehicles..." button,
+  enabled only when `haltestelle_t::can_lay_over()` is true, opens `traction_spares_frame_t`
+  (`magic_traction_spares`), which lists suitable stored consists and loose vehicles by connected
+  depot. Its "Open depot" button creates the depot frame (`depot_frame_t`, keyed by
+  `(ptrdiff_t)depot`) in a non-overlapping position beside `traction_spares_frame_t`, and its
+  "Send" button calls `depot_t::call_depot_tool('T', ...)`. Closing `consist_order_frame_t` destroys these
+  transient windows. None of these transient frames overrides `get_rdwr_id()`, so they are not
+  written to the window restore block.
+  The right pane holds the "Loose stock",
   "Consist copier" and "Vehicle picker" tabs and the "Leftover vehicles" Recipient block.
   The block has the mutually exclusive buttons "Same line or consist" and "Any line or
   consist", and the button "Choose line or consist..." opens `fleet_picker_frame_t` with

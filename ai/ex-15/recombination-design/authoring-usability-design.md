@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
+verified: ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability proposals
 
@@ -11,12 +11,12 @@ Parent: [authoring usability](authoring-usability.md). Runtime and terms:
 [gui](../../gui.md). Feature status: [schedule and consists](../schedule-and-consists.md).
 
 The operation bar, two-pane order window, slot selection, Loose stock tab,
-stop-row R/C/D marker, Replace no-candidate warning and
-`convoi_t::AWAITING_RECOMBINATION` alert are implemented. Loose Stock now
-replenishes at a halt with a matching facility. The counterpart-entry button,
-"Expand return stops", formation preview, explicit "Keep the rest" action and
-maintenance helpers remain. `[PROPOSED]` marks a design that this document
-proposes; `[OPEN]` marks a design question.
+stop-row R/C/D marker, Replace no-candidate warning, traction change shortcut,
+replacement pickers, `traction_spares_frame_t` and
+`convoi_t::AWAITING_RECOMBINATION` alert are implemented. Loose Stock replenishes at a halt with a matching facility.
+The counterpart-entry button, "Expand return stops", explicit "Keep the rest"
+action and maintenance helpers remain. `[PROPOSED]` marks a design that this
+document proposes; `[OPEN]` marks a design question.
 
 ## Design proposals
 
@@ -29,7 +29,7 @@ with the slot count, the Replace count and the target name. The trigger numbers
 remain in the row's `couple_order` component, which draws a down triangle for
 `condition_bitfield_receiver` and an up triangle for
 `condition_bitfield_broadcaster`; the letter badge is distinct. The order window
-also states "Front of train -> rear" above the slot row. A target line plate is
+also states "Front of consist -> rear" above the slot row. A target line plate is
 not implemented [CODE].
 
 ### Loose stock panel in the order window
@@ -47,24 +47,26 @@ changes when a vehicle becomes fresh [CODE].
 
 ### Arriving and final formation preview
 
-Add an "Arriving" strip beside the order: the formation of a selected consist on
-the line, or the consist the schedule window is bound to, with the vehicles the
-order displaces and acquires marked. The preview labels the Arriving Formation as
-representative when the schedule belongs to a line with several consists. This
-removes the mental bookkeeping and makes the rule visible that
+Implemented as the Arriving formation strip (`gui_arriving_formation_t`) and the
+Departure preview (`consist_order_frame_t::update_departure_preview`) in
+`gui/consist_order_gui.cc`. The Arriving formation strip shows the formation of
+the representative consist and labels it as representative for a line-bound
+schedule. The Departure preview compares the order with that formation position
+by position and marks each position as kept, exchanged, replaced or added, with
+the first matching candidate and the alternating-slot explanation in its
+tooltips and text. This makes visible the rule that
 `convoi_t::match_consist_order` tries the vehicle already in the position first:
-a same-type slot that the Arriving Formation already satisfies shows no change
-[PROPOSED].
+a same-type slot that the Arriving Formation already satisfies is kept [CODE].
 
 ### Author operations, store end states
 
-Implemented in the order window: "Fill" copies the representative consist's
+Implemented in the order window: "Copy existing" copies the representative consist's
 formation, and "Replace", "Attach", "Detach" and "Clear" apply to the selected position;
 each slot card has a "Select" button. The operations compile into the existing
 end-state list. An operation on an empty order fills first, so untouched
 positions keep the representative types and `schedule_t::parse_orders` keeps its
-category information. A separate "Keep the rest" button and a before-and-after
-preview are not implemented [CODE].
+category information. A separate "Keep the rest" button is not implemented; the
+Departure preview shows the resulting formation [CODE].
 
 Compiling an operation from a representative formation is safe for a
 consist-bound schedule. For a line-bound schedule whose consists have different
@@ -74,9 +76,32 @@ compiling "Keep the rest" to rule-based alternatives, and storing an order per
 consist are the alternatives [OPEN].
 
 The operations map onto the runtime's existing commit vocabulary: add, remove,
-substitute and keep. They cover strengthening a train, leaving a Through Coach,
+substitute and keep. They cover strengthening a consist, leaving a Through Coach,
 collecting a wagon, a horse or trailer rotation and a traction change without a
 second saved representation of the formation [PROPOSED].
+
+### Traction change shortcut and spare staging
+
+Implemented as `change_traction_frame_t` (`gui/consist_order_gui.cc`), opened by the
+"Change locomotive here..." or "Change horses here..." button in `consist_order_frame_t`. The
+button is enabled when the representative consist has powered zero-capacity traction units
+followed by an unpowered payload vehicle, and its horse label appears when the powered traction is
+all bio. The window shows the replaced vehicles, a replacement preview, the Same type, Different
+type... and Flexible... choices, and highlights a recommended choice with a "(recommended)"
+label. Different type... opens `traction_type_picker_t`; Flexible... opens the compact
+`traction_rule_picker_t`, whose rule always requires a powered zero-capacity vehicle and whose
+built order adds optional companion slots for Compulsory Companions. A mirrored schedule with
+Different type puts the new and original type in the same replaced slot alternatives.
+
+Commit applies the order and opens `traction_spare_prompt_t` when fewer suitable spare units wait
+at the stop than the line total; its "Set up spare vehicles..." button opens
+`traction_spares_frame_t`. That window lists suitable stored consists and loose vehicles in
+connected owned depots, opens a depot window beside itself, and sends one special consist per
+depot with `depot_t::call_depot_tool('T', ...)`. The special consist carries a one-entry schedule
+with `schedule_entry_t::lay_over | schedule_entry_t::disassemble`; on arrival
+`convoi_t::disassemble_at_stop` splits it into individual laid-over vehicles. The detailed
+behaviour is in [authoring usability](authoring-usability.md#traction-change-shortcut-and-spare-staging)
+[CODE].
 
 ### Replace flag
 
@@ -159,7 +184,8 @@ key and the schedule string [OPEN].
 
 The operation bar, two-pane order window, slot selection, Loose stock tab,
 stop-row R/C/D marker, Replace no-candidate warning, AWAITING_RECOMBINATION
-alert and Loose Stock replenishment are implemented. The remaining work is:
+alert, Loose Stock replenishment, traction change shortcut, replacement pickers
+and `traction_spares_frame_t` are implemented. The remaining work is:
 
 1. The counterpart-entry button and the "Expand return stops" action. These
    shorten the paired-exchange and mirrored-schedule flows; the existing

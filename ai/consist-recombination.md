@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); Replace Flag and replenishment preference @ working tree (2026-12-13); Replace Flag player control and Loose Stock replenishment @ working tree (2026-12-14)
+verified: ex-15 @ 646073946f plus working tree (2026-12-17, spare vehicle delivery command and disassembly at stop, schedule_entry_t::disassemble); ex-15 @ 2debf73ed (2026-11-15, consist-order check, facing-neutral picking and failure warning); ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check, shared-contact reservation handoff and pool-donor destruction); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile and paired layout); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on core and scripted cases); ex-15 @ 97029f453 (2026-11-14, remainder); paired reload fixture @ fa85a59b8; ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and both scripted cases); ex-15 @ 9fdefa153 (2026-11-16, orientation choice, reversal delay, facing case and substitution discharge); ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, discharge boundary, through-wagon model, recipient model, optional slots and loading credit); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule at assembly); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock unload and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, rear-portion-order case); ex-15 @ 4d9aeccb6e plus working-tree trigger-and-pair, maximum-trigger-wait and service-frequency changes (2026-11-27, counterpart in AWAITING_TRIGGER, state preservation, pair diagnostics); consist terminology @ 9f0c02daf0 plus working tree (2026-11-27); Replace Flag and replenishment preference @ working tree (2026-12-13); Replace Flag player control and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination
 
@@ -118,15 +118,15 @@ its interface and model proposals are in
 
 The entry's window checks the list it shows. `consist_order_t::check` evaluates the whole list against
 the vehicle types the order may draw on and reports the first problem with the affected slot (the
-window numbers slots as positions, counting from the front of the train): an empty list, a slot with
+window numbers slots as positions, counting from the front of the consist): an empty list, a slot with
 no alternative, a slot whose rules match no vehicle, a break in the coupling chain, a first or last
-vehicle that cannot be at its end of the train, or no vehicle providing power.
+vehicle that cannot be at its end of the consist, or no vehicle providing power.
 `consist_order_frame_t::update_order_check` shows that verdict in colour with an explanation. For a
 couple or uncouple entry it also names the counterpart and states that each side of a divided or
-joined train must be able to run on its own, and it always states that the list runs from the front
-of the train to the rear in the direction it travels. The verdict is advisory: it
+joined consist must be able to run on its own, and it always states that the list runs from the front
+of the consist to the rear in the direction it travels. The verdict is advisory: it
 never blocks an edit, a save or the order. A named vehicle is assumed to be available, because a
-couple entry may draw it from another train, and the check cannot know which way round a joining
+couple entry may draw it from another consist, and the check cannot know which way round a joining
 vehicle will be. When the runtime cannot carry an order out, the convoy posts one warning per stop
 and entry with `convoi_t::report_consist_order_failed`.
 
@@ -144,6 +144,29 @@ waytype. (The depot branch in `process_consist_order` is dead: `hat_gehalten` al
 The order is matched against those vehicles and committed with `convoi_t::commit_recombined_consist`.
 This is also the path of a plain uncouple (`uncouple` with target id 0): the displaced vehicles are
 laid out as loose stock, retaining through cargo under the discharge boundary above.
+
+### Spare vehicle delivery and disassembly
+
+The schedule entry flag `schedule_entry_t::disassemble` marks the one-entry schedule that
+`tool_change_depot_t::init()` case `'T'` writes for a newly formed spare consist. The command text is
+`<dest_x>,<dest_y>,<dest_z>;L<index>/C<convoy_id>;...`; each `L` token names a vehicle in
+`depot_t::get_vehicle_list()` and each `C` token names a stored consist in
+`depot_t::get_convoy_list()`. The tool checks that the destination tile carries the depot's waytype
+and that `haltestelle_t::get_halt(dest, player)` returns a halt with `can_lay_over()` true. It builds
+one convoy in front-to-rear token order, validates waytype, coupling and power, writes a schedule
+whose sole entry carries `lay_over | disassemble`, starts the convoy, and returns the vehicles to the
+depot pool if validation or `depot_t::start_convoi()` fails. The flag uses bit 20 of
+`schedule_entry_t::flags`, which the existing save and schedule string formats carry.
+
+On the first arrival at that entry, `convoi_t::hat_gehalten` calls
+`convoi_t::disassemble_at_stop(halt)`. That function releases the convoy's route reservations and
+moves each vehicle into its own new `convoi_t`: the vehicle becomes the sole vehicle of the new
+convoy, receives the Any recipient setting, an arrival time of `welt->get_ticks()`, the nearest suitable
+home depot from `depot_t::find_nearest_depot`, a blank route and a fresh empty schedule, reserves its
+own tiles, enters `LAYOVER` at the halt, and has cargo for the stop discharged through
+`unload_newly_loose_cargo`. The original emptied convoy records the halt in `last_stop_id` and calls
+`self_destruct()`. The resulting laid-over vehicles are available to the stop's consist orders through
+`haltestelle_t::get_laid_over()`.
 
 ### One-sided receive
 

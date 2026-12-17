@@ -13,11 +13,18 @@
 #include "schedule_gui.h"
 #include "simwin.h"
 #include "messagebox.h"
+#include "depot_frame.h"
 #include "vehicle_detail.h"
 #include "../bauer/goods_manager.h"
 #include "../bauer/vehikelbauer.h"
 #include "../boden/grund.h"
+#include "../boden/wege/weg.h"
 #include "../dataobj/loadsave.h"
+#include "../dataobj/route.h"
+#include "../dataobj/schedule_entry.h"
+#include "../ifc/simtestdriver.h"
+#include "../simintr.h"
+#include "../network/network_packet.h"
 #include "../display/viewport.h"
 #include "../descriptor/goods_desc.h"
 #include "../simhalt.h"
@@ -40,6 +47,9 @@
 
 int vehicle_scrollitem_t::sort_mode = 0;
 bool vehicle_scrollitem_t::sortreverse = false;
+
+static void analyse_traction_consist(const convoihandle_t &cnv, traction_change_analysis_t &out);
+static bool traction_desc_matches_spec(const vehicle_desc_t *desc, const traction_replacement_spec_t &spec);
 
 scr_size consist_list_t::get_min_size() const
 {
@@ -460,7 +470,7 @@ gui_consist_order_shifter_t::gui_consist_order_shifter_t(consist_order_t *order_
 	add_component(&bt_backward);
 
 	bt_select.init(button_t::roundbox, "Select");
-	bt_select.set_tooltip(translator::translate("Select this position for the Fill, Replace, Attach and Detach operations."));
+	bt_select.set_tooltip(translator::translate("Select this position for the Copy existing, Replace, Attach and Detach operations."));
 	bt_select.add_listener(this);
 	add_component(&bt_select);
 }
@@ -2113,7 +2123,7 @@ void consist_order_frame_t::save_order()
 }
 
 
-// Choose the consist whose current formation the editor fills and shows in
+// Choose the consist whose current formation the editor copies and shows in
 // the arriving strip. A consist-bound schedule always uses its own consist; a
 // line-bound schedule uses the consist chosen in the selector beside the
 // strip label, defaulting to the line's first consist. draw() calls this
@@ -2183,6 +2193,73 @@ void consist_order_frame_t::update_representative()
 	lb_representative.set_tooltip(representative_tooltip.get_str());
 	lb_representative.update();
 	bt_fill_from_representative.enable(representative_convoy.is_bound());
+	update_change_traction_button();
+}
+
+
+void consist_order_frame_t::update_change_traction_button()
+{
+	traction_change_analysis_t analysis;
+	if (halt.is_bound() && representative_convoy.is_bound())
+	{
+		analyse_traction_consist(representative_convoy, analysis);
+	}
+	bt_change_traction.set_text(analysis.horses ? "Change horses here..." : "Change locomotive here...");
+	if (analysis.eligible)
+	{
+		bt_change_traction.set_tooltip("Change the locomotive or horses for this stop using a simplified set of choices.");
+		bt_change_traction.enable(true);
+	}
+	else
+	{
+		bt_change_traction.set_tooltip("Available when the arriving consist has powered locomotives or horses with no payload followed by unpowered vehicles with a payload.");
+		bt_change_traction.enable(false);
+	}
+}
+
+
+void consist_order_frame_t::open_change_traction()
+{
+	if (!player || !owner || !schedule || !halt.is_bound() || !representative_convoy.is_bound())
+	{
+		return;
+	}
+	change_traction_frame_t *win = dynamic_cast<change_traction_frame_t*>(win_get_magic(magic_change_traction));
+	if (!win)
+	{
+		create_win({ -1, -1 }, new change_traction_frame_t(player, this), w_info, magic_change_traction);
+		win = dynamic_cast<change_traction_frame_t*>(win_get_magic(magic_change_traction));
+	}
+	if (win)
+	{
+		top_win(win);
+	}
+}
+
+
+void consist_order_frame_t::apply_traction_order(const consist_order_t &new_order, const vector_tpl<uint32> &selected)
+{
+	order = new_order;
+	order.touch();
+	expanded_slots.clear();
+	selected_slots.clear();
+	for (uint32 i = 0; i < selected.get_count(); i++)
+	{
+		if (selected[i] < order.get_count())
+		{
+			selected_slots.append(selected[i]);
+		}
+	}
+	selected_operation_slot = selected_slots.empty() ? -1 : (sint16)selected_slots[0];
+	selection_anchor = selected_operation_slot;
+	init_input_value_range();
+	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
+	sync_picker_marker();
+	cont_order_overview.mark_selection_dirty();
+	update_operation_bar();
+	update_order_check();
+	reset_order_min_windowsize();
+	resize(scr_size(0, 0));
 }
 
 
@@ -2418,7 +2495,7 @@ void consist_order_frame_t::fill_from_representative()
 	set_primary_slot(order.get_count() > 0 ? 0 : -1);
 	init_input_value_range();
 	// The picker's position box follows the selected position, not the end
-	// of the list: after Fill an insert targets the selected slot.
+	// of the list: after Copy existing an insert targets the selected slot.
 	numimp_append_target.set_value(selected_operation_slot >= 0 ? selected_operation_slot + 1 : order.get_count() + 1);
 	sync_picker_marker();
 	cont_order_overview.mark_selection_dirty();
@@ -2461,9 +2538,9 @@ void consist_order_frame_t::attach_operation()
 		create_win(new news_img("No vehicle selected!"), w_time_delete, magic_none);
 		return;
 	}
-	// Fill first (authoring-usability.md's fill rule): adding into an empty
-	// order would create a one-slot order holding only the added type and
-	// silently drop the rest of the arriving formation.
+	// Copy existing first (authoring-usability.md's copy-first rule): adding into
+	// an empty order would create a one-slot order holding only the added type
+	// and silently drop the rest of the arriving formation.
 	const bool filled = order.get_count() == 0 && representative_convoy.is_bound();
 	if (filled) {
 		fill_from_representative();
@@ -2525,6 +2602,11 @@ void consist_order_frame_t::init(schedule_gui_t *owner_, uint16 entry_id)
 	// through the member schedule pointer, so this must run before rebinding
 	// (including a same-entry-id switch between two schedule windows).
 	if (unique_entry_id != 65535 && (unique_entry_id != entry_id || owner != owner_)) {
+		destroy_win(magic_change_traction);
+		destroy_win(magic_traction_type_picker);
+		destroy_win(magic_traction_rule_picker);
+		destroy_win(magic_traction_spare_prompt);
+		destroy_win(magic_traction_spares);
 		save_order();
 	}
 	owner = owner_;
@@ -2677,7 +2759,7 @@ void consist_order_frame_t::init_table()
 	gui_aligned_container_t *body = add_table(2, 1);
 	gui_aligned_container_t *left_pane = body->add_table(1, 0);
 	left_pane->set_alignment(ALIGN_TOP);
-	bt_fill_from_representative.init(button_t::roundbox, "Fill");
+	bt_fill_from_representative.init(button_t::roundbox, "Copy existing");
 	bt_fill_from_representative.set_tooltip("Copy the vehicles in the arriving formation above into the order. You can then edit individual positions without changing the others.");
 	bt_fill_from_representative.add_listener(this);
 	bt_replace_operation.init(button_t::roundbox_state, "Replace");
@@ -2692,6 +2774,10 @@ void consist_order_frame_t::init_table()
 	bt_clear_selection.init(button_t::roundbox, "Clear");
 	bt_clear_selection.set_tooltip("Clear the selected position.");
 	bt_clear_selection.add_listener(this);
+	bt_change_traction.init(button_t::roundbox, "Change locomotive here...");
+	bt_change_traction.set_tooltip("Change the locomotive or horses for this stop using a simplified set of choices.");
+	bt_change_traction.add_listener(this);
+	bt_change_traction.enable(false);
 	left_pane->add_table(4,1);
 	{
 		left_pane->add_component(&lb_representative);
@@ -2700,7 +2786,7 @@ void consist_order_frame_t::init_table()
 		// a long consist name cannot stretch the row.
 		representative_selector.set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
 		representative_selector.set_width_fixed(true);
-		representative_selector.set_tooltip(translator::translate("The consist whose formation is shown below and copied by Fill. The line's consists are listed."));
+		representative_selector.set_tooltip(translator::translate("The consist whose formation is shown below and copied by the Copy existing button. The line's consists are listed."));
 		representative_selector.add_listener(this);
 		left_pane->add_component(&representative_selector);
 		left_pane->add_component(&bt_fill_from_representative);
@@ -2713,6 +2799,7 @@ void consist_order_frame_t::init_table()
 	scrollx_arriving.set_maximize(true);
 	scrollx_arriving.set_size_corner(false);
 	left_pane->add_component(&scrollx_arriving);
+	left_pane->add_component(&bt_change_traction);
 	left_pane->add_table(4,1);
 	{
 		left_pane->add_component(&lb_selected_position);
@@ -2724,7 +2811,7 @@ void consist_order_frame_t::init_table()
 
 	// [OVERVIEW] (orders)
 	cont_order_overview.init_table();
-	left_pane->new_component<gui_label_t>("Front of train -> rear");
+	left_pane->new_component<gui_label_t>("Front of consist -> rear");
 	cont_order.set_table_layout(2,0);
 	cont_order.set_margin(scr_size(D_H_SPACE, D_V_SPACE), scr_size(D_SCROLLBAR_WIDTH, 0));
 	cont_order.set_alignment(ALIGN_TOP);
@@ -2757,8 +2844,8 @@ void consist_order_frame_t::init_table()
 	left_pane->new_component<gui_textarea_t>(&departure_buf);
 
 	// [ORDER CHECK] Directly under the list it judges: whether the vehicles
-	// listed make a train that can run, and which part of a divided or joined
-	// train this list describes. The second line only appears when there is
+	// listed make a consist that can run, and which part of a divided or joined
+	// consist this list describes. The second line only appears when there is
 	// something to say; an unremarkable list stays quiet.
 	left_pane->add_component(&lb_order_check);
 	left_pane->new_component<gui_textarea_t>(&order_check_buf);
@@ -3534,11 +3621,11 @@ void consist_order_frame_t::use_loose_stock_type(const vehicle_desc_t *desc)
 	{
 		return;
 	}
-	// Fill-first rule as in attach_operation: no add into an empty order
-	// may silently drop the rest of the arriving formation. The pre-fill
-	// selection governs: on an empty order there was no selected slot, so
-	// the type becomes a new slot after the filled list, not an alternative
-	// on the slot the fill selected.
+	// Copy-existing-first rule as in attach_operation: no add into an empty
+	// order may silently drop the rest of the arriving formation. The
+	// pre-copy selection governs: on an empty order there was no selected slot,
+	// so the type becomes a new slot after the copied list, not an alternative
+	// on the slot the copy selected.
 	const bool filled = order.get_count() == 0 && representative_convoy.is_bound();
 	if (filled)
 	{
@@ -3950,6 +4037,11 @@ bool consist_order_frame_t::infowin_event(const event_t *ev)
 	if (ev->ev_class == INFOWIN && ev->ev_code == WIN_CLOSE) {
 		// The editor edits this window's working copy; it must not outlive it.
 		destroy_win(magic_consist_rule_editor);
+		destroy_win(magic_change_traction);
+		destroy_win(magic_traction_type_picker);
+		destroy_win(magic_traction_rule_picker);
+		destroy_win(magic_traction_spare_prompt);
+		destroy_win(magic_traction_spares);
 		save_order();
 		return false;
 	}
@@ -3960,7 +4052,11 @@ bool consist_order_frame_t::infowin_event(const event_t *ev)
 bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t v)
 {
 	// [OPERATIONS]
-	if (comp == &bt_fill_from_representative) {
+	if (comp == &bt_change_traction) {
+		open_change_traction();
+		return true;
+	}
+	else if (comp == &bt_fill_from_representative) {
 		fill_from_representative();
 		return true;
 	}
@@ -4421,36 +4517,40 @@ void consist_order_frame_t::build_vehicle_list()
 					}
 				}
 				if (!found){
+					// Exclude same vehicle
+					if (edit_action_selector.get_selection() == 1 && order.get_count() && append_target_index < order.get_count()) {
+						if(order.get_order(append_target_index).has_same_vehicle(veh_type)) {
+							unconnectable_vehicles.append(veh_type);
+							continue;
+						}
+					}
+
 					if (search_only_appendable_vehicle) {
 						// Check if appendable
 						if (unconnectable_vehicles.is_contained(veh_type)) {
 							continue;
 						}
 						// prev
-						if (append_target_index==1) {
-							if (!veh_type->can_follow(NULL)) continue;
-						}
-						else if (append_target_index > 1 && append_target_index <= order.get_count()) {
-							if (!order.get_order(append_target_index - 1).can_connect(veh_type, false)) {
+						if (append_target_index==0 && edit_action_selector.get_selection() == 1) {
+							if (!(veh_type->get_basic_constraint_prev()&vehicle_desc_t::can_be_head)) {
 								unconnectable_vehicles.append(veh_type);
 								continue;
 							}
 						}
+						else if (append_target_index && !order.get_order(append_target_index-1).can_connect(veh_type, true)) {
+							unconnectable_vehicles.append(veh_type);
+							continue;
+						}
 						// next
-						if (edit_action_selector.get_selection() == 0) {
-							if (append_target_index >= order.get_count()) {
-								if (!veh_type->can_lead(NULL)) continue;
-							}
-							else if (!order.get_order(append_target_index-1).can_connect(veh_type)) {
+						uint32 target_order = edit_action_selector.get_selection()==0 ? append_target_index : append_target_index+1;
+						if (target_order<order.get_count()) {
+							if (!order.get_order(target_order).can_connect(veh_type, false)) {
 								unconnectable_vehicles.append(veh_type);
 								continue;
 							}
 						}
 						else if (edit_action_selector.get_selection() == 1) {
-							if (append_target_index >= order.get_count()-1) {
-								if (!veh_type->can_lead(NULL)) continue;
-							}
-							else if (!order.get_order(append_target_index).can_connect(veh_type)) {
+							if (!veh_type->can_lead(NULL)) {
 								unconnectable_vehicles.append(veh_type);
 								continue;
 							}
@@ -4464,7 +4564,6 @@ void consist_order_frame_t::build_vehicle_list()
 			}
 		}
 	}
-
 	if( search_only_halt_convoy || search_only_line_convoy ) {
 		// halt line
 		for (uint32 i=0; i < halt->registered_lines.get_count(); ++i) {
@@ -4752,10 +4851,10 @@ static bool recombination_target_name(uint16 id, bool is_convoy, cbuffer_t &out)
 }
 
 
-// Explain the list to the player: whether it makes a train that can run, and,
-// when the entry divides or joins a train, which part of the train the list
+// Explain the list to the player: whether it makes a consist that can run, and,
+// when the entry divides or joins a consist, which part of the consist the list
 // describes. The wording avoids the internal vocabulary: the list is simply the
-// train's vehicles, from the front to the rear, in the direction it travels.
+// consist's vehicles, from the front to the rear, in the direction it travels.
 bool consist_order_frame_t::update_order_check()
 {
 	// Adding an alternative to an existing slot does not bump mod_count (it
@@ -4791,14 +4890,14 @@ bool consist_order_frame_t::update_order_check()
 			else
 			{
 				colour = COL_SAFETY;
-				lb_order_check.buf().append(translator::translate("The list makes a complete train."));
+				lb_order_check.buf().append(translator::translate("The list makes a complete consist."));
 			}
 			break;
 
 		case consist_order_check_t::empty_list:
 			colour = COL_WARNING;
 			lb_order_check.buf().append(translator::translate("The list has no vehicles."));
-			order_check_buf.append(translator::translate("Add the vehicles that the train\nshould have at this stop."));
+			order_check_buf.append(translator::translate("Add the vehicles that the consist\nshould have at this stop."));
 			break;
 
 		case consist_order_check_t::slot_without_vehicle:
@@ -4838,7 +4937,7 @@ bool consist_order_frame_t::update_order_check()
 			break;
 	}
 
-	// Which part of a divided or joined train this list describes. Shown
+	// Which part of a divided or joined consist this list describes. Shown
 	// whenever the entry names a counterpart, so the player can tell the two
 	// lists apart before anything goes wrong.
 	const uint8 entry_index = schedule->get_entry_from_unique_id(unique_entry_id);
@@ -4855,15 +4954,15 @@ bool consist_order_frame_t::update_order_check()
 			}
 			if (named)
 			{
-				order_check_buf.printf(translator::translate("This list is the part of the train that stays.\nThe rest goes to %s at this stop."), (const char *)target_name);
+				order_check_buf.printf(translator::translate("This list is the part of the consist that stays.\nThe rest goes to %s at this stop."), (const char *)target_name);
 			}
 			else if (entry.target_id_uncouple == 0)
 			{
-				order_check_buf.append(translator::translate("This list is the part of the train that stays.\nThe rest is left at this stop."));
+				order_check_buf.append(translator::translate("This list is the part of the consist that stays.\nThe rest is left at this stop."));
 			}
 			else
 			{
-				order_check_buf.append(translator::translate("This list is the part of the train that stays.\nThe rest goes to another train at this stop."));
+				order_check_buf.append(translator::translate("This list is the part of the consist that stays.\nThe rest goes to another consist at this stop."));
 			}
 		}
 		else if (entry.is_flag_set(schedule_entry_t::couple))
@@ -4875,11 +4974,11 @@ bool consist_order_frame_t::update_order_check()
 			}
 			if (named)
 			{
-				order_check_buf.printf(translator::translate("This list is the train after it has taken\nvehicles from %s at this stop."), (const char *)target_name);
+				order_check_buf.printf(translator::translate("This list is the consist after it has taken\nvehicles from %s at this stop."), (const char *)target_name);
 			}
 			else
 			{
-				order_check_buf.append(translator::translate("This list is the train after it has taken\nvehicles from another train at this stop."));
+				order_check_buf.append(translator::translate("This list is the consist after it has taken\nvehicles from another consist at this stop."));
 			}
 		}
 
@@ -4889,7 +4988,7 @@ bool consist_order_frame_t::update_order_check()
 			{
 				order_check_buf.append("\n");
 			}
-			order_check_buf.append(translator::translate("Each side of a divided or joined train\nmust be able to run on its own."));
+			order_check_buf.append(translator::translate("Each side of a divided or joined consist\nmust be able to run on its own."));
 		}
 	}
 
@@ -4966,7 +5065,7 @@ bool consist_order_frame_t::update_order_check()
 	}
 
 	// The direction the list is written in is the one thing a player cannot see
-	// from the window: a train that is running backwards is still listed from
+	// from the window: a consist that is running backwards is still listed from
 	// its front. State it whenever there is a list at all.
 	if (order.get_count() > 0)
 	{
@@ -4974,7 +5073,7 @@ bool consist_order_frame_t::update_order_check()
 		{
 			order_check_buf.append("\n");
 		}
-		order_check_buf.append(translator::translate("The list runs from the front of the train\nto the rear, in the direction it travels."));
+		order_check_buf.append(translator::translate("The list runs from the front of the consist\nto the rear, in the direction it travels."));
 	}
 
 	// Alternation guardrail: a Replace slot with two specific-type
@@ -5060,7 +5159,7 @@ bool consist_order_frame_t::update_order_check()
 }
 
 
-// reflesh labels, call when entry changed
+// refresh labels, call when entry changed
 void consist_order_frame_t::update()
 {
 	halt = halthandle_t();
@@ -5141,4 +5240,2656 @@ void consist_order_frame_t::open_vehicle_detail(const vehicle_desc_t* veh_type) 
 			////top_win(win, false); // NOTE: Keyscroll should be enabled continuously. So don't bring the new window to topmost.
 		}
 	}
+}
+
+
+// ---------------------------------------------------------------------------
+// Locomotive and horses change shortcut
+// ---------------------------------------------------------------------------
+
+static bool traction_desc_is_powered_unit(const vehicle_desc_t *desc)
+{
+	return desc != NULL && desc->get_power() > 0 && desc->get_total_capacity() == 0;
+}
+
+
+static void analyse_traction_consist(const convoihandle_t &cnv, traction_change_analysis_t &out)
+{
+	out = traction_change_analysis_t();
+	if (!cnv.is_bound() || cnv->get_vehicle_count() == 0)
+	{
+		return;
+	}
+	vector_tpl<vehicle_t*> forward;
+	cnv->get_forward_consist(forward);
+	const uint32 count = forward.get_count();
+	for (uint32 i = 0; i < count; i++)
+	{
+		out.descs.append(forward[i]->get_desc());
+	}
+	out.in_group.set_count(count);
+	for (uint32 i = 0; i < count; i++)
+	{
+		out.in_group[i] = false;
+	}
+
+	uint32 i = 0;
+	while (i < count)
+	{
+		const vehicle_desc_t *desc = out.descs[i];
+		if (traction_desc_is_powered_unit(desc))
+		{
+			slist_tpl<const vehicle_desc_t*> chain;
+			get_compulsory_coupling_chain(desc, chain);
+			const uint32 chain_count = chain.get_count();
+			bool matches = chain_count > 0 && i + chain_count <= count;
+			for (uint32 j = 0; matches && j < chain_count; j++)
+			{
+				if (out.descs[i + j] != chain.at(j) || out.descs[i + j]->get_total_capacity() != 0)
+				{
+					matches = false;
+				}
+			}
+			if (matches)
+			{
+				traction_change_group_t group;
+				group.start = i;
+				group.count = chain_count;
+				for (uint32 j = 0; j < chain_count; j++)
+				{
+					out.in_group[i + j] = true;
+					if (out.descs[i + j]->get_power() > 0)
+					{
+						group.powered_units++;
+					}
+				}
+				out.groups.append(group);
+				out.powered_units += group.powered_units;
+				i += chain_count;
+				continue;
+			}
+			// A powered traction vehicle whose compulsory partner is absent
+			// still stands alone as a replaceable traction unit.
+			traction_change_group_t group;
+			group.start = i;
+			group.count = 1;
+			group.powered_units = 1;
+			out.groups.append(group);
+			out.in_group[i] = true;
+			out.powered_units++;
+			i++;
+			continue;
+		}
+		i++;
+	}
+
+	bool payload_follows = false;
+	for (uint32 n = 0; n < count && !payload_follows; n++)
+	{
+		const vehicle_desc_t *desc = out.descs[n];
+		if (out.in_group[n] || desc == NULL || desc->get_power() != 0 || desc->get_total_capacity() == 0)
+		{
+			continue;
+		}
+		for (uint32 g = 0; g < out.groups.get_count(); g++)
+		{
+			const traction_change_group_t &group = out.groups[g];
+			if (n >= group.start + group.count)
+			{
+				payload_follows = true;
+				break;
+			}
+		}
+	}
+	out.eligible = out.groups.get_count() > 0 && payload_follows;
+
+	uint16 traction_mask = 0;
+	for (uint32 g = 0; g < out.groups.get_count(); g++)
+	{
+		const traction_change_group_t &group = out.groups[g];
+		for (uint32 j = 0; j < group.count; j++)
+		{
+			const vehicle_desc_t *desc = out.descs[group.start + j];
+			if (desc->get_power() > 0)
+			{
+				traction_mask |= desc->get_traction_type();
+			}
+		}
+	}
+	out.horses = traction_mask != 0
+		&& (traction_mask & (1u << vehicle_desc_t::bio)) != 0
+		&& (traction_mask & ~(1u << vehicle_desc_t::bio)) == 0;
+}
+
+
+static bool traction_desc_matches_spec(const vehicle_desc_t *desc, const traction_replacement_spec_t &spec)
+{
+	if (!traction_desc_is_powered_unit(desc))
+	{
+		return false;
+	}
+	switch (spec.choice)
+	{
+		case traction_choice_same:
+			return spec.same_types.is_contained(desc);
+		case traction_choice_different:
+			return spec.target_type != NULL && desc == spec.target_type;
+		case traction_choice_flexible:
+			return spec.has_rule && !spec.rule.empty
+				&& vehicle_t::desc_matches_rule(desc, goods_manager_t::INDEX_NONE, spec.rule);
+		default:
+			return false;
+	}
+}
+
+
+static void append_specific_traction_slot(consist_order_t &order, const vehicle_desc_t *desc, bool replace, bool optional)
+{
+	if (desc == NULL)
+	{
+		return;
+	}
+	consist_order_element_t elem;
+	if (!elem.append_vehicle(desc))
+	{
+		return;
+	}
+	elem.set_replace(replace);
+	elem.set_optional(optional);
+	order.append(elem);
+}
+
+
+static void append_traction_slot(consist_order_t &order, const vehicle_desc_t *first, const vehicle_desc_t *second, bool replace, bool optional)
+{
+	consist_order_element_t elem;
+	if (first != NULL && !elem.append_vehicle(first))
+	{
+		first = NULL;
+	}
+	if (second != NULL && second != first)
+	{
+		elem.append_vehicle(second);
+	}
+	if (elem.get_count() == 0)
+	{
+		return;
+	}
+	elem.set_replace(replace);
+	elem.set_optional(optional);
+	order.append(elem);
+}
+
+
+static void append_rule_traction_slot(consist_order_t &order, const vehicle_description_element &rule, bool replace, bool optional)
+{
+	consist_order_element_t elem;
+	elem.append_rule();
+	elem.access_vehicle_description(0) = rule;
+	elem.set_replace(replace);
+	elem.set_optional(optional);
+	order.append(elem);
+}
+
+
+// Build the end-state order from the analysed formation and the chosen change.
+static void build_traction_order(const traction_change_analysis_t &analysis,
+	const traction_replacement_spec_t &spec, bool alternating,
+	consist_order_t &out, vector_tpl<uint32> &replaced_slots)
+{
+	out = consist_order_t();
+	replaced_slots.clear();
+	const uint32 count = analysis.descs.get_count();
+	uint32 i = 0;
+	while (i < count)
+	{
+		const bool in_group = i < analysis.in_group.get_count() && analysis.in_group[i];
+		if (!in_group)
+		{
+			append_specific_traction_slot(out, analysis.descs[i], false, false);
+			i++;
+			continue;
+		}
+		uint32 group_index = UINT32_MAX_VALUE;
+		for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+		{
+			if (analysis.groups[g].start == i)
+			{
+				group_index = g;
+				break;
+			}
+		}
+		if (group_index == UINT32_MAX_VALUE)
+		{
+			i++;
+			continue;
+		}
+		const traction_change_group_t &group = analysis.groups[group_index];
+		const uint32 copies = max(1u, group.powered_units);
+		if (spec.choice == traction_choice_same)
+		{
+			for (uint32 j = 0; j < group.count; j++)
+			{
+				replaced_slots.append(out.get_count());
+				append_specific_traction_slot(out, analysis.descs[group.start + j], true, false);
+			}
+		}
+		else if (spec.choice == traction_choice_different && spec.target_type != NULL)
+		{
+			slist_tpl<const vehicle_desc_t*> target_chain;
+			get_compulsory_coupling_chain(spec.target_type, target_chain);
+			const uint32 target_count = target_chain.get_count();
+			if (target_count > 0)
+			{
+				if (alternating && group.powered_units == 1)
+				{
+					const uint32 slots = max(group.count, target_count);
+					for (uint32 j = 0; j < slots; j++)
+					{
+						const vehicle_desc_t *target = j < target_count ? target_chain.at(j) : NULL;
+						const vehicle_desc_t *source = j < group.count ? analysis.descs[group.start + j] : NULL;
+						const bool optional = (target == NULL) != (source == NULL);
+						replaced_slots.append(out.get_count());
+						append_traction_slot(out, target, source, true, optional);
+					}
+				}
+				else
+				{
+					for (uint32 copy = 0; copy < copies; copy++)
+					{
+						for (uint32 j = 0; j < target_count; j++)
+						{
+							replaced_slots.append(out.get_count());
+							append_specific_traction_slot(out, target_chain.at(j), true, false);
+						}
+					}
+				}
+			}
+		}
+		else if (spec.choice == traction_choice_flexible && spec.has_rule)
+		{
+			for (uint32 copy = 0; copy < copies; copy++)
+			{
+				replaced_slots.append(out.get_count());
+				append_rule_traction_slot(out, spec.rule, true, false);
+				for (uint32 c = 0; c < spec.companion_slots; c++)
+				{
+					append_rule_traction_slot(out, spec.companion_rule, true, true);
+				}
+			}
+		}
+		i = group.start + group.count;
+	}
+}
+
+
+static bool traction_order_valid(const traction_change_analysis_t &analysis, const traction_replacement_spec_t &spec, bool alternating)
+{
+	consist_order_t test_order;
+	vector_tpl<uint32> slots;
+	build_traction_order(analysis, spec, alternating, test_order, slots);
+	vector_tpl<const vehicle_desc_t*> empty_pool;
+	return test_order.check(empty_pool).reason == consist_order_check_t::ok;
+}
+
+
+// Whether the current entry is an automatic or forced range stop for the
+// representative consist, using the same calculation as the schedule window.
+static bool traction_entry_is_range_stop(schedule_t *schedule, uint8 index, player_t *player, convoi_t *cnv)
+{
+	if (schedule == NULL || cnv == NULL || index >= schedule->get_count())
+	{
+		return false;
+	}
+	if (world()->get_settings().get_simplified_maintenance())
+	{
+		return false;
+	}
+	if (schedule->entries[index].is_flag_set(schedule_entry_t::force_range_stop))
+	{
+		return true;
+	}
+	const uint16 full_range = cnv->get_min_range();
+	if (full_range == 0)
+	{
+		return false;
+	}
+	const waytype_t wt = schedule->get_waytype();
+	const uint16 traction_types = cnv->get_traction_types();
+	uint8 start_index = 0;
+	bool reversed = cnv->get_reverse_schedule();
+	const schedule_t *live_schedule = cnv->get_schedule();
+	if (live_schedule != NULL && live_schedule->get_count() > 0)
+	{
+		start_index = live_schedule->get_current_stop();
+		if (start_index >= schedule->get_count())
+		{
+			start_index = 0;
+		}
+	}
+	uint64 remaining_metres = (uint64)cnv->get_min_remaining_range() * 1000;
+	bool automatic[256] = { false };
+	const uint32 count = schedule->get_count();
+	const uint32 steps = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 walk_index = start_index;
+	bool walk_reversed = reversed;
+	for (uint32 step = 0; step < steps; step++)
+	{
+		if (schedule->is_replenishment_point(walk_index, player, wt, traction_types))
+		{
+			uint8 next_index;
+			bool next_reversed;
+			uint64 distance;
+			if (!schedule->find_next_replenishment_point(player, wt, traction_types, walk_index, walk_reversed, next_index, next_reversed, distance)
+				|| distance > remaining_metres)
+			{
+				automatic[walk_index] = true;
+				remaining_metres = (uint64)full_range * 1000;
+			}
+			else
+			{
+				remaining_metres -= distance;
+			}
+		}
+		schedule->increment_index(&walk_index, &walk_reversed);
+	}
+	return automatic[index];
+}
+
+
+struct traction_route_driver_t : public test_driver_t
+{
+	vehicle_t *master;
+	waytype_t waytype;
+	bool require_electrified;
+	traction_route_driver_t(vehicle_t *master_, waytype_t wt, bool require_electric)
+		: master(master_), waytype(wt), require_electrified(require_electric) {}
+
+	bool check_next_tile(const grund_t *gr) const OVERRIDE
+	{
+		return master->check_next_tile(gr);
+	}
+	bool check_next_tile_for_route(const grund_t *gr) const OVERRIDE
+	{
+		if (!master->check_next_tile_for_route(gr))
+		{
+			return false;
+		}
+		if (!require_electrified)
+		{
+			return true;
+		}
+		const weg_t *way = gr != NULL ? gr->get_weg(waytype) : NULL;
+		return way != NULL && way->is_electrified();
+	}
+	ribi_t::ribi get_ribi(const grund_t *gr) const OVERRIDE
+	{
+		return master->get_ribi(gr);
+	}
+	waytype_t get_waytype() const OVERRIDE
+	{
+		return waytype;
+	}
+	int get_cost(const grund_t *gr, const sint32 max_speed, ribi_t::ribi from) OVERRIDE
+	{
+		return master->get_cost(gr, max_speed, from);
+	}
+	bool is_target(const grund_t *gr, const grund_t *start) OVERRIDE
+	{
+		return master->is_target(gr, start);
+	}
+};
+
+
+static bool traction_waytype_is_rail_for_electrification(waytype_t wt)
+{
+	return wt == track_wt || wt == narrowgauge_wt || wt == monorail_wt || wt == maglev_wt;
+}
+
+
+// 0: no route, 1: a route exists but is not fully electrified, 2: a fully
+// electrified route exists.
+static int traction_leg_electrification(convoi_t *cnv, waytype_t wt, koord3d from, koord3d to)
+{
+	if (cnv == NULL || cnv->get_vehicle_count() == 0)
+	{
+		return 0;
+	}
+	vehicle_t *driver = cnv->front();
+	if (driver == NULL)
+	{
+		return 0;
+	}
+	const sint32 max_speed_kmh = speed_to_kmh(cnv->get_min_top_speed());
+	const uint32 axle_load = cnv->get_highest_axle_load();
+	const bool tall = cnv->has_tall_vehicles();
+	const sint32 tile_length = cnv->get_true_tile_length();
+	const uint32 weight_tons = (uint32)(cnv->get_weight_summary().weight / 1000);
+	route_t route;
+	traction_route_driver_t electrified_driver(driver, wt, true);
+	intr_disable();
+	route_t::route_result_t result = route.calc_route(world(), from, to, &electrified_driver,
+		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
+	intr_enable();
+	if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short)
+	{
+		return 2;
+	}
+	route.clear();
+	traction_route_driver_t normal_driver(driver, wt, false);
+	intr_disable();
+	result = route.calc_route(world(), from, to, &normal_driver,
+		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
+	intr_enable();
+	if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short)
+	{
+		return 1;
+	}
+	return 0;
+}
+
+
+static bool traction_entry_is_electrification_boundary(schedule_t *schedule, uint8 index, convoi_t *cnv)
+{
+	if (schedule == NULL || cnv == NULL || index == 255 || schedule->get_count() < 2)
+	{
+		return false;
+	}
+	const waytype_t wt = schedule->get_waytype();
+	if (!traction_waytype_is_rail_for_electrification(wt))
+	{
+		return false;
+	}
+	const uint32 count = schedule->get_count();
+	// Prior legs are the consecutive legs from the first schedule entry to this
+	// entry in schedule order. A boundary needs at least one preceding leg.
+	if (index == 0 || index >= count)
+	{
+		return false;
+	}
+	bool all_prior_electrified = true;
+	bool all_prior_non_electrified = true;
+	for (uint8 i = 0; i < index; i++)
+	{
+		const int state = traction_leg_electrification(cnv, wt, schedule->entries[i].pos, schedule->entries[i + 1].pos);
+		if (state != 2)
+		{
+			all_prior_electrified = false;
+		}
+		if (state != 1)
+		{
+			all_prior_non_electrified = false;
+		}
+		if (!all_prior_electrified && !all_prior_non_electrified)
+		{
+			return false;
+		}
+	}
+	const uint8 next_index = (uint8)((index + 1) % count);
+	if (next_index == index)
+	{
+		return false;
+	}
+	const int next_state = traction_leg_electrification(cnv, wt, schedule->entries[index].pos, schedule->entries[next_index].pos);
+	if (next_state == 0)
+	{
+		// No route at all: the next leg is not connected, so it is not an
+		// electrification boundary.
+		return false;
+	}
+	if (all_prior_electrified && next_state == 1)
+	{
+		return true;
+	}
+	if (all_prior_non_electrified && next_state == 2)
+	{
+		return true;
+	}
+	return false;
+}
+
+
+static bool traction_stop_has_varied_line_consists(const consist_order_frame_t *owner)
+{
+	if (owner == NULL || owner->get_schedule_owner() == NULL)
+	{
+		return false;
+	}
+	schedule_gui_t *sg = owner->get_schedule_owner();
+	if (sg->get_cnv().is_bound() || !sg->get_line().is_bound())
+	{
+		return false;
+	}
+	linehandle_t line = sg->get_line();
+	if (line->count_convoys() < 2)
+	{
+		return false;
+	}
+	const vehicle_desc_t *first_type = NULL;
+	for (uint32 i = 0; i < line->count_convoys(); i++)
+	{
+		const convoihandle_t cnv = line->get_convoy(i);
+		if (!cnv.is_bound())
+		{
+			continue;
+		}
+		vector_tpl<vehicle_t*> forward;
+		cnv->get_forward_consist(forward);
+		const vehicle_desc_t *type = NULL;
+		for (uint32 j = 0; j < forward.get_count(); j++)
+		{
+			const vehicle_desc_t *desc = forward[j]->get_desc();
+			if (traction_desc_is_powered_unit(desc))
+			{
+				type = desc;
+				break;
+			}
+		}
+		if (type == NULL)
+		{
+			continue;
+		}
+		if (first_type == NULL)
+		{
+			first_type = type;
+		}
+		else if (first_type != type)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+
+static uint32 traction_count_stop_units(const traction_spare_context_t &context, convoihandle_t representative, uint16 taker_line_id)
+{
+	if (!context.halt.is_bound())
+	{
+		return 0;
+	}
+	const sint64 now = world()->get_ticks();
+	vector_tpl<vehicle_t*> available;
+	for (auto cnv : context.halt->get_laid_over())
+	{
+		if (!cnv.is_bound())
+		{
+			continue;
+		}
+		for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+		{
+			vehicle_t *v = cnv->get_vehicle(i);
+			if (v == NULL)
+			{
+				continue;
+			}
+			if (convoi_t::pool_vehicle_ineligibility(v, cnv.get_rep(), context.waytype,
+				representative.is_bound() ? representative.get_id() : 0, taker_line_id) != convoi_t::pool_eligible)
+			{
+				continue;
+			}
+			available.append(v);
+		}
+	}
+	vector_tpl<bool> used;
+	used.set_count(available.get_count());
+	for (uint32 i = 0; i < available.get_count(); i++)
+	{
+		used[i] = false;
+	}
+	uint32 units = 0;
+	for (uint32 i = 0; i < available.get_count(); i++)
+	{
+		if (used[i])
+		{
+			continue;
+		}
+		vehicle_t *v = available[i];
+		const vehicle_desc_t *desc = v->get_desc();
+		if (!traction_desc_matches_spec(desc, context.spec))
+		{
+			continue;
+		}
+		if (context.spec.choice == traction_choice_same
+			&& v->needs_replenishment()
+			&& !(context.halt->can_replenish(context.waytype, desc->get_traction_type())
+				&& context.halt->is_loose_vehicle_replenishment_due(v, now)))
+		{
+			continue;
+		}
+		slist_tpl<const vehicle_desc_t*> chain;
+		get_compulsory_coupling_chain(desc, chain);
+		vector_tpl<uint32> chain_used;
+		chain_used.append(i);
+		bool complete = true;
+		for (uint32 c = 0; c < chain.get_count(); c++)
+		{
+			if (chain.at(c) == desc)
+			{
+				continue;
+			}
+			bool found = false;
+			for (uint32 j = 0; j < available.get_count(); j++)
+			{
+				if (used[j] || j == i || available[j]->get_desc() != chain.at(c))
+				{
+					continue;
+				}
+				used[j] = true;
+				chain_used.append(j);
+				found = true;
+				break;
+			}
+			if (!found)
+			{
+				complete = false;
+				break;
+			}
+		}
+		if (!complete)
+		{
+			for (uint32 c = 0; c < chain_used.get_count(); c++)
+			{
+				if (chain_used[c] != i)
+				{
+					used[chain_used[c]] = false;
+				}
+			}
+			continue;
+		}
+		used[i] = true;
+		units++;
+	}
+	return units;
+}
+
+
+void gui_traction_strip_t::draw(scr_coord offset)
+{
+	if (descs.empty())
+	{
+		return;
+	}
+	scr_coord_val run = 0;
+	scr_coord_val left = 0, top = 0, right = 0, bottom = 0;
+	for (uint32 i = 0; i < descs.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = descs[i];
+		if (desc == NULL)
+		{
+			continue;
+		}
+		const image_id image = desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none);
+		scr_coord_val x = 0, y = 0, w = 0, h = 0;
+		display_get_base_image_offset(image, &x, &y, &w, &h);
+		if (i == 0)
+		{
+			left = x;
+			right = x + w;
+			top = y;
+			bottom = y + h;
+		}
+		else
+		{
+			left = min(left, run + x);
+			top = min(top, y);
+			right = max(right, run + x + w);
+			bottom = max(bottom, y + h);
+		}
+		run += max(1, (w * 2) / 3);
+	}
+	const scr_coord_val content_w = right - left;
+	const scr_coord_val content_h = bottom - top;
+	scr_coord_val start_x = offset.x + pos.x + (size.w - content_w) / 2 - left;
+	scr_coord_val start_y = offset.y + pos.y + (size.h - content_h) / 2 - top;
+	run = 0;
+	PUSH_CLIP(offset.x + pos.x, offset.y + pos.y, size.w, size.h);
+	for (uint32 i = 0; i < descs.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = descs[i];
+		if (desc == NULL)
+		{
+			continue;
+		}
+		const image_id image = desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none);
+		scr_coord_val x = 0, y = 0, w = 0, h = 0;
+		display_get_base_image_offset(image, &x, &y, &w, &h);
+		if (faded)
+		{
+			display_base_img_blend(image, start_x + run, start_y, player_nr, TRANSPARENT50_FLAG, false, true);
+		}
+		else
+		{
+			display_base_img(image, start_x + run, start_y, player_nr, false, true);
+		}
+		run += max(1, (w * 2) / 3);
+	}
+	POP_CLIP();
+}
+
+
+scr_size gui_traction_strip_t::get_min_size() const
+{
+	scr_coord_val run = 0;
+	scr_coord_val left = 0, top = 0, right = 0, bottom = 0;
+	uint32 shown = 0;
+	for (uint32 i = 0; i < descs.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = descs[i];
+		if (desc == NULL)
+		{
+			continue;
+		}
+		const image_id image = desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none);
+		scr_coord_val x = 0, y = 0, w = 0, h = 0;
+		display_get_base_image_offset(image, &x, &y, &w, &h);
+		if (shown == 0)
+		{
+			left = x;
+			right = x + w;
+			top = y;
+			bottom = y + h;
+		}
+		else
+		{
+			left = min(left, run + x);
+			top = min(top, y);
+			right = max(right, run + x + w);
+			bottom = max(bottom, y + h);
+		}
+		run += max(1, (w * 2) / 3);
+		shown++;
+	}
+	scr_size result(right - left, bottom - top);
+	if (min_reserved.w > 0)
+	{
+		result.w = max(result.w, min_reserved.w);
+	}
+	if (min_reserved.h > 0)
+	{
+		result.h = max(result.h, min_reserved.h);
+	}
+	return result;
+}
+
+
+void change_traction_frame_t::init_help_texts()
+{
+	same_help_buf.clear();
+	append_wrapped(same_help_buf, translator::translate(horses
+		? "Changes the horses for exactly the same type, but fully replenished."
+		: "Changes the locomotive for exactly the same type, but a fully replenished replacement."), 380);
+	same_help_buf.append("\n");
+	append_wrapped(same_help_buf, translator::translate(horses
+		? "This is useful where the horses in a stagecoach need to stop to replenish when hauling over a long distance."
+		: "This is useful where a locomotive needs to stop to replenish when hauling over a long distance."), 380);
+
+	different_help_buf.clear();
+	append_wrapped(different_help_buf, translator::translate(horses
+		? "Changes the horses to a different type."
+		: "Changes the locomotive to a different type, such as between steam or diesel and electric."), 380);
+	different_help_buf.append("\n");
+	append_wrapped(different_help_buf, translator::translate(horses
+		? "This is useful where a different type of horse is wanted."
+		: "This is useful at an electrification boundary."), 380);
+
+	flexible_help_buf.clear();
+	append_wrapped(flexible_help_buf, translator::translate(horses
+		? "Changes the horses to any type of horse that matches a rule you choose, rather than one exact type."
+		: "Changes the locomotive to any locomotive that matches a rule you choose, rather than one exact type."), 380);
+	flexible_help_buf.append("\n");
+	append_wrapped(flexible_help_buf, translator::translate(horses
+		? "Choose a rule to see an example of what might be chosen."
+		: "Choose a rule to see an example of what might be chosen."), 380);
+}
+
+
+void change_traction_frame_t::compute_recommendations()
+{
+	rec_same = false;
+	rec_different = false;
+	rec_flexible = false;
+	if (!representative.is_bound() || schedule == NULL || entry_index == 255)
+	{
+		return;
+	}
+	convoi_t *cnv = representative.get_rep();
+	const uint16 traction_types = cnv->get_traction_types();
+	const bool stop_replenishes = halt.is_bound()
+		&& schedule->is_replenishment_point(entry_index, player, waytype, traction_types);
+	const bool range_stop = traction_entry_is_range_stop(schedule, entry_index, player, cnv);
+	bool limited_long = false;
+	for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+	{
+		const traction_change_group_t &group = analysis.groups[g];
+		for (uint32 j = 0; j < group.count; j++)
+		{
+			const vehicle_desc_t *desc = analysis.descs[group.start + j];
+			if (desc->get_power() > 0 && desc->get_range() > 0 && desc->get_replenishment_seconds() > 900)
+			{
+				limited_long = true;
+			}
+		}
+	}
+	rec_same = stop_replenishes && range_stop && limited_long;
+
+	if (traction_waytype_is_rail_for_electrification(waytype))
+	{
+		welt->await_convoy_threads();
+		rec_different = traction_entry_is_electrification_boundary(schedule, entry_index, cnv);
+	}
+
+	bool flexible_line = traction_stop_has_varied_line_consists(owner);
+	bool flexible_pool = false;
+	if (halt.is_bound() && analysis.powered_units > 0)
+	{
+		vector_tpl<const vehicle_desc_t*> types;
+		vector_tpl<uint32> counts;
+		for (auto pool_cnv : halt->get_laid_over())
+		{
+			if (!pool_cnv.is_bound())
+			{
+				continue;
+			}
+			for (uint8 i = 0; i < pool_cnv->get_vehicle_count(); i++)
+			{
+				vehicle_t *v = pool_cnv->get_vehicle(i);
+				if (v == NULL)
+				{
+					continue;
+				}
+				const vehicle_desc_t *desc = v->get_desc();
+				if (!traction_desc_is_powered_unit(desc))
+				{
+					continue;
+				}
+				const uint16 line_id = line_bound && owner && owner->get_schedule_owner() && owner->get_schedule_owner()->get_line().is_bound()
+					? owner->get_schedule_owner()->get_line().get_id() : 0;
+				if (convoi_t::pool_vehicle_ineligibility(v, pool_cnv.get_rep(), waytype, representative.get_id(), line_id) != convoi_t::pool_eligible)
+				{
+					continue;
+				}
+				const uint32 existing = types.index_of(desc);
+				if (existing < counts.get_count())
+				{
+					counts[existing]++;
+				}
+				else
+				{
+					types.append(desc);
+					counts.append(1);
+				}
+			}
+		}
+		uint32 compatible_types = 0;
+		uint32 total = 0;
+		uint32 max_count = 0;
+		for (uint32 i = 0; i < types.get_count(); i++)
+		{
+			traction_replacement_spec_t test_spec;
+			test_spec.choice = traction_choice_different;
+			test_spec.target_type = types[i];
+			test_spec.waytype = waytype;
+			if (!traction_order_valid(analysis, test_spec, false))
+			{
+				continue;
+			}
+			compatible_types++;
+			total += counts[i];
+			if (counts[i] > max_count)
+			{
+				max_count = counts[i];
+			}
+		}
+		flexible_pool = compatible_types >= 2 && total >= analysis.powered_units
+			&& max_count < analysis.powered_units;
+	}
+	rec_flexible = flexible_line || flexible_pool;
+}
+
+
+void change_traction_frame_t::build_spec_for_choice(traction_replacement_spec_t &spec) const
+{
+	spec = traction_replacement_spec_t();
+	spec.choice = choice;
+	spec.waytype = waytype;
+	if (choice == traction_choice_same)
+	{
+		for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+		{
+			const traction_change_group_t &group = analysis.groups[g];
+			for (uint32 j = 0; j < group.count; j++)
+			{
+				const vehicle_desc_t *desc = analysis.descs[group.start + j];
+				if (traction_desc_is_powered_unit(desc) && !spec.same_types.is_contained(desc))
+				{
+					spec.same_types.append(desc);
+				}
+			}
+		}
+	}
+	else if (choice == traction_choice_different)
+	{
+		spec.target_type = chosen_type;
+	}
+	else if (choice == traction_choice_flexible && has_flexible_rule)
+	{
+		spec.rule = flexible_rule;
+		spec.has_rule = true;
+		vector_tpl<const vehicle_desc_t*> pool;
+		collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
+		uint32 max_companions = 0;
+		for (uint32 i = 0; i < pool.get_count(); i++)
+		{
+			const vehicle_desc_t *desc = pool[i];
+			if (!traction_desc_is_powered_unit(desc))
+			{
+				continue;
+			}
+			if (!vehicle_t::desc_matches_rule(desc, goods_manager_t::INDEX_NONE, flexible_rule))
+			{
+				continue;
+			}
+			slist_tpl<const vehicle_desc_t*> chain;
+			get_compulsory_coupling_chain(desc, chain);
+			if (chain.get_count() > 1 && chain.get_count() - 1 > max_companions)
+			{
+				max_companions = chain.get_count() - 1;
+			}
+		}
+		spec.companion_slots = max_companions;
+		if (max_companions > 0)
+		{
+			spec.companion_rule = vehicle_description_element();
+			spec.companion_rule.specific_vehicle = nullptr;
+			spec.companion_rule.empty = false;
+			spec.companion_rule.engine_type = vehicle_desc_t::MAX_TRACTION_TYPE;
+			spec.companion_rule.min_power = 0;
+			spec.companion_rule.max_power = 0;
+			spec.companion_rule.min_capacity = 0;
+			spec.companion_rule.max_capacity = 0;
+		}
+	}
+}
+
+
+void change_traction_frame_t::build_replacement_preview(const traction_replacement_spec_t &spec, vector_tpl<const vehicle_desc_t*> &out) const
+{
+	out.clear();
+	if (spec.choice == traction_choice_same)
+	{
+		for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+		{
+			const traction_change_group_t &group = analysis.groups[g];
+			for (uint32 j = 0; j < group.count; j++)
+			{
+				out.append(analysis.descs[group.start + j]);
+			}
+		}
+	}
+	else if (spec.choice == traction_choice_different && spec.target_type != NULL)
+	{
+		slist_tpl<const vehicle_desc_t*> chain;
+		get_compulsory_coupling_chain(spec.target_type, chain);
+		for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+		{
+			const uint32 copies = max(1u, analysis.groups[g].powered_units);
+			for (uint32 copy = 0; copy < copies; copy++)
+			{
+				for (uint32 j = 0; j < chain.get_count(); j++)
+				{
+					out.append(chain.at(j));
+				}
+			}
+		}
+	}
+	else if (spec.choice == traction_choice_flexible && spec.has_rule)
+	{
+		vector_tpl<const vehicle_desc_t*> pool;
+		collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
+		const vehicle_desc_t *example = NULL;
+		for (uint32 i = 0; i < pool.get_count(); i++)
+		{
+			if (traction_desc_is_powered_unit(pool[i])
+				&& vehicle_t::desc_matches_rule(pool[i], goods_manager_t::INDEX_NONE, spec.rule))
+			{
+				example = pool[i];
+				break;
+			}
+		}
+		if (example != NULL)
+		{
+			slist_tpl<const vehicle_desc_t*> chain;
+			get_compulsory_coupling_chain(example, chain);
+			for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+			{
+				const uint32 copies = max(1u, analysis.groups[g].powered_units);
+				for (uint32 copy = 0; copy < copies; copy++)
+				{
+					for (uint32 j = 0; j < chain.get_count(); j++)
+					{
+						out.append(chain.at(j));
+					}
+				}
+			}
+		}
+	}
+}
+
+
+void change_traction_frame_t::refresh_choice()
+{
+	bt_same.pressed = (choice == traction_choice_same);
+	bt_different.pressed = (choice == traction_choice_different);
+	bt_flexible.pressed = (choice == traction_choice_flexible);
+	bt_same.set_text(rec_same ? "Same type (recommended)" : "Same type");
+	bt_different.set_text(rec_different ? "Different type... (recommended)" : "Different type...");
+	bt_flexible.set_text(rec_flexible ? "Flexible... (recommended)" : "Flexible...");
+	bt_same.text_color = SYSCOL_BUTTON_TEXT;
+	bt_different.text_color = SYSCOL_BUTTON_TEXT;
+	bt_flexible.text_color = SYSCOL_BUTTON_TEXT;
+	bt_same.set_tooltip(rec_same
+		? "Recommended because this is a range stop for a limited-range consist with a long replenishment time."
+		: "Change to a fully replenished replacement of exactly the same type.");
+	bt_different.set_tooltip(rec_different
+		? "Recommended because this stop is at an electrification boundary."
+		: "Choose a different locomotive or horse type.");
+	bt_flexible.set_tooltip(rec_flexible
+		? "Recommended because several replacement types are available or the line's consists differ."
+		: "Choose a rule for a flexible replacement.");
+
+	traction_replacement_spec_t spec;
+	build_spec_for_choice(spec);
+	vector_tpl<const vehicle_desc_t*> preview;
+	build_replacement_preview(spec, preview);
+	strip_replacement.set_descs(preview);
+	strip_replacement.set_faded(choice == traction_choice_flexible);
+	bool can_commit = false;
+	if (choice == traction_choice_same)
+	{
+		can_commit = !preview.empty();
+	}
+	else if (choice == traction_choice_different)
+	{
+		can_commit = chosen_type != NULL && !preview.empty();
+	}
+	else if (choice == traction_choice_flexible)
+	{
+		can_commit = has_flexible_rule && !preview.empty();
+	}
+	bt_commit.enable(can_commit);
+	bt_same.enable(true);
+	bt_different.enable(true);
+	bt_flexible.enable(true);
+}
+
+
+change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_)
+	: gui_frame_t(translator::translate("Change locomotive here...")), player(player_), owner(owner_)
+{
+	if (player != NULL)
+	{
+		set_owner(player);
+	}
+	if (owner != NULL)
+	{
+		halt = owner->get_edit_halt();
+		schedule = owner->get_edit_schedule();
+		unique_entry_id = owner->get_edit_entry_id();
+		representative = owner->get_representative_convoy();
+	}
+	if (schedule != NULL)
+	{
+		waytype = schedule->get_waytype();
+		entry_index = schedule->get_entry_from_unique_id(unique_entry_id);
+		if (entry_index != 255)
+		{
+			destination = schedule->entries[entry_index].pos;
+		}
+		mirrored = schedule->is_mirrored();
+	}
+	if (owner != NULL && owner->get_schedule_owner() != NULL)
+	{
+		schedule_gui_t *sg = owner->get_schedule_owner();
+		line_bound = !sg->get_cnv().is_bound() && sg->get_line().is_bound();
+		if (line_bound)
+		{
+			line_consist_count = max(1u, sg->get_line()->count_convoys());
+		}
+	}
+	analyse_traction_consist(representative, analysis);
+	horses = analysis.horses;
+	if (horses)
+	{
+		set_name(translator::translate("Change horses here..."));
+	}
+	init_help_texts();
+	compute_recommendations();
+
+	set_table_layout(1, 0);
+	set_alignment(ALIGN_TOP);
+	lb_replaced.buf().append(translator::translate("Vehicles that will be replaced:"));
+	lb_replaced.update();
+	add_component(&lb_replaced);
+	vector_tpl<const vehicle_desc_t*> replaced;
+	for (uint32 g = 0; g < analysis.groups.get_count(); g++)
+	{
+		const traction_change_group_t &group = analysis.groups[g];
+		for (uint32 j = 0; j < group.count; j++)
+		{
+			replaced.append(analysis.descs[group.start + j]);
+		}
+	}
+	const scr_size strip_min = scr_size(D_BUTTON_WIDTH * 3, 44);
+	strip_source.set_min_reserved(strip_min);
+	strip_source.set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
+	strip_source.set_descs(replaced);
+	add_component(&strip_source);
+	add_component(new gui_divider_t());
+	strip_replacement.set_min_reserved(scr_size(D_BUTTON_WIDTH * 2, 44));
+	strip_replacement.set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
+
+	add_table(2, 0);
+	{
+		add_component(&strip_replacement);
+		new_component<gui_empty_t>();
+
+		bt_same.init(button_t::roundbox_state, "Same type", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
+		bt_same.add_listener(this);
+		add_component(&bt_same);
+		new_component<gui_textarea_t>(&same_help_buf);
+
+		bt_different.init(button_t::roundbox_state, "Different type...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
+		bt_different.add_listener(this);
+		add_component(&bt_different);
+		new_component<gui_textarea_t>(&different_help_buf);
+
+		bt_flexible.init(button_t::roundbox_state, "Flexible...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
+		bt_flexible.add_listener(this);
+		add_component(&bt_flexible);
+		new_component<gui_textarea_t>(&flexible_help_buf);
+	}
+	end_table();
+
+	add_table(3, 1);
+	{
+		bt_commit.init(button_t::roundbox, "Commit");
+		bt_commit.set_tooltip("Apply this change to the consist order.");
+		bt_commit.add_listener(this);
+		add_component(&bt_commit);
+		new_component<gui_fill_t>();
+		bt_cancel.init(button_t::roundbox, "Cancel");
+		bt_cancel.set_tooltip("Close without changing the consist order.");
+		bt_cancel.add_listener(this);
+		add_component(&bt_cancel);
+	}
+	end_table();
+
+	set_resizemode(diagonal_resize);
+	choice = traction_choice_same;
+	refresh_choice();
+	reset_min_windowsize();
+	set_windowsize(get_min_windowsize());
+	resize(scr_size(0, 0));
+}
+
+
+void change_traction_frame_t::set_chosen_type(const vehicle_desc_t *desc)
+{
+	chosen_type = desc;
+	choice = traction_choice_different;
+	has_flexible_rule = false;
+	refresh_choice();
+}
+
+
+void change_traction_frame_t::set_flexible_rule(const vehicle_description_element &rule)
+{
+	flexible_rule = rule;
+	has_flexible_rule = true;
+	choice = traction_choice_flexible;
+	chosen_type = NULL;
+	refresh_choice();
+}
+
+
+void change_traction_frame_t::open_type_picker()
+{
+	destroy_win(magic_traction_rule_picker);
+	traction_type_picker_t *win = dynamic_cast<traction_type_picker_t*>(win_get_magic(magic_traction_type_picker));
+	if (!win)
+	{
+		scr_coord pos = win_get_pos(this);
+		pos.x += get_windowsize().w + D_H_SPACE;
+		if (pos.x + D_BUTTON_WIDTH * 4 > display_get_width())
+		{
+			pos.x = max(0, win_get_pos(this).x - D_BUTTON_WIDTH * 4);
+		}
+		create_win(pos, new traction_type_picker_t(player, this), w_info, magic_traction_type_picker);
+		win = dynamic_cast<traction_type_picker_t*>(win_get_magic(magic_traction_type_picker));
+	}
+	if (win)
+	{
+		top_win(win, false);
+	}
+}
+
+
+void change_traction_frame_t::open_rule_picker()
+{
+	destroy_win(magic_traction_type_picker);
+	traction_rule_picker_t *win = dynamic_cast<traction_rule_picker_t*>(win_get_magic(magic_traction_rule_picker));
+	if (!win)
+	{
+		scr_coord pos = win_get_pos(this);
+		pos.x += get_windowsize().w + D_H_SPACE;
+		if (pos.x + D_BUTTON_WIDTH * 4 > display_get_width())
+		{
+			pos.x = max(0, win_get_pos(this).x - D_BUTTON_WIDTH * 4);
+		}
+		create_win(pos, new traction_rule_picker_t(player, this), w_info, magic_traction_rule_picker);
+		win = dynamic_cast<traction_rule_picker_t*>(win_get_magic(magic_traction_rule_picker));
+	}
+	if (win)
+	{
+		top_win(win, false);
+	}
+}
+
+
+void change_traction_frame_t::do_commit()
+{
+	if (owner == NULL || player == NULL || win_get_magic(magic_consist_order) != owner)
+	{
+		destroy_win(this);
+		return;
+	}
+	traction_replacement_spec_t spec;
+	build_spec_for_choice(spec);
+	if (spec.choice == traction_choice_none)
+	{
+		return;
+	}
+	consist_order_t new_order;
+	vector_tpl<uint32> replaced_slots;
+	build_traction_order(analysis, spec, mirrored && spec.choice == traction_choice_different, new_order, replaced_slots);
+	if (new_order.get_count() == 0)
+	{
+		return;
+	}
+	const consist_order_t &old_order = owner->get_edit_order_const();
+	if (old_order.is_available_to_any())
+	{
+		new_order.set_available_to_any();
+	}
+	else if (old_order.is_available_to_same())
+	{
+		new_order.set_available_to_same();
+	}
+	else
+	{
+		new_order.set_available_to(old_order.get_available_to_id(), old_order.get_available_to_is_convoy());
+	}
+	owner->apply_traction_order(new_order, replaced_slots);
+
+	traction_spare_context_t context;
+	context.player = player;
+	context.halt = halt;
+	context.destination = destination;
+	context.waytype = waytype;
+	context.spec = spec;
+	context.horses = horses;
+	context.line_consist_count = line_consist_count;
+	context.needed_units = max(1u, analysis.powered_units) * line_consist_count;
+	const uint16 line_id = line_bound && owner->get_schedule_owner() && owner->get_schedule_owner()->get_line().is_bound()
+		? owner->get_schedule_owner()->get_line().get_id() : 0;
+	const uint32 present = traction_count_stop_units(context, representative, line_id);
+	const bool need_warning = present < context.needed_units;
+	destroy_win(magic_traction_type_picker);
+	destroy_win(magic_traction_rule_picker);
+	if (need_warning && halt.is_bound())
+	{
+		create_win({ -1, -1 }, new traction_spare_prompt_t(context), w_info, magic_traction_spare_prompt);
+	}
+	destroy_win(this);
+}
+
+
+void change_traction_frame_t::draw(scr_coord pos, scr_size size)
+{
+	if (owner == NULL || win_get_magic(magic_consist_order) != owner)
+	{
+		destroy_win(this);
+		return;
+	}
+	gui_frame_t::draw(pos, size);
+}
+
+
+bool change_traction_frame_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (comp == &bt_same)
+	{
+		destroy_win(magic_traction_type_picker);
+		destroy_win(magic_traction_rule_picker);
+		choice = traction_choice_same;
+		chosen_type = NULL;
+		has_flexible_rule = false;
+		refresh_choice();
+		return true;
+	}
+	if (comp == &bt_different)
+	{
+		open_type_picker();
+		return true;
+	}
+	if (comp == &bt_flexible)
+	{
+		open_rule_picker();
+		return true;
+	}
+	if (comp == &bt_commit)
+	{
+		do_commit();
+		return true;
+	}
+	if (comp == &bt_cancel)
+	{
+		destroy_win(magic_traction_type_picker);
+		destroy_win(magic_traction_rule_picker);
+		destroy_win(this);
+		return true;
+	}
+	return false;
+}
+
+
+// ---------------------------------------------------------------------------
+// Simplified specific-type picker
+// ---------------------------------------------------------------------------
+
+traction_type_picker_t::traction_type_picker_t(player_t *player_, change_traction_frame_t *host_)
+	: gui_frame_t(translator::translate("Choose a type")),
+	player(player_),
+	host(host_),
+	waytype(host_ != NULL ? host_->waytype : invalid_wt),
+	scl_types(gui_scrolled_list_t::listskin, 0, 10),
+	img_selected(IMG_EMPTY, player_ != NULL ? (uint8)player_->get_player_nr() : 0, ALIGN_CENTER_H, true)
+{
+	set_owner(player);
+	build_candidates();
+	set_table_layout(1, 0);
+	set_alignment(ALIGN_TOP);
+	const bool horses = host_ != NULL && host_->horses;
+	new_component<gui_label_t>(horses ? "Choose the replacement type of horse:" : "Choose the replacement locomotive type:");
+	scl_types.set_maximize(true);
+	scl_types.add_listener(this);
+	add_component(&scl_types);
+	add_component(new gui_divider_t());
+	add_table(2, 1);
+	{
+		add_component(&img_selected);
+		lb_selected.set_color(SYSCOL_TEXT);
+		add_component(&lb_selected);
+	}
+	end_table();
+	add_table(2, 1);
+	{
+		bt_choose.init(button_t::roundbox, "Choose");
+		bt_choose.set_tooltip("Use this vehicle type for the change.");
+		bt_choose.add_listener(this);
+		bt_choose.enable(false);
+		add_component(&bt_choose);
+		bt_cancel.init(button_t::roundbox, "Cancel");
+		bt_cancel.set_tooltip("Close without choosing a type.");
+		bt_cancel.add_listener(this);
+		add_component(&bt_cancel);
+	}
+	end_table();
+	set_resizemode(diagonal_resize);
+	reset_min_windowsize();
+	set_windowsize(get_min_windowsize());
+	resize(scr_size(0, 0));
+	if (scl_types.get_count() > 0)
+	{
+		scl_types.set_selection(0);
+	}
+	update_selected();
+}
+
+
+void traction_type_picker_t::build_candidates()
+{
+	candidates.clear();
+	if (player == NULL || host == NULL || waytype == invalid_wt)
+	{
+		return;
+	}
+	vector_tpl<const vehicle_desc_t*> pool;
+	collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
+	for (uint32 i = 0; i < pool.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = pool[i];
+		if (!traction_desc_is_powered_unit(desc))
+		{
+			continue;
+		}
+		traction_replacement_spec_t spec;
+		spec.choice = traction_choice_different;
+		spec.target_type = desc;
+		spec.waytype = waytype;
+		if (!traction_order_valid(host->analysis, spec, false))
+		{
+			continue;
+		}
+		uint32 pos = candidates.get_count();
+		while (pos > 0 && strcmp(candidates[pos - 1]->get_name(), desc->get_name()) > 0)
+		{
+			pos--;
+		}
+		candidates.insert_at(pos, desc);
+	}
+	for (uint32 i = 0; i < candidates.get_count(); i++)
+	{
+		own_vehicle_t own;
+		own.veh_type = candidates[i];
+		own.count = 1;
+		scl_types.new_component<vehicle_scrollitem_t>(own);
+	}
+	scl_types.refresh();
+}
+
+
+void traction_type_picker_t::update_selected()
+{
+	const sint32 sel = scl_types.get_selection();
+	if (sel >= 0 && (uint32)sel < candidates.get_count())
+	{
+		const vehicle_desc_t *desc = candidates[sel];
+		img_selected.set_image(desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none), true);
+		lb_selected.buf().clear();
+		lb_selected.buf().append(translator::translate(desc->get_name()));
+		lb_selected.update();
+		bt_choose.enable(true);
+	}
+	else
+	{
+		img_selected.set_image(IMG_EMPTY, false);
+		lb_selected.buf().clear();
+		lb_selected.buf().append(translator::translate(waytype == invalid_wt
+			? "No suitable type is available."
+			: "No suitable type is available for this way type."));
+		lb_selected.update();
+		bt_choose.enable(false);
+	}
+	reset_min_windowsize();
+	resize(scr_size(0, 0));
+}
+
+
+bool traction_type_picker_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (comp == &scl_types)
+	{
+		update_selected();
+		return true;
+	}
+	if (comp == &bt_choose)
+	{
+		const sint32 sel = scl_types.get_selection();
+		if (sel < 0 || (uint32)sel >= candidates.get_count())
+		{
+			return true;
+		}
+		if (host == NULL || win_get_magic(magic_change_traction) != host)
+		{
+			destroy_win(this);
+			return true;
+		}
+		host->set_chosen_type(candidates[sel]);
+		destroy_win(this);
+		return true;
+	}
+	if (comp == &bt_cancel)
+	{
+		destroy_win(this);
+		return true;
+	}
+	return false;
+}
+
+
+// ---------------------------------------------------------------------------
+// Compact rule picker for a flexible replacement
+// ---------------------------------------------------------------------------
+
+static const uint8 compact_rule_lines[traction_rule_picker_t::COMPACT_LINE_COUNT] =
+{
+	line_power, line_effort, line_speed, line_range, line_weight, line_axle
+};
+
+
+static bool compact_rule_line_bounds(player_t *player, waytype_t waytype, uint8 line, uint32 &mn, uint32 &mx)
+{
+	vector_tpl<const vehicle_desc_t*> pool;
+	collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
+	if (pool.empty())
+	{
+		return false;
+	}
+	mn = UINT32_MAX_VALUE;
+	mx = 0;
+	bool any = false;
+	for (uint32 i = 0; i < pool.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = pool[i];
+		if (!traction_desc_is_powered_unit(desc))
+		{
+			continue;
+		}
+		uint32 v = 0;
+		switch (line)
+		{
+			case line_power: v = desc->get_power(); break;
+			case line_effort: v = desc->get_tractive_effort(); break;
+			case line_speed: v = desc->get_topspeed(); break;
+			case line_range: v = desc->get_range(); break;
+			case line_weight: v = desc->get_weight(); break;
+			case line_axle: v = desc->get_axle_load(); break;
+			default: return false;
+		}
+		if (v < mn) mn = v;
+		if (v > mx) mx = v;
+		any = true;
+	}
+	return any && mn <= mx;
+}
+
+
+traction_rule_picker_t::traction_rule_picker_t(player_t *player_, change_traction_frame_t *host_)
+	: gui_frame_t(translator::translate("Choose a replacement rule")),
+	player(player_),
+	host(host_),
+	waytype(host_ != NULL ? host_->waytype : invalid_wt)
+{
+	set_owner(player);
+	set_table_layout(1, 0);
+	set_alignment(ALIGN_TOP);
+	add_table(2, 1);
+	{
+		new_component<gui_label_t>("Traction type");
+		engine_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Any"), SYSCOL_TEXT);
+		for (uint8 i = 0; i < 10; i++)
+		{
+			engine_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vehicle_builder_t::engine_type_names[i + 1]), SYSCOL_TEXT);
+		}
+		engine_selector.set_selection(0);
+		engine_selector.add_listener(this);
+		add_component(&engine_selector);
+	}
+	end_table();
+	new_component<gui_label_t>("The rule always requires a powered vehicle with no payload.");
+
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		const uint8 line = compact_rule_lines[i];
+		add_table(3, 1);
+		{
+			bt_use[i].init(button_t::square_automatic, rule_line_defs[line].name);
+			bt_use[i].set_tooltip("Constrain this line (unchecked means any value).");
+			bt_use[i].add_listener(this);
+			add_component(&bt_use[i]);
+			num_min[i].init(0, 0, (sint32)min((uint32)rule_line_defs[line].edit_max, (uint32)SINT32_MAX_VALUE), 1);
+			num_min[i].add_listener(this);
+			add_component(&num_min[i]);
+			num_max[i].init(0, 0, (sint32)min((uint32)rule_line_defs[line].edit_max, (uint32)SINT32_MAX_VALUE), 1);
+			num_max[i].add_listener(this);
+			add_component(&num_max[i]);
+		}
+		end_table();
+	}
+	lb_matches.set_color(SYSCOL_TEXT);
+	add_component(&lb_matches);
+	add_table(2, 1);
+	{
+		bt_ok.init(button_t::roundbox, "OK");
+		bt_ok.set_tooltip("Use this rule for the replacement.");
+		bt_ok.add_listener(this);
+		add_component(&bt_ok);
+		bt_cancel.init(button_t::roundbox, "Cancel");
+		bt_cancel.set_tooltip("Close without choosing a rule.");
+		bt_cancel.add_listener(this);
+		add_component(&bt_cancel);
+	}
+	end_table();
+	set_resizemode(diagonal_resize);
+	init_controls();
+	reset_min_windowsize();
+	set_windowsize(get_min_windowsize());
+	resize(scr_size(0, 0));
+}
+
+
+void traction_rule_picker_t::init_controls()
+{
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		line_used[i] = false;
+		bt_use[i].pressed = false;
+	}
+	refresh_lines();
+	validate();
+}
+
+
+bool traction_rule_picker_t::build_rule(vehicle_description_element &rule)
+{
+	rule = vehicle_description_element();
+	rule.specific_vehicle = nullptr;
+	rule.empty = false;
+	const sint32 eng = engine_selector.get_selection();
+	rule.engine_type = eng <= 0 ? vehicle_desc_t::MAX_TRACTION_TYPE : (uint8)(eng - 1);
+	rule.min_power = 1;
+	rule.max_power = UINT32_MAX_VALUE;
+	rule.min_capacity = 0;
+	rule.max_capacity = 0;
+	bool bounds_ok = true;
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		if (!line_used[i])
+		{
+			continue;
+		}
+		const uint32 mn = (uint32)max(num_min[i].get_value(), 0);
+		const uint32 mx = (uint32)max(num_max[i].get_value(), 0);
+		if (mn > mx)
+		{
+			bounds_ok = false;
+			continue;
+		}
+		switch (compact_rule_lines[i])
+		{
+			case line_power:
+				rule.min_power = max(mn, 1u);
+				rule.max_power = mx;
+				break;
+			case line_effort:
+				rule.min_tractive_effort = mn;
+				rule.max_tractive_effort = mx;
+				break;
+			case line_speed:
+				rule.min_topspeed = mn;
+				rule.max_topspeed = mx;
+				break;
+			case line_range:
+				rule.min_range = mn;
+				rule.max_range = mx;
+				break;
+			case line_weight:
+				rule.min_weight = mn;
+				rule.max_weight = mx;
+				break;
+			case line_axle:
+				rule.min_axle_load = mn;
+				rule.max_axle_load = mx;
+				break;
+		}
+	}
+	if (rule.min_power > rule.max_power)
+	{
+		return false;
+	}
+	(void)bounds_ok;
+	return true;
+}
+
+
+uint32 traction_rule_picker_t::count_matches(const vehicle_description_element &rule)
+{
+	if (player == NULL || waytype == invalid_wt || rule.empty)
+	{
+		return 0;
+	}
+	vector_tpl<const vehicle_desc_t*> pool;
+	collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
+	uint32 matches = 0;
+	for (uint32 i = 0; i < pool.get_count(); i++)
+	{
+		const vehicle_desc_t *desc = pool[i];
+		if (traction_desc_is_powered_unit(desc)
+			&& vehicle_t::desc_matches_rule(desc, goods_manager_t::INDEX_NONE, rule))
+		{
+			matches++;
+		}
+	}
+	return matches;
+}
+
+
+void traction_rule_picker_t::refresh_lines()
+{
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		const uint8 line = compact_rule_lines[i];
+		const bool on = line_used[i];
+		bt_use[i].pressed = on;
+		const uint32 cap_u = umax32((uint32)1, rule_line_defs[line].edit_max);
+		const sint32 cap = (sint32)umin32(cap_u, (uint32)SINT32_MAX_VALUE);
+		num_min[i].set_limits(0, cap);
+		num_max[i].set_limits(0, cap);
+		if (on)
+		{
+			uint32 cur_min = (uint32)max(num_min[i].get_value(), 0);
+			uint32 cur_max = (uint32)max(num_max[i].get_value(), 0);
+			if (cur_min > cap_u) cur_min = cap_u;
+			if (cur_max > cap_u) cur_max = cap_u;
+			num_min[i].set_value((sint32)cur_min);
+			num_max[i].set_value((sint32)cur_max);
+		}
+		else
+		{
+			num_min[i].set_value(0);
+			num_max[i].set_value(cap);
+		}
+		num_min[i].enable(on);
+		num_max[i].enable(on);
+	}
+}
+
+
+void traction_rule_picker_t::validate()
+{
+	vehicle_description_element rule;
+	bool bounds_ok = build_rule(rule);
+	uint32 matches = 0;
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		if (line_used[i] && num_min[i].get_value() > num_max[i].get_value())
+		{
+			bounds_ok = false;
+		}
+	}
+	if (bounds_ok)
+	{
+		matches = count_matches(rule);
+	}
+	matches_buf.clear();
+	if (!bounds_ok)
+	{
+		matches_buf.append(translator::translate("A minimum is greater than its maximum."));
+	}
+	else if (matches == 0)
+	{
+		matches_buf.append(translator::translate("No vehicle type matches this rule."));
+	}
+	else
+	{
+		matches_buf.printf(translator::translate("Matching vehicle types: %u"), matches);
+	}
+	lb_matches.buf().clear();
+	lb_matches.buf().append(matches_buf);
+	lb_matches.set_color(matches > 0 ? SYSCOL_TEXT : COL_WARNING);
+	lb_matches.update();
+	bt_ok.enable(matches > 0);
+}
+
+
+bool traction_rule_picker_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (comp == &engine_selector)
+	{
+		validate();
+		return true;
+	}
+	if (comp == &bt_ok)
+	{
+		vehicle_description_element rule;
+		if (!build_rule(rule) || count_matches(rule) == 0)
+		{
+			return true;
+		}
+		if (host == NULL || win_get_magic(magic_change_traction) != host)
+		{
+			destroy_win(this);
+			return true;
+		}
+		host->set_flexible_rule(rule);
+		destroy_win(this);
+		return true;
+	}
+	if (comp == &bt_cancel)
+	{
+		destroy_win(this);
+		return true;
+	}
+	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	{
+		if (comp == &bt_use[i])
+		{
+			line_used[i] = bt_use[i].pressed;
+			const uint8 line = compact_rule_lines[i];
+			if (line_used[i])
+			{
+				uint32 mn = 0, mx = 0;
+				if (compact_rule_line_bounds(player, waytype, line, mn, mx) && (mx > 0 || mn > 0))
+				{
+					const uint32 cap_u = umax32((uint32)1, rule_line_defs[line].edit_max);
+					mn = umin32(mn, cap_u);
+					mx = umin32(mx, cap_u);
+					num_min[i].set_value((sint32)mn);
+					num_max[i].set_value((sint32)mx);
+				}
+				else
+				{
+					num_min[i].set_value((sint32)rule_line_defs[line].default_min);
+					num_max[i].set_value((sint32)rule_line_defs[line].default_max);
+				}
+			}
+			refresh_lines();
+			validate();
+			reset_min_windowsize();
+			set_windowsize(get_min_windowsize());
+			resize(scr_size(0, 0));
+			return true;
+		}
+		if (comp == &num_min[i] || comp == &num_max[i])
+		{
+			validate();
+			return true;
+		}
+	}
+	return false;
+}
+
+
+// ---------------------------------------------------------------------------
+// Spare vehicle warning prompt
+// ---------------------------------------------------------------------------
+
+traction_spare_prompt_t::traction_spare_prompt_t(const traction_spare_context_t &context_)
+	: gui_frame_t(translator::translate("No suitable spare vehicles")), context(context_)
+{
+	set_owner(context.player);
+	message_buf.clear();
+	if (context.horses)
+	{
+		message_buf.append(translator::translate("No suitable spare horses are present at this stop for the selected change."));
+	}
+	else
+	{
+		message_buf.append(translator::translate("No suitable spare locomotives are present at this stop for the selected change."));
+	}
+	message_buf.append("\n");
+	message_buf.append(translator::translate("Do you want to set up spare vehicles at this stop?"));
+	const bool can_setup = context.halt.is_bound() && context.halt->can_lay_over();
+	if (!can_setup)
+	{
+		message_buf.append("\n");
+		message_buf.append(translator::translate("This stop does not have a layover-enabled building, so spare vehicles cannot be held here."));
+	}
+	set_table_layout(1, 0);
+	set_alignment(ALIGN_TOP);
+	new_component<gui_textarea_t>(&message_buf);
+	add_table(2, 1);
+	{
+		bt_setup.init(button_t::roundbox, "Set up spare vehicles...");
+		bt_setup.set_tooltip("Choose suitable vehicles in connected depots to send to this stop.");
+		bt_setup.enable(can_setup);
+		bt_setup.add_listener(this);
+		add_component(&bt_setup);
+		bt_close.init(button_t::roundbox, "Close");
+		bt_close.set_tooltip("Close this warning.");
+		bt_close.add_listener(this);
+		add_component(&bt_close);
+	}
+	end_table();
+	set_resizemode(diagonal_resize);
+	reset_min_windowsize();
+	set_windowsize(get_min_windowsize());
+	resize(scr_size(0, 0));
+}
+
+
+bool traction_spare_prompt_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (comp == &bt_setup)
+	{
+		if (!context.halt.is_bound() || !context.halt->can_lay_over())
+		{
+			return true;
+		}
+		destroy_win(magic_traction_spares);
+		create_win({ -1, -1 }, new traction_spares_frame_t(context), w_info, magic_traction_spares);
+		destroy_win(this);
+		return true;
+	}
+	if (comp == &bt_close)
+	{
+		destroy_win(this);
+		return true;
+	}
+	return false;
+}
+
+
+// ---------------------------------------------------------------------------
+// Spare vehicle helper dialogue
+// ---------------------------------------------------------------------------
+
+static bool traction_route_exists_for_vehicle(vehicle_t *driver, convoi_t *cnv, koord3d from, koord3d to)
+{
+	if (driver == NULL || from == koord3d::invalid || to == koord3d::invalid)
+	{
+		return false;
+	}
+	sint32 max_speed_kmh = 0;
+	uint32 axle_load = 0;
+	bool tall = false;
+	sint32 tile_length = 1;
+	uint32 weight_tons = 0;
+	if (cnv != NULL && cnv->get_vehicle_count() > 0)
+	{
+		max_speed_kmh = speed_to_kmh(cnv->get_min_top_speed());
+		axle_load = cnv->get_highest_axle_load();
+		tall = cnv->has_tall_vehicles();
+		tile_length = cnv->get_true_tile_length();
+		weight_tons = (uint32)(cnv->get_weight_summary().weight / 1000);
+	}
+	else
+	{
+		const vehicle_desc_t *desc = driver->get_desc();
+		if (desc == NULL)
+		{
+			return false;
+		}
+		max_speed_kmh = desc->get_topspeed();
+		axle_load = desc->get_axle_load();
+		tile_length = 1;
+		weight_tons = (uint32)(desc->get_weight() / 1000);
+	}
+	route_t route;
+	intr_disable();
+	const route_t::route_result_t result = route.calc_route(world(), from, to, driver,
+		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
+	intr_enable();
+	return result == route_t::valid_route || result == route_t::valid_route_halt_too_short;
+}
+
+
+traction_spares_frame_t::traction_spares_frame_t(const traction_spare_context_t &context_)
+	: gui_frame_t(translator::translate("Set up spare vehicles")),
+	context(context_),
+	scroll_entries(&cont_entries, false, true)
+{
+	set_owner(context.player);
+	set_table_layout(1, 0);
+	set_alignment(ALIGN_TOP);
+	if (context.halt.is_bound())
+	{
+		gui_label_buf_t *lb_need = new_component<gui_label_buf_t>();
+		lb_need->buf().printf(translator::translate("Spare vehicles needed at %s: %u"), context.halt->get_name(), context.needed_units);
+		lb_need->update();
+	}
+	append_wrapped(instruction_buf, translator::translate("Select vehicles from connected depots to send to this stop. Each depot sends one special consist."), 500);
+	new_component<gui_textarea_t>(&instruction_buf);
+	cont_entries.set_table_layout(1, 0);
+	cont_entries.set_alignment(ALIGN_TOP);
+	scroll_entries.set_maximize(true);
+	scroll_entries.set_size_corner(false);
+	add_component(&scroll_entries);
+	lb_status.set_color(SYSCOL_TEXT);
+	add_component(&lb_status);
+	add_table(3, 1);
+	{
+		bt_send.init(button_t::roundbox, "Send");
+		bt_send.set_tooltip("Send the selected vehicles from each connected depot to this stop.");
+		bt_send.add_listener(this);
+		add_component(&bt_send);
+		new_component<gui_fill_t>();
+		bt_cancel.init(button_t::roundbox, "Close");
+		bt_cancel.set_tooltip("Close this dialogue.");
+		bt_cancel.add_listener(this);
+		add_component(&bt_cancel);
+	}
+	end_table();
+	set_resizemode(diagonal_resize);
+	update_entries();
+	update_status();
+	set_min_windowsize(scr_size(max(560, get_min_windowsize().w), max(260, get_min_windowsize().h)));
+	set_windowsize(get_min_windowsize());
+	resize(scr_size(0, 0));
+}
+
+
+traction_spares_frame_t::~traction_spares_frame_t()
+{
+	for (uint32 i = 0; i < units.get_count(); i++)
+	{
+		delete units[i];
+	}
+}
+
+
+bool traction_spares_frame_t::selected_entry(const spare_unit_t *unit) const
+{
+	return unit != NULL && selected_keys.is_contained(unit->key);
+}
+
+
+uint32 traction_spares_frame_t::selected_units() const
+{
+	uint32 result = 0;
+	for (uint32 i = 0; i < units.get_count(); i++)
+	{
+		if (selected_entry(units[i]))
+		{
+			result += units[i]->powered_units;
+		}
+	}
+	return result;
+}
+
+
+void traction_spares_frame_t::update_status()
+{
+	const uint32 sel = selected_units();
+	status_buf.clear();
+	status_buf.printf(translator::translate("Selected %u of %u likely needed."), sel, context.needed_units);
+	if (context.line_consist_count > 1)
+	{
+		status_buf.append(" ");
+		status_buf.printf(translator::translate("The line has %u consists."), context.line_consist_count);
+	}
+	lb_status.buf().clear();
+	lb_status.buf().append(status_buf);
+	lb_status.set_color(sel >= context.needed_units ? COL_SAFETY : SYSCOL_TEXT);
+	lb_status.update();
+	bt_send.enable(sel > 0);
+}
+
+
+void traction_spares_frame_t::update_entries()
+{
+	cont_entries.remove_all();
+	unit_buttons.clear();
+	depot_button_depots.clear();
+	depot_buttons.clear();
+	for (uint32 i = 0; i < units.get_count(); i++)
+	{
+		delete units[i];
+	}
+	units.clear();
+	if (context.player == NULL || !context.halt.is_bound() || context.waytype == invalid_wt)
+	{
+		return;
+	}
+	const sint64 now = welt->get_ticks();
+	welt->await_convoy_threads();
+	const koord3d destination = context.destination != koord3d::invalid
+		? context.destination : context.halt->get_basis_pos3d();
+
+	for (auto const dep : depot_t::get_depot_list())
+	{
+		if (dep == NULL || dep->get_owner() != context.player || dep->get_wegtyp() != context.waytype)
+		{
+			continue;
+		}
+		vector_tpl<spare_unit_t*> depot_units;
+		// Stored light-engine/horse-only consists.
+		for (auto const cnv : dep->get_convoy_list())
+		{
+			if (!cnv.is_bound() || cnv->get_state() != convoi_t::INITIAL || cnv->get_vehicle_count() == 0)
+			{
+				continue;
+			}
+			bool all_available = true;
+			bool all_traction = true;
+			bool all_match = true;
+			bool any_power = false;
+			uint32 powered_units = 0;
+			vector_tpl<vehicle_t*> veh;
+			vector_tpl<const vehicle_desc_t*> descs;
+			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++)
+			{
+				vehicle_t *v = cnv->get_vehicle(i);
+				if (v == NULL || !depot_t::vehicle_is_available_for_depot_assembly(v, now))
+				{
+					all_available = false;
+					break;
+				}
+				const vehicle_desc_t *desc = v->get_desc();
+				if (desc->get_total_capacity() != 0)
+				{
+					all_traction = false;
+					break;
+				}
+				if (desc->get_power() > 0)
+				{
+					any_power = true;
+					powered_units++;
+					if (!traction_desc_matches_spec(desc, context.spec))
+					{
+						all_match = false;
+					}
+				}
+				veh.append(v);
+				descs.append(desc);
+			}
+			if (!all_available || !all_traction || !any_power || !all_match)
+			{
+				continue;
+			}
+			if (!traction_route_exists_for_vehicle(cnv->front(), cnv.get_rep(), dep->get_pos(), destination))
+			{
+				continue;
+			}
+			spare_unit_t *unit = new spare_unit_t();
+			unit->depot = dep;
+			unit->is_convoy = true;
+			unit->convoy_id = cnv.get_id();
+			unit->key = (uintptr_t)cnv.get_rep();
+			unit->powered_units = powered_units;
+			unit->vehicles = veh;
+			unit->descs = descs;
+			unit->label.printf("%s: %s (%u)", translator::translate("Consist"), cnv->get_name(), powered_units);
+			depot_units.append(unit);
+		}
+		// Loose vehicles in the depot, grouped with their compulsory partners.
+		vector_tpl<vehicle_t*> loose_available;
+		vector_tpl<bool> loose_used;
+		for (auto const v : dep->get_vehicle_list())
+		{
+			if (v != NULL && v->get_convoi() == NULL && depot_t::vehicle_is_available_for_depot_assembly(v, now))
+			{
+				loose_available.append(v);
+				loose_used.append(false);
+			}
+		}
+		for (uint32 i = 0; i < loose_available.get_count(); i++)
+		{
+			if (loose_used[i])
+			{
+				continue;
+			}
+			vehicle_t *v = loose_available[i];
+			const vehicle_desc_t *desc = v->get_desc();
+			if (!traction_desc_matches_spec(desc, context.spec))
+			{
+				continue;
+			}
+			slist_tpl<const vehicle_desc_t*> chain;
+			get_compulsory_coupling_chain(desc, chain);
+			vector_tpl<uint32> chain_indices;
+			bool complete = true;
+			for (uint32 c = 0; c < chain.get_count(); c++)
+			{
+				const vehicle_desc_t *wanted = chain.at(c);
+				sint32 found = -1;
+				if (wanted == desc && !loose_used[i])
+				{
+					found = (sint32)i;
+				}
+				else
+				{
+					for (uint32 j = 0; j < loose_available.get_count(); j++)
+					{
+						if (loose_used[j])
+						{
+							continue;
+						}
+						if (loose_available[j]->get_desc() == wanted && !chain_indices.is_contained(j))
+						{
+							found = (sint32)j;
+							break;
+						}
+					}
+				}
+				if (found < 0)
+				{
+					complete = false;
+					break;
+				}
+				chain_indices.append((uint32)found);
+			}
+			if (!complete)
+			{
+				continue;
+			}
+			if (!traction_route_exists_for_vehicle(v, NULL, dep->get_pos(), destination))
+			{
+				continue;
+			}
+			spare_unit_t *unit = new spare_unit_t();
+			unit->depot = dep;
+			unit->is_convoy = false;
+			unit->key = (uintptr_t)v;
+			unit->powered_units = 0;
+			for (uint32 c = 0; c < chain_indices.get_count(); c++)
+			{
+				loose_used[chain_indices[c]] = true;
+				vehicle_t *w = loose_available[chain_indices[c]];
+				unit->vehicles.append(w);
+				unit->descs.append(w->get_desc());
+				if (w->get_desc()->get_power() > 0)
+				{
+					unit->powered_units++;
+				}
+			}
+			unit->label.append(translator::translate("Loose stock"));
+			unit->label.append(": ");
+			for (uint32 c = 0; c < unit->descs.get_count(); c++)
+			{
+				if (c > 0)
+				{
+					unit->label.append(" + ");
+				}
+				unit->label.append(translator::translate(unit->descs[c]->get_name()));
+			}
+			depot_units.append(unit);
+		}
+		bool connected = !depot_units.empty();
+		if (!connected)
+		{
+			// An empty or unsuitable depot may still be connected for buying a
+			// matching vehicle type. Test the first allowed matching type.
+			vector_tpl<const vehicle_desc_t*> pool;
+			collect_vehicle_pool(context.player, context.waytype, consist_order_element_t::any_catg_index, pool);
+			const uint16 depot_traction = dep->get_traction_types();
+			for (uint32 i = 0; i < pool.get_count(); i++)
+			{
+				const vehicle_desc_t *desc = pool[i];
+				if (!traction_desc_is_powered_unit(desc) || !traction_desc_matches_spec(desc, context.spec))
+				{
+					continue;
+				}
+				if (desc->get_waytype() != dep->get_wegtyp() || (desc->get_traction_type() & depot_traction) == 0)
+				{
+					continue;
+				}
+				vehicle_t *test = vehicle_builder_t::build(dep->get_pos(), context.player, NULL, desc);
+				if (test == NULL)
+				{
+					continue;
+				}
+				test->set_flag(obj_t::not_on_map);
+				test->set_owner(context.player);
+				const bool reachable = traction_route_exists_for_vehicle(test, NULL, dep->get_pos(), destination);
+				delete test;
+				if (reachable)
+				{
+					connected = true;
+					break;
+				}
+			}
+		}
+		if (!connected)
+		{
+			for (uint32 i = 0; i < depot_units.get_count(); i++)
+			{
+				delete depot_units[i];
+			}
+			continue;
+		}
+		cont_entries.add_table(2, 0);
+		{
+			gui_label_buf_t *lb_depot = cont_entries.new_component<gui_label_buf_t>();
+			lb_depot->buf().printf("%s: %s", translator::translate("Depot"), dep->get_name());
+			lb_depot->set_fixed_width(400);
+			lb_depot->set_tooltip(dep->get_name());
+			lb_depot->update();
+			button_t *bt_open = cont_entries.new_component<button_t>();
+			bt_open->init(button_t::roundbox, "Open depot", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
+			bt_open->set_tooltip("Open this depot beside this dialogue to buy suitable vehicles.");
+			bt_open->add_listener(this);
+			depot_button_depots.append(dep);
+			depot_buttons.append(bt_open);
+		}
+		cont_entries.end_table();
+		if (depot_units.empty())
+		{
+			gui_label_buf_t *lb_empty = cont_entries.new_component<gui_label_buf_t>();
+			lb_empty->buf().append(translator::translate("No suitable vehicles in this depot. Open the depot to buy some."));
+			lb_empty->set_fixed_width(500);
+			lb_empty->set_color(SYSCOL_TEXT_INACTIVE);
+			lb_empty->update();
+		}
+		else
+		{
+			for (uint32 i = 0; i < depot_units.get_count(); i++)
+			{
+				spare_unit_t *unit = depot_units[i];
+				const bool selected = selected_keys.is_contained(unit->key);
+				cont_entries.add_table(2, 0);
+				{
+					button_t *bt = cont_entries.new_component<button_t>();
+					bt->init(button_t::roundbox_state, selected ? "Selected" : "Select", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH, D_BUTTON_HEIGHT));
+					bt->set_tooltip("Select this vehicle or consist for sending.");
+					bt->pressed = selected;
+					bt->add_listener(this);
+					gui_label_buf_t *lb_unit = cont_entries.new_component<gui_label_buf_t>();
+					lb_unit->buf().append(unit->label);
+					lb_unit->set_fixed_width(400);
+					lb_unit->set_tooltip(unit->label);
+					lb_unit->update();
+					units.append(unit);
+					unit_buttons.append(bt);
+				}
+				cont_entries.end_table();
+			}
+		}
+	}
+	for (uint32 i = selected_keys.get_count(); i-- > 0;)
+	{
+		bool found = false;
+		for (uint32 u = 0; u < units.get_count(); u++)
+		{
+			if (units[u]->key == selected_keys[i])
+			{
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+		{
+			selected_keys.remove_at(i);
+		}
+	}
+	cont_entries.set_size(cont_entries.get_min_size());
+}
+
+
+void traction_spares_frame_t::open_depot_beside(depot_t *depot)
+{
+	if (depot == NULL)
+	{
+		return;
+	}
+	gui_frame_t *existing = win_get_magic((ptrdiff_t)depot);
+	if (existing != NULL)
+	{
+		top_win(existing, false);
+		return;
+	}
+	depot_frame_t *win = new depot_frame_t(depot);
+	const scr_size depot_size = win->get_min_windowsize();
+	const scr_coord hpos = win_get_pos(this);
+	const scr_size hsize = get_windowsize();
+	scr_coord dpos = hpos;
+	if (hpos.x + hsize.w + D_H_SPACE + depot_size.w <= display_get_width())
+	{
+		dpos.x = hpos.x + hsize.w + D_H_SPACE;
+		dpos.y = hpos.y;
+	}
+	else if (hpos.x - D_H_SPACE - depot_size.w >= 0)
+	{
+		dpos.x = hpos.x - D_H_SPACE - depot_size.w;
+		dpos.y = hpos.y;
+	}
+	else
+	{
+		dpos.x = max(0, min(hpos.x, (scr_coord_val)(display_get_width() - depot_size.w)));
+		dpos.y = hpos.y + hsize.h + D_V_SPACE;
+		if (dpos.y + depot_size.h > display_get_height())
+		{
+			dpos.y = max(0, hpos.y - D_V_SPACE - depot_size.h);
+		}
+	}
+	create_win(dpos, win, w_info, (ptrdiff_t)depot);
+}
+
+
+bool traction_spares_frame_t::dispatch()
+{
+	if (context.player == NULL || !context.halt.is_bound() || !context.halt->can_lay_over())
+	{
+		status_buf.clear();
+		status_buf.append(translator::translate("This stop cannot hold spare vehicles."));
+		lb_status.buf().clear();
+		lb_status.buf().append(status_buf);
+		lb_status.set_color(COL_WARNING);
+		lb_status.update();
+		return false;
+	}
+	const koord3d destination = context.destination != koord3d::invalid
+		? context.destination : context.halt->get_basis_pos3d();
+	vector_tpl<depot_t*> send_depots;
+	vector_tpl<cbuffer_t*> extras;
+	auto sequence_valid = [](const vector_tpl<spare_unit_t*> &seq) -> bool
+	{
+		if (seq.empty())
+		{
+			return false;
+		}
+		if (seq[0]->descs.empty() || seq[0]->descs[0] == NULL || !seq[0]->descs[0]->can_follow(nullptr))
+		{
+			return false;
+		}
+		for (uint32 i = 0; i + 1 < seq.get_count(); i++)
+		{
+			if (seq[i]->descs.empty() || seq[i + 1]->descs.empty())
+			{
+				return false;
+			}
+			const vehicle_desc_t *prev = seq[i]->descs.back();
+			const vehicle_desc_t *next = seq[i + 1]->descs[0];
+			if (prev == NULL || next == NULL || !prev->can_lead(next) || !next->can_follow(prev))
+			{
+				return false;
+			}
+		}
+		const vehicle_desc_t *last = seq.back()->descs.back();
+		return last != NULL && last->can_lead(nullptr);
+	};
+
+	bool failed = false;
+	for (auto const dep : depot_t::get_depot_list())
+	{
+		if (dep == NULL || dep->get_owner() != context.player || dep->get_wegtyp() != context.waytype)
+		{
+			continue;
+		}
+		vector_tpl<spare_unit_t*> chosen;
+		for (uint32 i = 0; i < units.get_count(); i++)
+		{
+			if (units[i]->depot == dep && selected_entry(units[i]))
+			{
+				chosen.append(units[i]);
+			}
+		}
+		if (chosen.empty())
+		{
+			continue;
+		}
+		if (!sequence_valid(chosen))
+		{
+			vector_tpl<spare_unit_t*> reversed;
+			for (uint32 i = chosen.get_count(); i-- > 0;)
+			{
+				reversed.append(chosen[i]);
+			}
+			if (!sequence_valid(reversed))
+			{
+				status_buf.clear();
+				status_buf.append(translator::translate("The selected vehicles cannot be coupled into one consist."));
+				lb_status.buf().clear();
+				lb_status.buf().append(status_buf);
+				lb_status.set_color(COL_WARNING);
+				lb_status.update();
+				failed = true;
+				break;
+			}
+			chosen = reversed;
+		}
+		cbuffer_t *extra = new cbuffer_t();
+		extra->printf("%d,%d,%d", destination.x, destination.y, destination.z);
+		for (uint32 i = 0; i < chosen.get_count() && !failed; i++)
+		{
+			spare_unit_t *unit = chosen[i];
+			if (unit->is_convoy)
+			{
+				bool found = false;
+				for (auto const c : dep->get_convoy_list())
+				{
+					if (c.is_bound() && c.get_id() == unit->convoy_id)
+					{
+						found = true;
+						break;
+					}
+				}
+				if (!found)
+				{
+					failed = true;
+					break;
+				}
+				extra->printf(";C%u", (unsigned int)unit->convoy_id);
+			}
+			else
+			{
+				for (uint32 v = 0; v < unit->vehicles.get_count(); v++)
+				{
+					sint32 index = 0;
+					bool found = false;
+					for (auto const loose : dep->get_vehicle_list())
+					{
+						if (loose == unit->vehicles[v])
+						{
+							found = true;
+							break;
+						}
+						index++;
+					}
+					if (!found)
+					{
+						failed = true;
+						break;
+					}
+					extra->printf(";L%d", index);
+				}
+			}
+		}
+		if (failed || extra->len() > MAX_TOOL_PARAM_LEN - 256)
+		{
+			delete extra;
+			failed = true;
+			break;
+		}
+		send_depots.append(dep);
+		extras.append(extra);
+	}
+	if (failed)
+	{
+		for (uint32 i = 0; i < extras.get_count(); i++)
+		{
+			delete extras[i];
+		}
+		return false;
+	}
+	if (send_depots.empty())
+	{
+		return false;
+	}
+	for (uint32 i = 0; i < send_depots.get_count(); i++)
+	{
+		send_depots[i]->call_depot_tool('T', convoihandle_t(), extras[i]->get_str());
+		delete extras[i];
+	}
+	destroy_win(this);
+	return true;
+}
+
+
+void traction_spares_frame_t::draw(scr_coord pos, scr_size size)
+{
+	if (!context.halt.is_bound())
+	{
+		destroy_win(this);
+		return;
+	}
+	uint32 sig = 17u;
+	sig = sig * 33u + (uint32)context.destination.x;
+	sig = sig * 33u + (uint32)context.destination.y;
+	sig = sig * 33u + (uint32)context.destination.z;
+	for (auto const dep : depot_t::get_depot_list())
+	{
+		if (dep == NULL || dep->get_owner() != context.player || dep->get_wegtyp() != context.waytype)
+		{
+			continue;
+		}
+		sig = sig * 33u + (uint32)dep->get_pos().x;
+		sig = sig * 33u + (uint32)dep->get_pos().y;
+		for (auto const v : dep->get_vehicle_list())
+		{
+			sig = sig * 33u + (uint32)(uintptr_t)v;
+			sig = sig * 33u + (uint32)(uintptr_t)(v != NULL ? v->get_desc() : NULL);
+		}
+		for (auto const c : dep->get_convoy_list())
+		{
+			sig = sig * 33u + c.get_id();
+			if (c.is_bound())
+			{
+				for (uint8 i = 0; i < c->get_vehicle_count(); i++)
+				{
+					sig = sig * 33u + (uint32)(uintptr_t)c->get_vehicle(i)->get_desc();
+				}
+			}
+		}
+	}
+	if (sig != stock_signature || rebuild_requested)
+	{
+		stock_signature = sig;
+		rebuild_requested = false;
+		update_entries();
+		update_status();
+	}
+	gui_frame_t::draw(pos, size);
+}
+
+
+bool traction_spares_frame_t::action_triggered(gui_action_creator_t *comp, value_t)
+{
+	if (comp == &bt_send)
+	{
+		return dispatch();
+	}
+	if (comp == &bt_cancel)
+	{
+		destroy_win(this);
+		return true;
+	}
+	for (uint32 i = 0; i < unit_buttons.get_count(); i++)
+	{
+		if (comp == unit_buttons[i])
+		{
+			spare_unit_t *unit = units[i];
+			if (selected_keys.is_contained(unit->key))
+			{
+				for (uint32 k = 0; k < selected_keys.get_count(); k++)
+				{
+					if (selected_keys[k] == unit->key)
+					{
+						selected_keys.remove_at(k);
+						break;
+					}
+				}
+			}
+			else
+			{
+				selected_keys.append(unit->key);
+			}
+			const bool selected = selected_keys.is_contained(unit->key);
+			unit_buttons[i]->pressed = selected;
+			unit_buttons[i]->set_text(selected ? "Selected" : "Select");
+			update_status();
+			return true;
+		}
+	}
+	for (uint32 i = 0; i < depot_buttons.get_count(); i++)
+	{
+		if (comp == depot_buttons[i])
+		{
+			open_depot_beside(depot_button_depots[i]);
+			return true;
+		}
+	}
+	return false;
 }

@@ -912,6 +912,15 @@ public:
 	void hat_gehalten(halthandle_t halt);
 
 	/**
+	 * Splits every vehicle of this Consist into its own Consist, laid over as
+	 * loose stock at the given stop, and destroys this emptied Consist. Called
+	 * from hat_gehalten() for the entry that carries
+	 * schedule_entry_t::disassemble. Every vehicle keeps its tile position.
+	 * Returns true when the split was made.
+	 */
+	bool disassemble_at_stop(halthandle_t halt);
+
+	/**
 	 * remove all track reservations (trains only)
 	 */
 	void unreserve_route();

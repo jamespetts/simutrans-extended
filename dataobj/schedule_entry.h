@@ -95,8 +95,18 @@ public:
 		couple_target_is_line_or_cnv    = (1u << 13u),
 		uncouple_target_is_line_or_cnv  = (1u << 14u),
 		uncouple_target_sch_is_reversed = (1u << 15u),
-		couple_target_sch_is_reversed   = (1u << 19u)
+		couple_target_sch_is_reversed   = (1u << 19u),
 
+		/*
+		* Set only on the one-entry schedule that the 'T' command of
+		* tool_change_depot_t::init() writes for a newly formed Consist. On
+		* arrival at the entry's stop the Consist is split into its individual
+		* vehicles, which wait there as loose stock available to consist
+		* orders, and the emptied Consist is destroyed. The flag is carried in
+		* the existing 32-bit flags field, so the schedule string and the
+		* savegame format need no new field.
+		*/
+		disassemble                     = (1u << 20u)
 	};
 
 	// These are used in place of minimum_loading to control

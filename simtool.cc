@@ -11957,6 +11957,9 @@ bool tool_change_line_t::init( player_t *player )
  * 'm' : toggles mothballing of a loose vehicle (+index in the depot vehicle list)
  * 'p' : moves a Consist to the front of the maintenance queue
  * 'P' : moves a Consist to the back of the maintenance queue
+ * 'T' : forms a Consist from loose stock and/or stored Consists, sends it to a
+ *       stop and splits it there into loose stock (+destination, then the
+ *       selected vehicles in front-to-rear order)
  */
 bool tool_change_depot_t::init( player_t *player )
 {
@@ -12371,6 +12374,296 @@ bool tool_change_depot_t::init( player_t *player )
 			}
 
 			depot->clear_command_pending();
+			depot->update_win();
+			break;
+		}
+
+		case 'T': {
+			// Forms a Consist from the vehicles the player selected in the Depot
+			// Vehicle Pool and in Consists stored in this depot, sends it to a
+			// stop, and gives it the one-off schedule that splits it into
+			// individual loose vehicles on arrival.
+			// Extra data format: <dest_x>,<dest_y>,<dest_z>;<token>;...
+			// A token is L<index>, naming the loose vehicle at that 0-based
+			// index in depot_t::get_vehicle_list(), or C<convoy_id>, naming a
+			// stored Consist by its convoi_t id. Tokens are in front-to-rear
+			// order. Empty tokens are ignored.
+			if (p == NULL)
+			{
+				break;
+			}
+			int dest_x = 0;
+			int dest_y = 0;
+			int dest_z = 0;
+			if (sscanf(p, "%d,%d,%d", &dest_x, &dest_y, &dest_z) != 3)
+			{
+				break;
+			}
+			const char *token = strchr(p, ';');
+			if (token == NULL)
+			{
+				break;
+			}
+			token++;
+
+			const koord3d dest(dest_x, dest_y, dest_z);
+			grund_t *const dest_gr = welt->lookup(dest);
+			const waytype_t wt = depot->get_wegtyp();
+			// The destination must carry the depot's way type. These are the
+			// same tests as schedule_t::is_stop_allowed(), so that appending the
+			// entry below cannot fail for a way-type reason.
+			bool stop_allowed = dest_gr != NULL && dest_gr->hat_weg(wt);
+			if (!stop_allowed && dest_gr != NULL)
+			{
+				stop_allowed = (wt == water_wt && dest_gr->get_typ() == grund_t::wasser)
+					|| (wt == tram_wt && dest_gr->hat_weg(track_wt));
+			}
+			if (!stop_allowed)
+			{
+				break;
+			}
+			const halthandle_t dest_halt = haltestelle_t::get_halt(dest, player);
+			if (!dest_halt.is_bound() || !dest_halt->can_lay_over())
+			{
+				break;
+			}
+
+			// Resolve the tokens without changing any state, so that invalid
+			// input leaves the depot untouched.
+			const sint64 now = welt->get_ticks();
+			const uint32 max_length = depot->get_max_convoi_length();
+			vector_tpl<vehicle_t *> selection;
+			vector_tpl<vehicle_t *> loose_selected;
+			vector_tpl<convoihandle_t> source_convoys;
+			bool valid = true;
+
+			while (*token != '\0' && valid)
+			{
+				const char *const separator = strchr(token, ';');
+				const size_t token_length = separator ? (size_t)(separator - token) : strlen(token);
+				if (token_length > 1)
+				{
+					char *number_end = NULL;
+					const long number = strtol(token + 1, &number_end, 10);
+					const char kind = *token;
+					if (number_end != token + token_length || number < 0 || number > 65535)
+					{
+						valid = false;
+					}
+					else if (kind == 'L')
+					{
+						vehicle_t *v = NULL;
+						int index = 0;
+						for (vehicle_t *const candidate : depot->get_vehicle_list())
+						{
+							if (index++ == number)
+							{
+								v = candidate;
+								break;
+							}
+						}
+						if (v == NULL
+							|| v->get_convoi() != NULL
+							|| v->get_owner() != depot->get_owner()
+							|| selection.is_contained(v)
+							|| !depot_t::vehicle_is_available_for_depot_assembly(v, now))
+						{
+							valid = false;
+						}
+						else
+						{
+							selection.append(v);
+							loose_selected.append(v);
+						}
+					}
+					else if (kind == 'C')
+					{
+						convoihandle_t source;
+						for (convoihandle_t const candidate : depot->get_convoy_list())
+						{
+							if (candidate.is_bound() && candidate.get_id() == (uint16)number)
+							{
+								source = candidate;
+								break;
+							}
+						}
+						if (!source.is_bound()
+							|| source->get_state() != convoi_t::INITIAL
+							|| source->get_vehicle_count() == 0)
+						{
+							valid = false;
+						}
+						else
+						{
+							for (uint8 i = 0; i < source->get_vehicle_count() && valid; i++)
+							{
+								vehicle_t *const v = source->get_vehicle(i);
+								if (v->get_owner() != depot->get_owner()
+									|| selection.is_contained(v)
+									|| !depot_t::vehicle_is_available_for_depot_assembly(v, now))
+								{
+									valid = false;
+								}
+								else
+								{
+									selection.append(v);
+								}
+							}
+							if (valid && !source_convoys.is_contained(source))
+							{
+								source_convoys.append(source);
+							}
+						}
+					}
+					else
+					{
+						valid = false;
+					}
+					if (selection.get_count() > max_length)
+					{
+						valid = false;
+					}
+				}
+				if (separator == NULL)
+				{
+					break;
+				}
+				token = separator + 1;
+			}
+
+			// The new Consist needs a free convoihandle_t entry before any
+			// vehicle is detached from its current place.
+			if (!valid || selection.empty() || convoihandle_t::is_exhausted())
+			{
+				break;
+			}
+
+			// The order must be a valid consist: every vehicle runs on the
+			// depot's way type, the first can be a leading vehicle, every
+			// adjacent pair can couple, the last can be a trailing vehicle, and
+			// at least one vehicle is powered.
+			bool powered = false;
+			for (uint32 i = 0; i < selection.get_count() && valid; i++)
+			{
+				const vehicle_desc_t *const desc = selection[i]->get_desc();
+				if (desc == NULL || desc->get_waytype() != wt)
+				{
+					valid = false;
+					break;
+				}
+				powered = powered || desc->get_power() > 0;
+				if (i == 0)
+				{
+					valid = desc->can_follow(NULL);
+				}
+				else
+				{
+					const vehicle_desc_t *const previous = selection[i - 1]->get_desc();
+					valid = previous->can_lead(desc) && desc->can_follow(previous);
+				}
+				if (valid && i + 1 == selection.get_count())
+				{
+					valid = desc->can_lead(NULL);
+				}
+			}
+			if (!valid || !powered)
+			{
+				break;
+			}
+
+			depot->clear_command_pending();
+
+			// Detach the selected loose vehicles from the Depot Vehicle Pool.
+			for (vehicle_t *const v : loose_selected)
+			{
+				depot->get_vehicle_list().remove(v);
+			}
+
+			// Detach the selected vehicles from each stored Consist, from the
+			// rear so that the remaining indices stay valid. A stored Consist
+			// that loses every vehicle ceases to exist.
+			for (convoihandle_t const source : source_convoys)
+			{
+				if (!source.is_bound())
+				{
+					continue;
+				}
+				const waytype_t source_wt = source->front()->get_waytype();
+				vector_tpl<int> indices;
+				for (uint8 i = 0; i < source->get_vehicle_count(); i++)
+				{
+					if (selection.is_contained(source->get_vehicle(i)))
+					{
+						indices.append(i);
+					}
+				}
+				for (uint32 i = indices.get_count(); i-- > 0;)
+				{
+					source->remove_vehicle_at(indices[i]);
+				}
+				if (source->get_vehicle_count() == 0)
+				{
+					depot->remove_convoi(source);
+					source->self_destruct();
+					player->book_convoi_number(-1, source_wt);
+				}
+			}
+
+			convoihandle_t new_cnv = depot->add_convoi(is_local_execution());
+			player->book_convoi_number(1, wt);
+			new_cnv->set_owner(depot->get_owner());
+			new_cnv->set_name(selection[0]->get_desc()->get_name());
+			new_cnv->set_home_depot(depot->get_pos());
+			for (uint32 i = 0; i < selection.get_count(); i++)
+			{
+				vehicle_t *const v = selection[i];
+				v->set_pos(depot->get_pos());
+				new_cnv->add_vehicle(v, (uint8)i);
+			}
+			for (uint8 i = 0; i < new_cnv->get_vehicle_count(); i++)
+			{
+				new_cnv->get_vehicle(i)->set_leading(i == 0);
+				new_cnv->get_vehicle(i)->set_last(i + 1 == new_cnv->get_vehicle_count());
+			}
+
+			if (!new_cnv->check_validity() || new_cnv->is_unpowered())
+			{
+				depot->disassemble_convoi(new_cnv, false);
+				player->book_convoi_number(-1, wt);
+				depot->update_win();
+				break;
+			}
+
+			// The one-off schedule has a single entry at the stop, marked to
+			// split the Consist on arrival. create_schedule() may prepend a
+			// conditional depot entry, so clear what it wrote first.
+			schedule_t *const sch = new_cnv->create_schedule();
+			if (sch == NULL)
+			{
+				depot->disassemble_convoi(new_cnv, false);
+				player->book_convoi_number(-1, wt);
+				depot->update_win();
+				break;
+			}
+			sch->entries.clear();
+			sch->orders.clear();
+			if (!sch->append(dest_gr, 0, 0, 0, schedule_entry_t::lay_over | schedule_entry_t::disassemble))
+			{
+				depot->disassemble_convoi(new_cnv, false);
+				player->book_convoi_number(-1, wt);
+				depot->update_win();
+				break;
+			}
+			sch->set_current_stop(0);
+			sch->finish_editing();
+			new_cnv->set_reverse_schedule(false);
+
+			if (!depot->start_convoi(new_cnv, is_local_execution()))
+			{
+				// The vehicles go back into the Depot Vehicle Pool.
+				depot->disassemble_convoi(new_cnv, false);
+				player->book_convoi_number(-1, wt);
+			}
 			depot->update_win();
 			break;
 		}

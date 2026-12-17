@@ -28,7 +28,7 @@ The stop entry has two related parts:
 <br>- <a href="consist_order.txt">Modify consist at this stop</a> lists the vehicles that this consist should have after the stop.
 </p>
 <p>
-The list set by <strong>Modify consist at this stop</strong> is called a <strong>consist order</strong>. It runs from the front of the train to the rear, in the direction the train travels. Each position in the list, called a <strong>slot</strong>, accepts one vehicle. A slot can name a particular vehicle type or offer a rule that any suitable vehicle may satisfy.
+The list set by <strong>Modify consist at this stop</strong> is called a <strong>consist order</strong>. It runs from the front of the consist to the rear, in the direction the consist travels. Each position in the list, called a <strong>slot</strong>, accepts one vehicle. A slot can name a particular vehicle type or offer a rule that any suitable vehicle may satisfy.
 </p>
 
 <p><strong>The ways a recombination can work</strong></p>
@@ -36,7 +36,7 @@ The list set by <strong>Modify consist at this stop</strong> is called a <strong
 <em>Change the consist using vehicles already at the stop.</em> If the entry has a consist order but neither Couple nor Divide is ticked, the game matches the order against the consist's own vehicles and the loose vehicles at the stop. Surplus vehicles are left at the stop as <a href="loose_vehicles.txt">loose vehicles</a>. This is the ordinary way to drop and collect wagons without involving another consist.
 </p>
 <p>
-<em>Take vehicles from another consist.</em> With <strong>Couple at this stop</strong> ticked and the target (the other line or consist) selected, the consist order describes this train after it has taken the vehicles. The other consist needs to be at the same stop and loading; if it is elsewhere, this consist waits indefinitely (see below). The game draws only on this consist and the target consist. If the target consist were emptied, it would be removed. The target consist does not carry out its own consist order as part of this operation.
+<em>Take vehicles from another consist.</em> With <strong>Couple at this stop</strong> ticked and the target (the other line or consist) selected, the consist order describes this consist after it has taken the vehicles. The other consist needs to be at the same stop and loading; if it is elsewhere, this consist waits indefinitely (see below). The game draws only on this consist and the target consist. If the target consist were emptied, it would be removed. The target consist does not carry out its own consist order as part of this operation.
 </p>
 <p>
 <em>Divide into two services.</em> With <strong>Divide at this stop</strong> ticked and the target line or consist and target schedule entry selected, the consist order for this stop describes the part that stays on this schedule, and may use suitable loose vehicles at the stop. The target entry's order describes the part that joins the target. The split-off part becomes a service only if its order can be completed into a powered consist; otherwise its vehicles are left at the stop as loose vehicles.
@@ -56,10 +56,10 @@ Each divide entry creates one split-off portion, so three portions at one stop (
 The game first decides the new consist. It then unloads from the vehicles that remain in a scheduled consist any passengers, mail or goods for which this stop is the next place they must leave the vehicle. Loading for the next leg follows. A vehicle that remains in a scheduled consist keeps its load.
 </p>
 <p>
-A loaded goods wagon that is left at the stop keeps any load intended for a later stop and can be collected later. A passenger carriage left at the stop keeps only passengers whose next change of vehicle or destination is later than this stop; passengers whose journey ends or changes here get off. The same rule applies to mail on a train that includes a travelling post office (TPO), which is a mail vehicle with a catering level; see <a href="catering.txt">Catering</a>. If a vehicle were to be moved to a portion whose route does not serve its load, the load would be handled at the stop: it would be unloaded there, or the vehicle would wait at the stop for a later portion that serves it.
+A loaded goods wagon that is left at the stop keeps any load intended for a later stop and can be collected later. A passenger carriage left at the stop keeps only passengers whose next change of vehicle or destination is later than this stop; passengers whose journey ends or changes here get off. The same rule applies to mail on a consist that includes a travelling post office (TPO), which is a mail vehicle with a catering level; see <a href="catering.txt">Catering</a>. If a vehicle were to be moved to a portion whose route does not serve its load, the load would be handled at the stop: it would be unloaded there, or the vehicle would wait at the stop for a later portion that serves it.
 </p>
 <p>
-The order check in the Modify consist window is advisory. It can show whether a list makes a complete, powered train, but it cannot know which vehicles another consist will supply or which way round a vehicle will be. See <a href="consist_order.txt">Modify Consist at This Stop</a>.
+The order check in the Modify consist window is advisory. It can show whether a list makes a complete, powered consist, but it cannot know which vehicles another consist will supply or which way round a vehicle will be. See <a href="consist_order.txt">Modify Consist at This Stop</a>.
 </p>
 
 <p><strong>Waiting for another consist</strong></p>
@@ -75,7 +75,7 @@ If a paired exchange cannot be carried out, both consists stay as they are, one 
 
 <p><strong>Signals and platforms</strong></p>
 <p>
-If the other consist is standing at the stop and this consist is approaching a choose signal, the signal can route this consist to the other consist's platform. Before doing so, the game checks that the coupling can be completed. If it cannot, the signal holds the train and a warning explains why. Choose signals are described in <a href="signals_overview.txt">Signals Overview</a>.
+If the other consist is standing at the stop and this consist is approaching a choose signal, the signal can route this consist to the other consist's platform. Before doing so, the game checks that the coupling can be completed. If it cannot, the signal holds this consist and a warning explains why. Choose signals are described in <a href="signals_overview.txt">Signals Overview</a>.
 </p>
 
 <p><strong>Related help</strong></p>

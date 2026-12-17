@@ -150,6 +150,11 @@ enum magic_numbers {
 	magic_fleet_management,
 	magic_fleet_management_end = magic_fleet_management + MAX_PLAYER_COUNT,
 	magic_lane_use,
+	magic_change_traction,
+	magic_traction_type_picker,
+	magic_traction_rule_picker,
+	magic_traction_spare_prompt,
+	magic_traction_spares,
 	magic_max
 };
 

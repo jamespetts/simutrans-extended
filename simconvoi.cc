@@ -8104,6 +8104,18 @@ void convoi_t::hat_gehalten(halthandle_t halt)
 		complete_replenishment();
 	}
 
+	if (first_run
+		&& halt.is_bound()
+		&& schedule->get_current_entry().is_flag_set(schedule_entry_t::disassemble))
+	{
+		// The schedule entry that carries schedule_entry_t::disassemble
+		// splits this Consist into loose stock at this stop and destroys the
+		// emptied Consist. Nothing below may run for it: the Consist is gone
+		// once disassemble_at_stop() returns.
+		disassemble_at_stop(halt);
+		return;
+	}
+
 	halt->update_alternative_seats(self);
 	// only load vehicles in station
 
@@ -13773,6 +13785,60 @@ static uint32 count_shunt_coupling_operations(const vector_tpl<vehicle_t*> *cons
 		}
 	}
 	return operations;
+}
+
+
+// Splits this Consist into one Consist per vehicle at the given stop. Each new
+// Consist waits there in LAYOVER as loose stock, so it is available to the
+// stop's consist orders, and this emptied Consist is destroyed. A vehicle keeps
+// its tile position, so the vehicles stay where the Consist stopped. The stop
+// need not support layover: the schedule entry that reaches here is written by
+// the 'T' command of tool_change_depot_t::init() only after the stop has been
+// checked, and a split that failed here would strand the vehicles.
+bool convoi_t::disassemble_at_stop(halthandle_t halt)
+{
+	if (!halt.is_bound())
+	{
+		return false;
+	}
+
+	// This Consist's tiles are handed over to the vehicles, which each reserve
+	// their own tile below. Its reservations must be released first, or a new
+	// Consist cannot reserve a tile that this one still holds.
+	unreserve_route();
+
+	// remove_vehicle_at(0) returns NULL when no vehicle is left. Removing from
+	// the front preserves the remaining vehicles' tile positions.
+	while (vehicle_t *const v = remove_vehicle_at(0))
+	{
+		v->set_leading(false);
+		v->set_last(false);
+		v->clear_loose_recipient();
+		v->set_loose_recipient_any();
+		v->mark_loose_at(welt->get_ticks());
+
+		convoi_t *const loose = new convoi_t(owner);
+		loose->arrival_time = welt->get_ticks();
+		loose->add_vehicle(v);
+		loose->front()->set_leading(true);
+		loose->back()->set_last(true);
+
+		depot_t *const home_depot = depot_t::find_nearest_depot(v->get_pos(), v);
+		loose->set_home_depot(home_depot ? home_depot->get_pos() : koord3d::invalid);
+		loose->set_name(v->get_desc()->get_name());
+		loose->set_blank_route();
+		loose->reserve_own_tiles();
+		loose->enter_layover(halt);
+		loose->create_schedule();
+
+		// A vehicle that has just left the Consist has not had this stop's
+		// unload pass. Discharge its cargo for this stop before it waits.
+		unload_newly_loose_cargo(loose, halt);
+	}
+
+	last_stop_id = halt.get_id();
+	self_destruct();
+	return true;
 }
 
 
