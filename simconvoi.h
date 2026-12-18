@@ -1632,6 +1632,30 @@ public:
 	uint16 get_min_remaining_range() const;
 
 	/**
+	 * Smallest remaining range expressed as the odometer step budget available
+	 * before the next whole-kilometre booking would exhaust the limiting
+	 * vehicle. Accounts for the steps already accumulated in
+	 * convoi_t::steps_since_last_odometer_increment. Returns UINT64_MAX_VALUE
+	 * when no vehicle has a limited range.
+	 */
+	uint64 get_min_remaining_range_steps() const;
+
+	/**
+	 * Route distance cache used by this convoy: the owning line's cache when
+	 * the convoy is assigned to a line, otherwise its own cache.
+	 */
+	const route_distance_cache_t &get_route_distance_cache() const;
+	route_distance_cache_t &access_own_route_distance_cache() { return own_route_distance_cache; }
+	void set_route_distance_cache(const route_distance_cache_t &cache) { own_route_distance_cache = cache; }
+
+	/**
+	 * Fills cache for sch with route distances measured by this convoy's front
+	 * vehicle. Runs route searches on the main thread; intended for manual
+	 * schedule creation or validation, not for automatically running consists.
+	 */
+	void build_route_distance_cache(const schedule_t *sch, route_distance_cache_t &cache);
+
+	/**
 	 * Longest replenishment time among the convoy's vehicles with a limited
 	 * consumable traction range, in seconds. Returns zero when no vehicle has a
 	 * limited range.
@@ -1670,19 +1694,9 @@ public:
 	bool needs_replenishment_here();
 
 	/**
-	 * Validates a candidate schedule against this convoy's full range using
-	 * the route distance between replenishment points. Falls back to the
-	 * schedule polyline when a leg has no route. Returns false and fills the
-	 * failing entry and gap when a gap exceeds range_km.
-	 */
-	bool check_schedule_replenishment_range(const schedule_t *sch, player_t *player, waytype_t wt,
-		uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres);
-
-	/**
-	 * The distance in metres along the driven route from the convoy's current
-	 * visit to the next replenishment point. Falls back to the schedule polyline
-	 * when a leg has no route. Returns false when there is no further
-	 * replenishment point.
+	 * The distance in metres from the convoy's current visit to the next
+	 * replenishment point, measured from the cached route distance in vehicle
+	 * steps. Returns false when there is no further replenishment point.
 	 */
 	bool get_next_leg_metres(uint64 &leg_metres);
 
@@ -1700,11 +1714,12 @@ public:
 	static uint64 schedule_leg_metres(const koord3d &from, const koord3d &to);
 
 	/**
-	 * The distance in metres along the driven route from a depot being left to
-	 * the convoy's current schedule entry, falling back to the schedule polyline
-	 * when there is no route. Zero when that entry is the depot itself. This
-	 * completes the first leg at a depot departure, whose schedule walk starts
-	 * at the current entry and so omits the depot-to-entry distance.
+	 * The distance in metres from a depot being left to the convoy's current
+	 * schedule entry, measured from the route already calculated by the depot
+	 * departure or from the coordinate step estimate. Zero when that entry is
+	 * the depot itself. This completes the first leg at a depot departure,
+	 * whose schedule walk starts at the current entry and so omits the
+	 * depot-to-entry distance.
 	 */
 	uint64 get_depot_to_entry_metres(const koord3d &depot_pos, const depot_t *dep);
 
@@ -1856,26 +1871,59 @@ public:
 	uint8 get_auto_removal_vehicle_count(uint8 car_no) const;
 
 private:
-	// True when the convoy would replenish at the given schedule visit,
-	// adding the distance from its current position to that visit.
-	bool needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres);
+	// Route distance cache for a convoy not assigned to a line. A line-bound
+	// convoy uses its line's cache instead.
+	route_distance_cache_t own_route_distance_cache;
 
-	// Transient cache for the route distance from a schedule visit to the
-	// next replenishment point, so repeated loading steps do not repeat the
-	// route search. Cleared when the convoy reaches a stop, its schedule
-	// changes or its consist changes.
-	struct replenishment_lookahead_cache_t {
-		const schedule_t *schedule;
-		uint8 index;
-		bool reversed;
-		bool found;
-		uint64 distance_metres;
-	};
-	replenishment_lookahead_cache_t replenishment_lookahead_cache[2];
-	uint8 replenishment_lookahead_cache_next;
-	void invalidate_replenishment_lookahead();
-	bool get_route_leg_metres(const koord3d &from, const koord3d &to, bool reverse_at_destination, uint64 &metres);
-	bool find_next_replenishment_distance_cached(uint8 index, bool reversed, uint64 &distance_metres);
+	// Departure visit of a route search in progress, recorded on the main
+	// thread by prepare_for_routing() and consumed by update_route_cache_after_route()
+	// when the route is found. Transient; not saved.
+	bool route_cache_pending;
+	uint8 route_cache_from_index;
+	bool route_cache_from_reversed;
+
+	// True when the convoy would replenish at the given schedule visit,
+	// adding the distance in steps from its current position to that visit.
+	bool needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_steps);
+
+	// Finds the next route stop visit after (index, reversed). Returns false
+	// when the cycle ends without reaching one or the transition count would
+	// exceed max_steps.
+	bool find_next_route_stop(const schedule_t *sch, uint8 index, bool reversed, uint8 &next_index,
+		bool &next_reversed, uint32 &transitions, uint32 max_steps) const;
+
+	// Finds the previous route stop visit before (index, reversed) along the
+	// traversal direction, skipping waypoint entries.
+	bool find_previous_route_stop(const schedule_t *sch, uint8 index, bool reversed, uint8 &prev_index,
+		bool &prev_reversed) const;
+
+	// Searches the route between two schedule entries with this convoy's front
+	// vehicle and returns its length in vehicle steps. Main thread only.
+	bool search_route_leg_steps(const schedule_t *sch, uint8 from_index, uint8 to_index, uint32 &steps);
+
+	// Measures the route from route stop (index, reversed) through any waypoint
+	// chain to the next route stop and stores it in cache[from visit]. Uses a
+	// route search per consecutive entry pair, falling back to the coordinate
+	// step estimate when no route exists. Main thread only.
+	uint32 fill_route_distance_leg(route_distance_cache_t &cache, const schedule_t *sch, uint8 index, bool reversed);
+
+	// Returns the route distance in steps from the visit (index, reversed) to
+	// the next replenishment point after it, using the shared cache. On the
+	// main thread missing legs are filled lazily; on a convoy worker thread or
+	// when allow_fill is false the coordinate estimate is used without
+	// modifying the cache.
+	bool get_next_replenishment_steps(uint8 index, bool reversed, bool allow_fill, uint64 &steps);
+
+	// Reads the cached route leg, filling it on the main thread when allowed.
+	// Returns false when the leg is unavailable and no fill is permitted.
+	bool get_route_leg_steps(uint8 index, bool reversed, bool allow_fill, uint32 &steps);
+
+	// True when the front vehicle stands at the route stop visit of entry index.
+	bool is_at_route_stop(const schedule_t *sch, uint8 index) const;
+
+	// Reads the route distance of the leg just calculated from route_infos and
+	// updates the cache if it differs. Main thread only.
+	void update_route_cache_after_route();
 
 	// returns level of coupling constraints between vehicles
 	uint8 check_couple_constraint_level(uint8 car_no, bool rear_side) const;
@@ -1920,8 +1968,8 @@ public:
 	bool is_last_halt_before_depot();
 
 	// Finds the next depot on the schedule before any halt. Stores its index,
-	// direction and the route distance from the current visit.
-	bool find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres);
+	// direction and the route distance in vehicle steps from the current visit.
+	bool find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_steps);
 
 	// Returns true if any vehicle in this consist requires an overhaul.
 	bool is_overhaul_due() const;

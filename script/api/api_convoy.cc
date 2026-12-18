@@ -1148,11 +1148,10 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 */
 		register_method(vm, &convoy_send_to_depot_for_testing, "send_to_depot_for_testing", true);
 		/**
-		 * Scenario-only test hook. Sets the cached full range that
-		 * schedule_t::check_replenishment_range() reads for schedule commits.
-		 * Normal gameplay derives it from the convoy's vehicles in
-		 * convoi_t::calc_min_range(). The call is refused in a network game
-		 * while a client is connected.
+		 * Scenario-only test hook. Sets the cached full range that the schedule
+		 * commit replenishment check reads. Normal gameplay derives it from the
+		 * convoy's vehicles in convoi_t::calc_min_range(). The call is refused
+		 * in a network game while a client is connected.
 		 * @param range_km full range in kilometres; zero removes the restriction
 		 * @returns true on success
 		 * @note Only available in scenario mode.

@@ -98,6 +98,8 @@ static pthread_mutex_t step_convois_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 karte_ptr_t convoi_t::welt;
 
+static uint64 calc_coordinate_leg_steps(const koord3d &from, const koord3d &to);
+
 /*
  * Debugging helper - translate state value to human readable name
  */
@@ -177,7 +179,10 @@ void convoi_t::reset()
 	}
 
 	conditions_bitfield = 0;
-	invalidate_replenishment_lookahead();
+	own_route_distance_cache.clear();
+	route_cache_pending = false;
+	route_cache_from_index = 0;
+	route_cache_from_reversed = false;
 }
 
 void convoi_t::init(player_t *player)
@@ -265,7 +270,10 @@ void convoi_t::init(player_t *player)
 	conditional_depot_present = false;
 	conditional_depot_decided = false;
 	conditional_depot_visit = false;
-	invalidate_replenishment_lookahead();
+	own_route_distance_cache.clear();
+	route_cache_pending = false;
+	route_cache_from_index = 0;
+	route_cache_from_reversed = false;
 }
 
 convoi_t::convoi_t(loadsave_t* file) :
@@ -817,6 +825,7 @@ void convoi_t::rotate90( const sint16 y_size )
 	if(schedule) {
 		schedule->rotate90( y_size );
 	}
+	own_route_distance_cache.clear();
 	for(  int i=0;  i<vehicle_count;  i++  ) {
 		vehicle[i]->rotate90_freight_destinations( y_size );
 	}
@@ -1671,63 +1680,25 @@ bool convoi_t::prepare_for_routing()
 	{
 		clear_recombination_approach();
 	}
+	route_cache_pending = false;
 	if (vehicle_count > 0 && schedule)
 	{
-		if (state == OUT_OF_RANGE && has_limited_range() && get_min_remaining_range() == 0)
+		if (!schedule->empty() && schedule->get_current_stop() < schedule->get_count())
 		{
-			// An exhausted convoy cannot be cleared to route by the full-range
-			// distance guard: it has no stored energy left for any leg. Keep
-			// OUT_OF_RANGE so the recovery path sends it to a depot instead of
-			// repeatedly resuming and failing on the next tile.
-			return false;
+			uint8 previous_index = 0;
+			bool previous_reversed = false;
+			if (find_previous_route_stop(schedule, schedule->get_current_stop(), reverse_schedule,
+					previous_index, previous_reversed)
+				&& is_at_route_stop(schedule, previous_index))
+			{
+				route_cache_pending = true;
+				route_cache_from_index = previous_index;
+				route_cache_from_reversed = previous_reversed;
+			}
 		}
+
 		koord3d start = front()->get_pos();
 		koord3d ziel = schedule->get_current_entry().pos;
-		const uint32 distance_to_last_stop_km = ((front()->get_last_stop_pos() != koord3d::invalid && (!welt->lookup(front()->get_pos()) || !welt->lookup(front()->get_pos())->get_depot()) ? shortest_distance(front()->get_last_stop_pos().get_2d(), start.get_2d()) : 0) * welt->get_settings().get_meters_per_tile()) / 1000u;
-		const koord3d original_ziel = ziel;
-
-		// Check whether the next stop is within range.
-		if (min_range > 0)
-		{
-			int count = 0;
-			const uint8 original_index = schedule->get_current_stop();
-			const grund_t* gr = welt->lookup(ziel);
-			bool is_depot = gr ? gr->get_depot() != NULL : false;
-			while (count < schedule->get_count() && !haltestelle_t::get_halt(ziel, owner).is_bound() && !is_depot)
-			{
-				// The next stop is a waypoint - advance
-				reverse_schedule ? schedule->advance_reverse() : schedule->advance();
-				ziel = schedule->get_current_entry().pos;
-				const grund_t* next_gr = welt->lookup(ziel);
-				is_depot = next_gr ? next_gr->get_depot() != NULL : false;
-				count++;
-			}
-			uint16 distance;
-			if (original_index == schedule->get_count() - 1 && schedule->is_mirrored())
-			{
-				// We do not want the distance from the end to the start in this case, but the distance from
-				// end to the immediately previous stop
-				distance = (shortest_distance(schedule->entries[schedule->get_count() - 1].pos.get_2d(), schedule->entries[schedule->get_count() - 2].pos.get_2d()) * welt->get_settings().get_meters_per_tile()) / 1000u;
-			}
-			else
-			{
-				distance = (shortest_distance(start.get_2d(), ziel.get_2d()) * welt->get_settings().get_meters_per_tile()) / 1000u;
-			}
-			distance += distance_to_last_stop_km;
-			schedule->set_current_stop(original_index);
-			ziel = original_ziel;
-			const bool already_out_of_range = state == OUT_OF_RANGE;
-			if (distance > min_range)
-			{
-				state = OUT_OF_RANGE;
-				if (!already_out_of_range)
-				{
-					get_owner()->report_vehicle_problem(self, ziel);
-				}
-				return false;
-			}
-		}
-
 		halthandle_t destination_halt = haltestelle_t::get_halt(ziel, get_owner());
 		if (start == ziel)
 		{
@@ -2906,6 +2877,10 @@ void convoi_t::step()
 				}
 			}
 			vorfahren();
+			if (!started_from_depot)
+			{
+				update_route_cache_after_route();
+			}
 
 			break;
 			}
@@ -3390,18 +3365,31 @@ void convoi_t::turn_at_skipped_depot()
 	uint8 index = current;
 	bool rev = reverse_schedule;
 	bool used_early_decision = false;
-	koord3d previous_pos = front()->get_pos();
-	uint64 distance_to_entry_metres = 0;
+	uint8 previous_entry = current;
+	uint8 leg_from_index = current;
+	bool leg_from_reversed = rev;
+	uint64 distance_to_entry_steps = 0;
+	uint64 fallback_leg_steps = 0;
 	for (uint16 i = 0; i < count; i++)
 	{
 		schedule->increment_index(&index, &rev);
-		uint64 leg_metres = 0;
-		if (!get_route_leg_metres(previous_pos, schedule->entries[index].pos, schedule->entries[index].reverse == 1, leg_metres))
+		fallback_leg_steps += calc_coordinate_leg_steps(schedule->entries[previous_entry].pos, schedule->entries[index].pos);
+		previous_entry = index;
+		if (schedule->is_route_stop(index, owner))
 		{
-			leg_metres = schedule_leg_metres(previous_pos, schedule->entries[index].pos);
+			uint32 leg_steps = 0;
+			if (get_route_leg_steps(leg_from_index, leg_from_reversed, true, leg_steps))
+			{
+				distance_to_entry_steps += leg_steps;
+			}
+			else
+			{
+				distance_to_entry_steps += fallback_leg_steps;
+			}
+			fallback_leg_steps = 0;
+			leg_from_index = index;
+			leg_from_reversed = rev;
 		}
-		distance_to_entry_metres += leg_metres;
-		previous_pos = schedule->entries[index].pos;
 		if (index == current)
 		{
 			// Every entry up to the turning point is skipped: this stop is the end of the schedule.
@@ -3441,7 +3429,7 @@ void convoi_t::turn_at_skipped_depot()
 		}
 		const bool visit_allowed = is_maintenance_urgently_needed() || can_afford_overhaul_visit();
 		const bool will_replenish = visit_allowed
-			&& needs_replenishment_at(index, rev, distance_to_entry_metres);
+			&& needs_replenishment_at(index, rev, distance_to_entry_steps);
 		if ((will_visit || will_replenish)
 			&& (!line.is_bound() || line->has_depot_maintenance_slot(entry.pos, this)))
 		{
@@ -4387,8 +4375,13 @@ vehicle_t *convoi_t::remove_vehicle_at(uint16 i)
 void convoi_t::recalc_metrics()
 {
 	// The consist (and therefore its route constraints and traction types)
-	// may have changed, so cached replenishment lookahead distances are stale.
-	invalidate_replenishment_lookahead();
+	// may have changed. A lineless convoy owns its route cache, so clear it;
+	// a line-bound convoy shares the line's cache, which a route calculation
+	// refreshes when the route differs.
+	if (!line.is_bound())
+	{
+		own_route_distance_cache.clear();
+	}
 	// Added by		: Knightly
 	// Purpose		: To recalculate the list of supported goods category
 	recalc_catg_index();
@@ -4480,71 +4473,73 @@ bool convoi_t::select_traction_mode_for_way(const weg_t *way)
 	}
 
 	const bool in_depot = way == NULL || state == INITIAL || is_inside_depot_state(state);
-	for (uint8 p = 0; p < lengthof(mode_priority); p++)
+	// Prefer a mode that still has remaining range. If every supported mode
+	// has exhausted its range, fall back to a supported mode anyway: range
+	// exhaustion affects replenishment decisions at stops, not movement
+	// between stops.
+	for (uint8 pass = 0; pass < 2; pass++)
 	{
-		const vehicle_desc_t::engine_t candidate = mode_priority[p];
-		if ((traction_types & (1 << candidate)) == 0)
+		for (uint8 p = 0; p < lengthof(mode_priority); p++)
 		{
-			continue;
-		}
-		if (candidate == vehicle_desc_t::electric && !in_depot && !way->is_electrified())
-		{
-			continue;
-		}
-
-		bool supported = false;
-		bool has_range = in_depot;
-		bool constraints_ok = true;
-		for (uint8 i = 0; i < vehicle_count; i++)
-		{
-			const vehicle_desc_t *const desc = vehicle[i]->get_desc();
-			if (desc->get_power() == 0)
+			const vehicle_desc_t::engine_t candidate = mode_priority[p];
+			if ((traction_types & (1 << candidate)) == 0)
 			{
 				continue;
 			}
-			const uint8 mode = desc->get_mode_index(candidate);
-			if (mode == 0xFF)
+			if (candidate == vehicle_desc_t::electric && !in_depot && !way->is_electrified())
 			{
 				continue;
 			}
-			supported = true;
-			if (!in_depot
-				&& !missing_way_constraints_t(desc->get_way_constraints(mode), way->get_way_constraints()).check_next_tile())
-			{
-				constraints_ok = false;
-				break;
-			}
-			const uint16 range = desc->get_range(mode);
-			if (range == 0 || vehicle[i]->get_km_since_last_replenish(mode) < range)
-			{
-				has_range = true;
-			}
-		}
 
-		if (supported && constraints_ok && has_range)
-		{
-			if (traction_mode != candidate)
+			bool supported = false;
+			bool has_range = in_depot;
+			bool constraints_ok = true;
+			for (uint8 i = 0; i < vehicle_count; i++)
 			{
-				// Charge the energy accumulated in the old mode at its own unit cost.
-				book_fuel_consumption();
-				traction_mode = candidate;
-				invalidate_vehicle_summary();
+				const vehicle_desc_t *const desc = vehicle[i]->get_desc();
+				if (desc->get_power() == 0)
+				{
+					continue;
+				}
+				const uint8 mode = desc->get_mode_index(candidate);
+				if (mode == 0xFF)
+				{
+					continue;
+				}
+				supported = true;
+				if (!in_depot
+					&& !missing_way_constraints_t(desc->get_way_constraints(mode), way->get_way_constraints()).check_next_tile())
+				{
+					constraints_ok = false;
+					break;
+				}
+				if (pass == 0)
+				{
+					const uint16 range = desc->get_range(mode);
+					if (range == 0 || vehicle[i]->get_km_since_last_replenish(mode) < range)
+					{
+						has_range = true;
+					}
+				}
 			}
-			is_electric = candidate == vehicle_desc_t::electric;
-			return true;
+
+			if (supported && constraints_ok && (pass == 1 || has_range))
+			{
+				if (traction_mode != candidate)
+				{
+					// Charge the energy accumulated in the old mode at its own unit cost.
+					book_fuel_consumption();
+					traction_mode = candidate;
+					invalidate_vehicle_summary();
+				}
+				is_electric = candidate == vehicle_desc_t::electric;
+				return true;
+			}
 		}
 	}
 
 	traction_mode = vehicle_desc_t::MAX_TRACTION_TYPE;
 	is_electric = false;
-	if (!in_depot && state != OUT_OF_RANGE)
-	{
-		state = OUT_OF_RANGE;
-		if (get_owner() != NULL && self.is_bound())
-		{
-			get_owner()->report_vehicle_problem(self, get_pos());
-		}
-	}
 	return false;
 }
 
@@ -4607,7 +4602,8 @@ bool convoi_t::set_schedule(schedule_t * sch)
 	if(  state==SELF_DESTRUCT  ) {
 		return false;
 	}
-	invalidate_replenishment_lookahead();
+	own_route_distance_cache.clear();
+	route_cache_pending = false;
 
 	// Replacing the schedule decisively abandons any coupling approach that
 	// was based on the old entry, for either side of the pair.
@@ -5673,6 +5669,12 @@ void convoi_t::rdwr(loadsave_t *file)
 		// now read the schedule, we have one for sure here
 		schedule->rdwr( file );
 		DBG_MESSAGE("convoi_t::rdwr", "rdwr schedule: %u", schedule->get_count());
+	}
+	// A line owns the route distance cache shared by its consists; only a
+	// convoy without a line saves its own cache.
+	if (file->is_version_ex_atleast(15, 43) && line.get_id() == 0)
+	{
+		own_route_distance_cache.rdwr(file, schedule);
 	}
 
 	if(file->is_loading()) {
@@ -7226,11 +7228,14 @@ void convoi_t::laden() //"load" (Babelfish)
 	// Replenishment runs alongside loading: the stop lasts at least the
 	// limiting replenishment time, and the ordinary loading rules still apply.
 	// Simplified maintenance replenishes at arrival and has no replenishment
-	// dwell; a leg longer than the range is a schedule defect that
-	// convoi_t::prepare_for_routing() reports.
+	// dwell; schedule feasibility is checked when the schedule is committed.
+	// Do not start another dwell immediately after a completed replenishment:
+	// when a stale or defective gap still exceeds the range, the consist
+	// departs rather than replenishing forever.
 	if (state == LOADING
 		&& !welt->get_settings().get_simplified_maintenance()
-		&& needs_replenishment_here())
+		&& needs_replenishment_here()
+		&& !all_ranged_vehicles_replenished())
 	{
 		const uint32 replenishment_seconds = get_limiting_replenishment_time();
 		if (replenishment_seconds > 0)
@@ -8030,11 +8035,6 @@ sint64 convoi_t::calc_revenue(const ware_t& ware, const vehicle_t *v, array_tpl<
 void convoi_t::hat_gehalten(halthandle_t halt)
 {
 	call_on = false;
-	if (halt.is_bound() && last_stop_id != halt.get_id())
-	{
-		// A new stop visit recomputes the replenishment lookahead.
-		invalidate_replenishment_lookahead();
-	}
 	// Evaluate the next conditional depot visit once per cycle, before the
 	// stop decides whether to load cargo for a stop beyond that depot.
 	update_conditional_depot_state();
@@ -8757,6 +8757,7 @@ void convoi_t::set_line(linehandle_t org_line)
 	{
 		return;
 	}
+	own_route_distance_cache.clear();
 	const bool same_line = line.is_bound() && line == org_line;
 	const bool schedule_matches = schedule != NULL && schedule->matches(welt, org_line->get_schedule());
 	if(line.is_bound())
@@ -8798,6 +8799,7 @@ DBG_DEBUG("convoi_t::unset_line()", "removing old destinations from line=%d, sch
 		line = linehandle_t();
 		line_update_pending = linehandle_t();
 	}
+	own_route_distance_cache.clear();
 }
 
 
@@ -9363,15 +9365,6 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 
 	const koord3d forced_pos = forced_depot != NULL ? *forced_depot : koord3d::invalid;
 
-	// Reachability uses the remaining range, not the full descriptor range: a
-	// convoy whose ranged vehicles have exhausted their range cannot move to a
-	// depot even if the depot lies within the full range. has_limited_range()
-	// distinguishes that state from an unlimited convoy, whose remaining range
-	// is also reported as zero. The comparison is in metres so that a depot
-	// less than one kilometre away is not treated as reachable with no range.
-	const bool range_limited = has_limited_range();
-	const uint64 range_metres = range_limited ? (uint64)get_min_remaining_range() * 1000 : UINT64_MAX_VALUE;
-	const uint64 metres_per_tile = (uint64)welt->get_settings().get_meters_per_tile();
 	bool home_depot_valid = false;
 	if (use_home_depot) {
 		// Check for a valid home depot.  It is quite easy to get savegames with
@@ -9383,10 +9376,6 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 				// It's a depot -- is it suitable?
 				home_depot_valid = test_depot->is_suitable_for(get_vehicle(0), traction_types);
 			}
-		}
-		if ((uint64)shortest_distance(get_pos().get_2d(), get_home_depot().get_2d()) * metres_per_tile > range_metres)
-		{
-			home_depot_valid = false;
 		}
 		// The home depot seems OK, but what if we can't get there?
 		// Don't consider it a valid home depot if we already failed to get there.
@@ -9461,10 +9450,6 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			{
 				continue;
 			}
-			if ((uint64)shortest_distance(get_pos().get_2d(), schedule->entries[pos].pos.get_2d()) * metres_per_tile > range_metres)
-			{
-				continue;
-			}
 			front()->release_target_reservations();
 			if (front()->calc_route(get_pos(), schedule->entries[pos].pos, get_min_top_speed(), has_tall_vehicles(), &route) != route_t::no_route)
 			{
@@ -9503,10 +9488,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			route.find_route(welt, get_vehicle(0)->get_pos(), &finder, speed_to_kmh(get_min_top_speed()), ribi_t::all, get_highest_axle_load(), get_tile_length(), get_weight_summary().weight / 1000, 0x7FFFFFFF, has_tall_vehicles());
 			if (!route.empty()) {
 				depot_pos = route.at(route.get_count() - 1);
-				if ((uint64)shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * metres_per_tile <= range_metres)
-				{
-					other_depot_found = true;
-				}
+				other_depot_found = true;
 			}
 		}
 	}
@@ -9521,10 +9503,7 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		if(!route.empty())
 		{
 			depot_pos = route.at(route.get_count() - 1);
-			if ((uint64)shortest_distance(get_pos().get_2d(), depot_pos.get_2d()) * metres_per_tile <= range_metres)
-			{
-				home_depot_found = true;
-			}
+			home_depot_found = true;
 		}
 	}
 
@@ -10222,6 +10201,24 @@ uint16 convoi_t::get_min_remaining_range() const
 	return min;
 }
 
+uint64 convoi_t::get_min_remaining_range_steps() const
+{
+	if (!has_limited_range())
+	{
+		return UINT64_MAX_VALUE;
+	}
+	const uint64 steps_per_km = (uint64)welt->get_settings().get_steps_per_km();
+	uint64 budget = (uint64)get_min_remaining_range() * steps_per_km;
+	const sint64 odometer_remainder = steps_since_last_odometer_increment > 0
+		? steps_since_last_odometer_increment : 0;
+	if ((uint64)odometer_remainder >= budget)
+	{
+		return 0;
+	}
+	budget -= (uint64)odometer_remainder;
+	return budget;
+}
+
 uint32 convoi_t::get_limiting_replenishment_time() const
 {
 	uint32 longest = 0;
@@ -10296,8 +10293,8 @@ bool convoi_t::all_ranged_vehicles_replenished() const
 }
 
 // True on a thread running convoi_t::threaded_step() in builds with worker
-// threads. Such a thread has its own route-search node pool and marker slot.
-static bool is_convoy_worker_thread()
+// threads. Such a thread may read the shared route cache but must not modify it.
+static bool is_route_cache_worker_thread()
 {
 #ifdef MULTI_THREAD
 	return convoy_summary_compute_thread_local;
@@ -10306,47 +10303,157 @@ static bool is_convoy_worker_thread()
 #endif
 }
 
-void convoi_t::invalidate_replenishment_lookahead()
+
+static uint64 calc_coordinate_leg_steps(const koord3d &from, const koord3d &to)
 {
-	for (uint8 i = 0; i < 2; i++)
-	{
-		replenishment_lookahead_cache[i].schedule = NULL;
-		replenishment_lookahead_cache[i].index = 0;
-		replenishment_lookahead_cache[i].reversed = false;
-		replenishment_lookahead_cache[i].found = false;
-		replenishment_lookahead_cache[i].distance_metres = 0;
-	}
-	replenishment_lookahead_cache_next = 0;
+	const uint32 dx = (uint32)abs(from.x - to.x);
+	const uint32 dy = (uint32)abs(from.y - to.y);
+	const uint32 diagonal = min(dx, dy);
+	const uint32 straight = max(dx, dy) - diagonal;
+	return (uint64)diagonal * vehicle_base_t::get_diagonal_vehicle_steps_per_tile()
+		+ (uint64)straight * VEHICLE_STEPS_PER_TILE;
 }
 
-bool convoi_t::get_route_leg_metres(const koord3d &from, const koord3d &to, bool reverse_at_destination, uint64 &metres)
+
+const route_distance_cache_t &convoi_t::get_route_distance_cache() const
 {
-	metres = 0;
+	if (line.is_bound() && line.get_rep() != NULL)
+	{
+		return line.get_rep()->get_route_distance_cache();
+	}
+	return own_route_distance_cache;
+}
+
+
+bool convoi_t::find_next_route_stop(const schedule_t *sch, uint8 index, bool reversed, uint8 &next_index,
+	bool &next_reversed, uint32 &transitions, uint32 max_steps) const
+{
+	transitions = 0;
+	next_index = index;
+	next_reversed = reversed;
+	if (sch == NULL || sch->empty() || max_steps == 0)
+	{
+		return false;
+	}
+	do
+	{
+		sch->increment_index(&next_index, &next_reversed);
+		transitions++;
+		if (transitions > max_steps)
+		{
+			return false;
+		}
+	}
+	while (!sch->is_route_stop(next_index, owner));
+	return true;
+}
+
+
+bool convoi_t::find_previous_route_stop(const schedule_t *sch, uint8 index, bool reversed, uint8 &prev_index,
+	bool &prev_reversed) const
+{
+	if (sch == NULL || sch->empty() || index >= sch->get_count())
+	{
+		return false;
+	}
+	const uint32 count = sch->get_count();
+	const bool mirrored = sch->is_mirrored();
+	const uint32 max_transitions = (mirrored && count > 1) ? (count * 2 - 2) : count;
+	uint8 cur_index = index;
+	bool cur_reversed = reversed;
+	for (uint32 step = 0; step < max_transitions; step++)
+	{
+		if (!mirrored)
+		{
+			if (cur_reversed)
+			{
+				cur_index = (uint8)((cur_index + 1u) % count);
+			}
+			else
+			{
+				cur_index = cur_index == 0 ? (uint8)(count - 1u) : (uint8)(cur_index - 1u);
+			}
+		}
+		else if (!cur_reversed)
+		{
+			if (cur_index == 0)
+			{
+				return false;
+			}
+			cur_index--;
+		}
+		else if (count > 1 && cur_index == (uint8)(count - 2))
+		{
+			cur_index = (uint8)(count - 1);
+			cur_reversed = false;
+		}
+		else if (cur_index + 1u < count)
+		{
+			cur_index++;
+		}
+		else
+		{
+			return false;
+		}
+		if (sch->is_route_stop(cur_index, owner))
+		{
+			prev_index = cur_index;
+			prev_reversed = cur_reversed;
+			return true;
+		}
+	}
+	return false;
+}
+
+
+bool convoi_t::is_at_route_stop(const schedule_t *sch, uint8 index) const
+{
+	if (sch == NULL || vehicle_count == 0 || front() == NULL || index >= sch->get_count())
+	{
+		return false;
+	}
+	const schedule_entry_t &entry = sch->entries[index];
+	const grund_t *entry_ground = welt->lookup(entry.pos);
+	if (entry_ground != NULL && entry_ground->get_depot() != NULL)
+	{
+		const grund_t *here = welt->lookup(front()->get_pos());
+		return here != NULL && here->get_depot() == entry_ground->get_depot();
+	}
+	const halthandle_t halt = haltestelle_t::get_halt(entry.pos, owner);
+	if (halt.is_bound())
+	{
+		return haltestelle_t::get_halt(front()->get_pos(), owner) == halt;
+	}
+	return front()->get_pos() == entry.pos;
+}
+
+
+bool convoi_t::search_route_leg_steps(const schedule_t *sch, uint8 from_index, uint8 to_index, uint32 &steps)
+{
+	steps = 0;
+	if (sch == NULL || sch->empty() || from_index >= sch->get_count() || to_index >= sch->get_count())
+	{
+		return false;
+	}
+	const koord3d from = sch->entries[from_index].pos;
+	const koord3d to = sch->entries[to_index].pos;
 	if (from == to)
 	{
 		return true;
 	}
-	if (vehicle_count == 0 || front() == NULL)
+	if (vehicle_count == 0 || front() == NULL || is_route_cache_worker_thread())
 	{
 		return false;
 	}
-	const bool worker_thread = is_convoy_worker_thread();
-	if (!worker_thread)
-	{
-		welt->await_convoy_threads();
-	}
+	welt->await_convoy_threads();
+	const bool intr_was_enabled = intr_is_enabled();
+	intr_disable();
 	route_t route;
 	const sint32 max_kmh = speed_to_kmh(get_min_top_speed());
 	const uint32 axle_load = get_highest_axle_load();
 	const bool tall = has_tall_vehicles();
 	const uint32 weight_tons = (uint32)(get_weight_summary().weight / 1000);
 	const waytype_t wt = front()->get_waytype();
-	bool intr_was_enabled = false;
-	if (!worker_thread)
-	{
-		intr_was_enabled = intr_is_enabled();
-		intr_disable();
-	}
 	route_t::route_result_t result = route_t::no_route;
 	if (wt == water_wt
 		&& front()->get_desc()->get_way_constraints().get_permissive() == 0
@@ -10373,12 +10480,12 @@ bool convoi_t::get_route_leg_metres(const koord3d &from, const koord3d &to, bool
 		}
 		else if (wt == track_wt || wt == tram_wt || wt == narrowgauge_wt || wt == maglev_wt || wt == monorail_wt)
 		{
-			tile_length = (reverse_at_destination ? 8888 : 0) + get_true_tile_length();
+			tile_length = (sch->entries[to_index].reverse == 1 ? 8888 : 0) + get_true_tile_length();
 		}
 		result = route.calc_route(welt, from, to, front(), max_kmh,
 			axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
 	}
-	if (!worker_thread && intr_was_enabled)
+	if (intr_was_enabled)
 	{
 		intr_enable();
 	}
@@ -10386,149 +10493,274 @@ bool convoi_t::get_route_leg_metres(const koord3d &from, const koord3d &to, bool
 	{
 		return false;
 	}
-	uint64 steps = 0;
-	const uint32 diagonal_steps = vehicle_base_t::get_diagonal_vehicle_steps_per_tile();
+	uint64 total = 0;
 	for (uint32 i = 1; i < route.get_count(); i++)
 	{
-		const koord3d &a = route.at(i - 1);
-		const koord3d &b = route.at(i);
-		const uint32 dx = (uint32)abs(a.x - b.x);
-		const uint32 dy = (uint32)abs(a.y - b.y);
-		const uint32 diagonal = min(dx, dy);
-		const uint32 straight = max(dx, dy) - diagonal;
-		steps += (uint64)diagonal * diagonal_steps + (uint64)straight * VEHICLE_STEPS_PER_TILE;
+		total += calc_coordinate_leg_steps(route.at(i - 1), route.at(i));
+		if (total >= route_distance_cache_t::INVALID_STEPS)
+		{
+			return false;
+		}
 	}
-	metres = (steps * (uint64)welt->get_settings().get_meters_per_tile()) / VEHICLE_STEPS_PER_TILE;
+	steps = (uint32)total;
 	return true;
 }
 
-bool convoi_t::find_next_replenishment_distance_cached(uint8 index, bool reversed, uint64 &distance_metres)
+
+uint32 convoi_t::fill_route_distance_leg(route_distance_cache_t &cache, const schedule_t *sch, uint8 index, bool reversed)
 {
-	distance_metres = 0;
-	const waytype_t wt = front()->get_waytype();
-	const uint16 traction_types = get_traction_types();
+	if (sch == NULL || sch->empty() || index >= sch->get_count() || !sch->is_route_stop(index, owner))
+	{
+		return route_distance_cache_t::INVALID_STEPS;
+	}
+	if (!cache.matches_schedule(sch))
+	{
+		cache.prepare_for_schedule(sch);
+	}
+	const uint32 count = sch->get_count();
+	const uint32 max_transitions = (sch->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 cur_index = index;
+	bool cur_reversed = reversed;
+	uint64 total = 0;
+	for (uint32 used = 0; used < max_transitions; used++)
+	{
+		uint8 next_index = cur_index;
+		bool next_reversed = cur_reversed;
+		sch->increment_index(&next_index, &next_reversed);
+		uint32 segment_steps = 0;
+		if (!search_route_leg_steps(sch, cur_index, next_index, segment_steps))
+		{
+			const uint64 estimate = calc_coordinate_leg_steps(sch->entries[cur_index].pos, sch->entries[next_index].pos);
+			segment_steps = estimate >= route_distance_cache_t::INVALID_STEPS
+				? route_distance_cache_t::INVALID_STEPS - 1u : (uint32)estimate;
+		}
+		total += segment_steps;
+		if (total >= route_distance_cache_t::INVALID_STEPS)
+		{
+			total = route_distance_cache_t::INVALID_STEPS - 1u;
+		}
+		if (sch->is_route_stop(next_index, owner))
+		{
+			cache.set_leg(index, reversed, (uint32)total, next_index, next_reversed);
+			return (uint32)total;
+		}
+		cur_index = next_index;
+		cur_reversed = next_reversed;
+	}
+	return route_distance_cache_t::INVALID_STEPS;
+}
+
+
+void convoi_t::build_route_distance_cache(const schedule_t *sch, route_distance_cache_t &cache)
+{
+	cache.clear();
+	if (sch == NULL || sch->empty())
+	{
+		return;
+	}
+	cache.prepare_for_schedule(sch);
+	const uint8 count = sch->get_count();
+	for (uint8 i = 0; i < count; i++)
+	{
+		if (!sch->is_route_stop(i, owner))
+		{
+			continue;
+		}
+		fill_route_distance_leg(cache, sch, i, false);
+		if (!sch->is_mirrored() || (i != 0 && i != count - 1))
+		{
+			fill_route_distance_leg(cache, sch, i, true);
+		}
+	}
+}
+
+
+bool convoi_t::get_route_leg_steps(uint8 index, bool reversed, bool allow_fill, uint32 &steps)
+{
+	steps = 0;
 	if (schedule == NULL || schedule->empty() || vehicle_count == 0 || index >= schedule->get_count())
 	{
 		return false;
 	}
-	// A convoy worker thread runs the same route searches, using its own
-	// thread-local route nodes and marker slot, and bypasses the cache so it
-	// reads and writes no cache shared with the main thread.
-	const bool worker_thread = is_convoy_worker_thread();
-	if (!worker_thread)
+	const bool worker = is_route_cache_worker_thread();
+	const bool line_bound = line.is_bound() && line.get_rep() != NULL;
+	const schedule_t *owner_schedule = line_bound ? line.get_rep()->get_schedule() : schedule;
+	if (owner_schedule == NULL)
 	{
-		for (uint8 i = 0; i < 2; i++)
-		{
-			const replenishment_lookahead_cache_t &cached = replenishment_lookahead_cache[i];
-			if (cached.schedule == schedule && cached.index == index && cached.reversed == reversed)
-			{
-				distance_metres = cached.distance_metres;
-				return cached.found;
-			}
-		}
+		return false;
 	}
-	uint8 next_index = index;
-	bool next_reversed = reversed;
-	uint64 route_distance = 0;
-	bool found = false;
+	if (line_bound
+		&& route_distance_cache_t::calc_schedule_signature(owner_schedule)
+			!= route_distance_cache_t::calc_schedule_signature(schedule))
+	{
+		// The line schedule has just changed and this convoy has not applied
+		// the new copy yet. Do not touch the line cache for the old schedule.
+		return false;
+	}
+	route_distance_cache_t &cache = line_bound
+		? line.get_rep()->access_route_distance_cache() : own_route_distance_cache;
+	if (!cache.matches_schedule(schedule))
+	{
+		if (worker || !allow_fill)
+		{
+			return false;
+		}
+		cache.prepare_for_schedule(schedule);
+	}
+	uint8 expected_next = index;
+	bool expected_next_reversed = reversed;
+	uint32 expected_transitions = 0;
 	const uint32 count = schedule->get_count();
-	const uint32 steps = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	const uint32 max_transitions = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	if (!find_next_route_stop(schedule, index, reversed, expected_next, expected_next_reversed, expected_transitions, max_transitions))
+	{
+		return false;
+	}
+	uint32 value = cache.get_leg(index, reversed, expected_next, expected_next_reversed);
+	if (value == route_distance_cache_t::INVALID_STEPS)
+	{
+		if (worker || !allow_fill)
+		{
+			return false;
+		}
+		value = fill_route_distance_leg(cache, schedule, index, reversed);
+	}
+	if (value == route_distance_cache_t::INVALID_STEPS)
+	{
+		return false;
+	}
+	steps = value;
+	return true;
+}
+
+
+bool convoi_t::get_next_replenishment_steps(uint8 index, bool reversed, bool allow_fill, uint64 &steps)
+{
+	steps = 0;
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0 || index >= schedule->get_count())
+	{
+		return false;
+	}
+	const waytype_t wt = front()->get_waytype();
+	const uint16 traction_types = get_traction_types();
+	const bool worker = is_route_cache_worker_thread();
+	if (!schedule->is_route_stop(index, owner))
+	{
+		uint8 next_index = index;
+		bool next_reversed = reversed;
+		return schedule->find_next_replenishment_point_steps(owner, wt, traction_types, index, reversed,
+			next_index, next_reversed, steps);
+	}
+	const uint32 count = schedule->get_count();
+	const uint32 max_transitions = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
 	uint8 walk_index = index;
 	bool walk_reversed = reversed;
-	uint8 previous_index = index;
-	bool route_ok = true;
-	for (uint32 i = 0; i < steps; i++)
+	uint64 total = 0;
+	uint32 remaining = max_transitions;
+	while (remaining > 0)
 	{
-		schedule->increment_index(&walk_index, &walk_reversed);
-		uint64 leg_metres = 0;
-		if (!get_route_leg_metres(schedule->entries[previous_index].pos, schedule->entries[walk_index].pos, schedule->entries[walk_index].reverse == 1, leg_metres))
+		uint8 next_index = walk_index;
+		bool next_reversed = walk_reversed;
+		uint32 used = 0;
+		if (!find_next_route_stop(schedule, walk_index, walk_reversed, next_index, next_reversed, used, remaining))
 		{
-			route_ok = false;
 			break;
 		}
-		route_distance += leg_metres;
-		if (schedule->is_replenishment_point(walk_index, owner, wt, traction_types))
+		uint32 leg_steps = 0;
+		if (!get_route_leg_steps(walk_index, walk_reversed, allow_fill && !worker, leg_steps))
 		{
-			next_index = walk_index;
-			next_reversed = walk_reversed;
-			found = true;
-			break;
+			uint8 fallback_index = index;
+			bool fallback_reversed = reversed;
+			return schedule->find_next_replenishment_point_steps(owner, wt, traction_types, index, reversed,
+				fallback_index, fallback_reversed, steps);
 		}
-		previous_index = walk_index;
+		total += leg_steps;
+		if (schedule->is_replenishment_point(next_index, owner, wt, traction_types))
+		{
+			steps = total;
+			return true;
+		}
+		walk_index = next_index;
+		walk_reversed = next_reversed;
+		remaining -= used;
 	}
-	if (!route_ok)
+	return false;
+}
+
+
+void convoi_t::update_route_cache_after_route()
+{
+	if (!route_cache_pending)
 	{
-		found = schedule->find_next_replenishment_point(owner, wt, traction_types, index, reversed, next_index, next_reversed, distance_metres);
+		return;
+	}
+	const uint8 from_index = route_cache_from_index;
+	const bool from_reversed = route_cache_from_reversed;
+	route_cache_pending = false;
+	if (schedule == NULL || schedule->empty() || vehicle_count == 0 || from_index >= schedule->get_count())
+	{
+		return;
+	}
+	const uint8 destination_index = schedule->get_current_stop();
+	if (destination_index >= schedule->get_count())
+	{
+		return;
+	}
+	const bool destination_reversed = reverse_schedule;
+	const uint32 count = schedule->get_count();
+	const uint32 max_transitions = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 next_index = from_index;
+	bool next_reversed = from_reversed;
+	uint32 used = 0;
+	if (!find_next_route_stop(schedule, from_index, from_reversed, next_index, next_reversed, used, max_transitions)
+		|| next_index != destination_index)
+	{
+		return;
+	}
+	if (!(schedule->is_mirrored() && count > 1 && (destination_index == 0 || destination_index == count - 1))
+		&& next_reversed != destination_reversed)
+	{
+		return;
+	}
+	if (route.get_count() == 0 || is_route_cache_worker_thread())
+	{
+		return;
+	}
+	const route_infos_t &infos = get_route_infos();
+	if (infos.get_count() == 0)
+	{
+		return;
+	}
+	const uint32 actual_steps = infos.get_element(infos.get_count() - 1).steps_from_start;
+	const bool line_bound = line.is_bound() && line.get_rep() != NULL;
+	route_distance_cache_t *cache = NULL;
+	if (line_bound)
+	{
+		const schedule_t *line_schedule = line.get_rep()->get_schedule();
+		if (line_schedule == NULL
+			|| route_distance_cache_t::calc_schedule_signature(line_schedule)
+				!= route_distance_cache_t::calc_schedule_signature(schedule))
+		{
+			return;
+		}
+		cache = &line.get_rep()->access_route_distance_cache();
 	}
 	else
 	{
-		distance_metres = found ? route_distance : 0;
+		cache = &own_route_distance_cache;
 	}
-	if (!worker_thread)
+	if (!cache->matches_schedule(schedule))
 	{
-		replenishment_lookahead_cache_t &entry = replenishment_lookahead_cache[replenishment_lookahead_cache_next];
-		entry.schedule = schedule;
-		entry.index = index;
-		entry.reversed = reversed;
-		entry.found = found;
-		entry.distance_metres = distance_metres;
-		replenishment_lookahead_cache_next = (replenishment_lookahead_cache_next + 1) % 2;
+		cache->prepare_for_schedule(schedule);
 	}
-	return found;
+	const uint32 cached = cache->get_leg(from_index, from_reversed, next_index, next_reversed);
+	if (cached == route_distance_cache_t::INVALID_STEPS || cached != actual_steps)
+	{
+		cache->set_leg(from_index, from_reversed, actual_steps, next_index, next_reversed);
+	}
 }
 
-bool convoi_t::check_schedule_replenishment_range(const schedule_t *sch, player_t *player, waytype_t wt,
-	uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres)
-{
-	failing_index = 0;
-	gap_metres = 0;
-	if (range_km == 0 || sch == NULL || sch->empty())
-	{
-		return true;
-	}
-	const uint32 count = sch->get_count();
-	const uint32 steps = (sch->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
-	uint8 index = 0;
-	bool reversed = false;
-	bool found = false;
-	for (uint32 i = 0; i < steps; i++)
-	{
-		if (sch->is_replenishment_point(index, player, wt, traction_types))
-		{
-			found = true;
-			uint8 walk_index = index;
-			bool walk_reversed = reversed;
-			uint64 distance = 0;
-			bool have_next = false;
-			for (uint32 j = 0; j < steps; j++)
-			{
-				const uint8 from = walk_index;
-				sch->increment_index(&walk_index, &walk_reversed);
-				uint64 leg_metres = 0;
-				if (!get_route_leg_metres(sch->entries[from].pos, sch->entries[walk_index].pos, sch->entries[walk_index].reverse == 1, leg_metres))
-				{
-					leg_metres = schedule_leg_metres(sch->entries[from].pos, sch->entries[walk_index].pos);
-				}
-				distance += leg_metres;
-				if (sch->is_replenishment_point(walk_index, player, wt, traction_types))
-				{
-					have_next = true;
-					break;
-				}
-			}
-			if (!have_next || distance > (uint64)range_km * 1000)
-			{
-				failing_index = index;
-				gap_metres = distance;
-				return false;
-			}
-		}
-		sch->increment_index(&index, &reversed);
-	}
-	return found;
-}
-
-bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres)
+bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_steps)
 {
 	if (schedule == NULL || schedule->empty() || vehicle_count == 0 || index >= schedule->get_count())
 	{
@@ -10549,13 +10781,18 @@ bool convoi_t::needs_replenishment_at(uint8 index, bool reversed, uint64 distanc
 		return false;
 	}
 	uint64 distance = 0;
-	if (!find_next_replenishment_distance_cached(index, reversed, distance))
+	if (!get_next_replenishment_steps(index, reversed, !is_route_cache_worker_thread(), distance))
 	{
-		// No further facility is reachable; replenish here rather than leave
+		// No further facility is reached; replenish here rather than leave
 		// the convoy without a point.
 		return true;
 	}
-	return distance_to_entry_metres + distance > (uint64)get_min_remaining_range() * 1000;
+	const uint64 remaining_steps = get_min_remaining_range_steps();
+	if (remaining_steps == UINT64_MAX_VALUE)
+	{
+		return false;
+	}
+	return distance_to_entry_steps > remaining_steps || distance > remaining_steps - distance_to_entry_steps;
 }
 
 bool convoi_t::needs_replenishment_here()
@@ -10569,9 +10806,7 @@ bool convoi_t::needs_replenishment_here()
 	{
 		return false;
 	}
-	const uint64 distance_to_entry = (uint64)shortest_distance(front()->get_pos().get_2d(), schedule->entries[index].pos.get_2d())
-		* (uint64)welt->get_settings().get_meters_per_tile();
-	return needs_replenishment_at(index, reverse_schedule, distance_to_entry);
+	return needs_replenishment_at(index, reverse_schedule, 0);
 }
 
 bool convoi_t::get_next_leg_metres(uint64 &leg_metres)
@@ -10586,12 +10821,12 @@ bool convoi_t::get_next_leg_metres(uint64 &leg_metres)
 	{
 		return false;
 	}
-	uint64 distance = 0;
-	if (!find_next_replenishment_distance_cached(index, reverse_schedule, distance))
+	uint64 step_distance = 0;
+	if (!get_next_replenishment_steps(index, reverse_schedule, !is_route_cache_worker_thread(), step_distance))
 	{
 		return false;
 	}
-	leg_metres = distance;
+	leg_metres = (step_distance * (uint64)welt->get_settings().get_meters_per_tile()) / VEHICLE_STEPS_PER_TILE;
 	return true;
 }
 
@@ -10623,12 +10858,23 @@ uint64 convoi_t::get_depot_to_entry_metres(const koord3d &depot_pos, const depot
 			return 0;
 		}
 	}
-	uint64 route_metres = 0;
-	if (get_route_leg_metres(depot_pos, entry_pos, schedule->entries[index].reverse == 1, route_metres))
+	uint64 step_distance = 0;
+	// The depot departure has already calculated the route from the depot to
+	// the current entry; reuse it instead of searching again.
+	if (route.get_count() > 1
+		&& route.front().get_2d() == depot_pos.get_2d()
+		&& route.back() == entry_pos)
 	{
-		return route_metres;
+		for (uint32 i = 1; i < route.get_count(); i++)
+		{
+			step_distance += calc_coordinate_leg_steps(route.at(i - 1), route.at(i));
+		}
 	}
-	return schedule_leg_metres(depot_pos, entry_pos);
+	else
+	{
+		step_distance = calc_coordinate_leg_steps(depot_pos, entry_pos);
+	}
+	return (step_distance * (uint64)welt->get_settings().get_meters_per_tile()) / VEHICLE_STEPS_PER_TILE;
 }
 
 void convoi_t::complete_replenishment()
@@ -11674,8 +11920,8 @@ void convoi_t::update_conditional_depot_state()
 	}
 	uint8 depot_index;
 	bool depot_reversed;
-	uint64 distance_metres;
-	if (!find_next_depot_visit(depot_index, depot_reversed, distance_metres)
+	uint64 distance_steps;
+	if (!find_next_depot_visit(depot_index, depot_reversed, distance_steps)
 		|| !schedule->entries[depot_index].is_flag_set(schedule_entry_t::conditional_skip))
 	{
 		return;
@@ -11686,7 +11932,7 @@ void convoi_t::update_conditional_depot_state()
 	// get_conditional_depot_visit(), as a maintenance visit does.
 	if ((is_maintenance_urgently_needed() || can_afford_overhaul_visit())
 		&& (!line.is_bound() || line->has_depot_maintenance_slot(schedule->entries[depot_index].pos, this))
-		&& needs_replenishment_at(depot_index, depot_reversed, distance_metres))
+		&& needs_replenishment_at(depot_index, depot_reversed, distance_steps))
 	{
 		conditional_depot_visit = true;
 	}
@@ -11717,42 +11963,86 @@ void convoi_t::reset_conditional_depot_state()
 	}
 }
 
-bool convoi_t::find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres)
+bool convoi_t::find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_steps)
 {
-	distance_metres = 0;
+	distance_steps = 0;
 	if (!schedule || schedule->empty())
 	{
 		return false;
 	}
+	const uint32 count = schedule->is_mirrored()
+		? (uint32)(schedule->get_count() * 2 - 2)
+		: (uint32)schedule->get_count();
 	uint8 index = schedule->get_current_stop();
 	bool reverse = reverse_schedule;
-	// A mirrored schedule is traversed as its expanded sequence, so the next
-	// depot may lie on the return leg beyond one pass over the stored entries.
-	const uint16 count = schedule->is_mirrored()
-		? (uint16)(schedule->get_count() * 2 - 2)
-		: (uint16)schedule->get_count();
-	for (uint16 i = 0; i < count; i++)
+	if (index >= schedule->get_count())
 	{
-		const uint8 from = index;
-		schedule->increment_index(&index, &reverse);
-		const schedule_entry_t &entry = schedule->entries[index];
-		uint64 leg_metres = 0;
-		if (!get_route_leg_metres(schedule->entries[from].pos, entry.pos, entry.reverse == 1, leg_metres))
+		return false;
+	}
+	if (!schedule->is_route_stop(index, owner))
+	{
+		uint8 previous_entry = index;
+		for (uint32 i = 0; i < count; i++)
 		{
-			leg_metres = schedule_leg_metres(schedule->entries[from].pos, entry.pos);
+			schedule->increment_index(&index, &reverse);
+			const schedule_entry_t &entry = schedule->entries[index];
+			distance_steps += calc_coordinate_leg_steps(schedule->entries[previous_entry].pos, entry.pos);
+			previous_entry = index;
+			const grund_t *gr = welt->lookup(entry.pos);
+			if (gr && gr->get_depot())
+			{
+				depot_index = index;
+				depot_reversed = reverse;
+				return true;
+			}
+			if (haltestelle_t::get_halt(entry.pos, owner).is_bound())
+			{
+				return false;
+			}
 		}
-		distance_metres += leg_metres;
+		return false;
+	}
+	uint32 remaining = count;
+	while (remaining > 0)
+	{
+		uint8 next_index = index;
+		bool next_reversed = reverse;
+		uint32 used = 0;
+		if (!find_next_route_stop(schedule, index, reverse, next_index, next_reversed, used, remaining))
+		{
+			break;
+		}
+		uint32 leg_steps = 0;
+		if (get_route_leg_steps(index, reverse, true, leg_steps))
+		{
+			distance_steps += leg_steps;
+		}
+		else
+		{
+			uint8 est_index = index;
+			bool est_reversed = reverse;
+			for (uint32 t = 0; t < used; t++)
+			{
+				const uint8 from_index = est_index;
+				schedule->increment_index(&est_index, &est_reversed);
+				distance_steps += calc_coordinate_leg_steps(schedule->entries[from_index].pos, schedule->entries[est_index].pos);
+			}
+		}
+		const schedule_entry_t &entry = schedule->entries[next_index];
 		const grund_t *gr = welt->lookup(entry.pos);
 		if (gr && gr->get_depot())
 		{
-			depot_index = index;
-			depot_reversed = reverse;
+			depot_index = next_index;
+			depot_reversed = next_reversed;
 			return true;
 		}
-		if (haltestelle_t::get_halt(entry.pos, get_owner()).is_bound())
+		if (haltestelle_t::get_halt(entry.pos, owner).is_bound())
 		{
 			return false;
 		}
+		index = next_index;
+		reverse = next_reversed;
+		remaining -= used;
 	}
 	return false;
 }
@@ -11761,8 +12051,8 @@ bool convoi_t::is_last_halt_before_depot()
 {
 	uint8 depot_index;
 	bool depot_reversed;
-	uint64 distance_metres;
-	return find_next_depot_visit(depot_index, depot_reversed, distance_metres);
+	uint64 distance_steps;
+	return find_next_depot_visit(depot_index, depot_reversed, distance_steps);
 }
 
 void convoi_t::report_unaffordable_overhaul_held(const koord &pos) const

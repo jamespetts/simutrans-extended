@@ -5648,7 +5648,18 @@ static bool traction_entry_is_range_stop(schedule_t *schedule, uint8 index, play
 			start_index = 0;
 		}
 	}
-	uint64 remaining_metres = (uint64)cnv->get_min_remaining_range() * 1000;
+	const uint64 steps_per_km = (uint64)world()->get_settings().get_steps_per_km();
+	const uint64 full_steps = (uint64)full_range * steps_per_km;
+	uint64 remaining_steps = cnv->get_min_remaining_range_steps();
+	if (remaining_steps == UINT64_MAX_VALUE)
+	{
+		remaining_steps = full_steps;
+	}
+	else
+	{
+		remaining_steps = min(remaining_steps, full_steps);
+	}
+	const route_distance_cache_t &cache = cnv->get_route_distance_cache();
 	bool automatic[256] = { false };
 	const uint32 count = schedule->get_count();
 	const uint32 steps = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
@@ -5660,16 +5671,20 @@ static bool traction_entry_is_range_stop(schedule_t *schedule, uint8 index, play
 		{
 			uint8 next_index;
 			bool next_reversed;
-			uint64 distance;
-			if (!schedule->find_next_replenishment_point(player, wt, traction_types, walk_index, walk_reversed, next_index, next_reversed, distance)
-				|| distance > remaining_metres)
+			uint64 distance = 0;
+			bool has_next = cache.sum_to_next_replenishment(schedule, player, wt, traction_types, walk_index, walk_reversed, distance);
+			if (!has_next)
+			{
+				has_next = schedule->find_next_replenishment_point_steps(player, wt, traction_types, walk_index, walk_reversed, next_index, next_reversed, distance);
+			}
+			if (!has_next || distance > remaining_steps)
 			{
 				automatic[walk_index] = true;
-				remaining_metres = (uint64)full_range * 1000;
+				remaining_steps = full_steps;
 			}
 			else
 			{
-				remaining_metres -= distance;
+				remaining_steps -= distance;
 			}
 		}
 		schedule->increment_index(&walk_index, &walk_reversed);

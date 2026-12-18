@@ -198,6 +198,11 @@ private:
 	// @author: suitougreentea
 	times_history_map journey_times_history;
 
+	// Route distances between the route stops of this line's canonical
+	// schedule, shared by every consist on the line. Not part of the schedule
+	// and not copied into convoy schedule copies.
+	route_distance_cache_t route_distance_cache;
+
 	uint8 state;
 
 public:
@@ -341,6 +346,10 @@ public:
 	 */
 	schedule_t * get_schedule() const { return schedule; }
 	uint32 get_schedule_revision() const { return schedule_revision; }
+
+	route_distance_cache_t &access_route_distance_cache() { return route_distance_cache; }
+	const route_distance_cache_t &get_route_distance_cache() const { return route_distance_cache; }
+	void set_route_distance_cache(const route_distance_cache_t &cache) { route_distance_cache = cache; }
 
 	void set_schedule(schedule_t* schedule);
 

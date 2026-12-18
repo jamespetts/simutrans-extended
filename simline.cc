@@ -213,6 +213,7 @@ void simline_t::set_schedule(schedule_t* schedule)
 		delete this->schedule;
 	}
 	this->schedule = schedule;
+	route_distance_cache.clear();
 	schedule_revision++;
 	financial_history[0][LINE_DEPARTURES_SCHEDULED] = calc_departures_scheduled();
 }
@@ -748,6 +749,9 @@ void simline_t::rdwr(loadsave_t *file)
 		fleet_remove_months = 0;
 		fleet_months_above = 0;
 		fleet_months_below = 0;
+	}
+	if (file->is_version_ex_atleast(15, 43)) {
+		route_distance_cache.rdwr(file, schedule);
 	}
 
 	// discard old incompatible datum

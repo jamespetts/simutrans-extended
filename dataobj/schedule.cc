@@ -9,10 +9,12 @@
 #include "../simdebug.h"
 #include "../gui/simwin.h"
 #include "../simtypes.h"
+#include "../simunits.h"
 #include "../simworld.h"
 #include "../simhalt.h"
 #include "../simmesg.h"
 #include "../display/simimg.h"
+#include "../vehicle/vehicle.h"
 
 #include "../utils/cbuffer_t.h"
 #include "../gui/messagebox.h"
@@ -29,6 +31,390 @@
 #include "../tpl/slist_tpl.h"
 
 schedule_entry_t schedule_t::dummy_entry(koord3d::invalid, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 65535);
+
+
+uint64 route_distance_cache_t::calc_schedule_signature(const schedule_t *sch)
+{
+	if (sch == NULL)
+	{
+		return 0;
+	}
+	uint64 hash = 1469598103934665603ULL;
+	const auto mix = [&hash](uint64 value) {
+		hash ^= value;
+		hash *= 1099511628211ULL;
+	};
+	mix(sch->get_count());
+	mix(sch->is_mirrored() ? 1 : 0);
+	mix(vehicle_base_t::get_diagonal_vehicle_steps_per_tile());
+	for (uint8 i = 0; i < sch->get_count(); i++)
+	{
+		const schedule_entry_t &entry = sch->entries[i];
+		mix((uint16)entry.pos.x);
+		mix((uint16)entry.pos.y);
+		mix((uint16)entry.pos.z);
+	}
+	return hash;
+}
+
+
+route_distance_cache_t::route_distance_cache_t() :
+	entry_count(0),
+	mirrored(false),
+	schedule_signature(0),
+	signature_valid(false)
+{
+}
+
+
+void route_distance_cache_t::clear()
+{
+	legs = vector_tpl<leg_t>();
+	entry_count = 0;
+	mirrored = false;
+	schedule_signature = 0;
+	signature_valid = false;
+}
+
+
+uint32 route_distance_cache_t::get_slot(uint8 index, bool reversed) const
+{
+	bool slot_reversed = reversed;
+	if (mirrored && entry_count > 1 && (index == 0 || index == (uint8)(entry_count - 1)))
+	{
+		slot_reversed = false;
+	}
+	return (slot_reversed ? (uint32)entry_count : 0u) + (uint32)index;
+}
+
+
+bool route_distance_cache_t::matches_schedule(const schedule_t *sch) const
+{
+	if (sch == NULL)
+	{
+		return false;
+	}
+	const uint8 count = sch->get_count();
+	if (count == 0)
+	{
+		return entry_count == 0;
+	}
+	if (entry_count != count || mirrored != sch->is_mirrored() || !signature_valid
+		|| legs.get_count() != (uint32)count * 2u)
+	{
+		return false;
+	}
+	return schedule_signature == calc_schedule_signature(sch);
+}
+
+
+void route_distance_cache_t::prepare_for_schedule(const schedule_t *sch)
+{
+	if (sch == NULL)
+	{
+		clear();
+		return;
+	}
+	if (matches_schedule(sch))
+	{
+		return;
+	}
+	const uint8 count = sch->get_count();
+	legs = vector_tpl<leg_t>();
+	entry_count = count;
+	mirrored = sch->is_mirrored();
+	schedule_signature = calc_schedule_signature(sch);
+	signature_valid = true;
+	for (uint32 i = 0; i < (uint32)count * 2u; i++)
+	{
+		legs.append(leg_t());
+	}
+}
+
+
+uint32 route_distance_cache_t::get_leg(uint8 index, bool reversed) const
+{
+	if (index >= entry_count || legs.get_count() != (uint32)entry_count * 2u)
+	{
+		return INVALID_STEPS;
+	}
+	return legs[get_slot(index, reversed)].steps;
+}
+
+
+uint32 route_distance_cache_t::get_leg(uint8 index, bool reversed, uint8 next_index, bool next_reversed) const
+{
+	if (index >= entry_count || legs.get_count() != (uint32)entry_count * 2u)
+	{
+		return INVALID_STEPS;
+	}
+	const leg_t &leg = legs[get_slot(index, reversed)];
+	if (leg.next_index != next_index || leg.next_reversed != next_reversed)
+	{
+		return INVALID_STEPS;
+	}
+	return leg.steps;
+}
+
+
+void route_distance_cache_t::set_leg(uint8 index, bool reversed, uint32 steps, uint8 next_index, bool next_reversed)
+{
+	if (index >= entry_count || legs.get_count() != (uint32)entry_count * 2u)
+	{
+		return;
+	}
+	if (steps == INVALID_STEPS)
+	{
+		steps = INVALID_STEPS - 1u;
+	}
+	leg_t &leg = legs[get_slot(index, reversed)];
+	leg.steps = steps;
+	leg.next_index = next_index;
+	leg.next_reversed = next_reversed;
+}
+
+
+bool route_distance_cache_t::get_next_route_stop_state(const schedule_t *sch, player_t *player, uint8 index,
+	bool reversed, uint8 &next_index, bool &next_reversed, uint32 &transitions) const
+{
+	next_index = index;
+	next_reversed = reversed;
+	transitions = 0;
+	if (sch == NULL || sch->empty())
+	{
+		return false;
+	}
+	const uint32 count = sch->get_count();
+	const uint32 max_transitions = (sch->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	do
+	{
+		sch->increment_index(&next_index, &next_reversed);
+		transitions++;
+		if (transitions > max_transitions)
+		{
+			return false;
+		}
+	}
+	while (!sch->is_route_stop(next_index, player));
+	return true;
+}
+
+
+bool route_distance_cache_t::has_complete_legs(const schedule_t *sch, player_t *player) const
+{
+	if (!matches_schedule(sch) || legs.get_count() != (uint32)entry_count * 2u)
+	{
+		return false;
+	}
+	const uint8 count = sch->get_count();
+	if (count == 0)
+	{
+		return true;
+	}
+	for (uint8 i = 0; i < count; i++)
+	{
+		if (!sch->is_route_stop(i, player))
+		{
+			continue;
+		}
+		uint8 next_index = 0;
+		bool next_reversed = false;
+		uint32 transitions = 0;
+		if (!get_next_route_stop_state(sch, player, i, false, next_index, next_reversed, transitions))
+		{
+			return false;
+		}
+		const leg_t &forward = legs[get_slot(i, false)];
+		if (forward.steps == INVALID_STEPS || forward.next_index != next_index || forward.next_reversed != next_reversed)
+		{
+			return false;
+		}
+		if (!sch->is_mirrored() || (i != 0 && i != count - 1))
+		{
+			if (!get_next_route_stop_state(sch, player, i, true, next_index, next_reversed, transitions))
+			{
+				return false;
+			}
+			const leg_t &reverse = legs[get_slot(i, true)];
+			if (reverse.steps == INVALID_STEPS || reverse.next_index != next_index || reverse.next_reversed != next_reversed)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+
+// Steps along one coordinate pair, matching the odometer's per-tile step
+// weights: straight tiles use VEHICLE_STEPS_PER_TILE and diagonal tiles use
+// vehicle_base_t::get_diagonal_vehicle_steps_per_tile().
+static uint64 schedule_coordinate_steps(const koord3d &from, const koord3d &to)
+{
+	const uint32 dx = (uint32)abs(from.x - to.x);
+	const uint32 dy = (uint32)abs(from.y - to.y);
+	const uint32 diagonal = min(dx, dy);
+	const uint32 straight = max(dx, dy) - diagonal;
+	return (uint64)diagonal * vehicle_base_t::get_diagonal_vehicle_steps_per_tile()
+		+ (uint64)straight * VEHICLE_STEPS_PER_TILE;
+}
+
+
+bool route_distance_cache_t::sum_to_next_replenishment(const schedule_t *sch, player_t *player, waytype_t wt,
+	uint16 traction_types, uint8 index, bool reversed, uint64 &steps) const
+{
+	steps = 0;
+	if (!matches_schedule(sch) || sch->empty() || index >= sch->get_count())
+	{
+		return false;
+	}
+	if (!sch->is_route_stop(index, player))
+	{
+		return false;
+	}
+	const uint32 count = sch->get_count();
+	const uint32 max_transitions = (sch->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	uint8 walk_index = index;
+	bool walk_reversed = reversed;
+	uint64 total = 0;
+	uint32 remaining = max_transitions;
+	while (remaining > 0)
+	{
+		uint8 next_index = index;
+		bool next_reversed = reversed;
+		uint32 used = 0;
+		if (!get_next_route_stop_state(sch, player, walk_index, walk_reversed, next_index, next_reversed, used)
+			|| used > remaining)
+		{
+			return false;
+		}
+		const leg_t &leg = legs[get_slot(walk_index, walk_reversed)];
+		if (leg.steps == INVALID_STEPS
+			|| leg.next_index != next_index || leg.next_reversed != next_reversed)
+		{
+			return false;
+		}
+		total += leg.steps;
+		if (sch->is_replenishment_point(next_index, player, wt, traction_types))
+		{
+			steps = total;
+			return true;
+		}
+		walk_index = next_index;
+		walk_reversed = next_reversed;
+		remaining -= used;
+	}
+	return false;
+}
+
+
+bool route_distance_cache_t::validate_replenishment_range(const schedule_t *sch, player_t *player, waytype_t wt,
+	uint16 traction_types, uint64 range_steps, uint8 &failing_index, uint64 &gap_steps) const
+{
+	failing_index = 0;
+	gap_steps = 0;
+	if (range_steps == 0 || sch == NULL || sch->empty())
+	{
+		return true;
+	}
+	if (!matches_schedule(sch))
+	{
+		return false;
+	}
+	const uint32 count = sch->get_count();
+	const bool mirrored = sch->is_mirrored();
+	const uint32 walk_length = (mirrored && count > 1) ? (count * 2 - 2) : count;
+	bool found = false;
+	const uint8 pass_count = (!mirrored && sch->is_bidirectional()) ? 2 : 1;
+	for (uint8 pass = 0; pass < pass_count; pass++)
+	{
+		uint8 index = (pass == 0) ? 0 : (uint8)(count - 1);
+		bool reversed = pass != 0;
+		for (uint32 step = 0; step < walk_length; step++)
+		{
+			if (sch->is_replenishment_point(index, player, wt, traction_types))
+			{
+				found = true;
+				uint64 gap = 0;
+				if (!sum_to_next_replenishment(sch, player, wt, traction_types, index, reversed, gap)
+					|| gap > range_steps)
+				{
+					failing_index = index;
+					gap_steps = gap;
+					return false;
+				}
+			}
+			sch->increment_index(&index, &reversed);
+		}
+	}
+	return found;
+}
+
+
+void route_distance_cache_t::rdwr(loadsave_t *file, const schedule_t *sch)
+{
+	if (file->is_saving())
+	{
+		uint8 count = matches_schedule(sch) ? entry_count : 0;
+		file->rdwr_byte(count);
+		if (count == 0)
+		{
+			return;
+		}
+		bool saved_mirrored = mirrored;
+		file->rdwr_bool(saved_mirrored);
+		for (uint32 i = 0; i < (uint32)count * 2u; i++)
+		{
+			const leg_t *leg = i < legs.get_count() ? &legs[i] : NULL;
+			uint32 value = leg != NULL ? leg->steps : INVALID_STEPS;
+			file->rdwr_long(value);
+			if (value != INVALID_STEPS && leg != NULL)
+			{
+				uint8 next_index = leg->next_index;
+				bool next_reversed = leg->next_reversed;
+				file->rdwr_byte(next_index);
+				file->rdwr_bool(next_reversed);
+			}
+		}
+	}
+	else
+	{
+		clear();
+		uint8 count = 0;
+		file->rdwr_byte(count);
+		if (count == 0)
+		{
+			return;
+		}
+		bool saved_mirrored = false;
+		file->rdwr_bool(saved_mirrored);
+		vector_tpl<leg_t> values;
+		for (uint32 i = 0; i < (uint32)count * 2u; i++)
+		{
+			leg_t leg;
+			file->rdwr_long(leg.steps);
+			if (leg.steps != INVALID_STEPS)
+			{
+				uint8 next_index = 0;
+				bool next_reversed = false;
+				file->rdwr_byte(next_index);
+				file->rdwr_bool(next_reversed);
+				leg.next_index = next_index;
+				leg.next_reversed = next_reversed;
+			}
+			values.append(leg);
+		}
+		if (sch != NULL && count == sch->get_count() && saved_mirrored == sch->is_mirrored())
+		{
+			entry_count = count;
+			mirrored = saved_mirrored;
+			schedule_signature = calc_schedule_signature(sch);
+			signature_valid = true;
+			legs = values;
+		}
+	}
+}
+
 
 // copy all entries from schedule src to this and adjusts current_stop
 void schedule_t::copy_from(const schedule_t *src)
@@ -1104,27 +1490,44 @@ bool schedule_t::is_replenishment_point(uint8 index, player_t *player, waytype_t
 	return halt.is_bound() && halt->can_replenish(wt, traction_types);
 }
 
-bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const
+bool schedule_t::is_route_stop(uint8 index, player_t *player) const
+{
+	if (index >= entries.get_count())
+	{
+		return false;
+	}
+	const schedule_entry_t &entry = entries[index];
+	if (entry.reverse >= 1)
+	{
+		return true;
+	}
+	const grund_t *gr = world()->lookup(entry.pos);
+	if (gr != NULL && gr->get_depot() != NULL)
+	{
+		return true;
+	}
+	return haltestelle_t::get_halt(entry.pos, player).is_bound();
+}
+
+
+bool schedule_t::find_next_replenishment_point_steps(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &steps) const
 {
 	next_index = index;
 	next_reversed = reversed;
-	distance_metres = 0;
+	steps = 0;
 	const uint32 count = entries.get_count();
 	if (count == 0)
 	{
 		return false;
 	}
-
-	// A Mirrored Schedule is traversed as its Expanded Sequence, so the walk
-	// must cover both legs before it returns to the starting visit.
-	const uint32 steps = (is_mirrored() && count > 1) ? (count * 2 - 2) : count;
+	const uint32 walk_length = (is_mirrored() && count > 1) ? (count * 2 - 2) : count;
 	uint8 walk_index = index;
 	bool walk_reversed = reversed;
-	for (uint32 i = 0; i < steps; i++)
+	for (uint32 i = 0; i < walk_length; i++)
 	{
 		const uint8 from = walk_index;
 		increment_index(&walk_index, &walk_reversed);
-		distance_metres += (uint64)shortest_distance(entries[from].pos.get_2d(), entries[walk_index].pos.get_2d()) * (uint64)world()->get_settings().get_meters_per_tile();
+		steps += schedule_coordinate_steps(entries[from].pos, entries[walk_index].pos);
 		if (is_replenishment_point(walk_index, player, wt, traction_types))
 		{
 			next_index = walk_index;
@@ -1135,44 +1538,6 @@ bool schedule_t::find_next_replenishment_point(player_t *player, waytype_t wt, u
 	return false;
 }
 
-bool schedule_t::check_replenishment_range(player_t *player, waytype_t wt, uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const
-{
-	failing_index = 0;
-	gap_metres = 0;
-	if (range_km == 0)
-	{
-		return true;
-	}
-	const uint32 count = entries.get_count();
-	if (count == 0)
-	{
-		return true;
-	}
-
-	const uint32 steps = (is_mirrored() && count > 1) ? (count * 2 - 2) : count;
-	uint8 index = 0;
-	bool reversed = false;
-	bool found = false;
-	for (uint32 i = 0; i < steps; i++)
-	{
-		if (is_replenishment_point(index, player, wt, traction_types))
-		{
-			found = true;
-			uint8 next_index;
-			bool next_reversed;
-			uint64 distance;
-			if (!find_next_replenishment_point(player, wt, traction_types, index, reversed, next_index, next_reversed, distance)
-				|| distance > (uint64)range_km * 1000)
-			{
-				failing_index = index;
-				gap_metres = distance;
-				return false;
-			}
-		}
-		increment_index(&index, &reversed);
-	}
-	return found;
-}
 
 /**
  * Ordering based on halt id

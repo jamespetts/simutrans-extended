@@ -1755,10 +1755,7 @@ grund_t* vehicle_t::hop_check()
 		}
 		if (!cnv->select_traction_mode_for_way(bd->get_weg(get_waytype())) || !check_next_tile(bd) || cnv->get_route()->empty())
 		{
-			if (cnv->get_state() != convoi_t::OUT_OF_RANGE)
-			{
-				cnv->suche_neue_route();
-			}
+			cnv->suche_neue_route();
 			return NULL;
 		}
 

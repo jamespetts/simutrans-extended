@@ -1443,28 +1443,46 @@ void schedule_gui_stats_t::update_range_stop_markers()
 
 	if (!simplified_maintenance && range_stop_full_km != 0 && count != 0) {
 		const waytype_t wt = schedule->get_waytype();
+		const uint64 steps_per_km = (uint64)welt->get_settings().get_steps_per_km();
+		const uint64 full_steps = (uint64)range_stop_full_km * steps_per_km;
+		// Read the shared cache without modifying it; the window holds a
+		// working copy that may differ from the live schedule, in which case
+		// the cache rejects it and the coordinate estimate is shown instead.
+		const route_distance_cache_t *cache = display_convoy != NULL
+			? &display_convoy->get_route_distance_cache()
+			: (display_line != NULL ? &display_line->get_route_distance_cache() : NULL);
+		uint64 remaining_steps = full_steps;
+		if (display_convoy != NULL) {
+			const uint64 convoy_remaining = display_convoy->get_min_remaining_range_steps();
+			if (convoy_remaining != UINT64_MAX_VALUE) {
+				remaining_steps = min(convoy_remaining, full_steps);
+			}
+		}
 		// The Expanded Sequence is the schedule visits with the return leg of
 		// a mirrored schedule listed separately. One traversal returns to the
 		// starting visit.
 		const uint32 steps = (schedule->is_mirrored() && count > 1) ? (count * 2 - 2) : count;
 		uint8 index = range_stop_start_index < count ? range_stop_start_index : 0;
 		bool reversed = range_stop_start_reversed;
-		uint64 remaining_metres = (uint64)range_stop_remaining_km * 1000;
 		for (uint32 step = 0; step < steps; step++) {
 			if (schedule->is_replenishment_point(index, player, wt, range_stop_traction_types)) {
 				uint8 next_index;
 				bool next_reversed;
-				uint64 distance_metres;
-				if (!schedule->find_next_replenishment_point(player, wt, range_stop_traction_types, index, reversed, next_index, next_reversed, distance_metres)
-					|| distance_metres > remaining_metres) {
+				uint64 distance_steps = 0;
+				bool has_next = cache != NULL
+					&& cache->sum_to_next_replenishment(schedule, player, wt, range_stop_traction_types, index, reversed, distance_steps);
+				if (!has_next) {
+					has_next = schedule->find_next_replenishment_point_steps(player, wt, range_stop_traction_types, index, reversed, next_index, next_reversed, distance_steps);
+				}
+				if (!has_next || distance_steps > remaining_steps) {
 					// Replenish here: without a next replenishment point the
 					// consist cannot leave, and a gap beyond the remaining
 					// range cannot be driven.
 					automatic[index] = true;
-					remaining_metres = (uint64)range_stop_full_km * 1000;
+					remaining_steps = full_steps;
 				}
 				else {
-					remaining_metres -= distance_metres;
+					remaining_steps -= distance_steps;
 				}
 			}
 			schedule->increment_index(&index, &reversed);

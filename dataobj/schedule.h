@@ -15,6 +15,7 @@
 #include "../tpl/minivec_tpl.h"
 #include "../tpl/koordhashtable_tpl.h"
 #include "../tpl/inthashtable_tpl.h"
+#include "../tpl/vector_tpl.h"
 
 #include "../simskin.h"
 #include "../display/simimg.h"
@@ -31,6 +32,88 @@ class cbuffer_t;
 class grund_t;
 class player_t;
 class karte_t;
+class loadsave_t;
+
+
+/**
+ * Cached route distances between the route stops of one schedule.
+ *
+ * A route stop is a schedule visit where a route search ends: a halt, a
+ * depot, or an entry that reverses. Waypoint entries between two route stops
+ * form a waypoint chain and are part of the leg from the earlier route stop
+ * to the later one. The cache stores one leg per schedule entry and traversal
+ * direction, in vehicle steps. A leg holds the distance along the route from
+ * that visit to the next route stop visit in the Expanded Sequence. For a
+ * mirrored schedule both endpoints have one outbound leg regardless of the
+ * direction flag.
+ *
+ * The cache is not part of schedule equality or copying. A line owns the one
+ * cache shared by its consists; a convoy without a line owns its own cache.
+ * Unset legs hold INVALID_STEPS. The cache is saved once per line or lineless
+ * convoy from Extended save revision 43.
+ */
+class route_distance_cache_t
+{
+public:
+	static const uint32 INVALID_STEPS = 0xFFFFFFFFu;
+
+private:
+	struct leg_t
+	{
+		uint32 steps;
+		uint8 next_index;
+		bool next_reversed;
+		leg_t() : steps(INVALID_STEPS), next_index(0), next_reversed(false) {}
+	};
+	// 2 * entry_count entries; slot (reversed ? entry_count : 0) + index.
+	vector_tpl<leg_t> legs;
+	uint8 entry_count;
+	bool mirrored;
+	uint64 schedule_signature;
+	bool signature_valid;
+
+	uint32 get_slot(uint8 index, bool reversed) const;
+	bool get_next_route_stop_state(const schedule_t *sch, player_t *player, uint8 index, bool reversed,
+		uint8 &next_index, bool &next_reversed, uint32 &transitions) const;
+
+public:
+	static uint64 calc_schedule_signature(const schedule_t *sch);
+	route_distance_cache_t();
+
+	void clear();
+	bool matches_schedule(const schedule_t *sch) const;
+	void prepare_for_schedule(const schedule_t *sch);
+
+	uint32 get_leg(uint8 index, bool reversed) const;
+	uint32 get_leg(uint8 index, bool reversed, uint8 next_index, bool next_reversed) const;
+	void set_leg(uint8 index, bool reversed, uint32 steps, uint8 next_index, bool next_reversed);
+
+	/**
+	 * True when the cache matches sch and every route-stop leg used by rate
+	 * and feasibility checks has been set.
+	 */
+	bool has_complete_legs(const schedule_t *sch, player_t *player) const;
+
+	/**
+	 * Walks the route-stop legs from the visit (index, reversed) to the next
+	 * replenishment point after it. Returns false when the cache does not
+	 * match the schedule, a needed leg is unset, or no replenishment point is
+	 * reached within one cycle.
+	 */
+	bool sum_to_next_replenishment(const schedule_t *sch, player_t *player, waytype_t wt,
+		uint16 traction_types, uint8 index, bool reversed, uint64 &steps) const;
+
+	/**
+	 * Validates every gap between replenishment points against range_steps
+	 * using the cached route distances. Returns false when a gap exceeds the
+	 * range, no replenishment point exists (failing_index 0, gap_steps 0), or a
+	 * required leg is unset.
+	 */
+	bool validate_replenishment_range(const schedule_t *sch, player_t *player, waytype_t wt,
+		uint16 traction_types, uint64 range_steps, uint8 &failing_index, uint64 &gap_steps) const;
+
+	void rdwr(loadsave_t *file, const schedule_t *sch);
+};
 
 
 /**
@@ -215,22 +298,26 @@ public:
 	bool is_replenishment_point(uint8 index, player_t *player, waytype_t wt, uint16 traction_types) const;
 
 	/**
-	 * Walks the Expanded Sequence from the visit at (index, reversed) to the
-	 * next replenishment point. Returns false when no replenishment point is
-	 * reached within one cycle. On success, stores that visit in next_index and
-	 * next_reversed and the distance along the schedule in metres in
-	 * distance_metres.
+	 * True when this entry is a route stop: a schedule visit at which a route
+	 * search ends. A route stop is a halt, a depot, or an entry that reverses
+	 * (schedule_entry_t::reverse == 1). Plain waypoint entries are not route
+	 * stops; a waypoint chain between two route stops is part of the leg from
+	 * the earlier route stop to the later one.
 	 */
-	bool find_next_replenishment_point(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &distance_metres) const;
+	bool is_route_stop(uint8 index, player_t *player) const;
 
 	/**
-	 * Checks every gap between replenishment points in the Expanded Sequence
-	 * against the given full range in kilometres. Returns false when a gap is
-	 * longer than the range, or when the schedule has no replenishment point and
-	 * the range is non-zero. On failure stores the departure entry and the gap
-	 * length in metres.
+	 * Walks the Expanded Sequence from the visit at (index, reversed) to the
+	 * next replenishment point. Measures each consecutive pair of entries with
+	 * the coordinate-based odometer step estimate: straight tiles count
+	 * VEHICLE_STEPS_PER_TILE and diagonal tiles count
+	 * vehicle_base_t::get_diagonal_vehicle_steps_per_tile(). This is the
+	 * fallback when no route distance is available; it is not the actual
+	 * driven route. Returns false when no replenishment point is reached within
+	 * one cycle; on success stores that visit in next_index and next_reversed
+	 * and the step distance in steps.
 	 */
-	bool check_replenishment_range(player_t *player, waytype_t wt, uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres) const;
+	bool find_next_replenishment_point_steps(player_t *player, waytype_t wt, uint16 traction_types, uint8 index, bool reversed, uint8 &next_index, bool &next_reversed, uint64 &steps) const;
 
 	/***
 	 * "Completed"

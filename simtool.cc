@@ -10545,17 +10545,18 @@ static bool scenario_check_schedule(karte_t *welt, player_t *player, schedule_t 
 }
 
 
-static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedule_t *schedule, uint16 range_km, uint16 traction_types, bool local, convoi_t *convoy = NULL)
+static bool check_schedule_replenishment(karte_t *welt, player_t *player, const schedule_t *schedule, uint16 range_km, uint16 traction_types, bool local, const route_distance_cache_t *cache)
 {
 	if (range_km == 0)
 	{
 		return true;
 	}
+	const uint64 steps_per_km = (uint64)welt->get_settings().get_steps_per_km();
+	const uint64 range_steps = (uint64)range_km * steps_per_km;
 	uint8 failing_index = 0;
-	uint64 gap_metres = 0;
-	const bool within_range = convoy != NULL
-		? convoy->check_schedule_replenishment_range(schedule, player, schedule->get_waytype(), traction_types, range_km, failing_index, gap_metres)
-		: schedule->check_replenishment_range(player, schedule->get_waytype(), traction_types, range_km, failing_index, gap_metres);
+	uint64 gap_steps = 0;
+	const bool within_range = cache != NULL
+		&& cache->validate_replenishment_range(schedule, player, schedule->get_waytype(), traction_types, range_steps, failing_index, gap_steps);
 	if (within_range)
 	{
 		return true;
@@ -10563,9 +10564,9 @@ static bool check_schedule_replenishment(karte_t *welt, player_t *player, schedu
 	if (local)
 	{
 		cbuffer_t buf;
-		if (gap_metres > 0)
+		if (gap_steps > 0)
 		{
-			buf.printf(translator::translate("The schedule cannot be applied: a gap of %u km between replenishment points exceeds the convoy's range of %u km."), (uint32)((gap_metres + 999) / 1000), range_km);
+			buf.printf(translator::translate("The schedule cannot be applied: a gap of %u km between replenishment points exceeds the convoy's range of %u km."), (uint32)((gap_steps + steps_per_km - 1) / steps_per_km), range_km);
 		}
 		else
 		{
@@ -11240,9 +11241,20 @@ bool tool_change_convoi_t::init( player_t *player )
 			{
 				schedule_t *schedule = cnv->create_schedule()->copy();
 				schedule->finish_editing();
-				if (schedule->sscanf_schedule(p) && scenario_check_schedule(welt, player, schedule, is_local_execution())
-					&& check_schedule_replenishment(welt, player, schedule, cnv->get_min_range(), cnv->get_traction_types(), is_local_execution(), cnv.get_rep())) {
+				route_distance_cache_t candidate_cache;
+				const bool schedule_ok = schedule->sscanf_schedule(p) && scenario_check_schedule(welt, player, schedule, is_local_execution());
+				bool replenishment_ok = schedule_ok;
+				if (replenishment_ok)
+				{
+					cnv->build_route_distance_cache(schedule, candidate_cache);
+					replenishment_ok = check_schedule_replenishment(welt, player, schedule, cnv->get_min_range(), cnv->get_traction_types(), is_local_execution(), &candidate_cache);
+				}
+				if (schedule_ok && replenishment_ok) {
 					cnv->set_schedule(schedule);
+					if (!cnv->get_line().is_bound())
+					{
+						cnv->set_route_distance_cache(candidate_cache);
+					}
 				}
 				else {
 					// could not read schedule, do not assign
@@ -11269,9 +11281,22 @@ bool tool_change_convoi_t::init( player_t *player )
 						// current_stop was not supplied -> take it from line schedule
 						current_stop = l->get_schedule()->get_current_stop();
 					}
-					if (!check_schedule_replenishment(welt, player, l->get_schedule(), cnv->get_min_range(), cnv->get_traction_types(), is_local_execution(), cnv.get_rep()))
+					const schedule_t *line_schedule = l->get_schedule();
+					route_distance_cache_t candidate_cache;
+					bool use_line_cache = l->get_route_distance_cache().has_complete_legs(line_schedule, player);
+					if (!use_line_cache)
+					{
+						cnv->build_route_distance_cache(line_schedule, candidate_cache);
+					}
+					const route_distance_cache_t *check_cache = use_line_cache
+						? &l->get_route_distance_cache() : &candidate_cache;
+					if (!check_schedule_replenishment(welt, player, line_schedule, cnv->get_min_range(), cnv->get_traction_types(), is_local_execution(), check_cache))
 					{
 						return false;
+					}
+					if (!use_line_cache)
+					{
+						l->set_route_distance_cache(candidate_cache);
 					}
 					cnv->set_line(l);
 					cnv->get_schedule()->set_current_stop((uint8)current_stop);
@@ -11609,29 +11634,34 @@ bool tool_change_line_t::init( player_t *player )
 					schedule_t *schedule = line->get_schedule()->copy();
 					const bool schedule_ok = schedule->sscanf_schedule( p ) && schedule->get_count() > 1 && scenario_check_schedule(welt, player, schedule, is_local_execution());
 					bool replenishment_ok = schedule_ok;
-					if (replenishment_ok && line->count_convoys() == 0)
+					route_distance_cache_t candidate_cache;
+					bool have_candidate_cache = false;
+					if (replenishment_ok && line->count_convoys() > 0)
 					{
-						replenishment_ok = check_schedule_replenishment(welt, player, schedule, line->get_min_range(), line->get_traction_types(), is_local_execution());
-					}
-					else if (replenishment_ok)
-					{
+						convoi_t *driver = NULL;
 						for (int i = 0; i < (int)line->count_convoys(); i++)
 						{
 							convoihandle_t line_convoy = line->get_convoy(i);
-							if (!line_convoy.is_bound())
+							if (line_convoy.is_bound())
 							{
-								continue;
-							}
-							if (!check_schedule_replenishment(welt, player, schedule, line->get_min_range(), line->get_traction_types(), is_local_execution(), line_convoy.get_rep()))
-							{
-								replenishment_ok = false;
+								driver = line_convoy.get_rep();
 								break;
 							}
+						}
+						if (driver != NULL)
+						{
+							driver->build_route_distance_cache(schedule, candidate_cache);
+							have_candidate_cache = true;
+							replenishment_ok = check_schedule_replenishment(welt, player, schedule, line->get_min_range(), line->get_traction_types(), is_local_execution(), &candidate_cache);
 						}
 					}
 					if (schedule_ok && replenishment_ok) {
 						schedule->finish_editing();
 						line->set_schedule( schedule );
+						if (have_candidate_cache)
+						{
+							line->set_route_distance_cache(candidate_cache);
+						}
 						simlinemgmt_t::update_line(line);
 						if (line->count_convoys() == 0 && is_local_execution())
 						{
