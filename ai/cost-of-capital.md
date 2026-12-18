@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24); fuel graph and accrual fuel/staff inclusion (2026-11-30 working tree); equity finance, tabbed Financing window and cash-flow dividend series (2026-12-02 working tree)
+verified: ex-15 @ 0126363d04 (2026-11-20, finance basis selector and borrowing-window notes); revenue classification @ 872055d188 (2026-11-24); fuel graph and accrual fuel/staff inclusion (2026-11-30); equity finance, tabbed Financing window and cash-flow dividend series (2026-12-02)
 ---
 # Cost of capital
 

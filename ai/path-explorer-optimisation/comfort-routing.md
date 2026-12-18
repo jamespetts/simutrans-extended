@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 422122533 plus working-tree private-car class changes (2026-11-15)
+verified: ex-15 @ 422122533, private-car class changes (2026-11-15)
 ---
 # Comfort influenced routing (design)
 
@@ -240,7 +240,7 @@ linear-scan formulation on all 1.3 billion calls with no difference
 [EXECUTION-VERIFIED:2026-11-09].
 
 Measurements [EXECUTION-VERIFIED:2026-11-09, Profile (server) x64, ex-15 @
-c1e914343 plus the working-tree comfort changes, four threads, using a temporary
+c1e914343 with comfort changes, four threads, using a temporary
 TEST harness that is not part of the shipped code]:
 
 - `bb-10-sep-2023.sve` (the gargantuan Bridgewater-Brunel save, 5,375 stops in

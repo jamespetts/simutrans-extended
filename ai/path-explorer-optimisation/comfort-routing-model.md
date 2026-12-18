@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 684d570f9 plus working-tree max_tolerable_walk changes (2026-11-14)
+verified: ex-15 @ 684d570f9, max_tolerable_walk changes (2026-11-14)
 ---
 # Comfort influenced routing: time-based model
 

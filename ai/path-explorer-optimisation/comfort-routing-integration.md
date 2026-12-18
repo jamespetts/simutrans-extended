@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 422122533 plus working-tree private-car class changes (2026-11-15)
+verified: ex-15 @ 422122533, private-car class changes (2026-11-15)
 ---
 # Comfort influenced routing: integration
 

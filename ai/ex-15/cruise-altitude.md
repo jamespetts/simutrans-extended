@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 94fc3d2235 plus working tree (2026-12-11)
+verified: ex-15 @ 94fc3d2235 (2026-12-11)
 ---
 # Cruise altitude
 

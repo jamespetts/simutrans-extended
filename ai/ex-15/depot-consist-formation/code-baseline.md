@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01 working tree); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01 working tree); replacement stock search and availability filters (2026-12-08 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01); replacement stock search and availability filters (2026-12-08)
 ---
 # Depot consist formation: code baseline
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3a6bf6293c plus working-tree policy line scope in the content-fitted picker, Show all revealing filter-rejected lines in grey (2026-12-12 working tree)
+verified: ex-15 @ 3a6bf6293c, policy line scope in the content-fitted picker, Show all revealing filter-rejected lines in grey (2026-12-12)
 ---
 # Fleet management: policies
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ac9234842 plus working-tree path-explorer budget changes (budget section; 2026-11-11); rest @ c1e914343 plus working-tree comfort performance changes (2026-11-09)
+verified: ex-15 @ ac9234842, path-explorer budget changes (budget section; 2026-11-11); rest @ c1e914343, comfort performance changes (2026-11-09)
 ---
 # Path explorer optimisation: the routing-search engine
 
@@ -189,7 +189,7 @@ described above):
 - Comfort routing on: 69.8 s and 67.3 s (median 68.6 s); +11.4 s (+20%).
 - Whole run including load: 69.3-73.6 s off and 81.8-84.3 s on.
 
-[EXECUTION-VERIFIED:2026-11-09, ex-15 @ c1e914343 plus working-tree comfort changes]
+[EXECUTION-VERIFIED:2026-11-09, ex-15 @ c1e914343, comfort changes]
 
 ## Through journeys and comfort
 

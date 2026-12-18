@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 303c3ec325 plus working-tree building staff costs, 2026-11-29
+verified: ex-15 @ 303c3ec325, building staff costs, 2026-11-29
 ---
 # Building staff cost test
 

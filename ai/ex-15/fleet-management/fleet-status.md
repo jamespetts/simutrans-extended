@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-02; job type packing, save revision 29 and Fleet Status derivation implemented)
+verified: ex-15 (2026-12-02; job type packing, save revision 29 and Fleet Status derivation implemented)
 ---
 # Fleet management: fleet status
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented)
+verified: ex-15 (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented)
 ---
 # Fleet management: costs and disposals
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree
+verified: engine ex-15 @ 39db47c223
 ---
 # Engine brief: coherent, reality-based fuel and physics
 
@@ -149,14 +149,14 @@ length; the list above is the implementation set.
    air data. Correct the data, not the model. This remains the pakset work.
 2. **The decided fixes**: the speed interpolation (3), the 1 kN floor (4), the mass (6), the
    checksum/initial friction/reversal (18), the mass-weighted rolling (19) and the way base in the
-   charge (20). These are in the working tree.
+   charge (20). These are implemented.
 3. **One-force architecture**: the fuel force is deleted, the charge reads the movement work, the
    standing auxiliary is time-based, and the specific consumption has one equation with two measured
-   inputs. This is in the working tree.
+   inputs. This is implemented.
 4. **Water**: the per-vehicle `water_resistance`, the consist sum, the load scaling and the hull-speed
-   data check. This is in the working tree; the coefficients are pakset data.
+   data check. This is implemented; the coefficients are pakset data.
 5. **Air**: the fuel mass, the cruise altitude, the mass-scaled drag and the `ground_fuel_km`
-   departure charge. This is in the working tree; the values are pakset data.
+   departure charge. This is implemented; the values are pakset data.
 6. **Balance derivation**: run the identity test, the movement test, the eighteen checks and the
    deployment shares; record every residual. This is the remaining gate, together with the pakset
    data the model reads.

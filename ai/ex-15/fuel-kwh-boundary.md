@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 95dcd9caa5 plus the working tree; pakset New @ 2e423538d plus the working tree
+verified: engine ex-15 @ 95dcd9caa5; pakset New @ 2e423538d
 ---
 # Fuel specific consumption boundary: per engine/motor kWh
 

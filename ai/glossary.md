@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 9f0c02daf0 plus working tree (2026-11-27, consist terminology); consist terminology policy (2026-11-30)
+verified: ex-15 @ 9f0c02daf0 (2026-11-27, consist terminology); consist terminology policy (2026-11-30)
 ---
 # Glossary
 

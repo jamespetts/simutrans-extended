@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4 plus working-tree multi-mode fuel-row audit (2026-12-13); earlier content at 95dcd9caa5 plus working-tree fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); prices window Recent and All time spans before the game start (2026-12-08 working tree)
+verified: ex-15 @ 5461113ee4, multi-mode fuel-row audit (2026-12-13); earlier content at 95dcd9caa5, fuel UI, settings inputs, multi-mode presentation and timeline-disabled prices view (2026-12-06); prices window Recent and All time spans before the game start (2026-12-08)
 ---
 # Fuel UI exposure
 

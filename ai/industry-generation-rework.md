@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d1c49a519 (base) / ex-15 @ 7f6176960 (rework); merge status and save conversion (2026-12-01 working tree); 16.x designation for towns-generated-to-serve-industries (2026-12-08 working tree)
+verified: ex-15 @ d1c49a519 (base) / ex-15 @ 7f6176960 (rework); merge status and save conversion (2026-12-01); 16.x designation for towns-generated-to-serve-industries (2026-12-08)
 ---
 # Industry generation: chain-complete (base) vs consumption-centric (rework)
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, through-wagon model, collection credit and optional slots); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording in `convoi_t::laden`); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger and mail loose-stock next-transfer unload)
+verified: ex-15 @ bf157b7a7, pick-up goods package (2026-11-17, through-wagon model, collection credit and optional slots); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair recording in `convoi_t::laden`); ex-15 @ 57435c9cb1, passenger loose-unload fix (2026-11-22, passenger and mail loose-stock next-transfer unload)
 ---
 # ex-15: re-combination - cargo and passenger continuity
 

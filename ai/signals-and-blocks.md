@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle and handoff independent of call_on); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check and shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on and scripted cases); ex-15 @ 684d570f9 plus working-tree recombination runtime (2026-11-13, remainder); gameplay model and reservation audit 2026-11-14; call-on, reservation-index and route-unreserve-removal changes (2026-11-14); ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and the release suppression scripted)
+verified: ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle and handoff independent of call_on); ex-15 @ b501f13f3 (2026-11-15, choose-signal resolvability pre-check and shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, coupling-point assertions and one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile); ex-15 @ 0692167b6 (2026-11-15, choose-signal call-on and scripted cases); ex-15 @ 684d570f9, recombination runtime (2026-11-13, remainder); gameplay model and reservation audit 2026-11-14; call-on, reservation-index and route-unreserve-removal changes (2026-11-14); ex-15 @ 03bf5306e (2026-11-16, committed-target hold corrected and the release suppression scripted)
 ---
 # Signals, signalboxes and block working
 
@@ -233,8 +233,8 @@ and limits: [reservation-index](signals-and-blocks/reservation-index.md).
 ## Provenance
 
 Choose-signal call-on code and its ten scripted cases verified against ex-15 @ 0692167b6
-(2026-11-15). Other signal and reservation mechanics verified against ex-15 @ 23271d64e plus the
-working-tree route-unreserve removal on 2026-11-14. The performance figures are execution
+(2026-11-15). Other signal and reservation mechanics verified against ex-15 @ 23271d64e and the
+route-unreserve removal on 2026-11-14. The performance figures are execution
 measurements recorded in the reservation-index document. Reservation mechanics, their determinism record and the reservation open questions are in
 [block-reservations](signals-and-blocks/block-reservations.md). Signalboxes and the working-method
 system are Extended-era developments on the Standard Simutrans way and signal base; block reservation's

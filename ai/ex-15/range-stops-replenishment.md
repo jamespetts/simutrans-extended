@@ -1,14 +1,16 @@
 ---
 status: draft
-verified: ex-15 @ 06431bfd2a plus working tree (2026-12-18; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment completion and blocked early start, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation; plain scheduled depot replenishment, out-of-range depot recovery and remaining-range warning; replacement on replenishment and the single-window Replace window authoring surface; simplified-maintenance halt replenishment, over-range halt-leg check and tests; per-Traction-Type replenishment capability and building extended version 11; Route distance lookahead including convoy worker threads, schedule and conditional depot checks, exhausted-range warning and pause-safe route searches)
+verified: ex-15 @ bb6447b6f8 (2026-12-18; replenishment helpers, schedule commit checks including conditional depot entries, automatic selection and dwell, runtime fixture, depot range display, depot storage replenishment completion and blocked early start, pool release times, automatic schedule markers, line advisory, per-mode replenishment counters and revision 27 serialisation; plain scheduled depot replenishment, out-of-range depot recovery; replacement on replenishment and the single-window Replace window authoring surface; simplified-maintenance halt replenishment and tests; per-Traction-Type replenishment capability and building extended version 11; shared Route distance cache at Extended save revision 43, odometer step-budget selection, departure-only range checks, depot destination range checks and pause-safe route searches)
 ---
 # ex-15 range stops and replenishment
 
-**Covers:** `vehicle/vehicle.*`, `vehicle/air_vehicle.*`, `simconvoi.cc`
-(range checks, `REPLENISHING` and replacement), `simdepot.*` (depot timing),
-`dataobj/schedule_entry.h`, `dataobj/schedule.cc`, `gui/schedule_gui.*`,
-`gui/depot_frame.*`, `dataobj/replace_data.h`, `descriptor/vehicle_desc.h`,
-`descriptor/building_desc.h` and `path_explorer.cc`. Parent:
+**Covers:** `vehicle/vehicle.*`, `vehicle/air_vehicle.*`, `simconvoi.*`
+(range checks, `REPLENISHING` and replacement), `simline.*` (shared route
+distance cache), `simdepot.*` (depot timing), `dataobj/schedule_entry.h`,
+`dataobj/schedule.h`, `dataobj/schedule.cc`, `gui/schedule_gui.*`,
+`gui/consist_order_gui.cc`, `gui/depot_frame.*`, `dataobj/replace_data.h`,
+`descriptor/vehicle_desc.h`, `descriptor/building_desc.h` and
+`path_explorer.cc`. Parent:
 [schedule-and-consists](schedule-and-consists.md).
 
 Read this before implementing automatic range-stop detection, replenishment
@@ -63,13 +65,32 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 - **Schedule polyline** is the sum of `shortest_distance()` for each consecutive
   pair of schedule entries in the Expanded Sequence, converted with
   `settings_t::get_meters_per_tile()`.
-- **Route distance** is the length in metres of a path found by `route_t::calc_route()`
-  or `route_t::calc_ocean_route()` between two positions. The path is walked tile by
-  tile: a straight tile adds
-  `VEHICLE_STEPS_PER_TILE` vehicle steps and a diagonal tile adds
-  `vehicle_base_t::get_diagonal_vehicle_steps_per_tile()` vehicle steps; the total
-  vehicle steps are multiplied by `settings_t::get_meters_per_tile()` and divided by
-  `VEHICLE_STEPS_PER_TILE`.
+- **Route distance** is the length of a route in vehicle steps: a straight tile
+  contributes `VEHICLE_STEPS_PER_TILE` (256) and a diagonal tile contributes
+  `vehicle_base_t::get_diagonal_vehicle_steps_per_tile()` (181 by default).
+  Route searches measure a path tile by tile; during service, the calculated
+  route is measured by `convoi_t::get_route_infos()` from the final
+  `route_infos_t::route_info_t::steps_from_start` value. To pass a distance to
+  the fuel-load calculation, `convoi_t` converts steps to metres with
+  `settings_t::get_meters_per_tile()` and `VEHICLE_STEPS_PER_TILE`.
+- **Odometer step budget** is the number of vehicle steps the limiting vehicle
+  can still drive before the next whole-kilometre booking would exhaust its
+  declared range: the limiting remaining range in kilometres multiplied by
+  `settings_t::get_steps_per_km()`, less
+  `convoi_t::steps_since_last_odometer_increment`. The limiting remaining range
+  is `convoi_t::get_min_remaining_range()`, the smallest of
+  `vehicle_t::get_remaining_range()` over the vehicles with a limited range.
+- **Route stop** is a schedule visit at which a route search ends:
+  `schedule_t::is_route_stop()` is true for a halt, a depot entry, and an entry
+  whose `schedule_entry_t::reverse` is 1. A **Waypoint chain** is the sequence of
+  non-Route-stop entries between two consecutive Route stops; it belongs to one
+  route leg from the earlier Route stop to the later one.
+- **Route distance cache** is `route_distance_cache_t`: one directed route leg
+  in vehicle steps for each Route stop visit and traversal direction of a
+  schedule, with a recorded destination visit and an invalid sentinel
+  (`route_distance_cache_t::INVALID_STEPS`). A line owns one cache shared by all
+  its consists; a convoy without a line owns its own cache. The cache is not part
+  of `schedule_t`, schedule equality or schedule copying.
 - **Expanded Sequence** is the schedule visits with the return leg listed
   separately; the compact schedule stores each stop once. The definition is in
   the Terms section of [depot-maintenance](depot-maintenance.md#terms).
@@ -82,26 +103,35 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   simulated fuel consumption is rejected by design
   [FORUM:https://forum.simutrans.com/index.php/topic,14991.msg193647.html].
 - At a replenishment point, the convoy measures the Route distance along the
-  Expanded Sequence from that visit to the next replenishment point. If that
-  distance is greater than the limiting remaining range, it replenishes. Otherwise
-  it passes the point without replenishing, to avoid unnecessary dwell. A leg with
-  no route falls back to the Schedule polyline distance for that leg.
+  Expanded Sequence from that visit to the next replenishment point, using the
+  shared Route distance cache. If that distance is greater than the Odometer step
+  budget, it replenishes. Otherwise it passes the point without replenishing, to
+  avoid unnecessary dwell.
+- The cache stores one leg for each Route stop visit to the next Route stop visit
+  in the Expanded Sequence; a Waypoint chain is included in the leg that spans it.
+  A leg records the destination visit alongside its step count, so a change in
+  Route stop classification (for example after a reversing flag is determined)
+  invalidates only that leg. A missing leg is filled by route searches on the
+  main thread when first needed: schedule commits and a convoy's manual schedule
+  changes build a candidate cache with the available consist, and an older save or
+  a line without a cached distance fills a missing leg lazily when a check first
+  needs it. A convoy worker thread reads the cache but does not modify it; when a
+  leg is unavailable there, the coordinate-based step estimate from
+  `schedule_t::find_next_replenishment_point_steps()` is used.
+- During normal service, when a route is calculated and the convoy reaches the
+  destination Route stop, `convoi_t::update_route_cache_after_route()` reads the
+  actual distance from `convoi_t::get_route_infos()` and updates the cache entry
+  when it differs. This uses the route already calculated for driving and adds no
+  route search. A map change can leave a leg that has not yet been driven stale;
+  the route calculation for that leg refreshes it, and range checks do not stop a
+  convoy between halts.
 - A forced range stop always causes the convoy to replenish when its halt has a
   matching facility. It does not depend on the distance rule.
 - Replenishment applies to every vehicle with a limited range. The dwell is the
   longest `replenishment_seconds()` among those vehicles, and every one of their
   per-mode counters resets. A vehicle with unlimited range neither replenishes nor
   contributes to the dwell.
-- `convoi_t::find_next_replenishment_distance_cached()` caches the Route distance
-  from a schedule visit to the next replenishment point by schedule, visit index and
-  direction, so repeated checks during a stop do not repeat route searches. The
-  cache is invalidated by `convoi_t::hat_gehalten()` when the halt id differs from
-  `convoi_t::last_stop_id`, and by `convoi_t::set_schedule()` and
-  `convoi_t::recalc_metrics()` on schedule or consist changes. The cache is
-  transient and is not serialised; a loaded convoy starts with an empty cache and
-  computes the same Route distance from the saved state. A lookup on a convoy
-  worker thread computes the Route distance directly and bypasses the cache. The
-  selection comparison itself is evaluated on each call, so a newly coupled
+- The selection comparison is evaluated on each call, so a newly coupled
   short-range vehicle and a replenished counter are taken into account before
   departure.
 - Replenishment overlaps loading and unloading. Its duration extends the minimum
@@ -109,8 +139,10 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   [FORUM:https://forum.simutrans.com/index.php/topic,16980.msg161553.html].
 - The dwell is derived from the existing `convoi_t::arrival_time`,
   `convoi_t::wait_lock`, `convoi_t::current_loading_time` and the
-  `REPLENISHING` state. The counters reset when the dwell completes, so the
-  selection remains true while the convoy is at the stop.
+  `REPLENISHING` state. The counters reset when the dwell completes. A second
+  dwell does not start when every ranged vehicle is already replenished, so a gap
+  that still exceeds the full range after replenishment does not trap the convoy
+  at the stop.
 - A forced range stop whose ranged vehicles are all already replenished has
   nothing to restore and starts no dwell.
 - A depot is a replenishment point in normal maintenance. A maintenance or
@@ -151,12 +183,17 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
   depot discharges the load before the visit.
 - If a forced stop is reached without a matching facility, the convoy emits a
   `message_t::warnings` message at arrival naming the convoy, halt and waytype,
-  and continues. If the next facility is then unreachable, the range failure
-  applies.
-- If no facility is reachable within the limiting remaining range, the convoy
-  enters `convoi_t::OUT_OF_RANGE`, emits a specific `message_t::warnings` message
-  naming the limiting vehicle and the next facility, and the existing
-  `convoi_t::emergency_go_to_depot()` recovery applies.
+  and continues. If the next facility is then unreachable, the convoy still
+  drives to the next halt: range exhaustion affects departure decisions at
+  stops, never movement between halts.
+- A convoy loaded in `convoi_t::OUT_OF_RANGE` from an older save returns to
+  normal routing through `convoi_t::prepare_for_routing()`, which continues the
+  current journey and applies range comparison when the route changes. Choosing
+  a depot changes the destination: `convoi_t::go_to_depot()` compares each
+  candidate depot route in vehicle steps with
+  `convoi_t::get_min_remaining_range_steps()` and refuses a candidate whose
+  route exceeds the Odometer step budget. `convoi_t::emergency_go_to_depot()`
+  teleports the convoy to a depot when `convoi_t::go_to_depot()` returns false.
 - Pakset placement expresses the refuelling practice. Road and rail refuelling is
   normally a depot or garage operation, so a pakset that follows the normal
   practice does not place `replenish_enable` on road or rail station buildings.
@@ -168,21 +205,23 @@ replenishment. Simutrans vocabulary is defined in the [glossary](../glossary.md)
 
 - A schedule must not contain a gap between replenishment points greater than the
   smallest limiting full range among the convoys that serve it.
-- The check uses the full range, because the schedule is a plan and the convoy
-  replenishes at each replenishment point. Where a convoy is available,
-  `convoi_t::check_schedule_replenishment_range()` sums the Route distance of each
-  leg and falls back to the Schedule polyline per leg when no route exists. A line
-  with no assigned convoy passes a zero range and receives a warning that the
-  check will run when a convoy is assigned. In simplified maintenance mode every
-  halt is a replenishment point, so the check measures each leg between
-  consecutive halts and a schedule with no depot is valid when every leg is
-  within range.
+- The check uses the full range in vehicle steps, because the schedule is a plan
+  and the convoy replenishes at each replenishment point.
+  `route_distance_cache_t::validate_replenishment_range()` walks every gap
+  between replenishment points in the cached route legs. A schedule commit or
+  line assignment builds a candidate cache with the available convoy's front
+  vehicle through `convoi_t::build_route_distance_cache()`; a leg with no route
+  uses the coordinate-based step estimate. A line with convoys builds one
+  candidate cache with a bound convoy and checks against `simline_t::get_min_range()`
+  and `simline_t::get_traction_types()`; the accepted candidate becomes the
+  line's shared cache.
 - The check runs when a line or convoy schedule is committed, when a convoy is
   assigned to a line, when a convoy's vehicles change, on replacement, and on
   depot assembly.
 - A line schedule with no assigned convoy is allowed with a warning that the
-  range check will run when a convoy is assigned. The check is enforced at the
-  assignment.
+  range check will run when a convoy is assigned. The assignment checks the
+  line's cached gaps when the cache is complete and otherwise builds and adopts a
+  candidate cache with the assigned convoy.
 - A consist order is validated before it is committed. The resulting convoy must
   be able to reach the next replenishment point. At a stop with a matching
   facility or at a depot, the comparison uses the full range; at a stop without
@@ -233,15 +272,17 @@ implicit at every halt:
   arrival at each halt. That call resets every ranged vehicle's per-mode
   counters and loads fuel for the next leg between halts.
 - `convoi_t::laden()` does not enter `convoi_t::REPLENISHING`, so there is no
-  replenishment dwell. A leg longer than the range remains a schedule defect:
-  `convoi_t::prepare_for_routing()` reports it as `convoi_t::OUT_OF_RANGE`.
+  replenishment dwell. A leg longer than the range is a schedule defect rejected
+  by the schedule commit check; a convoy running such a schedule still travels to
+  the next halt.
 - `convoi_t::start()` replenishes a stored consist on departure without the
   storage replenishment wait. `depot_t::queue_pool_vehicle_maintenance()` sets
   no `vehicle_t::depot_release_time` for a vehicle moved to the Depot Vehicle
   Pool.
-- `schedule_t::check_replenishment_range()` applies the per-leg range check to
-  each leg between consecutive halts. The check therefore accepts a schedule
-  with no depot, and the per-leg range limit remains in force.
+- `route_distance_cache_t::validate_replenishment_range()` applies the
+  per-leg range check to each leg between consecutive halts. The check
+  therefore accepts a schedule with no depot, and the per-leg range limit
+  remains in force.
 - `replace_data_t::on_replenish` is unavailable. `depot_t::convoi_arrived()`
   ignores a loaded order with that timing, and the Replace windows fall back to
   manual timing. The trigger is disabled because the mode has no replenishment
@@ -290,51 +331,47 @@ implicit at every halt:
   distinct indications; the recorded design proposes black for an automatic stop
   and dark red for a forced stop
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg193779.html].
-- Range selection and schedule feasibility use the Route distance of the driven
-  route. The automatic range-stop markers in the schedule editor and the line
-  advisory use the Schedule polyline through
-  `schedule_t::find_next_replenishment_point()`; forced markers use
+- Range selection and schedule feasibility use the Route distance cache of the
+  driven route. The automatic range-stop markers in the schedule editor and the
+  line advisory read the shared cache without modifying it when the cache matches
+  the displayed schedule, and otherwise use the coordinate-based step estimate
+  from `schedule_t::find_next_replenishment_point_steps()`; forced markers use
   `schedule_entry_t::force_range_stop` directly. The consumed range remains the
   driven distance: `convoi_t::increment_odometer()` and `vehicle_t::step_km()` count
   what the convoy actually drives.
 
 ## Current implementation
 
-### Range values and the out-of-range guard
+### Range values and movement
 
 - `convoi_t::calc_min_range()` sets `convoi_t::min_range` to the smallest non-zero
   descriptor range among the convoy's vehicles. A convoy of only zero-range
   vehicles has `min_range` zero and no range restriction.
-- `convoi_t::prepare_for_routing()` skips waypoints to find the next halt or
-  depot, adds the straight-line distance from the last stop to the current
-  position, and compares that distance with `min_range`. Exceeding the range sets
-  `convoi_t::OUT_OF_RANGE` and reports a vehicle problem. When the convoy is
-  already in `OUT_OF_RANGE`, has a limited range and `get_min_remaining_range()` is
-  zero, `prepare_for_routing()` returns false, leaving the convoy in
-  `OUT_OF_RANGE`; the recovery path in `convoi_t::step()` then sends it to a depot.
-- `convoi_t::prepare_for_routing()` is a separate guard from the automatic
-  range-stop system: it reads `convoi_t::min_range` and compares straight-line
-  distance, without reading `km_since_last_replenish` or using the Expanded
-  Sequence.
-- `convoi_t::go_to_depot()` tests depot reachability against
-  `convoi_t::get_min_remaining_range()`, using `convoi_t::has_limited_range()` to
-  distinguish an unlimited Convoy from one whose remaining range is zero. A
-  Consist whose range is exhausted cannot drive to a depot, so the function
-  reports failure and `convoi_t::emergency_go_to_depot()` teleports it. When the
-  current schedule entry is already a depot carrying the requested visit flag,
-  the function keeps that entry instead of inserting a duplicate. The
-  range-exhaustion teleport is `convoi_t::emergency_go_to_depot()` called with
-  `maintain` false; it calls `convoi_t::enter_depot()` with
-  `schedule_entry_t::store`, so `convoi_t::arrival_time` records the arrival and
-  the range is restored by `convoi_t::complete_stored_replenishment()` after the
-  limiting replenishment time; a start attempt before then is refused as
-  described under [Storage visit](#terms).
-- `player_t::report_vehicle_problem()` derives the destination of an
-  `OUT_OF_RANGE` message from the schedule's current visit. When
-  `convoi_t::has_limited_range()` is true and `get_min_remaining_range()` is zero,
-  it reports "Vehicle %s has exhausted its range before reaching %s." Otherwise it
-  reports the straight-line distance from the last stop to the destination and the
-  excess over the limiting remaining range.
+- `convoi_t::prepare_for_routing()` records the departure Route stop of the pending
+  route search on the main thread and releases target reservations. It applies no
+  range test, so a route search always runs to the current schedule destination.
+- Range exhaustion does not change `convoi_t::select_traction_mode_for_way()` into
+  an `OUT_OF_RANGE` transition. The selection first chooses the highest-priority
+  mode that has remaining range; when every supported mode has exhausted its
+  range, it chooses the highest-priority supported mode whose way constraints and
+  electrification apply and returns true. It returns false only when no mode is
+  supported on the way, and changes no convoy state in that case.
+- `convoi_t::go_to_depot()` treats choosing a depot as a new destination and
+  compares the candidate route distance in vehicle steps with the Odometer step
+  budget returned by `convoi_t::get_min_remaining_range_steps()`. It applies the
+  comparison to a forced depot, each scheduled depot entry, the home depot, the
+  nearest suitable depot and an airborne aircraft's home-depot route. A candidate
+  whose route distance exceeds the budget is refused; when no candidate fits,
+  `convoi_t::go_to_depot()` returns false and
+  `convoi_t::emergency_go_to_depot()` teleports the convoy to a depot. When the
+  selected depot is the convoy's current tile, `convoi_t::go_to_depot()` enters
+  it at zero distance. When the current schedule entry is already a depot
+  carrying the requested visit flag, `convoi_t::go_to_depot()` keeps that entry
+  instead of inserting a duplicate.
+- `convoi_t::OUT_OF_RANGE` remains a valid persisted state for older saves.
+  `convoi_t::prepare_for_routing()` and `convoi_t::step()` route such a convoy
+  normally and return it to service; `player_t::report_vehicle_problem()` reports
+  the destination and remaining-range excess for an `OUT_OF_RANGE` message.
 - `vehicle_t::step_km()` increments `km_since_last_replenish[mode]` for the active mode
   when the mode is consumable, and `vehicle_t::get_km_since_last_replenish()` exposes
   the total over the modes with a range limit. `convoi_t::get_min_remaining_range()`
@@ -361,33 +398,48 @@ implicit at every halt:
   and Traction Type mask. The mask comes from `convoi_t::get_traction_types()`
   for consist-bound work and from `simline_t::get_traction_types()` for
   line-bound work; zero means any facility of the waytype.
-  `schedule_t::find_next_replenishment_point()` returns the next such visit with
-  the Schedule polyline distance along the Expanded Sequence in metres. The
-  schedule editor's automatic range markers use the same mask and polyline
-  distance; the forced range stop control uses the same mask.
-- `convoi_t::get_route_leg_metres()` calculates the Route distance of one leg:
-  `route_t::calc_ocean_route()` first for a long ocean water leg, and
-  `route_t::calc_route()` with the route parameters that `convoi_t::drive_to()` uses
-  for the leading vehicle's waytype. Those parameters are the convoy tile length
-  for road, the true tile length plus 8888 for a reversing rail destination, and
-  zero for other waytypes. On the main thread it calls
-  `karte_t::await_convoy_threads()` first, disables interrupts around the search
-  and restores the previous interrupt state with `intr_is_enabled()`. On a convoy
-  worker thread (`convoi_t::threaded_step()`) it skips the await and leaves the
-  main-thread interrupt flag untouched; the worker has its own route-search node
-  pool and marker slot, so `convoi_t::drive_to()` evaluates conditional skip
-  entries through `convoi_t::needs_replenishment_here()` with the same Route
-  distance as the main thread. A leg with no route returns false and the caller
-  falls back to the Schedule polyline.
-- `convoi_t::find_next_replenishment_distance_cached()` walks the Expanded
-  Sequence, sums `convoi_t::get_route_leg_metres()` for each leg to the next
-  replenishment point, and caches the result in
-  `convoi_t::replenishment_lookahead_cache[]` by schedule, index and direction.
-  `convoi_t::hat_gehalten()` invalidates the cache when the halt id differs from
-  `convoi_t::last_stop_id`, `convoi_t::set_schedule()` and
-  `convoi_t::recalc_metrics()` invalidate it on a schedule or consist change, and
-  `convoi_t::reset()` and `convoi_t::init()` initialize it. A convoy worker thread
-  bypasses the cache and computes the Route distance directly.
+- `route_distance_cache_t` stores one leg for each Route stop visit and traversal
+  direction in a schedule. `schedule_t::is_route_stop()` classifies a visit as a
+  Route stop when it is a halt, a depot entry, or an entry with
+  `schedule_entry_t::reverse == 1`; waypoints between two Route stops belong to
+  the leg from the earlier Route stop to the later one. Each leg stores the step
+  distance and its destination visit. The cache holds a signature of the schedule
+  entry count, mirror flag and entry positions; a schedule edit clears it, and a
+  leg whose recorded destination does not match the current next Route stop is
+  treated as unset.
+  `simline_t` owns the cache shared by its consists; a lineless `convoi_t` owns
+  `convoi_t::own_route_distance_cache`. The cache is saved once per line in
+  `simline_t::rdwr()` and once per lineless convoy in `convoi_t::rdwr()`, from
+  Extended save revision 43. Older saves and lines without a filled cache load an
+  empty cache and fill legs lazily.
+- `convoi_t::build_route_distance_cache()` fills a candidate cache on the main
+  thread. `convoi_t::fill_route_distance_leg()` walks the transition entry by
+  entry from one Route stop to the next through any Waypoint chain and calls
+  `convoi_t::search_route_leg_steps()` for each consecutive entry pair. The search
+  uses `route_t::calc_ocean_route()` first for a long ocean water leg and
+  `route_t::calc_route()` otherwise with the leading vehicle's convoy tile length
+  for road and the true tile length plus 8888 for a reversing rail destination.
+  It awaits convoy threads, saves `intr_is_enabled()` and restores interrupts
+  afterwards. When no route exists, the leg uses the coordinate-based odometer
+  step estimate instead.
+- `convoi_t::get_route_leg_steps()` and
+  `convoi_t::get_next_replenishment_steps()` walk the route-stop legs from the
+  current visit to the next replenishment point. On the main thread a missing leg
+  is filled lazily through `fill_route_distance_leg()`. A convoy worker thread
+  reads the cache without modification and falls back to
+  `schedule_t::find_next_replenishment_point_steps()` when a leg is unavailable.
+- `convoi_t::update_route_cache_after_route()` runs in `step()` for
+  `convoi_t::ROUTE_JUST_FOUND` after `convoi_t::vorfahren()`. When the completed
+  route ends at the next Route stop after the departure recorded by
+  `convoi_t::prepare_for_routing()`, it reads the final
+  `convoi_t::route_info_t::steps_from_start` value from
+  `convoi_t::get_route_infos()` and updates the cache leg when the stored distance
+  differs.
+- Line rotation clears the line cache in `simlinemgmt_t::rotate90()`;
+  `convoi_t::rotate90()` clears a convoy's own cache. `simline_t::set_schedule()`
+  clears the line cache, `convoi_t::set_schedule()` clears the convoy's own
+  cache, and `convoi_t::recalc_metrics()` clears a lineless convoy's own cache
+  when its vehicles change.
 - `gui/schedule_gui.cc` enables the `force_range_stop` control only when the halt
   has a matching facility or the entry already carries the flag, so a stale flag
   can be cleared after the facility is removed. Setting either flag clears the
@@ -395,22 +447,24 @@ implicit at every halt:
 - `gui_schedule_entry_t::set_range_stop_marker()` shows
   `skinverwaltung_t::refuel` image id 0 for an automatic stop and image id 1 for
   a forced stop. `schedule_gui_stats_t::update_range_stop_markers()` computes the
-  automatic markers from the Expanded Sequence on each draw, using
-  `schedule_t::is_replenishment_point()` and
-  `schedule_t::find_next_replenishment_point()`. A Consist-bound view starts at
-  the Consist's current schedule position and direction and uses
-  `convoi_t::get_min_remaining_range()`; a line-bound view starts at entry 0 with
-  `simline_t::get_min_range()`. `schedule_gui_t::update_range_stop_note()` reports
-  "No consist assigned" for a line with no convoys and "(advisory)" when the
-  line's convoys have different minimum ranges.
-- `convoi_t::check_schedule_replenishment_range()` and
-  `schedule_t::check_replenishment_range()` compare every replenishment-point gap
-  in the Expanded Sequence with the full range. `simtool.cc` calls the convoy
-  member for a convoy schedule change, a line assignment and a line schedule
-  change, with `convoi_t::get_min_range()` or `simline_t::get_min_range()`. The
-  convoy member measures each leg with `convoi_t::get_route_leg_metres()`. A line
-  with no assigned convoy passes a zero range and warns that the check will run
-  when a convoy is assigned.
+  automatic markers from the Expanded Sequence on each draw, reading
+  `route_distance_cache_t::sum_to_next_replenishment()` when the cache matches the
+  displayed schedule and falling back to
+  `schedule_t::find_next_replenishment_point_steps()` otherwise. A Consist-bound
+  view starts at the Consist's current schedule position and direction and uses
+  `convoi_t::get_min_remaining_range_steps()`; a line-bound view starts at entry
+  0 with the full range in steps. `schedule_gui_t::update_range_stop_note()`
+  reports "No consist assigned" for a line with no convoys and "(advisory)" when
+  the line's convoys have different minimum ranges.
+- `route_distance_cache_t::validate_replenishment_range()` compares every
+  replenishment-point gap in the Expanded Sequence with the full range in vehicle
+  steps. `simtool.cc` builds a candidate cache with
+  `convoi_t::build_route_distance_cache()` for a convoy schedule change, a line
+  schedule change with convoys and a line assignment without a complete line
+  cache, then checks it with the convoy's or line's `get_min_range()` and
+  Traction Types. An accepted line or convoy schedule adopts the candidate cache.
+  A line with no assigned convoy receives a warning that the check will run when a
+  convoy is assigned.
 - `vehicle_t::reset_replenishment()` resets every mode's distance counter and recharge
   fraction; the convoy owns the dwell and state. Loose-stock replenishment queries
   the halt with the loose vehicle's `vehicle_desc_t::get_traction_type()` mask.
@@ -418,32 +472,32 @@ implicit at every halt:
   visit: a forced stop replenishes unless every ranged vehicle is already
   replenished; otherwise a replenishment point is taken when the distance from
   the convoy's current position, through that visit, to the next replenishment
-  point exceeds the limiting remaining range. The distance from the visit to the
-  next replenishment point comes from
-  `convoi_t::find_next_replenishment_distance_cached()`.
-  `convoi_t::needs_replenishment_here()` supplies the distance from
-  `front()->get_pos()` to the current schedule entry.
-  `convoi_t::get_limiting_replenishment_time()` supplies the dwell and
-  `convoi_t::all_ranged_vehicles_replenished()` supports the forced rule.
-  `convoi_t::get_next_leg_metres()` returns the Route distance from the current
-  visit to the next replenishment point; `convoi_t::get_depot_to_entry_metres()`
-  measures the depot-to-entry leg with `convoi_t::get_route_leg_metres()` and
-  falls back to the Schedule polyline.
+  point exceeds the Odometer step budget. The distance from the visit to the next
+  replenishment point comes from `convoi_t::get_next_replenishment_steps()`;
+  `convoi_t::needs_replenishment_here()` uses the current visit with zero distance
+  from the position to that visit. `convoi_t::get_limiting_replenishment_time()`
+  supplies the dwell and `convoi_t::all_ranged_vehicles_replenished()` supports
+  the forced rule. `convoi_t::get_next_leg_metres()` converts the cached step
+  distance from the current visit to the next replenishment point into metres;
+  `convoi_t::get_depot_to_entry_metres()` reuses the route already calculated by
+  the depot departure when it matches the depot and current entry, and otherwise
+  uses the coordinate-based step estimate.
 - `convoi_t::laden()` starts `REPLENISHING` and raises `wait_lock` to the limiting
-  replenishment time. `convoi_t::check_departure()` uses the later of
-  `current_loading_time` and the replenishment time as the departure deadline.
-  When the dwell expires, `convoi_t::step()` calls
-  `convoi_t::complete_replenishment()`, which resets the counters, and returns the
-  convoy to `LOADING`.
+  replenishment time when at least one ranged vehicle needs replenishment.
+  `convoi_t::check_departure()` uses the later of `current_loading_time` and the
+  replenishment time as the departure deadline. When the dwell expires,
+  `convoi_t::step()` calls `convoi_t::complete_replenishment()`, which resets the
+  counters, and returns the convoy to `LOADING`; `laden()` does not start a second
+  dwell because all ranged vehicles are then replenished.
 - `convoi_t::advance_schedule()` does not skip a conditional halt or a
   conditional depot entry when `needs_replenishment_here()` is true, and never
   skips a forced range stop. `convoi_t::update_conditional_depot_state()` takes
   a conditional depot visit at the last halt before the depot when
   `needs_replenishment_at()` is true; `convoi_t::find_next_depot_visit()`
-  supplies the depot index, direction and Route distance for that check and
-  for `convoi_t::is_last_halt_before_depot()`. `convoi_t::turn_at_skipped_depot()`
-  applies the same range test to a conditional depot ahead of a mirrored
-  schedule and also measures its distance with `convoi_t::get_route_leg_metres()`.
+  supplies the depot index, direction and step distance for that check and
+  for `convoi_t::is_last_halt_before_depot()`.
+  `convoi_t::turn_at_skipped_depot()` accumulates the cached route-stop leg
+  distances to each conditional depot ahead of a mirrored schedule.
   The through-journey boundary test in
   `path_explorer_t::compartment_t::through_predicate_allows()` and
   `path_explorer_t::compartment_t::collect_downstream_stops()` excludes
@@ -518,18 +572,20 @@ conditional depot entry as a replenishment point. It also runs
 `test_schedule_simplified_maintenance_replenishment`, which checks that a
 no-depot schedule with two halts is accepted when every halt-to-halt leg is
 within range and refused when a leg exceeds it
-[EXECUTION-VERIFIED:2026-12-18, 93 of 93 tests, Profile x64]. The pending-runtime
-fixture (`tests/pending-runtime/replenishment-cases/`) covers automatic
-selection, the dwell and counter reset, the no-replenishment path, the
-conditional-skip interaction, forced stops and the `simplified` case, which
-checks implicit halt replenishment without `REPLENISHING` or a depot visit
+[EXECUTION-VERIFIED:2026-12-18, Profile x64]. The pending-runtime fixture
+(`tests/pending-runtime/replenishment-cases/`) covers automatic selection, the
+dwell and counter reset, the no-replenishment path, the conditional-skip
+interaction, forced stops and the `simplified` case, which checks implicit halt
+replenishment without `REPLENISHING` or a depot visit
 [EXECUTION-VERIFIED:2026-12-13, `simplified` case PASS]; details:
 [replenishment test doc](../scripting-and-tests/replenishment.md). It does not
-cover mixed-range consists, facility failure, out-of-range recovery, depot
-replenishment timing and refused early starts, replacement, the simplified-mode
-storage departure and Depot Vehicle Pool release timing, save/reload or
-two-process determinism. The conditional depot replenishment decision, and the
-automatic and forced schedule markers, have no runtime test.
+cover mixed-range consists, facility failure, out-of-range recovery, the
+`convoi_t::go_to_depot()` range check, depot replenishment timing and refused
+early starts, replacement, the simplified-mode storage departure and Depot
+Vehicle Pool release timing, save/reload or two-process determinism. The
+conditional depot replenishment decision, the route distance cache refresh and
+lazy fill, and the automatic and forced schedule markers have no dedicated
+automated test.
 
 ## Remaining implementation
 
@@ -543,10 +599,11 @@ automatic and forced schedule markers, have no runtime test.
 
 - Does the automatic range-stop calculation follow a schedule that sets
   `schedule_entry_t::reverse` at an intermediate stop? The marker walk and
-  `schedule_t::find_next_replenishment_point()` use `schedule_t::increment_index()`
-  with the current direction, which does not inspect the per-entry `reverse` flag.
-  A schedule that reverses at an intermediate stop may therefore be measured along
-  the wrong sequence. No test covers such a schedule.
+  `route_distance_cache_t::sum_to_next_replenishment()` use
+  `schedule_t::increment_index()` with the current direction, which does not
+  inspect the per-entry `reverse` flag as a sequence change. A schedule that
+  reverses at an intermediate stop may therefore be measured along the wrong
+  sequence. No test covers such a schedule.
 - What does `convoi_t::home_depot` represent in real operations, and should it be
   a player-set allocation rather than a coordinate set on depot construction,
   storage and re-formation? The field is used by replacement, `convoi_t::go_to_depot()`,

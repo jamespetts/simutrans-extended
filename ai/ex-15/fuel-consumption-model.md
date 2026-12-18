@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working-tree one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); working-tree Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05); whole-consist estimate functional-incompleteness label (2026-12-08 working tree); air climb/ground booking @ ex-15 94fc3d2235 plus working tree (2026-12-11); Route distance leg load @ d5d850173d plus working tree (2026-12-18)
+verified: ex-15 @ bb6447b6f8, one-force engine, vessel-grouped water drag scaling, fuel mass and revision 34 (2026-12-08); Fuel Duty Prices curves and per-kilometre duty rows, with literal duty keys checked in a new 1999 game (2026-12-05); whole-consist estimate functional-incompleteness label (2026-12-08); air climb/ground booking @ ex-15 94fc3d2235 (2026-12-11); Route distance cache leg load (2026-12-18)
 ---
 # Fuel consumption model
 
@@ -164,7 +164,7 @@ A volume fuel with no declared density, and an energy mode, carries no modelled 
 
 ### 6.4 The leg load and the reserves
 
-`vehicle_t::refuel_for_leg(leg_metres, leg_known)` loads for the leg to the next replenishment point, not the next stop. `convoi_t::get_next_leg_metres` measures the [Route distance](range-stops-replenishment.md#terms) of each leg to the next replenishment point and falls back to the [Schedule polyline](range-stops-replenishment.md#terms) for a leg with no route. At a depot departure the depot-to-first-entry distance is added.
+`vehicle_t::refuel_for_leg(leg_metres, leg_known)` loads for the leg to the next replenishment point, not the next stop. `convoi_t::get_next_leg_metres` reads the [Route distance](range-stops-replenishment.md#terms) of the route legs from the shared Route distance cache, converts the step total to metres, and uses the coordinate-based step estimate when a cache leg is unavailable. At a depot departure the depot-to-first-entry distance is added.
 
 With `b` the mode's reference burn per kilometre, `d` the leg in metres, and the three general settings:
 

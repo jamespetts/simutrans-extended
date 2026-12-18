@@ -19,7 +19,8 @@ core rule 8).
 
 Frontmatter `verified:` — `<branch> @ <short-sha>` against which the doc's content was last
 checked, or `none`. Stubs keep `none`; initial facts contain their own inline branch+commit
-records instead. Update this value on every substantive update.
+records instead. Update this value on every substantive update. A verification record names
+a branch and commit; do not qualify it by uncommitted state.
 
 ## Doc structure
 
@@ -57,7 +58,7 @@ preserve all necessary data.
 - For complex topics, documents should be nested (e.g. Index > topic > subtopic 1 | subtopic 2 | subtopic 3 > sub-subtopic 1A | sub-subtopic 1B, etc.).
 - Filenames: lowercase-kebab-case.
 - Agents propose doc changes by editing the affected documents or creating new documents
-  in the working tree; the user approves before commit (AGENTS.md hard rule).
+  in the repository; the user approves before commit (AGENTS.md hard rule).
 - Do not use references to other docments that might change as the documents are edited.
 - Prefer an open question over an unverified claim, always.
 

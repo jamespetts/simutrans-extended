@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2a60e66159 plus working-tree maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29); subsea maintenance tooltip lines (2026-12-07); salary conversion removed and salary scaling documented as calc_adjusted_monthly_figure only @ ex-15 3ef76abeb4 (2026-12-13)
+verified: ex-15 @ 2a60e66159, maintenance precision, 64-bit capital-price changes, pier scaling and tunnel sub-cost and sub-maintenance scaling and inflation adjustment (2026-11-28); maintenance series split (2026-11-29); building staff uses the salary table (2026-11-29); subsea maintenance tooltip lines (2026-12-07); salary conversion removed and salary scaling documented as calc_adjusted_monthly_figure only @ ex-15 3ef76abeb4 (2026-12-13)
 ---
 # Scale factoring (months and tiles)
 
@@ -102,7 +102,7 @@ estimate sums `tunnel_builder_t::get_total_maintenance()` over the route;
 `karte_t::set_scale` (simworld.cc) passes `settings_t::get_meters_per_tile()` to every such
 table, including `pier_builder_t::set_scale`, which iterates the private
 `pier_builder_t::desc_table`; it also updates `settings_t`'s scale-derived reverse times
-[CODE simworld.cc:3519, 2a60e66159 plus working-tree pier scaling]. It runs from the
+[CODE simworld.cc:3519, 2a60e66159, pier scaling]. It runs from the
 `karte_t` constructor, from
 `karte_t::init` after the new world's settings are assigned, from `karte_t::rdwr_gamestate`
 after the save's settings and the load-time simuconf overrides, and from

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree
+verified: engine ex-15 @ 39db47c223
 ---
 # Physics identities
 

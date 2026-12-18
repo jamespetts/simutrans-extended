@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09 plus working-tree maintenance series split and toll/powerline indexing (2026-11-29); building staff booking separated from maintenance (2026-11-29); bridge way-maintenance coexistence (2026-12-07)
+verified: cost-of-capital @ 307321fb (revenue-renewal section); master @ 61d022204 (rest); ex-15 @ d06ca65d09, maintenance series split and toll/powerline indexing (2026-11-29); building staff booking separated from maintenance (2026-11-29); bridge way-maintenance coexistence (2026-12-07)
 ---
 # Way maintenance accounting
 

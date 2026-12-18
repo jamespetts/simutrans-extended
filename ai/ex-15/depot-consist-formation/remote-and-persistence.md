@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 4ea2c77073; withdrawal_pending hold and release (2026-12-01 working tree)
+verified: ex-15 @ 4ea2c77073; withdrawal_pending hold and release (2026-12-01)
 ---
 # Depot consist formation: persistence, network and performance
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and vehicle-source options, the single `fleet_picker_frame_t` and its models, mutually exclusive button groups and specification pane)
+verified: ex-15 (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and vehicle-source options, the single `fleet_picker_frame_t` and its models, mutually exclusive button groups and specification pane)
 ---
 # Fleet management: proposed Consist plan table
 

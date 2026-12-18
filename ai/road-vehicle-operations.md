@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 82b143fc38 plus working-tree junction clearance changes; ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84 plus working-tree route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix (2026-12-07); planned-feature cross-reference and motorway lane-model clarification (2026-12-08 working tree); halt road save conversion at Extended save revision 41 (2026-12-13 working tree)
+verified: ex-15 @ 82b143fc38, junction clearance changes; ex-15 @ f230ac0e15, choose-sign stand fix (2026-12-01, issue 709); ex-15 @ d93f108f84, route-end stand wait fix (2026-12-07); ex-15 @ f90fa16234, reverse stand occupancy fix (2026-12-07); planned-feature cross-reference and motorway lane-model clarification (2026-12-08); halt road save conversion at Extended save revision 41 (2026-12-13)
 ---
 # Road vehicle operations
 

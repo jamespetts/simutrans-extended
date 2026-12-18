@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-02; candidate uses remain planned)
+verified: ex-15 (2026-12-02; candidate uses remain planned)
 ---
 # Fleet management: candidate extensions
 

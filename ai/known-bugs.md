@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14 working tree); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the working-tree consist-order UI
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI
 ---
 # Known bugs (open only)
 

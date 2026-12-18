@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7 plus working-tree pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e plus working-tree test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689 plus working-tree standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e plus working-tree pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d plus working tree (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13 working tree); rotation reload case (2026-12-14 working tree); electrification-boundary, trailer-swap, trailer-swap-same-type and core-operation coverage (2026-12-14 working tree); earlier cases as cited
+verified: ex-15 @ bf157b7a7, pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e, test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1, passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1, per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689, standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e, pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); electrification-boundary, trailer-swap, trailer-swap-same-type and core-operation coverage (2026-12-14); earlier cases as cited
 ---
 # Consist recombination scripting and tests
 
@@ -293,7 +293,7 @@ laid-over list.
 
 The case fails if the matcher keeps the vehicle already in the position (the collector's tired car),
 or if it takes the pool's first candidate (the donor's tired car) rather than the fully replenished
-second candidate. It passed on the ex-15 working tree on 2026-12-13
+second candidate. It passed on ex-15 on 2026-12-13
 [EXECUTION-VERIFIED:2026-12-13, Debug x64, `rotation` group].
 
 `rotation-reload` tests the Replace Flag across a save/reload. The case runs the same
@@ -483,7 +483,7 @@ observation and reaches its collection in one quarter of the observations. The
 `-ServerFramesPerStep` (PowerShell) and `--server-frames-per-step` (POSIX) options override the
 case default. The fresh offline load uses `-fast_forward`. On the maintainer's machine the
 division reload reached READY after 37 seconds and PASS after 76 seconds, with the client joining
-after 14 seconds [EXECUTION-VERIFIED:2026-11-18, ex-15 @ dafe7031e plus working-tree test tooling,
+after 14 seconds [EXECUTION-VERIFIED:2026-11-18, ex-15 @ dafe7031e, test tooling,
 Debug x64].
 
 ## Runner
@@ -749,14 +749,14 @@ diagnosed checklist-pair mismatch; the parsed pair count depends on the observat
 verification parsed 604). After the API-validation rebuild, `cargo-through` passed again in 275
 seconds; after the through-wagon rebuild, `pickup-reload` passed again with the narrowed layover
 exemption (READY 143 s, server PASS 179 s, offline RESTORED 16 s). All runs used the Debug x64 build with
-`-nomidi` [EXECUTION-VERIFIED:2026-11-17, DEBUG build, working tree]. On 2026-11-18 the runner
+`-nomidi` [EXECUTION-VERIFIED:2026-11-17, DEBUG build]. On 2026-11-18 the runner
 defaults changed to parallel processes at `-debug 1 -fast_forward`, and the harnesses gained the
 progress heartbeat; the 35 standard cases then passed in 46 seconds with 8 jobs, and the six
 pick-up cases in 12 seconds with 6 jobs. The reload runner's new defaults (300 shunting seconds,
 one frame per step, offline fast-forward) reached READY after 37 seconds and PASS after 76 seconds,
 with the client joining after 14 seconds, 840 parsed checklist pairs out of the server and client
 logs, no mismatch, and the offline load RESTORED after 14 seconds. All runs used the Debug x64
-build with `-nomidi -nosound` [EXECUTION-VERIFIED:2026-11-18, ex-15 @ dafe7031e plus working-tree
+build with `-nomidi -nosound` [EXECUTION-VERIFIED:2026-11-18, ex-15 @ dafe7031e
 test tooling]. On 2026-11-18 the Multi-Owner Access Rule was added to
 `convoi_t::match_consist_order`, the two `ownership-*` cases were added, and the 43-case set passed
 in 47 seconds with 8 jobs. The division, choose and pick-up reloads passed under the same runner
@@ -785,7 +785,7 @@ On 2026-11-22 the passenger loose-unload fix and its cases were added:
 `pair-freight-loose-reload`. The 43-case non-pick-up set passed in 148 seconds with 8 jobs; the
 15-case pick-up group had 10 passes and the five known fare-rounding failures; the three loaded pair
 reloads and the `pair-reload` regression passed with the checklist pair counts recorded above
-[EXECUTION-VERIFIED:2026-11-22, ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix,
+[EXECUTION-VERIFIED:2026-11-22, ex-15 @ 57435c9cb1, passenger loose-unload fix,
 Debug x64]. On 2026-11-25 the `rear-portion-order` case was added with the standing-order and
 deferred-unload fix in `convoi_t::commit_recombined_consist`: it failed before the fix with
 `split_tail` in the leading slot and passes after it. The 16-case division group passed, including
@@ -794,8 +794,8 @@ on the same build; the 15-case pick-up group had 10 passes and the five known fa
 failures; the paired
 group, the 17-case choose-signal group, the two ownership cases and the 20-case road and
 maintenance groups all passed on the fixed Debug x64 build with `-nomidi`
-[EXECUTION-VERIFIED:2026-11-25, ex-15 @ 1578e7a689 plus working-tree fix]. The 12-case pair group
+[EXECUTION-VERIFIED:2026-11-25, ex-15 @ 1578e7a689, fix]. The 12-case pair group
 and the 16-case road group passed on 2026-11-27
-[EXECUTION-VERIFIED:2026-11-27, ex-15 @ 4d9aeccb6e plus working-tree pair and trigger changes]. The
+[EXECUTION-VERIFIED:2026-11-27, ex-15 @ 4d9aeccb6e, pair and trigger changes]. The
 planned coverage list is the operation-scope record from
 [ex-15/recombination-design](../ex-15/recombination-design.md).

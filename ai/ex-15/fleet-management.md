@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3a6bf6293c plus working-tree Fleet Management summary (2026-12-12 working tree): immediate List all for sale and Mothball stored actions, action-specific dialogues for the remaining actions and the shared policy line picker
+verified: ex-15 @ 3a6bf6293c, Fleet Management summary (2026-12-12): immediate List all for sale and Mothball stored actions, action-specific dialogues for the remaining actions and the shared policy line picker
 ---
 # ex-15: fleet management
 

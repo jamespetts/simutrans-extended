@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30 working tree); second-hand sale decision (2026-11-30 working tree); assembly and pool due-work status (2026-12-01 working tree); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01 working tree); manual withdrawal hold and manual-start semantics (2026-12-01 working tree); replacement execution and disposal open questions (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); second-hand sale decision (2026-11-30); assembly and pool due-work status (2026-12-01); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01); manual withdrawal hold and manual-start semantics (2026-12-01); replacement execution and disposal open questions (2026-12-01)
 ---
 # Depot consist formation: decisions, plan and open questions
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus working-tree single-definition industry density accounting (2026-12-08); industry density unit 1000 at Extended save revision 38, with save-side conversion, retained simuconf unit and upgrade eligibility fix (2026-12-09 working tree); uniform upgrade candidate selection (2026-12-09 working tree); scenario density test (2026-12-09 working tree); factory upgrade building rebuild (2026-12-12 working tree)
+verified: ex-15 @ 39db47c223, single-definition industry density accounting (2026-12-08); industry density unit 1000 at Extended save revision 38, with save-side conversion, retained simuconf unit and upgrade eligibility fix (2026-12-09); uniform upgrade candidate selection (2026-12-09); scenario density test (2026-12-09); factory upgrade building rebuild (2026-12-12)
 ---
 # Industry (factories, chains, generation)
 

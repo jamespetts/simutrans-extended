@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree; pakset `New` @ 2e423538d plus the working tree
+verified: engine ex-15 @ 39db47c223; pakset `New` @ 2e423538d
 ---
 # Movement resistance: the cost, benefit and extent of the seven corrections
 
@@ -12,8 +12,8 @@ verified: engine ex-15 @ 39db47c223 plus the working tree; pakset `New` @ 2e4235
 the pakset census described in section 4.
 
 This note records the analysis behind the seven corrections in
-[movement-resistance](movement-resistance.md) section 2. The one-force package is implemented in the
-working tree; the governing model is [one-force-design](one-force-design.md). For each correction the
+[movement-resistance](movement-resistance.md) section 2. The one-force package is implemented;
+the governing model is [one-force-design](one-force-design.md). For each correction the
 note states the analysis and the implemented position. Sections that describe code predating the
 package remain analysis of the starting point and are not a description of the current engine.
 

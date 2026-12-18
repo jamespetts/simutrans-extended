@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ a203862c1 (SIMD section; 2026-11-07); rest @ 29bc1a6e8; CI macOS master @ 8892eb426c and ex-15 @ cc26774dd5; Squirrel harness ex-15 @ 957d5ced8 plus working-tree changes; ex-15 @ 6998ff08e1 plus working tree (2026-11-24, Debug|x64 analysis memory note, FreeType include order, GNU make FreeType probe and presets)
+verified: ex-15 @ a203862c1 (SIMD section; 2026-11-07); rest @ 29bc1a6e8; CI macOS master @ 8892eb426c and ex-15 @ cc26774dd5; Squirrel harness ex-15 @ 957d5ced8; ex-15 @ 6998ff08e1 (2026-11-24, Debug|x64 analysis memory note, FreeType include order, GNU make FreeType probe and presets)
 ---
 # Build & toolchain
 

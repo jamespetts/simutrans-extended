@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ e3990e001d plus working-tree per-car city-car type draws
+verified: ex-15 @ e3990e001d, per-car city-car type draws
 ---
 # Private cars
 

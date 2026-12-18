@@ -52,7 +52,7 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
    first reading `ai/sync-and-determinism.md`, `ai/savegame-versioning.md` and
    `ai/network.md`, and presenting the intended change to the user before proceeding.
 6. After significant code changes, PROPOSE updates to the affected `ai/` docs by producing
-   the draft in the working tree, either by editing an existing document or by creating a
+   the draft as uncommitted edits, either by editing an existing document or by creating a
    new one, rather than describing the intended changes only in the reply. The user
    reviews and approves all doc changes before commit. Update provenance records when
    updating docs.

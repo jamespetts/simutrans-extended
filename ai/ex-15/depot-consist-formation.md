@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30 working tree); depot assembly filter and pool due-work status (2026-12-01 working tree); mothball assembly filter and depot-order tests (2026-12-01 working tree); Target Fleet Size dispatch and manual withdrawal (2026-12-01 working tree); replacement execution from convoi_t::step() (2026-12-01 working tree); functional-incompleteness status label (2026-12-08 working tree); single-window Replace window as the replacement authoring surface (2026-12-09 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30); depot assembly filter and pool due-work status (2026-12-01); mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch and manual withdrawal (2026-12-01); replacement execution from convoi_t::step() (2026-12-01); functional-incompleteness status label (2026-12-08); single-window Replace window as the replacement authoring surface (2026-12-09)
 ---
 # ex-15: depot consist formation
 

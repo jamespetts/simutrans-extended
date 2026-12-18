@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle and handoff independent of call_on); ex-15 @ b501f13f3 (2026-11-15, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile); ex-15 @ 684d570f9 plus working-tree recombination runtime (2026-11-13); reservation audit 2026-11-14; reservation-index implementation, route-unreserve removal and call-on/refactor changes (2026-11-14); destroy path-explorer await @ c0fe14eb93 plus working tree (2026-11-25)
+verified: ex-15 @ 71f192a65 (2026-11-15, contact point carried behind the rear vehicle and handoff independent of call_on); ex-15 @ b501f13f3 (2026-11-15, shared-contact reservation handoff); ex-15 @ 117c75d17 (2026-11-15, one-sided receive layout); ex-15 @ ed6d940be (2026-11-15, shared contact tile); ex-15 @ 684d570f9, recombination runtime (2026-11-13); reservation audit 2026-11-14; reservation-index implementation, route-unreserve removal and call-on/refactor changes (2026-11-14); destroy path-explorer await @ c0fe14eb93 (2026-11-25)
 ---
 # Block reservations and reservation clearing
 
@@ -192,7 +192,7 @@ The index is rebuilt from the saved raw holder IDs on load.
 
 ## Provenance
 
-The base reservation reference was code-verified against ex-15 @ 684d570f9. Runway persistence, broad-clear callers and way destruction were checked against ex-15 @ 23271d64e plus the working-tree
-route-unreserve removal on 2026-11-14. The [per-holder reservation index](reservation-index.md) records the clearing path. Block
+The base reservation reference was code-verified against ex-15 @ 684d570f9. Runway persistence, broad-clear callers and way destruction were checked against ex-15 @ 23271d64e
+and the route-unreserve removal on 2026-11-14. The [per-holder reservation index](reservation-index.md) records the clearing path. Block
 reservation is an Extended-era development on the Standard Simutrans way and signal base; coarse provenance only, per
 [conventions](../conventions.md).

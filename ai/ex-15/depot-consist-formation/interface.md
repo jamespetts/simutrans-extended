@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet and Depots tab contents checked against gui/schedule_list.cc; Recipient and remaining-work claims corrected); per-slot breakdown (2026-11-30 working tree); second-hand sale controls (2026-11-30 working tree); coupled-set listing (2026-11-30 working tree); stock entries and force-new purchase (2026-12-01 working tree); whole-Consist disposal open question (2026-12-01 working tree)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet and Depots tab contents checked against gui/schedule_list.cc; Recipient and remaining-work claims corrected); per-slot breakdown (2026-11-30); second-hand sale controls (2026-11-30); coupled-set listing (2026-11-30); stock entries and force-new purchase (2026-12-01); whole-Consist disposal open question (2026-12-01)
 ---
 # Depot consist formation: interface
 

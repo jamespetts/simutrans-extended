@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 19e718142c plus working tree (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09 working tree); disposal choices, second-hand purchase and coupled-set replacement (2026-12-11 working tree)
+verified: ex-15 @ 19e718142c (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09); disposal choices, second-hand purchase and coupled-set replacement (2026-12-11)
 ---
 # Depot consist formation: replacement integration
 

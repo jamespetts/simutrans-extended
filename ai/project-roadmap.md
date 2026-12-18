@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 1b6d1cfead plus working tree (2026-12-08 planned-feature status audit, 16.x release markers, status classification, AI replacement direction, public-player 16.x marker and road-stop status separation; replacer order-insensitive matching and replacement on replenishment implemented, depotless replacement removed from scope, 2026-12-08 working tree)
+verified: ex-15 @ 1b6d1cfead (2026-12-08 planned-feature status audit, 16.x release markers, status classification, AI replacement direction, public-player 16.x marker and road-stop status separation; replacer order-insensitive matching and replacement on replenishment implemented, depotless replacement removed from scope, 2026-12-08)
 ---
 
 # Introduciton

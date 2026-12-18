@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf447619a; loose-stock treatment recorded 2026-11-14; grouping cost measured at b14c12b (2026-11-22); dwell granularity against ex-15 @ 6998ff08e1 plus working tree (2026-11-24)
+verified: ex-15 @ bf447619a; loose-stock treatment recorded 2026-11-14; grouping cost measured at b14c12b (2026-11-22); dwell granularity against ex-15 @ 6998ff08e1 (2026-11-24)
 ---
 # ex-15: re-combination — remote implications review
 

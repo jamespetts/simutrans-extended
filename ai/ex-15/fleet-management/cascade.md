@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented); replacement stock search moved to `find_replacement_vehicle()` (2026-12-08 working tree); Consist plan window rebuilt with fixed-width list headers, the single `fleet_picker_frame_t` and its models, the depot specification pane, step disposal and vehicle-source options, and mutually exclusive button groups (2026-12-12 working tree)
+verified: ex-15 @ 6958d933ee, Consist plan relayout (2026-12-07; multi-step editor and charged depot transfer implemented); replacement stock search moved to `find_replacement_vehicle()` (2026-12-08); Consist plan window rebuilt with fixed-width list headers, the single `fleet_picker_frame_t` and its models, the depot specification pane, step disposal and vehicle-source options, and mutually exclusive button groups (2026-12-12)
 ---
 # Fleet management: cascade
 

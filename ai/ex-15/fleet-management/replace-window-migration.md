@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree, single-window Replace window with disposal choices, second-hand purchases and compulsory coupled sets, loader-only old replacement window (2026-12-11 working tree); replacement recipe tool-string round trip and Scrap slot clearing (2026-12-13 working tree)
+verified: ex-15; single-window Replace window with disposal choices, second-hand purchases and compulsory coupled sets, loader-only old replacement window (2026-12-11); replacement recipe tool-string round trip and Scrap slot clearing (2026-12-13)
 ---
 # Fleet management: replace window migration
 

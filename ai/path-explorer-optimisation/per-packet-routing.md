@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf447619a; waiting-time mechanisms @ ex-15 @ f809a1e55 plus working-tree changes (2026-11-12)
+verified: ex-15 @ bf447619a; waiting-time mechanisms @ ex-15 @ f809a1e55 (2026-11-12)
 ---
 # Path explorer optimisation: per-packet routing (assessed, rejected)
 

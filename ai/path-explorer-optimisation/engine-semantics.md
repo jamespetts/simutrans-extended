@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3abf55259 plus working-tree walking comfort changes (2026-11-12)
+verified: ex-15 @ 3abf55259, walking comfort changes (2026-11-12)
 ---
 # Path explorer optimisation: route semantics
 

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4 plus working tree, 2026-12-13 (simplified-maintenance halt replenishment; over-range halt-leg refusal; pending-runtime simplified case)
+verified: ex-15 @ 5461113ee4, 2026-12-13 (simplified-maintenance halt replenishment; over-range halt-leg refusal; pending-runtime simplified case)
 ---
 # Replenishment scripting and tests
 

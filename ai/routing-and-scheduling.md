@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 1c8d9cadf; waiting-time estimates @ ex-15 @ f809a1e55 plus working-tree changes (2026-11-12); service-frequency computation @ ex-15 @ f74322b648 (2026-11-24); schedule-spacing link and save conversion @ ex-15 @ 55c91fcd7b (2026-11-27)
+verified: ex-15 @ 1c8d9cadf; waiting-time estimates @ ex-15 @ f809a1e55 (2026-11-12); service-frequency computation @ ex-15 @ f74322b648 (2026-11-24); schedule-spacing link and save conversion @ ex-15 @ 55c91fcd7b (2026-11-27)
 ---
 # Routing, halts & scheduling
 

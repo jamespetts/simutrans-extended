@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 84b8345a4; ex-15 @ 9f0c02daf0 plus working tree (2026-11-27, consist terminology)
+verified: master @ 84b8345a4; ex-15 @ 9f0c02daf0 (2026-11-27, consist terminology)
 ---
 # Translations & texts
 

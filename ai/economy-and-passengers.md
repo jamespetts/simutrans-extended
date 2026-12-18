@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ e3990e001d plus working-tree per-car city-car type draws (private cars); ex-15 plus working-tree maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29); ATV_FUEL_COST, fuel booking and accounting-type load compatibility (2026-11-30 working tree); starting-money year scaling and inflation revert (2026-12-01 working tree)
+verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ e3990e001d, per-car city-car type draws (private cars); ex-15, maintenance precision and 64-bit money changes, including vehicle fixed and overhaul costs (2026-11-28); maintenance series split and private-car toll indexing (2026-11-29); building staff accumulator and ATV_STAFF_COST (2026-11-29); ATV_FUEL_COST, fuel booking and accounting-type load compatibility (2026-11-30); starting-money year scaling and inflation revert (2026-12-01)
 ---
 # Economy, finance & passengers
 
@@ -37,7 +37,7 @@ verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ e3990e001d 
   any of them; see [data-and-pak](data-and-pak.md). `vehicle_t::calc_sale_value` returns
   `sint64`. The per-kilometre `running_cost` and `max_running_cost` remain `uint16` because
   they are charges per kilometre rather than monthly or overhaul amounts. [CODE ex-15 @
-  aae28118f2 plus working-tree 64-bit money changes (2026-11-28):
+  aae28118f2, 64-bit money changes (2026-11-28):
   `descriptor/obj_base_desc.h`, `descriptor/vehicle_desc.h`, `vehicle/vehicle.h`]
 - Display conversion: `convert_money(value)` returns `(value + 50) / 100`, which rounds a stored
   Simucent amount to whole Simucredits. GUI code that needs decimals divides by 100.0.
@@ -76,10 +76,10 @@ verified: cost-of-capital @ d80af444a (players and finance); ex-15 @ e3990e001d 
 ## Private cars
 
 - Car ownership is per passenger wealth class: `karte_t::get_private_car_ownership(monthyear, g_class)` interpolates that class's series from `config/privatecar.tab` (`car_ownership[class]`), falling back to the single untagged `car_ownership` series; with no data, the highest class of a multi-class pakset has 100% ownership and the others use `default_car_ownership_percent`. [CODE ex-15 @ 422122533]
-- `karte_t::generate_passengers_or_mail` draws one car type per packet that has access to a private car, before the fill-mode choice, from the era-filtered, distribution-weighted pool for the packet's class (`private_car_t::pick_citycar_desc(g_class)`); that packet type is the packet's representative car for journey comfort. Each spawned car draws its own type in `stadt_t::generate_private_cars`, in both `citycar_fill_mode` values. A class whose pool is empty makes no private car journeys, whatever its ownership percentage. [CODE ex-15 @ e3990e001d plus working-tree per-car city-car type draws]
-- The pools are rebuilt monthly by `private_car_t::build_timeline_list` from the city-car descriptors the timeline makes available. Each descriptor's available classes come from the `class` key of its `.dat` file (comma-separated integer class indices, 0 lowest); a descriptor without the key is available to every class. [CODE ex-15 @ 422122533 plus working-tree private-car class changes]
+- `karte_t::generate_passengers_or_mail` draws one car type per packet that has access to a private car, before the fill-mode choice, from the era-filtered, distribution-weighted pool for the packet's class (`private_car_t::pick_citycar_desc(g_class)`); that packet type is the packet's representative car for journey comfort. Each spawned car draws its own type in `stadt_t::generate_private_cars`, in both `citycar_fill_mode` values. A class whose pool is empty makes no private car journeys, whatever its ownership percentage. [CODE ex-15 @ e3990e001d, per-car city-car type draws]
+- The pools are rebuilt monthly by `private_car_t::build_timeline_list` from the city-car descriptors the timeline makes available. Each descriptor's available classes come from the `class` key of its `.dat` file (comma-separated integer class indices, 0 lowest); a descriptor without the key is available to every class. [CODE ex-15 @ 422122533, private-car class changes]
 - Private car journey times are per class: a journey whose destination is the origin city uses the generic road time per tile at that class's average speed, and a routed journey to another city or to an industry or attraction uses the time recorded for each class along the actual road route. The model and its storage: [comfort-routing-integration](path-explorer-optimisation/comfort-routing-integration.md).
-- A private car pays the road owner `settings_t::get_private_car_toll_per_km()` once per kilometre, indexed with the `general` price series (`private_car_t::hop`, `vehicle/simroadtraffic.cc`). [CODE ex-15 plus working-tree toll indexing, 2026-11-29]
+- A private car pays the road owner `settings_t::get_private_car_toll_per_km()` once per kilometre, indexed with the `general` price series (`private_car_t::hop`, `vehicle/simroadtraffic.cc`). [CODE ex-15, toll indexing, 2026-11-29]
 
 ## Players and finance
 

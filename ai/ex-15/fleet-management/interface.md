@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 491dc13e29 plus working-tree Fleet Management fixes (2026-12-13 working tree): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column; the single-type replacement list ignores append compatibility (2026-12-13 working tree)
+verified: ex-15 @ 491dc13e29, Fleet Management fixes (2026-12-13): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column; the single-type replacement list ignores append compatibility (2026-12-13)
 ---
 # Fleet management: interface
 

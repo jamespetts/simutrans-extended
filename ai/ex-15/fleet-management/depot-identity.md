@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ e3990e001d plus working tree (2026-12-08; Depot-work messages section rechecked against simconvoi.cc and simdepot.cc; other sections as at ex-15 @ b88836780b)
+verified: ex-15 @ e3990e001d (2026-12-08; Depot-work messages section rechecked against simconvoi.cc and simdepot.cc; other sections as at ex-15 @ b88836780b)
 ---
 # Fleet management: depot identity
 

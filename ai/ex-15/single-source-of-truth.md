@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 39db47c223 plus the working tree; industry density unit 1000 at Extended save revision 38 (2026-12-09 working tree)
+verified: engine ex-15 @ 39db47c223; industry density unit 1000 at Extended save revision 38 (2026-12-09)
 ---
 # Single source of truth for simulation data
 

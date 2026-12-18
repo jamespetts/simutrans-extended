@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree 2026-12-10
+verified: ex-15 (2026-12-10)
 ---
 # Equity finance
 

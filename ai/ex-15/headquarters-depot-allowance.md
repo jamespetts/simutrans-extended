@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d93f108f84 plus working tree (2026-12-07)
+verified: ex-15 @ d93f108f84 (2026-12-07)
 ---
 # Headquarters depot allowance
 

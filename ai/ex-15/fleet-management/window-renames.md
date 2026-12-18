@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-02; `cl_title` and `vh_title` values renamed)
+verified: ex-15 (2026-12-02; `cl_title` and `vh_title` values renamed)
 ---
 # Fleet management: window renames and headings
 

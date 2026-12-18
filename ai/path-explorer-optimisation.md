@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3abf55259 plus working-tree walking comfort changes (2026-11-12); limit snapshot plus working tree (2026-12-02)
+verified: ex-15 @ 3abf55259, walking comfort changes (2026-11-12); limit snapshot (2026-12-02)
 ---
 # Path explorer optimisation
 

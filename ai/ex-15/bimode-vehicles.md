@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 570bd5cc2c plus working tree (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03 working tree; work-based fuel charge and fuel duty, save revision 31, 2026-12-03 working tree; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04 working tree; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06 working tree; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06 working tree; non-steam smoke limited to movement and acceleration, 2026-12-07 working tree; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08 working tree; convoi detail active-mode status and engine functional-completeness classification, 2026-12-08 working tree; legacy `fuel_per_km` charge description corrected at 5461113ee4, 2026-12-13)
+verified: ex-15 @ 570bd5cc2c (route-search traction-mode selection through `test_driver_t::check_next_tile_for_route`, 2026-12-02; tri-mode per-mode replenishment counters, per-Traction-Type Replenishment Method, extended version 16 recharge flag and save revision 27, 2026-12-02; multi-mode range cell shows `unlimited` with an electric-mode tooltip, mode fuel symbol in its own icon column with a fixed gap, electric bolt and table height covering every mode row, 2026-12-02; multi-traction descriptor, extended version 15 pak format, runtime selection, depot table and Class 73/74/800/801 objects implemented 2026-11-30; fuel charge inputs and per-mode remainders, save revision 30, 2026-12-03; work-based fuel charge and fuel duty, save revision 31, 2026-12-03; signed fuel remainder, save revision 32, and vehicle pak format version 18, 2026-12-04; `vehicle_desc_t::produces_exhaust` smoke suppression for every non-combustion Traction Type, 2026-12-06; Performance tab Traction Mode selector and mode-aware comparison curves, 2026-12-06; non-steam smoke limited to movement and acceleration, 2026-12-07; make_smoke per-vehicle guard that a vehicle with no powered Traction Mode of the active Traction Type emits no smoke, 2026-12-08; convoi detail active-mode status and engine functional-completeness classification, 2026-12-08; legacy `fuel_per_km` charge description corrected at 5461113ee4, 2026-12-13; departure-only range handling and two-pass mode selection @ bb6447b6f8 (2026-12-18)
 ---
 # Bi-Mode and Tri-Mode Vehicles
 
@@ -171,15 +171,18 @@ calibration_speed=225, 160, 200
   electrified when the mode is electric, every supporting vehicle passes
   `missing_way_constraints_t(desc->get_way_constraints(mode),
   next_way->get_way_constraints()).check_next_tile()`, and at least one supporting
-  vehicle has remaining range for the mode or the mode has unlimited range.
+  vehicle has remaining range for the mode or the mode has unlimited range. When every
+  supported mode has exhausted its range, a second pass selects the first supported mode
+  whose electrification and way constraints apply, so an exhausted mode continues to move
+  between stops.
 - `convoi_t::select_traction_mode_for_way()` treats a Convoy in `INITIAL` or an inside-depot
   state (`convoi_t::is_inside_depot_state()`) as in the depot, even when the front vehicle's tile
   still carries the depot way. Depot electrification and way constraints therefore do not fail the
   selection during depot assembly.
 - A powered vehicle that does not support the selected mode contributes no power and no
-  tractive effort and is still hauled. A mode whose range is exhausted is skipped. When
-  no mode is usable, the convoy enters `convoi_t::OUT_OF_RANGE`, emits a warning naming
-  the affected vehicle and mode, and uses `convoi_t::emergency_go_to_depot()`.
+  tractive effort and is still hauled. `select_traction_mode_for_way()` returns false without
+  changing the convoy state only when no supported mode satisfies the way's electrification
+  and way constraints; range exhaustion never changes the state or stops the convoy.
 - A mode change on a tile boundary calls `convoi_t::book_fuel_consumption()` before the
   switch, changes `convoi_t::traction_mode`, then calls `invalidate_vehicle_summary()`.
 - `convoi_t::needs_electrification()` returns true only when no powered vehicle has a
@@ -270,6 +273,9 @@ calibration_speed=225, 160, 200
 - `convoi_t::calc_min_range()` uses the combined `vehicle_desc_t::get_range()` and
   `convoi_t::get_min_remaining_range()` uses `vehicle_t::get_remaining_range()`, so a
   non-electrified gap is coverable by the sum of a vehicle's consumable ranges.
+  `convoi_t::get_min_remaining_range_steps()` converts that range into the
+  [Odometer step budget](range-stops-replenishment.md#terms) used by replenishment
+  selection.
 - `vehicle_t::calc_fuel_consumption(steps)` charges the active mode. A mode with a
   non-zero `fuel_per_kwh` uses the work-based charge in
   [fuel consumption model](fuel-consumption-model.md); a mode with zero `fuel_per_kwh` and a
@@ -368,7 +374,7 @@ The diesel modes are unconstrained.
 ## Verification
 
 - The descriptor, reader/writer, runtime, depot specification and the four pakset objects
-  are implemented in the working tree. The engine behaviour is functionally complete; the
+  are implemented. The engine behaviour is functionally complete; the
   remaining work recorded in this section is test execution and the Class 93/99 pakset
   objects.
 - The compiled test pak contains 19 extended-version-15 vehicle nodes: the Class 73, the

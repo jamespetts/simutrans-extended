@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ f4f6fd2b5 (through-journey implementation); ex-15 @ a203862c1 (routing-search engine); waiting-time estimates and connexion weighting @ ex-15 @ f809a1e55 plus working-tree changes (2026-11-12); recombination runtime @ ex-15 @ 684d570f9 plus working-tree runtime (2026-11-13); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair booking)
+verified: ex-15 @ f4f6fd2b5 (through-journey implementation); ex-15 @ a203862c1 (routing-search engine); waiting-time estimates and connexion weighting @ ex-15 @ f809a1e55 (2026-11-12); recombination runtime @ ex-15 @ 684d570f9, runtime (2026-11-13); ex-15 @ 9d2b75ecea (2026-11-20, line-level through-pair booking)
 ---
 # ex-15: through-journey path explorer — current state
 

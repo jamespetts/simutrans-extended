@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 2744482 plus working-tree stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e plus working-tree trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15 plus working-tree choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case); ex-15 @ 3d17bc00a7 plus working-tree through-choose-sign case (2026-12-02); reported road-stop-bug.sve checked with the route-end stand wait fix and stop-wait cases (2026-12-07); ex-15 @ f90fa16234 plus working-tree reverse stand occupancy fix, reported road-stop-bug.sve checked, and reverse-stop-wait case (2026-12-07, road group 21 cases); halt road removal and save conversion at Extended save revision 41 (2026-12-13 working tree)
+verified: ex-15 @ 2744482, stationary leader refresh and junction clearance changes; ex-15 @ f41b00399f (2026-11-25, trigger-wait road case and test counts); ex-15 @ 4d9aeccb6e, trigger-timeout case (2026-11-27, road group 16 cases); ex-15 @ f230ac0e15, choose-sign stand fix (2026-12-01, issue 709, stand allocation and terminal-choose-sign case); ex-15 @ 3d17bc00a7, through-choose-sign case (2026-12-02); reported road-stop-bug.sve checked with the route-end stand wait fix and stop-wait cases (2026-12-07); ex-15 @ f90fa16234, reverse stand occupancy fix, reported road-stop-bug.sve checked, and reverse-stop-wait case (2026-12-07, road group 21 cases); halt road removal and save conversion at Extended save revision 41 (2026-12-13)
 ---
 # Road vehicle operations: implementation
 
@@ -237,7 +237,7 @@ The performance suite measured the following rule on two canonical 120 s capture
 `road_space::following_limit` is 32.3-33.4% self and 33.4-33.6% inclusive of matched in-game
 samples, `private_car_t::do_drive` is 44.4-44.7% inclusive, and `road_vehicle_t::do_drive` is
 2.8% inclusive. The private-car calls dominate the total
-[EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482 plus working-tree stationary leader refresh].
+[EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482, stationary leader refresh].
 
 The lateral position of a road vehicle is the existing traffic or passing lane
 (`convoi_t::is_overtaking`, `private_car_t::is_overtaking`) plus the pulled-over state.
@@ -550,7 +550,7 @@ change.
   leader cache is the next step. The junction exit-clearance scan and the
   `road_space::can_follow` calls in `vehicle_base_t::get_blocking_vehicle` run at tile
   entries rather than every step and have not been measured separately
-  [EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482 plus working-tree stationary leader refresh].
+  [EXECUTION-VERIFIED:2026-11-30 ex-15 @ 2744482, stationary leader refresh].
 - The junction exit-clearance rule checks only the tile immediately after the junction. Two
   adjacent junctions can still gridlock if the exit tile of the first is the second junction
   and that second junction's own exit is blocked. The rule is exact only when the junction's

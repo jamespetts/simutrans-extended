@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 094214846b plus working-tree depot labels, maintenance bar, schedule target selectors, coordinate alignment, traction change shortcut, replacement pickers, spare vehicle selection window, traction change wizard choice table and consist-order UI redesign (2026-12-18)
+verified: ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
 ---
 # GUI
 
@@ -735,26 +735,29 @@ remaining range does not reach the next replenishment point. A forced stop takes
 image is visible while either state applies.
 
 `schedule_gui_stats_t::update_range_stop_markers()` recomputes the automatic
-markers on every draw from `range_stop_full_km`, `range_stop_remaining_km`,
-`range_stop_start_index` and `range_stop_start_reversed`. It walks one Expanded
-Sequence from the start visit with `schedule_t::increment_index()`. At each
-replenishment point it calls `schedule_t::find_next_replenishment_point()` and
-marks the point automatic when the distance to the next replenishment point
-exceeds the remaining range, or when there is no next replenishment point; an
-automatic point resets the remaining range to the full range. Otherwise the
-distance is subtracted from the remaining range. The row cache compares the new
-automatic and forced flags and only redraws the marker when they change.
+markers on every draw from `range_stop_full_km`, `range_stop_start_index` and
+`range_stop_start_reversed`. It walks one Expanded Sequence from the start visit
+with `schedule_t::increment_index()`. At each replenishment point it reads the
+next replenishment distance in vehicle steps from
+`route_distance_cache_t::sum_to_next_replenishment()` when the live cache matches
+the displayed schedule, and otherwise calls
+`schedule_t::find_next_replenishment_point_steps()`; the GUI never modifies the
+cache. It marks the point automatic when the distance exceeds the remaining step
+budget, or when there is no next replenishment point; an automatic point resets
+the remaining step budget to the full range, otherwise the distance is subtracted.
+The row cache compares the new automatic and forced flags and only redraws the
+marker when they change.
 
 A consist-bound view sets the full range from `convoi_t::get_min_range()`, the
-remaining range from `convoi_t::get_min_remaining_range()`, the start visit from
-the consist's current schedule position and the direction from
+remaining step budget from `convoi_t::get_min_remaining_range_steps()`, the start
+visit from the consist's current schedule position and the direction from
 `convoi_t::get_reverse_schedule()`. A line-bound view sets the full range from
-`simline_t::get_min_range()` and starts at entry 0 with the full range. A line
-with no consist shows no automatic markers and displays "No consist assigned"
-in place of the range label, with a tooltip explaining why. A line whose consists
-have different minimum ranges displays "(advisory)" beside the range label and a
-tooltip stating that the markers use the most restrictive consist. Forced
-markers remain visible in both views.
+`simline_t::get_min_range()` and starts at entry 0 with the full range in steps.
+A line with no consist shows no automatic markers and displays "No consist
+assigned" in place of the range label, with a tooltip explaining why. A line
+whose consists have different minimum ranges displays "(advisory)" beside the
+range label and a tooltip stating that the markers use the most restrictive
+consist. Forced markers remain visible in both views.
 
 When `settings_t::get_simplified_maintenance()` is true,
 `schedule_gui_stats_t::update_range_stop_markers()` hides both automatic and

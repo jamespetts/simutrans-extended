@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ b53e370911 (code anchors; economic assessment is analysis); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, shunt cost anchor)
+verified: ex-15 @ b53e370911 (code anchors; economic assessment is analysis); ex-15 @ 6998ff08e1, per-operation shunting delay (2026-11-24, shunt cost anchor)
 ---
 # ex-15: re-combination - economics of the no-prediction design
 
@@ -79,7 +79,7 @@ fare per tonne-kilometre. [UNVERIFIED]
   is charged per coupling operation
   ([consist-recombination](../../consist-recombination.md#shunting-delay)). `convoi_t` discounts
   staff time while laid over by advancing `convoi_t::last_salary_point_ticks`.
-  [CODE ex-15 @ 6998ff08e1 plus working tree]
+  [CODE ex-15 @ 6998ff08e1]
 - Vehicles pay fixed monthly costs through `vehicle_t::get_fixed_cost`. A wagon used as storage
   continues to pay that cost. [CODE ex-15 @ b53e370911]
 - Stop storage capacity is `haltestelle_t::get_capacity`. Cargo outside the stop does not count

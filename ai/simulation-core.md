@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: main loop and stepping @ ex-15 @ f74322b648 (2026-11-24); pause interrupt guard and state-preserving route searches @ d5d850173d plus working tree (2026-12-18)
+verified: main loop and stepping @ ex-15 @ f74322b648 (2026-11-24); pause interrupt guard and state-preserving route searches @ bb6447b6f8 (2026-12-18)
 ---
 # Simulation core (root-level sim* files)
 
@@ -29,7 +29,7 @@ A paused world accepts no simulation interrupts. `karte_t::set_pause(true)` call
 saves the value returned by `intr_is_enabled()` and calls `intr_enable()` afterwards only when that
 saved value is true (`schedule_leg_evaluator_t::search_leg`, `traction_leg_electrification` and
 `traction_route_exists_for_vehicle` in gui/consist_order_gui.cc, and
-`convoi_t::get_route_leg_metres`). Unpausing calls `karte_t::reset_timer()`, which sets the
+`convoi_t::search_route_leg_steps`). Unpausing calls `karte_t::reset_timer()`, which sets the
 interrupt state for the active step mode.
 
 `karte_t::sync_step(delta_t, do_sync_step, display)` advances `ticks` by `delta_t` when

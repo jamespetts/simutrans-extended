@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 39db47c223 plus the working-tree one-force engine, water drag coefficient, vessel-grouped displacement scaling, output ratios, fuel mass and revision 34 (2026-12-08); pakset New @ 2e423538d plus the 2026-12-03 water re-audit applied in the working tree (36 PHYSICS comments); probe scripts under ai/temp/water-root-cause/ (scratch, not committed)
+verified: ex-15 @ 39db47c223, one-force engine, water drag coefficient, vessel-grouped displacement scaling, output ratios, fuel mass and revision 34 (2026-12-08); pakset New @ 2e423538d plus the 2026-12-03 water re-audit (36 PHYSICS comments); probe scripts under ai/temp/water-root-cause/ (scratch, not committed)
 ---
 # Water physics: the root cause of the ship speed failures
 
@@ -323,7 +323,7 @@ remaining 342 are `water` waytype. Of those:
 
 157 objects carry `power > 0`: 123 mechanical (52 steam, 65 diesel, 6 petrol) and 34 non-mechanical
 (26 sail, 8 bio). 123 objects carry `fuel_per_km > 0` and all 123 now carry a `fuel_ref_weight`.
-`[CODE New @ 2e423538d plus working tree; DERIVED from the census]`
+`[CODE New @ 2e423538d; DERIVED from the census]`
 
 ### 4.2 Power provenance
 

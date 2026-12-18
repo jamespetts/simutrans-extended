@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 42524aebf0 (2026-12-01 working tree, Target Fleet Size dispatch, withdrawal and manual-start semantics; other sections not rechecked); whole-Consist disposal open question (2026-12-01 working tree); withdrawal alert message @ e3990e001d plus working tree (2026-12-08)
+verified: ex-15 @ 42524aebf0 (2026-12-01, Target Fleet Size dispatch, withdrawal and manual-start semantics; other sections not rechecked); whole-Consist disposal open question (2026-12-01); withdrawal alert message @ e3990e001d (2026-12-08)
 ---
 # Depot consist formation: fleet size and withdrawal
 

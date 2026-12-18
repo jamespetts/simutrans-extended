@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 094214846b plus working tree (2026-12-18, consist-order UI redesign: wrapped four-column card grid with a two-row vertical pane, active-tab window sizing, depot-style vehicle picker and insertion-mode buttons, traction choice-row table, depot-style traction type picker with a replacement count, and the rule picker's bound table, traction buttons and matching grid); ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
+verified: ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
 ---
 # Consist recombination: authoring usability proposals
 

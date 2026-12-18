@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 71f192a65 (2026-11-15, handoff independent of call_on and the contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, shared-contact reservation handoff); ex-15 @ 23271d64e plus working-tree route-unreserve removal and profiling (2026-11-14); ex-15 @ 03bf5306e (2026-11-16, transfer branch remains unstageable)
+verified: ex-15 @ 71f192a65 (2026-11-15, handoff independent of call_on and the contact point carried behind the rear vehicle); ex-15 @ b501f13f3 (2026-11-15, shared-contact reservation handoff); ex-15 @ 23271d64e, route-unreserve removal and profiling (2026-11-14); ex-15 @ 03bf5306e (2026-11-16, transfer branch remains unstageable)
 ---
 # Per-holder reservation index
 
@@ -288,7 +288,7 @@ main-thread step latency, not only a reduction in worker-thread processor time.
 
 ## Provenance
 
-Current-code facts were checked against ex-15 @ 23271d64e plus the working-tree route-unreserve
+Current-code facts were checked against ex-15 @ 23271d64e and the route-unreserve
 removal on 2026-11-14. The performance figures are execution measurements on the canonical fixture;
 the profiling method and hotspot baseline are in [performance](../performance.md). Functional
 coverage is listed under Validation.

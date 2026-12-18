@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 57435c9cb1 plus working-tree passenger loose-unload fix (2026-11-22, implementation, loose-stock rule and runtime cases); ex-15 @ 6998ff08e1 plus working-tree per-operation shunting delay (2026-11-24, division delay); performance @ b14c12b (2026-11-22); code anchors ex-15 @ b53e370911 (design)
+verified: ex-15 @ 57435c9cb1, passenger loose-unload fix (2026-11-22, implementation, loose-stock rule and runtime cases); ex-15 @ 6998ff08e1, per-operation shunting delay (2026-11-24, division delay); performance @ b14c12b (2026-11-22); code anchors ex-15 @ b53e370911 (design)
 ---
 # ex-15: re-combination - passenger and wagon-load goods systems
 
@@ -385,7 +385,7 @@ scripted cases:
 ## Provenance
 
 The design anchors were checked against ex-15 @ b53e370911; the implemented runtime and the
-runtime cases were checked against ex-15 @ 57435c9cb1 plus the working-tree passenger loose-unload
+runtime cases were checked against ex-15 @ 57435c9cb1 with the passenger loose-unload
 fix on 2026-11-22. The design decisions are the user's statements of 2026-11-21, with the
 loose-stock rule added on 2026-11-22. The cases passed: the 43-case non-pick-up set, the
 10 passing pick-up cases (the five cases `cargo-through`, `flash-full`, `flash-late`,

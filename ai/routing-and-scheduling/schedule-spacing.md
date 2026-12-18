@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6c404918c3 (2026-11-27); save conversion @ ex-15 @ 55c91fcd7b (2026-11-27); ex-15 @ 4d9aeccb6e plus working-tree trigger wait and round-trip timing changes (2026-11-27); spacing label and unit @ ce97f6a556 (2026-11-30)
+verified: ex-15 @ 6c404918c3 (2026-11-27); save conversion @ ex-15 @ 55c91fcd7b (2026-11-27); ex-15 @ 4d9aeccb6e, trigger wait and round-trip timing changes (2026-11-27); spacing label and unit @ ce97f6a556 (2026-11-30)
 ---
 # Schedule spacing
 

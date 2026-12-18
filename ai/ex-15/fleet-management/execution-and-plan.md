@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 6958d933ee plus working-tree policy editor (2026-12-07; redesigned policy editor and implemented scope); two-tab Replace window (2026-12-08 working tree); four-tab Fleet Management window with per-type policies in the Fleet right pane and a separate policy log window (2026-12-11 working tree); Consist plan window with the single `fleet_picker_frame_t` and its models, and step disposal and vehicle-source options (2026-12-12 working tree)
+verified: ex-15 @ 6958d933ee, policy editor (2026-12-07; redesigned policy editor and implemented scope); two-tab Replace window (2026-12-08); four-tab Fleet Management window with per-type policies in the Fleet right pane and a separate policy log window (2026-12-11); Consist plan window with the single `fleet_picker_frame_t` and its models, and step disposal and vehicle-source options (2026-12-12)
 ---
 # Fleet management: execution and plan
 

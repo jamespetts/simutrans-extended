@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: engine ex-15 @ 94fc3d2235 plus working tree (2026-12-11)
+verified: engine ex-15 @ 94fc3d2235 (2026-12-11)
 ---
 # Fuel and physics completion: the hard requirement
 
@@ -19,7 +19,7 @@ complete when the features compile; it is complete when the pakset can derive a 
 reality-based data. Any failure to derive that balance is a failure of the whole chain, and the
 response is to fix the physics or the data model, not to fabricate a value or waive a gate.
 
-**Status.** The engine implementation is in the working tree. The one force, the one live mass with
+**Status.** The engine implementation is complete. The one force, the one live mass with
 fuel, the per-medium active drag coefficient, the one charge equation, the time-based auxiliary, the
 static range, the aircraft fuel mass and ground distance, and the identity harness are present. The
 remaining gate is pakset data: the measured drag coefficients, auxiliary rates, reference burns,
@@ -46,7 +46,7 @@ No stage may be skipped, and no stage may pass by changing a measured value to f
 
 ## 2. The engine changes the chain requires
 
-The list below is the engine model the working tree implements. The governing specification is
+The list below is the engine model implemented by the code. The governing specification is
 [one-force-design](one-force-design.md).
 
 - **One force.** `convoy_t::calc_resistance_force` is the only resistance force. `convoy_t::calc_move`
@@ -105,8 +105,8 @@ The list below is the engine model the working tree implements. The governing sp
 
 ## 3. The definition of done
 
-The chain is complete only when all of the following hold. The engine items in section 2 are present
-in the working tree; the gates below are the pakset and balance work that remains.
+The chain is complete only when all of the following hold. The engine items in section 2 are implemented;
+the gates below are the pakset and balance work that remains.
 
 1. **No duplicate quantity.** The single-source registry has one row per quantity; the physics identity
    test passes on the built binary; no second force, mass, drag, rolling or fuel field survives.

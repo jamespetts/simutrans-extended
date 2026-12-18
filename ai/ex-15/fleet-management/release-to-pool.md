@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 working tree (2026-12-02; forced-depot release order and decompose-on-arrival implemented)
+verified: ex-15 (2026-12-02; forced-depot release order and decompose-on-arrival implemented)
 ---
 # Fleet management: release to pool
 
