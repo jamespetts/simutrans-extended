@@ -284,7 +284,7 @@ void vehicle_detail_t::init_table()
 
 void vehicle_detail_t::update_components()
 {
-	lb_name.buf().append(veh_type->get_name());
+	lb_name.buf().append(translator::translate(veh_type->get_name(), world()->get_settings().get_name_language_id()));
 	lb_name.update();
 
 	img_vehicle.set_image(veh_type->get_image_id(ribi_t::dir_south, veh_type->get_freight_type()), true);

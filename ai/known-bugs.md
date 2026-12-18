@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14 working tree)
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14 working tree); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the working-tree consist-order UI
 ---
 # Known bugs (open only)
 
@@ -66,6 +66,60 @@ Rank on discovery; re-rank on triage.
 - Enlarge-map is UI-disabled in network mode, so network exposure would need a future non-UI code
   path (→ [sync-and-determinism](sync-and-determinism.md)); single-player exposure is a
   crash/corruption risk. Re-rank 1 if triage shows a sync-critical or live crash path.
+
+### Combobox dropdown popups can show both scrollbars — priority 3
+
+- A `gui_combobox_t` (gui/components/gui_combobox.cc) is a text box with left and right arrow buttons that
+  opens a list of choices; the text box and its arrows are the closed box. The open list (the popup) is its
+  `gui_scrolled_list_t droplist` member, which becomes visible on the first left-button release inside the
+  component (`gui_combobox_t::infowin_event`). The popup's rows are
+  `gui_scrolled_list_t::const_text_scrollitem_t` objects held by `scroll_container_t`, the
+  `gui_aligned_container_t` that the list scrolls.
+- Both scrollbars are enabled for every popup: `gui_scrolled_list_t` derives from
+  `gui_scrollpane_t(NULL, true)` (gui_scrolled_list.cc, constructor), the scrolling pane class in
+  gui/components/gui_scrollpane.h, so `b_show_scroll_x` and `b_show_scroll_y` are both true and the pane draws
+  the rows together with the two scrollbars. Every `gui_combobox_t` uses this default.
+- The popup takes the closed box's width. `gui_combobox_t::set_size` calls
+  `droplist.request_size(scr_size(this->size.w, droplist.get_size().h))`, and the open path in
+  `gui_combobox_t::infowin_event` requests `scr_size(this->size.w, min(request_height, max(height_above, height_below)))`,
+  where `request_height = min(max_size.h - closed_size.h, droplist.get_max_size().h)` and the member
+  `max_size` defaults to `scr_size(0, 10*LINESPACE)`.
+- The closed box's minimum width excludes the item labels. `gui_combobox_t::get_min_size` returns
+  `bt_prev.get_min_size().w + bt_next.get_min_size().w + droplist.get_min_size().w + 2*D_H_SPACE + D_SCROLLBAR_WIDTH`.
+  `gui_scrolled_list_t` uses `gui_scrollpane_t::get_min_size`, which starts from `comp->get_min_scroll_size()`:
+  `scroll_container_t` and `gui_aligned_container_t` leave that at `gui_component_t::get_min_scroll_size()`
+  = (0,0), so the branch that measures `comp->get_min_size()` (the widest row's `2*D_H_SPACE + text width`)
+  is skipped and the result is the scrollbars' own minimum lengths (`scroll_x.get_min_size().w` and
+  `scroll_y.get_min_size().h`). The closed box and the popup therefore keep the width that the surrounding
+  table assigns to the closed box, whatever the length of the labels.
+- The horizontal bar appears when the row container is wider than that width. The container's minimum width
+  is the widest row's `get_min_size().w` plus `D_H_SPACE` of margin on each side
+  (`gui_scrolled_list_t::reset_container_size`; `D_H_SPACE` and the other `D_` names below are the theme
+  constants in gui/gui_theme.h). `gui_scrollpane_t::set_size` raises the container size to at least its
+  minimum (`c_size.clip_lefttop(comp->get_min_size())`), `gui_scrollpane_t::recalc_sliders` passes the
+  container width to `scrollbar_t::set_knob` as the total size and the pane width, less the vertical bar's
+  width where that bar is visible, as the knob size, and `scrollbar_t::reposition_buttons` calls
+  `set_visible(!full)` with `full = total_size <= knob_size`.
+- The vertical bar then follows from the horizontal bar. The open path caps the requested height at
+  `droplist.get_max_size().h`, which is `gui_aligned_container_t::get_max_size()` of the rows: each row's
+  `LINESPACE` plus spacing and margins, equal to the container's minimum height. `gui_scrollpane_t::set_size`
+  subtracts `D_SCROLLBAR_HEIGHT` from the pane height left for the rows (the client area) while the horizontal
+  bar is visible, while `c_size.clip_lefttop(comp->get_min_size())` keeps the container at its content height,
+  so the content is taller than the client area and the vertical bar is shown. A popup holding two rows
+  therefore shows both bars as soon as its widest label is wider than the closed box. The defect
+  was reported from a two-item selector in the Modify consist window (third-party usability
+  transcript); the mechanism applies to any `gui_combobox_t` popup whose labels are wider than the
+  width that the surrounding table gives the closed box.
+- Each bar makes the other more likely: a vertical bar removes `D_SCROLLBAR_WIDTH` from the client width
+  (`recalc_sliders` then compares the content width with `size.w - D_SCROLLBAR_WIDTH`), so a height-limited
+  popup shows the horizontal bar for a label that fits the full pane width, and each bar keeps the space
+  that the other needs [CODE ex-15 @ 094214846b].
+- Design requirement: a combobox popup holds a fixed list of short single-line labels, and the popup fits
+  them. It widens to the widest label within the window bounds, requests the height that its rows need, and
+  shows a vertical bar only where the available window height is smaller than the list. Each label fits the
+  popup's width.
+- Priority 3: the popup's items remain selectable with the mouse, the arrow buttons or the up and down keys,
+  so the defect costs legibility and display correctness only.
 
 ### `recheck_road_connexions` flag is written but never read — priority 3
 
@@ -372,6 +426,7 @@ confirms they affect current builds in live games.
 | `recheck_road_connexions` flag is written but never read (not a forum report: code inspection 2026-09-15) | — | detailed entry above; road construction and removal never trigger the early private-car route refresh, so stale route entries persist until the normal refresh cycle |
 | Toolbar scroll arrows are not clickable (not a forum report: third-party usability transcript) | — | `gui/tool_selector.cc`: `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`, `arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img`; `tool_selector_t::infowin_event` handles dragging and icon hits only, so a click on an arrow activates the icon under it, and wheel events are not handled. Workaround: drag the toolbar. Proposed change and context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
 | Settings dialogue labels are raw configuration keys (not a forum report: third-party usability transcript) | — | `gui/settings_stats.h`: `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR` call `gui_label_t::set_text_pointer`, which does not translate; many keys (e.g. `frames_per_second`, `max_route_steps`) have no entry in `simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so they are displayed verbatim. `gui_numberinput_t::draw` adds only a numeric-range tooltip. Display/localisation only. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
+| Combobox dropdown popups can show both scrollbars (not a forum report: third-party usability transcript) | — | detailed entry above; a `gui_combobox_t` popup takes the closed box's width and the list's minimum width ignores the row labels, so the row container overflows horizontally and the horizontal bar then forces the vertical bar on any popup whose labels are wider than the closed box. Workaround: click the item, use the arrow buttons or the up and down keys [CODE ex-15 @ 094214846b] |
 | recalc_transitions climate-byte data race (not a forum report: TSan CI triage) | — | detailed entry above; both branches; intermittent non-blocking-TSan failure only, value-benign, cannot deadlock; whether/how to fix open |
 | Walking connexion replaced by a slower line connexion on master (not a forum report: code inspection) | - | The halt's runtime `connexions_map` deduplication compares `journey_time` alone, so a line whose ride is shorter than the walk replaces the walking connexion even when waiting makes it slower door to door; `get_preferred_line` and `starte_mit_route` then make passengers wait for the line. [CODE master @ 6194cd341]; gameplay impact not measured |
 | MSVC "single threaded" configurations compile multi-threaded code (not a forum report) | — | found by code inspection 2026-09-06 [CODE master @ 78a4bb3b9]: Simutrans-Extended.vcxproj "Release (single threaded)\|x64" defines `MULTI_THREAD=0`, "Debug (single threaded new)\|x64" defines plain `MULTI_THREAD`; all guards are `#ifdef`, so both build MT code — misleads debugging/bisection. Details → [threading](threading.md) |

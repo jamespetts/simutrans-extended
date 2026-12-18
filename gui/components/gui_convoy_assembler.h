@@ -208,6 +208,14 @@ public:
 	 * click on a vehicle in the depot-style list chooses that type.
 	 */
 	virtual void single_type_selected(const vehicle_desc_t *) {}
+
+	/**
+	 * False for a type that the host cannot use as the single chosen type.
+	 * The assembler then leaves the type out of the vehicle list. This filter
+	 * applies only to the list of types to choose from; it never removes a
+	 * vehicle from a composition.
+	 */
+	virtual bool single_type_accepts(const vehicle_desc_t *) const { return true; }
 };
 
 /**
@@ -542,6 +550,22 @@ public:
 	void set_spec(const vehicle_desc_t *veh_type) { cont_vspec.set_vehicle(veh_type, 0, 0); }
 
 	/**
+	 * Omit the extra D_BUTTON_WIDTH minimum-width margin from the
+	 * specification pane, so a host with a constrained width fits the pane
+	 * without a horizontal scrollbar. The layout and content are unchanged.
+	 */
+	void set_compact_spec(bool yesno) { cont_vspec.set_compact_width(yesno); }
+
+	/**
+	 * Mark the list entry of the given new vehicle type as selected and clear
+	 * the selection mark on every other new type in the list. The selected
+	 * entry is drawn with a persistent selection background, so the list shows
+	 * which type the host has chosen. A NULL desc clears every mark. Stock and
+	 * second-hand entries are separate list entries and are not affected.
+	 */
+	void set_selected_type(const vehicle_desc_t *desc);
+
+	/**
 	 * Report the vehicle under the mouse in the host's own preview strip, or
 	 * NULL when the mouse is over neither of the host's strips. Only a host
 	 * that hides the arranger's formation section calls this; the depot window
@@ -555,6 +579,68 @@ public:
 		host_strip_hover_availability = availability;
 		host_strip_hover_livery = livery;
 	}
+};
+
+/**
+ * A picker grid of vehicle types with a specification pane below it.
+ *
+ * The grid shows one small vehicle picture per type, wrapped into several
+ * rows. The specification pane shows the full specification of the type
+ * under the mouse, so a host can offer a choice of types without the depot
+ * window. The host replaces the types with set_types(), bounds the grid with
+ * set_grid_width() and the specification viewport with set_spec_height().
+ * The component lays out the grid above the specification in one column.
+ */
+class gui_vehicle_type_grid_t : public gui_aligned_container_t
+{
+	vector_tpl<gui_image_list_t::image_data_t*> pics;
+	vector_tpl<const vehicle_desc_t*> types;
+
+	gui_image_list_t list;
+	gui_scrollpane_t scroll;
+	gui_vehicle_spec_t spec;
+	gui_vehicle_spec_scrollpane_t scroll_spec;
+
+	// Type whose specification the pane shows, or NULL when the grid is empty.
+	const vehicle_desc_t *shown = NULL;
+
+	// Delete the picture entries, empty both lists and clear the pane.
+	void clear_types();
+
+public:
+	gui_vehicle_type_grid_t();
+	~gui_vehicle_type_grid_t();
+
+	/**
+	 * Replace the shown types. wt selects the picture grid and placement that
+	 * the depot window uses for that waytype, and player_nr selects the player
+	 * colour of the pictures. The first type is shown in the specification
+	 * pane until the mouse hovers another type. An empty list clears the pane.
+	 */
+	void set_types(const vector_tpl<const vehicle_desc_t*> &new_types, waytype_t wt, sint8 player_nr);
+
+	/**
+	 * Bound the width that gui_image_list_t uses to wrap the picture grid, so
+	 * the pictures occupy several rows instead of one long row. The width
+	 * includes the list border; the number of columns is
+	 * (w - 2 * gui_image_list_t::BORDER) / grid width.
+	 */
+	void set_grid_width(scr_coord_val w) { list.set_max_width(w); }
+
+	/**
+	 * Set the height of the specification viewport. A specification taller
+	 * than this height scrolls vertically inside the viewport.
+	 */
+	void set_spec_height(scr_coord_val h) { scroll_spec.set_fixed_height(h); }
+
+	/// The height the specification currently shown in the pane needs.
+	scr_coord_val get_spec_content_height() const { return scroll_spec.get_content_height(); }
+
+	/**
+	 * Show the specification of the type under the mouse before drawing.
+	 * When the mouse leaves the grid, the pane keeps the last type it showed.
+	 */
+	void draw(scr_coord offset) OVERRIDE;
 };
 
 #endif

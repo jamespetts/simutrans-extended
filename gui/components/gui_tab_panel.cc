@@ -80,11 +80,9 @@ void gui_tab_panel_t::set_size(scr_size size)
 }
 
 
-scr_size gui_tab_panel_t::get_min_size() const
+scr_size gui_tab_panel_t::get_header_min_size() const
 {
 	scr_size t_size(8, required_size.h);
-	scr_size c_size(0, 0);
-	gui_component_t *last_component = NULL;
 	for(tab const& iter : tabs) {
 		if (iter.title) {
 			t_size.h = max(t_size.h, LINESPACE + D_V_SPACE);
@@ -97,6 +95,17 @@ scr_size gui_tab_panel_t::get_min_size() const
 		else {
 			t_size.w += 8 + IMG_WIDTH;
 		}
+	}
+	return t_size;
+}
+
+
+scr_size gui_tab_panel_t::get_min_size() const
+{
+	const scr_size t_size = get_header_min_size();
+	scr_size c_size(0, 0);
+	gui_component_t *last_component = NULL;
+	for(tab const& iter : tabs) {
 		if (iter.component != last_component) {
 			c_size.clip_lefttop( iter.component->get_min_size() );
 			last_component = iter.component;

@@ -14,6 +14,7 @@
 #include "components/gui_button.h"
 #include "components/gui_colorbox.h"
 #include "components/gui_combobox.h"
+#include "components/gui_convoy_assembler.h"
 #include "components/gui_convoy_formation.h"
 #include "components/gui_image.h"
 #include "components/gui_image_list.h"
@@ -23,6 +24,7 @@
 #include "components/gui_scrollpane.h"
 #include "components/gui_scrolled_list.h"
 #include "components/gui_tab_panel.h"
+#include "components/gui_textarea.h"
 #include "components/gui_textinput.h"
 
 #include "../tpl/slist_tpl.h"
@@ -45,6 +47,28 @@ class traction_spare_prompt_t;
 class traction_spares_frame_t;
 
 
+// The tab panel of the Modify consist window. It reports the active page's
+// minimum size plus the tab header, not the widest and tallest of every page,
+// so the window fits the tab the player is looking at: the Loose stock,
+// Consist copier and Vehicle picker pages differ substantially in size. The
+// frame re-reads its minimum after every tab change (see the tabs handler in
+// consist_order_frame_t::action_triggered).
+class order_tab_panel_t : public gui_tab_panel_t
+{
+public:
+	scr_size get_min_size() const OVERRIDE
+	{
+		gui_component_t *const page = get_aktives_tab();
+		if (page == NULL) {
+			return gui_tab_panel_t::get_min_size();
+		}
+		const scr_size header = get_header_min_size();
+		const scr_size page_min = page->get_min_size();
+		return scr_size(max(header.w, page_min.w), header.h + page_min.h);
+	}
+};
+
+
 // Scrolled list with a content-driven default size. A plain scrolled list
 // reports almost no minimum size, so the table column holding it collapses to
 // the width of the sibling rows: items get clipped and a horizontal scrollbar
@@ -65,51 +89,6 @@ public:
 	// margins), and restart at the top so no stale offset survives.
 	void refresh();
 };
-
-struct own_vehicle_t
-{
-	uint32 count = 0;
-	const vehicle_desc_t* veh_type=nullptr;
-};
-
-
-class vehicle_scrollitem_t : public gui_label_t, public gui_scrolled_list_t::scrollitem_t
-{
-	own_vehicle_t own_veh;
-
-	gui_label_buf_t label;
-	gui_vehicle_bar_t colorbar, colorbar_edge;
-
-public:
-	static int sort_mode;
-	static bool sortreverse;
-	enum sort_mode_t {
-		by_name = 0,
-		by_own,
-		by_power,
-		by_max_speed,
-		by_intro_date,
-		by_role,
-		SORT_MODES
-	};
-
-	vehicle_scrollitem_t(own_vehicle_t own_veh);
-
-	void draw(scr_coord offset) OVERRIDE;
-
-	char const* get_text() const OVERRIDE { return own_veh.veh_type==nullptr ? "Vehicle not found" : own_veh.veh_type->get_name(); }
-
-	const vehicle_desc_t* get_vehicle() const { return own_veh.veh_type; }
-
-	using gui_component_t::infowin_event;
-
-	scr_size get_min_size() const OVERRIDE;
-	scr_size get_max_size() const OVERRIDE { return scr_size(scr_size::inf.w, LINESPACE); }
-
-	static bool compare(const gui_component_t *a, const gui_component_t *b);
-};
-
-
 
 class gui_vehicle_element_list_t : public gui_image_list_t
 {
@@ -151,10 +130,13 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	gui_label_t *rule_header = nullptr;
 
 	// Compact form (design P4): the full control set below is hidden and a
-	// badges line (R/O/L) plus an expander button stand in for it. The
+	// one-column set of full-word status labels stands in for it. The
 	// sub-containers are kept as members so apply_compact() can hide them.
 	button_t bt_expand;
-	gui_label_buf_t lb_badges;
+	// One label per active setting (Replace, Optional, Loaded only or Empty
+	// only), rebuilt by update(). A single "-" label keeps a hover target for
+	// the tooltip when no setting is active.
+	gui_aligned_container_t *badge_box = nullptr;
 	// The badge tooltip text: set_tooltip stores the pointer, not a copy,
 	// so the text lives here until the next update().
 	cbuffer_t badge_tip;
@@ -163,6 +145,11 @@ class gui_vehicle_description_element_t : public gui_aligned_container_t, privat
 	gui_aligned_container_t *state_tbl = nullptr;
 	gui_aligned_container_t *rule_wrap = nullptr;
 	void apply_compact();
+
+	// One caption per specific vehicle type, directly below the image area and
+	// in the same top-to-bottom order as the stacked images. Each label has a
+	// fixed width so a long name ellipsizes instead of widening the card.
+	gui_aligned_container_t cont_captions;
 
 	// Rule-based alternatives (specific_vehicle == nullptr) in this slot are listed
 	// here with an edit/remove row each; rebuilt by update(). rule_alt_indices maps
@@ -220,19 +207,33 @@ public:
 };
 
 
-// The container the order pane scrolls. gui_scrollpane_t::get_min_size
-// reports only the scrollbar unless the scrolled component claims a minimum
-// scroll size, which let the window minimum squeeze the slot cards to a
-// sliver once the Departure Preview claimed space under them. Claim it, so
-// the pane requests the cards' minimum height, capped by its max_height
-// (set in consist_order_frame_t::init_table).
-class cont_order_t : public gui_aligned_container_t
+// A table whose minimum size is used as the minimum size of the scroll pane
+// around it. gui_scrollpane_t::get_min_size() reads the content's minimum only
+// when the content reports a non-zero get_min_scroll_size(); a table that
+// returns the inherited (0, 0) leaves the pane at the scrollbar's own size,
+// so the content is clipped at the window edge instead of widening the pane.
+class content_min_scroll_container_t : public gui_aligned_container_t
 {
 public:
 	scr_size get_min_scroll_size() const OVERRIDE { return scr_size(1, 1); }
 };
 
 
+// The consist preview in the Consist copier tab. It reports a non-zero
+// minimum scroll size so the horizontal scroll pane around it uses the
+// image's own size, including its height, instead of only the scrollbar
+// size; the pane then clips the long image sideways while showing the whole
+// vehicle silhouette vertically.
+class consist_preview_t : public gui_convoi_images_t
+{
+public:
+	consist_preview_t() : gui_convoi_images_t(convoihandle_t()) {}
+	scr_size get_min_scroll_size() const OVERRIDE { return scr_size(1, 1); }
+};
+
+
+// The wrapped grid of slot cards inside cont_order. The frame rebuilds it when
+// the order, its modification count or the selection changes.
 class cont_order_overview_t : public gui_aligned_container_t
 {
 	consist_order_t *order;
@@ -278,7 +279,7 @@ public:
 };
 
 
-class consist_order_frame_t : public gui_frame_t , private action_listener_t
+class consist_order_frame_t : public gui_frame_t , public gui_convoy_assembler_host_t, private action_listener_t
 {
 	uint16 unique_entry_id=65535;
 	player_t* player = nullptr;
@@ -289,7 +290,6 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	schedule_t *schedule = nullptr;
 
 	uint8 old_entry_count = 0;
-	sint64 old_vehicle_assets; // init in init_table()
 
 	halthandle_t halt;
 
@@ -310,14 +310,18 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	void update_leftover_selection();
 
 	// [ORDER] The list of vehicles the consist must have.
-	cont_order_t cont_order;
+	content_min_scroll_container_t cont_order;
 	cont_order_overview_t cont_order_overview;
 	gui_scrollpane_t scroll_order;
-	// Floor for the order pane's minimum height: room for a few card rows
-	// even with an empty order (set in init_table; draw caps the pane at
-	// this floor or the cards' current height, whichever is larger).
+	// Height of one compact card row, used as the floor of the pane cap and as
+	// a fallback row height (set in init_table; draw caps the pane at
+	// ORDER_VISIBLE_ROWS measured card rows).
 	scr_coord_val order_pane_min_floor = 0;
 	scr_coord_val order_pane_cap = -1;
+	// The wrapped compact card grid's width: the order pane's minimum width.
+	// It is re-read only while no card is expanded, so a widened expanded card
+	// scrolls sideways instead of widening the window.
+	scr_coord_val order_pane_width = 0;
 	// Whether the horizontal scrollbar was visible when the window minimum
 	// was last computed: a visibility flip alone must also refresh the
 	// minimum, because reset_order_min_windowsize reserves the scrollbar's
@@ -334,7 +338,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	// cannot serve. Rebuilt when the order, the representative consist or the
 	// stop's pool changes (departure_signature).
 	gui_label_t lb_departure_preview;
-	gui_aligned_container_t cont_departure_preview;
+	content_min_scroll_container_t cont_departure_preview;
 	gui_scrollpane_t scrollx_departure;
 	cbuffer_t departure_buf; // consequence and alternation sentences under the strip
 	// The cell tooltip texts: gui_image_t and gui_label_t store the pointer,
@@ -401,27 +405,68 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 
 	// [VEHICLE PICKER]
 	const vehicle_desc_t* selected_vehicle = nullptr;
-	slist_tpl<own_vehicle_t> own_vehicles;
 
+	// The vehicle type list of the picker tab: the depot window's own
+	// assembler in single-type mode, so the tab lists vehicle types with their
+	// images, tabs, filters and specification pane, and a click on a type
+	// chooses it instead of adding a vehicle to a composition.
+	gui_convoy_assembler_t picker_assembler;
+	// Whether the assembler and the insertion controls have been built. The
+	// assembler calls update_data() at the end of every list rebuild,
+	// including the first one from init_table(), so the host refresh must not
+	// touch a control that does not exist yet.
+	bool picker_controls_ready = false;
+
+	// How the chosen type is added: as a new position (the default) or as
+	// another alternative of an existing position.
+	bool insert_alternative = false;
+	bool is_alternative_mode() const { return insert_alternative; }
+	// The two mutually exclusive choices. Their pressed state is written only
+	// by init_input_value_range().
+	button_t bt_insert_new, bt_insert_alternative;
+	// The meaning of the current insertion choice, in one sentence. Written
+	// only by init_input_value_range().
+	gui_label_buf_t lb_insert_meaning;
+
+	gui_label_t lb_position;
 	gui_numberinput_t numimp_append_target;
-	gui_combobox_t edit_action_selector;
 	void init_input_value_range();
 	button_t bt_add_vehicle;
 	button_t bt_add_rule_slot;
 	button_t bt_change_to_type;
 	void open_rule_editor(consist_order_t *order, uint32 slot_index, uint32 alt_index);
 
-	button_t bt_sort_order_veh, bt_show_hide_vehicle_filter, bt_connectable_vehicle_filter;
-	button_t bt_outdated, bt_obsolete, bt_show_unidirectional;
+	button_t bt_connectable_vehicle_filter;
+	button_t bt_show_unidirectional;
 	button_t bt_show_powered, bt_show_unpowered;
-	gui_label_t lb_open_vehicle_filter;
-	gui_aligned_container_t cont_picker_frame, cont_vehicle_filter;
-	gui_combobox_t engine_filter, vp_sortedby;
-	consist_list_t scl_vehicles;
+	gui_aligned_container_t cont_picker_frame;
+	gui_combobox_t engine_filter;
 	void build_vehicle_list(); // also update convoy list
-	// Check if the vehicle is filtered by UI options or cannot be added to the
-	// slot currently targeted in the picker
-	bool is_filtered(const vehicle_desc_t *veh_type);
+	// True when the tab's own type filters hide the vehicle. Coupling at the
+	// targeted position is checked separately by single_type_accepts().
+	bool is_filtered(const vehicle_desc_t *veh_type) const;
+	// True when the type can be coupled at the position the picker targets:
+	// to the position before and to the position after it, or to the end of
+	// the consist in alternative mode.
+	bool picker_type_connects(const vehicle_desc_t *veh_type) const;
+	// The 0-based slot the picker targets. A new position may target the end
+	// of the order (index == get_count()).
+	uint32 picker_target_slot() const;
+	// The stored position number, for the const type filter. get_value() is
+	// non-const although it only reads the value; the frame is not a const
+	// object when the assembler calls the filter, so removing const is valid.
+	sint32 picker_position() const;
+	// The stored engine filter selection, for the const type filter, for the
+	// same reason as picker_position().
+	int engine_filter_selection() const;
+	// Rebuild the vehicle type list after a filter or target change. The
+	// assembler calls the host back at the end of the rebuild for the layout.
+	void refresh_picker_list();
+	// Size the specification viewport and the vehicle list to the usable
+	// screen height, so the three-column specification cannot push the window
+	// off the screen. Called after the window size or the list content
+	// changes.
+	void fit_picker_assembler_to_screen();
 
 	// [CONVOY COPIER]
 	convoihandle_t selected_convoy = convoihandle_t();
@@ -442,7 +487,11 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	button_t bt_sort_order_cnv, bt_copy_convoy, bt_convoy_detail;
 	gui_label_buf_t lb_vehicle_count;
 	gui_line_label_t line_label;
-	gui_convoi_images_t img_convoy;
+	consist_preview_t img_convoy;
+	// Horizontal viewport around the consist image. A long selected consist
+	// scrolls sideways inside a bounded width instead of widening the window.
+	gui_scrollpane_t scrollx_convoy_image;
+
 	gui_convoy_formation_t formation;
 	gui_scrollpane_t scrollx_formation;
 	gui_aligned_container_t cont_convoy_copier;
@@ -456,7 +505,7 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	// "Change to this type" fill or retype the selected slot or add a slot.
 	// The rows are rebuilt when the pool, load, readiness, recipient,
 	// eligibility or selection changes.
-	gui_aligned_container_t cont_loose_stock;
+	content_min_scroll_container_t cont_loose_stock;
 	gui_scrollpane_t scroll_loose_stock;
 	uint32 loose_stock_signature = 0xFFFFFFFF;
 	vector_tpl<const vehicle_desc_t*> loose_stock_types;
@@ -475,12 +524,15 @@ class consist_order_frame_t : public gui_frame_t , private action_listener_t
 	// entries): the components store pointers, not copies, so the texts live
 	// here until the next rebuild.
 	vector_tpl<cbuffer_t*> loose_stock_texts;
+	// Wrapped explanatory text of the empty Loose stock tab; the fixed-width
+	// text area holds a pointer to it, so it lives as a member.
+	cbuffer_t loose_hint_buf;
 	button_t *bt_open_stop_vehicles = nullptr;
 	void update_loose_stock();
 	void use_loose_stock_type(const vehicle_desc_t *desc);
 	void change_slot_to_type(const vehicle_desc_t *desc);
 
-	gui_tab_panel_t tabs;
+	order_tab_panel_t tabs;
 
 	// place the components
 	void init_table();
@@ -538,7 +590,19 @@ public:
 
 	bool action_triggered(gui_action_creator_t*, value_t v) OVERRIDE;
 
-	void open_vehicle_detail(const vehicle_desc_t* veh_type) const;
+	void set_windowsize(scr_size size) OVERRIDE;
+
+	// [gui_convoy_assembler_host_t] The picker assembler reads the source
+	// Consist and the player's surroundings through these methods. The
+	// assembler's composition is unused in single-type mode, so the host
+	// returns the representative consist only for the upgrade-only rule.
+	convoihandle_t get_convoy() const OVERRIDE { return representative_convoy; }
+	uint16 get_traction_types() const OVERRIDE;
+	uint8 get_player_nr() const OVERRIDE { return player != NULL ? (uint8)player->get_player_nr() : 0; }
+	void update_data() OVERRIDE;
+	bool show_composition_preview() const OVERRIDE { return false; }
+	void single_type_selected(const vehicle_desc_t *desc) OVERRIDE;
+	bool single_type_accepts(const vehicle_desc_t *desc) const OVERRIDE;
 
 	// The working copy of the consist order being edited; the rule editor
 	// binds to it when restoring.
@@ -683,6 +747,10 @@ struct traction_replacement_spec_t
 	traction_change_choice_t choice = traction_choice_none;
 	vector_tpl<const vehicle_desc_t*> same_types;
 	const vehicle_desc_t *target_type = nullptr;
+	// Number of target chains that replace the analysed powered units. Zero
+	// means one chain per powered unit, which is also the meaning of a count
+	// equal to traction_change_analysis_t::powered_units.
+	uint32 target_count = 0;
 	vehicle_description_element rule;
 	bool has_rule = false;
 	vehicle_description_element companion_rule;
@@ -720,6 +788,43 @@ public:
 	void draw(scr_coord offset) OVERRIDE;
 };
 
+// One fixed-height row of the traction change wizard's choice table. The
+// preview cell, button cell, recommended-label cell and description cell keep
+// one width on every row, and the row height is fixed, so adding a preview
+// graphic or showing the recommended label never moves a control or changes
+// the row's size. The row paints its own background (an alternating row colour,
+// a highlight for the recommended row and an accent border for the selected
+// row) before drawing its children.
+class traction_choice_row_t : public gui_aligned_container_t
+{
+	gui_traction_strip_t *preview = nullptr;
+	button_t *button = nullptr;
+	gui_label_buf_t *recommended = nullptr;
+	gui_textarea_t *description = nullptr;
+
+	scr_coord_val preview_w = 0, preview_h = 0;
+	scr_coord_val button_w = 0;
+	scr_coord_val recommended_w = 0;
+	scr_coord_val description_w = 0;
+	scr_size row_size = scr_size(0, 0);
+
+	bool alternate = false;
+	bool recommended_row = false;
+	bool selected_row = false;
+
+public:
+	traction_choice_row_t(gui_traction_strip_t *preview_, button_t *button_, gui_label_buf_t *recommended_, gui_textarea_t *description_, bool alternate_);
+	// Sets the fixed cell sizes and derives the fixed row height from the
+	// tallest cell. Call after the description buffers are filled. All rows
+	// receive the same description height, so the rows keep one height.
+	void init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val recommended_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h);
+	void set_row_style(bool recommended_, bool selected_);
+	scr_size get_min_size() const OVERRIDE { return row_size; }
+	scr_size get_max_size() const OVERRIDE { return scr_size(scr_size::inf.w, row_size.h); }
+	void set_size(scr_size new_size) OVERRIDE;
+	void draw(scr_coord offset) OVERRIDE;
+};
+
 // Simplified locomotive/horses change wizard opened from the Modify consist
 // window. It builds an end-state order for the selected change and hands it to
 // consist_order_frame_t::apply_traction_order on Commit.
@@ -748,6 +853,9 @@ class change_traction_frame_t : public gui_frame_t, private action_listener_t
 
 	traction_change_choice_t choice = traction_choice_none;
 	const vehicle_desc_t *chosen_type = nullptr;
+	// Number of vehicles of chosen_type that replace the analysed powered
+	// units, as set in the type picker. One by default.
+	uint32 chosen_count = 1;
 	vehicle_description_element flexible_rule;
 	bool has_flexible_rule = false;
 
@@ -755,8 +863,14 @@ class change_traction_frame_t : public gui_frame_t, private action_listener_t
 	cbuffer_t same_tip_buf, different_tip_buf, flexible_tip_buf;
 	gui_label_buf_t lb_replaced;
 	gui_traction_strip_t strip_source;
-	gui_traction_strip_t strip_replacement;
+	// One fixed-size preview per choice row. They are all present from the
+	// start, so a choice or a newly selected type/rule only changes their
+	// contents, never the row heights or the window size.
+	gui_traction_strip_t strip_same, strip_different, strip_flexible;
+	gui_label_buf_t lb_rec_same, lb_rec_different, lb_rec_flexible;
+	gui_textarea_t same_help, different_help, flexible_help;
 	button_t bt_same, bt_different, bt_flexible, bt_commit, bt_cancel;
+	traction_choice_row_t row_same, row_different, row_flexible;
 
 	void init_help_texts();
 	void compute_recommendations();
@@ -768,34 +882,71 @@ class change_traction_frame_t : public gui_frame_t, private action_listener_t
 	void do_commit();
 public:
 	change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_);
-	void set_chosen_type(const vehicle_desc_t *desc);
+	void set_chosen_type(const vehicle_desc_t *desc, uint32 count);
 	void set_flexible_rule(const vehicle_description_element &rule);
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 };
 
-// Simplified specific-type picker for a replacement locomotive or horses.
-class traction_type_picker_t : public gui_frame_t, private action_listener_t
+// Specific-type picker for a replacement locomotive or horses. It hosts the
+// depot window's vehicle list, filters and specification pane in single-type
+// mode, so the player chooses from the same list of types and sees the full
+// specification. The player also sets how many vehicles of the chosen type
+// replace the current powered units, because two vehicles of one type can haul
+// what one of another type hauls, and a pakset may count a pair of horses as
+// one vehicle.
+class traction_type_picker_t : public gui_frame_t, public gui_convoy_assembler_host_t, private action_listener_t
 {
 	player_t *player = nullptr;
 	change_traction_frame_t *host = nullptr;
 	waytype_t waytype = invalid_wt;
-	vector_tpl<const vehicle_desc_t*> candidates;
-	consist_list_t scl_types;
-	gui_image_t img_selected;
-	gui_label_buf_t lb_selected;
+	gui_convoy_assembler_t assembler;
+	const vehicle_desc_t *selected_type = nullptr;
+	gui_numberinput_t num_count;
+	cbuffer_t status_buf;
+	gui_label_buf_t lb_selected, lb_status;
 	button_t bt_choose, bt_cancel;
-	void build_candidates();
-	void update_selected();
+	// True once the window's layout exists. The assembler calls update_data()
+	// while it builds its vehicle lists in init(), before that point.
+	bool layout_ready = false;
+
+	// Write the chosen type's name, the validity message and the Choose
+	// button state from the current type and count.
+	void update_choice_state();
+	// Fit the specification viewport and the vehicle list into the usable
+	// screen height, the same rule as the Replace window.
+	void fit_assembler_to_screen();
 public:
 	traction_type_picker_t(player_t *player_, change_traction_frame_t *host_);
+	convoihandle_t get_convoy() const OVERRIDE { return convoihandle_t(); }
+	uint16 get_traction_types() const OVERRIDE { return vehicle_desc_t::get_all_traction_types_mask(); }
+	uint8 get_player_nr() const OVERRIDE { return player != NULL ? (uint8)player->get_player_nr() : 0; }
+	void update_data() OVERRIDE;
+	bool show_composition_preview() const OVERRIDE { return false; }
+	void single_type_selected(const vehicle_desc_t *desc) OVERRIDE;
+	bool single_type_accepts(const vehicle_desc_t *desc) const OVERRIDE;
+	void set_windowsize(scr_size size) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 };
 
-// Compact rule picker for a flexible replacement. It constrains the traction
-// type and the performance bounds relevant to a locomotive or horse.
+// A number input of one fixed width, so the six rule bound rows form a clean
+// column of equal-width controls. Its drawing width is D_BUTTON_WIDTH, raised
+// to its own text-dependent minimum when a theme's font makes that wider.
+// Value, limits and listeners are gui_numberinput_t's.
+class rule_bound_numberinput_t : public gui_numberinput_t
+{
+public:
+	scr_size get_max_size() const OVERRIDE
+	{
+		return scr_size(max(D_BUTTON_WIDTH, get_min_size().w), get_min_size().h);
+	}
+};
+
+// Rule picker for a flexible replacement. It constrains the traction type and
+// the performance bounds relevant to a locomotive or horse, and shows the
+// matching vehicle types as pictures with their full specification.
 class traction_rule_picker_t : public gui_frame_t, private action_listener_t
 {
 public:
@@ -804,17 +955,28 @@ private:
 	player_t *player = nullptr;
 	change_traction_frame_t *host = nullptr;
 	waytype_t waytype = invalid_wt;
-	gui_combobox_t engine_selector;
+	// Selected traction type: -1 is any type, otherwise a
+	// vehicle_desc_t::engine_t value from 0 to 9. The buttons are state
+	// buttons and this member is the single selection.
+	sint16 engine_selection = -1;
+	button_t bt_any_engine, bt_engine[10];
 	button_t bt_use[COMPACT_LINE_COUNT];
-	gui_numberinput_t num_min[COMPACT_LINE_COUNT], num_max[COMPACT_LINE_COUNT];
+	rule_bound_numberinput_t num_min[COMPACT_LINE_COUNT], num_max[COMPACT_LINE_COUNT];
 	bool line_used[COMPACT_LINE_COUNT] = {};
 	gui_label_buf_t lb_matches;
+	gui_vehicle_type_grid_t type_grid;
+	vector_tpl<const vehicle_desc_t*> matches;
 	button_t bt_ok, bt_cancel;
 	cbuffer_t matches_buf;
+	// True once the constructor has sized the window. The specification pane's
+	// width follows the matched types, so a later validation raises the window
+	// to its new minimum; before that the constructor sets the size itself.
+	bool sized = false;
 
 	bool build_rule(vehicle_description_element &rule);
-	uint32 count_matches(const vehicle_description_element &rule);
+	uint32 collect_matches(const vehicle_description_element &rule, vector_tpl<const vehicle_desc_t*> &out);
 	void refresh_lines();
+	void refresh_engine_buttons();
 	void validate();
 	void init_controls();
 public:

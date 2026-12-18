@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
+verified: ex-15 @ 094214846b plus working tree (2026-12-18, consist-order UI redesign: wrapped four-column card grid with a two-row vertical pane, active-tab window sizing, depot-style vehicle picker and insertion-mode buttons, traction choice-row table, depot-style traction type picker with a replacement count, and the rule picker's bound table, traction buttons and matching grid); ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability proposals
 
@@ -29,7 +29,7 @@ with the slot count, the Replace count and the target name. The trigger numbers
 remain in the row's `couple_order` component, which draws a down triangle for
 `condition_bitfield_receiver` and an up triangle for
 `condition_bitfield_broadcaster`; the letter badge is distinct. The order window
-also states "Front of consist -> rear" above the slot row. A target line plate is
+also states "Front of consist -> rear" above the slot cards. A target line plate is
 not implemented [CODE].
 
 ### Loose stock panel in the order window
@@ -86,15 +86,35 @@ Implemented as `change_traction_frame_t` (`gui/consist_order_gui.cc`), opened by
 "Change locomotive here..." or "Change horses here..." button in `consist_order_frame_t`. The
 button is enabled when the representative consist has powered zero-capacity traction units
 followed by an unpowered payload vehicle, and its horse label appears when the powered traction is
-all bio. The window shows the replaced vehicles, a replacement preview, the Same type, Different
-type... and Flexible... choices, and highlights a recommended choice with a "(recommended)"
-label. Different type... opens `traction_type_picker_t`; Flexible... opens the compact
-`traction_rule_picker_t`, whose rule always requires a powered zero-capacity vehicle and whose
-built order adds optional companion slots for Compulsory Companions. A mirrored schedule with
-Different type puts the new and original type in the same replaced slot alternatives.
+all bio. The window shows the replaced vehicles above a table of three fixed-height choice rows
+(`traction_choice_row_t`), one for Same type, Different type... and Flexible.... Each row holds a
+fixed-size preview, the choice button, a separate "Recommended" label and the wrapped
+explanation, so a choice, type or rule changes only the preview graphics and the window keeps its
+size. The recommended row is highlighted, and its label states the recommendation. Different
+type... opens `traction_type_picker_t`; Flexible... opens
+`traction_rule_picker_t`.
 
-Commit applies the order and opens `traction_spare_prompt_t` when fewer suitable spare units wait
-at the stop than the line total; its "Set up spare vehicles..." button opens
+`traction_type_picker_t` is a depot-style picker: it hosts the depot window's vehicle list,
+filters and hover specification in single-type mode (a click on a vehicle reports its type as the
+chosen type instead of adding it to a composition) and offers only powered zero-capacity types
+that can replace the analysed units. Its "Number of vehicles:" input sets how many vehicles of
+the chosen type replace the analysed powered units, each built as one replacement chain with its
+Compulsory Companions. `allocate_traction_copies` spreads the count over the analysed
+`traction_change_group_t`s in proportion to their `max(1, powered_units)` and builds one chain
+per powered unit when the count is zero or equal to that total.
+
+`traction_rule_picker_t` presents the six bounds as one three-column table headed "Constraint",
+"Minimum" and "Maximum", with a tick box per row. The traction type is chosen with one mutually
+exclusive button per type plus "Any"; each button draws the theme's fuel symbol where one exists
+and the translated type name otherwise. The matching types appear as pictures, with the full
+specification of the type under the mouse. The rule always requires a powered zero-capacity
+vehicle, and its built order adds optional companion slots for Compulsory Companions.
+
+A mirrored schedule with Different type puts the new and original type in the same replaced slot
+only when one chain replaces one powered unit; a larger count makes the chains separate positions.
+Commit applies the order and opens `traction_spare_prompt_t` when fewer suitable spare chains wait
+at the stop than `needed_units` (the chosen count, or one per powered unit when none is chosen,
+times the line's consist count); its "Set up spare vehicles..." button opens
 `traction_spares_frame_t`. That window lists suitable stored consists and loose vehicles in
 connected owned depots, opens a depot window beside itself, and sends one special consist per
 depot with `depot_t::call_depot_tool('T', ...)`. The special consist carries a one-entry schedule

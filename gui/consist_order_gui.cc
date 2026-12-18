@@ -31,22 +31,29 @@
 #include "../simline.h"
 #include "../simconvoi.h"
 #include "../simdepot.h"
+#include "../simskin.h"
 #include "../simworld.h"
 #include "../unicode.h"
 #include "../vehicle/vehicle.h"
 #include "components/gui_convoy_assembler.h"
 #include "components/gui_divider.h"
+#include "components/gui_fixedwidth_textarea.h"
 #include "components/gui_table.h"
 #include "components/gui_textarea.h"
 #include "components/gui_waytype_image_box.h"
 #include "../player/finance.h"
 
 
-#define L_OWN_VEHICLE_COUNT_WIDTH (proportional_string_width("8,888") + D_H_SPACE)
-#define L_OWN_VEHICLE_LABEL_OFFSET_LEFT (L_OWN_VEHICLE_COUNT_WIDTH + VEHICLE_BAR_HEIGHT*4+D_H_SPACE)
-
-int vehicle_scrollitem_t::sort_mode = 0;
-bool vehicle_scrollitem_t::sortreverse = false;
+// Slot cards and departure-preview positions are laid out in fixed-width rows
+// and wrap onto further rows, so a long consist does not stretch the window
+// sideways. Both strips use the same count so the same position sits in the
+// same column in each.
+static const uint16 ORDER_CARDS_PER_ROW = 4;
+// The order pane shows this many card rows before it scrolls vertically.
+static const uint16 ORDER_VISIBLE_ROWS = 2;
+// The departure preview shows this many position rows before it scrolls
+// vertically.
+static const uint16 DEPARTURE_VISIBLE_ROWS = 2;
 
 static void analyse_traction_consist(const convoihandle_t &cnv, traction_change_analysis_t &out);
 static bool traction_desc_matches_spec(const vehicle_desc_t *desc, const traction_replacement_spec_t &spec);
@@ -330,104 +337,6 @@ public:
 	koord3d get_depot_pos() const { return depot_pos; }
 };
 
-// sort option for Vehicle Picker
-static const char *vp_sort_text[vehicle_scrollitem_t::SORT_MODES] = {
-	"Name",
-	"by_own",
-	"Leistung",
-	"cl_btn_sort_max_speed",
-	"Intro. date",
-	"Role"
-};
-
-
-vehicle_scrollitem_t::vehicle_scrollitem_t(own_vehicle_t own_veh_)
-	: gui_label_t(own_veh_.veh_type == nullptr ? "Vehicle not found" : own_veh_.veh_type->get_name(), SYSCOL_TEXT)
-{
-	own_veh = own_veh_;
-
-	set_focusable(true);
-	focused = false;
-	selected = false;
-
-	if( own_veh.veh_type!=nullptr ) {
-		label.buf().printf("%5u", own_veh.count);
-		label.update();
-		label.set_fixed_width(proportional_string_width("8,888"));
-
-		// vehicle color bar
-		uint16 month_now = world()->get_current_month();
-		colorbar.set_flags(own_veh.veh_type->get_basic_constraint_prev(), own_veh.veh_type->get_basic_constraint_next(), own_veh.veh_type->get_interactivity());
-		colorbar_edge.set_flags(own_veh.veh_type->get_basic_constraint_prev(), own_veh.veh_type->get_basic_constraint_next(), own_veh.veh_type->get_interactivity());
-		colorbar.init(own_veh.veh_type->get_vehicle_status_color());
-		colorbar_edge.init(SYSCOL_LIST_TEXT_SELECTED_FOCUS, colorbar.get_size()+scr_size(2,2));
-	}
-	else {
-		set_color(SYSCOL_EDIT_TEXT_DISABLED);
-	}
-}
-
-
-scr_size vehicle_scrollitem_t::get_min_size() const
-{
-	return scr_size(L_OWN_VEHICLE_LABEL_OFFSET_LEFT + gui_label_t::get_min_size().w,LINESPACE);
-}
-
-
-void vehicle_scrollitem_t::draw(scr_coord offset)
-{
-	scr_coord_val left = D_H_SPACE;
-	if( own_veh.veh_type!=nullptr ) {
-		if (selected) {
-			display_fillbox_wh_clip_rgb(pos.x+offset.x, pos.y+offset.y, get_size().w, get_size().h+1, (focused ? SYSCOL_LIST_BACKGROUND_SELECTED_F : SYSCOL_LIST_BACKGROUND_SELECTED_NF), true);
-			color = SYSCOL_LIST_TEXT_SELECTED_FOCUS;
-			label.set_color(SYSCOL_LIST_TEXT_SELECTED_FOCUS);
-			colorbar_edge.draw(pos + offset + scr_coord(L_OWN_VEHICLE_COUNT_WIDTH-1, D_GET_CENTER_ALIGN_OFFSET(colorbar.get_size().h, get_size().h)-1));
-		}
-		else {
-			color = SYSCOL_TEXT;
-			label.set_color(SYSCOL_TEXT);
-		}
-
-		label.draw(pos+offset + scr_coord(left,0));
-		colorbar.draw(pos+offset + scr_coord(L_OWN_VEHICLE_COUNT_WIDTH, D_GET_CENTER_ALIGN_OFFSET(colorbar.get_size().h, get_size().h)));
-		left = L_OWN_VEHICLE_LABEL_OFFSET_LEFT;
-	}
-	gui_label_t::draw(offset+scr_coord(left,0));
-}
-
-
-bool vehicle_scrollitem_t::compare(const gui_component_t *aa, const gui_component_t *bb)
-{
-	const vehicle_scrollitem_t *a = dynamic_cast<const vehicle_scrollitem_t*>(aa);
-	const vehicle_scrollitem_t *b = dynamic_cast<const vehicle_scrollitem_t*>(bb);
-	int cmp = 0;
-	switch (sort_mode) {
-		case by_own:
-			cmp = a->own_veh.count - b->own_veh.count;
-			return sortreverse ? cmp > 0 : cmp < 0;
-		case by_power:
-			cmp = vehicle_builder_t::compare_vehicles(a->get_vehicle(), b->get_vehicle(), (vehicle_builder_t::sort_mode_t)vehicle_builder_t::sb_power);
-			break;
-		case by_max_speed:
-			cmp = vehicle_builder_t::compare_vehicles(a->get_vehicle(), b->get_vehicle(), (vehicle_builder_t::sort_mode_t)vehicle_builder_t::sb_speed);
-			break;
-		case by_intro_date:
-			cmp = vehicle_builder_t::compare_vehicles(a->get_vehicle(), b->get_vehicle(), (vehicle_builder_t::sort_mode_t)vehicle_builder_t::sb_intro_date);
-			break;
-		case by_role:
-			cmp = vehicle_builder_t::compare_vehicles(a->get_vehicle(), b->get_vehicle(), (vehicle_builder_t::sort_mode_t)vehicle_builder_t::sb_role);
-			break;
-		default: // by_name
-			cmp = vehicle_builder_t::compare_vehicles(a->get_vehicle(), b->get_vehicle(), (vehicle_builder_t::sort_mode_t)vehicle_builder_t::sb_name);
-			break;
-	}
-
-	return sortreverse ? cmp <= 0 : cmp > 0;
-}
-
-
-
 bool gui_vehicle_element_list_t::infowin_event(const event_t *ev)
 {
 	int sel_index = index_at(scr_coord(0,0) - pos, ev->mouse_pos.x, ev->mouse_pos.y);
@@ -674,6 +583,14 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 		}
 		end_table();
 
+		// Captions under the image area, in the same top-to-bottom order as
+		// the stacked images. The labels have a fixed width, so a long vehicle
+		// name ellipsizes rather than widening the card.
+		cont_captions.set_table_layout(1, 0);
+		cont_captions.set_alignment(ALIGN_CENTER_H);
+		cont_captions.set_spacing(scr_size(0, 0));
+		add_component(&cont_captions);
+
 		// Rule alternatives are indented under the slot like its images, so
 		// wrap them (header + list) in a container with a left margin.
 		rule_wrap = add_table(1,0);
@@ -693,9 +610,12 @@ gui_vehicle_description_element_t::gui_vehicle_description_element_t(consist_ord
 		bt_add_rule.add_listener(this);
 		add_component(&bt_add_rule);
 
-		// Compact form (design P4): a badges line stands in for the controls
-		// that apply_compact() hides, and the expander reveals them again.
-		add_component(&lb_badges);
+		// Compact form (design P4): full-word status labels stand in for the
+		// controls that apply_compact() hides, and the expander reveals them
+		// again. update() fills the label container.
+		badge_box = add_table(1, 0);
+		badge_box->set_alignment(ALIGN_LEFT);
+		end_table();
 		bt_expand.init(button_t::roundbox, "Details");
 		bt_expand.set_tooltip(translator::translate("Show or hide the full settings for this position."));
 		bt_expand.add_listener(this);
@@ -724,7 +644,7 @@ void gui_vehicle_description_element_t::apply_compact()
 	state_tbl->set_visible(!compact);
 	rule_wrap->set_visible(!compact);
 	bt_add_rule.set_visible(!compact);
-	lb_badges.set_visible(compact);
+	badge_box->set_visible(compact);
 	// button_t::set_text translates exactly once, so pass untranslated keys.
 	bt_expand.set_text(compact ? "Details" : "Hide details");
 }
@@ -779,6 +699,7 @@ void gui_vehicle_description_element_t::update()
 
 		// update images
 		uint32 specifics = 0;
+		cont_captions.remove_all();
 		for (uint8 i = 0; i < elem.get_count(); i++) {
 			if (const vehicle_desc_t* veh_type = elem.get_vehicle_description(i).specific_vehicle) {
 				specifics++;
@@ -791,9 +712,20 @@ void gui_vehicle_description_element_t::update()
 				img_data->basic_coupling_constraint_next = veh_type->get_basic_constraint_next();
 				img_data->interactivity = veh_type->get_interactivity();
 				vde_vec.append(img_data);
+
+				// The name under the picture, translated once. The fixed width
+				// keeps a long name from widening the card; the full name is
+				// also the tooltip.
+				const char *const name = translator::translate(veh_type->get_name());
+				gui_label_buf_t *cap = cont_captions.new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::centered);
+				cap->buf().append(name);
+				cap->set_fixed_width(D_BUTTON_WIDTH);
+				cap->set_tooltip(name);
+				cap->update();
 			}
 			// Rule-based alternatives (specific_vehicle == nullptr) are listed below, not as images.
 		}
+		cont_captions.set_visible(specifics > 0);
 
 		// rebuild the rule-alternative rows
 		rule_table->remove_all();
@@ -839,31 +771,8 @@ void gui_vehicle_description_element_t::update()
 		state_prev.set_color(order->get_constraint_state_color(slot_index, false));
 		state_next.set_color(order->get_constraint_state_color(slot_index));
 
-		// Compact badges: one letter per active setting, so the compact card
-		// shows the position's configuration without the full control set.
-		// "-" when nothing is active keeps a hover target for the tooltip.
-		cbuffer_t badges;
-		if (elem.is_replace()) {
-			badges.append("R");
-		}
-		if (elem.is_optional()) {
-			badges.append(badges.len() ? " O" : "O");
-		}
-		for (uint32 i = 0; i < old_count; i++) {
-			if (elem.get_vehicle_description(i).load_requirement != vehicle_description_element::load_any) {
-				badges.append(badges.len() ? " L" : "L");
-				break;
-			}
-		}
-		if (!badges.len()) {
-			badges.append("-");
-		}
-		lb_badges.buf().clear();
-		lb_badges.buf().append(badges);
-		lb_badges.update();
-
-		// Badge tooltip: the slot's named types, then the letters spelled
-		// out with the full form's checkbox wording.
+		// Badge tooltip: the slot's named types, then what the labels mean.
+		// Built first because every label stores the pointer to it.
 		badge_tip.clear();
 		bool named = false;
 		for (uint32 i = 0; i < old_count; i++) {
@@ -879,8 +788,35 @@ void gui_vehicle_description_element_t::update()
 			badge_tip.append(translator::translate("none"));
 		}
 		badge_tip.append(". ");
-		badge_tip.append(translator::translate("R: Replace the vehicle here. O: this slot may be omitted. L: only loaded or only empty vehicles are accepted."));
-		lb_badges.set_tooltip(badge_tip);
+		badge_tip.append(translator::translate("Replace: do not keep the vehicle already in this position. Optional: this slot may remain unfilled. Loaded only and Empty only: the slot accepts only loaded or only empty vehicles."));
+
+		// Compact badges: one full-word label per active setting, in a
+		// one-column container, so the compact card states the position's
+		// configuration without the full control set. A single "-" when
+		// nothing is active keeps a hover target for the tooltip.
+		badge_box->remove_all();
+		badge_box->set_table_layout(1, 0);
+		badge_box->set_alignment(ALIGN_LEFT);
+		bool badge_added = false;
+		if (elem.is_replace()) {
+			badge_box->new_component<gui_label_t>("Replace")->set_tooltip(badge_tip);
+			badge_added = true;
+		}
+		if (elem.is_optional()) {
+			badge_box->new_component<gui_label_t>("Optional")->set_tooltip(badge_tip);
+			badge_added = true;
+		}
+		for (uint32 i = 0; i < old_count; i++) {
+			const uint8 requirement = elem.get_vehicle_description(i).load_requirement;
+			if (requirement != vehicle_description_element::load_any) {
+				badge_box->new_component<gui_label_t>(requirement == vehicle_description_element::load_only_loaded ? "Loaded only" : "Empty only")->set_tooltip(badge_tip);
+				badge_added = true;
+				break;
+			}
+		}
+		if (!badge_added) {
+			badge_box->new_component<gui_label_t>("-")->set_tooltip(badge_tip);
+		}
 	}
 	apply_compact();
 	set_size(get_min_size());
@@ -1925,6 +1861,10 @@ void cont_order_overview_t::init_table()
 	old_mod_count = order->get_mod_count();
 	set_table_layout(2,0);
 	set_alignment(ALIGN_TOP);
+	// Keep the cards at their compact height when the pane gives this table
+	// more height than it needs; the surplus goes to the fill cell instead of
+	// stretching every card row.
+	set_shrink_to_min(true);
 	set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT, D_SCROLLBAR_HEIGHT));
 	if (!old_count) {
 		// order is empty
@@ -1935,7 +1875,11 @@ void cont_order_overview_t::init_table()
 	else{
 		const uint16 sel= abs(selected_index)-1;
 		const bool is_append_mode = (selected_index>0);
-		add_table(old_count+is_append_mode, 1);
+		// Fixed four columns; rows are unlimited, so a long consist wraps onto
+		// further rows instead of stretching the window sideways. The "+"
+		// insertion marker consumes one cell at its own position, exactly as
+		// it did in the former single-row table.
+		add_table(ORDER_CARDS_PER_ROW, 0);
 		{
 			for (uint8 col = 0; col < old_count; col++) {
 				if (is_append_mode && (col == sel)) {
@@ -1967,7 +1911,7 @@ gui_consist_order_element_t::gui_consist_order_element_t(consist_order_t *order,
 	set_table_layout(1,2);
 	set_alignment(ALIGN_TOP | ALIGN_CENTER_H);
 	set_spacing(scr_size(0,0));
-	set_margin(scr_size(D_H_SPACE,0), scr_size(0,0));
+	set_margin(scr_size(D_H_SPACE,0), scr_size(D_H_SPACE,0));
 	set_table_frame(true);
 
 	gui_colored_label_t *th = new_component<gui_colored_label_t>(selected ? SYSCOL_TH_TEXT_SELECTED : SYSCOL_TH_TEXT_TOP, gui_label_t::centered, selected ? SYSCOL_TH_BACKGROUND_SELECTED : SYSCOL_TH_BACKGROUND_TOP);
@@ -2073,13 +2017,14 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 	cont_order_overview(&order, owner && owner->get_edit_schedule() ? owner->get_edit_schedule()->get_waytype() : invalid_wt, this),
 	arriving_formation(convoihandle_t()),
 	scrollx_arriving(&arriving_formation, true, false),
-	scl_vehicles(gui_scrolled_list_t::listskin, vehicle_scrollitem_t::compare),
+	picker_assembler(this),
 	scl_convoys(gui_scrolled_list_t::listskin, consist_scrollitem_t::compare),
 	// Vertical scroll keeps expanded cards reachable when the window minimum
 	// is clamped to the screen and the pane cannot grow to fit them.
 	scroll_order(&cont_order, true, true),
-	scrollx_departure(&cont_departure_preview, true, false),
-	img_convoy(convoihandle_t()),
+	scrollx_departure(&cont_departure_preview, false, true),
+	img_convoy(),
+	scrollx_convoy_image(&img_convoy, true, false),
 	formation(convoihandle_t(), false),
 	scrollx_formation(&formation, true, false),
 	scroll_loose_stock(&cont_loose_stock, false, true)
@@ -2317,8 +2262,172 @@ void consist_order_frame_t::sync_picker_marker()
 {
 	const sint16 value = (sint16)numimp_append_target.get_value();
 	cont_order_overview.set_picker_index(tabs.get_active_tab_index() == 2
-		? (edit_action_selector.get_selection() == 0 ? value : (sint16)-value)
+		? (is_alternative_mode() ? (sint16)-value : value)
 		: 0);
+}
+
+
+// The picker's filters depend on the order and on the position chosen in the
+// insertion controls. gui_convoy_assembler_t::build_vehicle_lists() calls
+// update_data() at its end, so nothing here may call it again.
+void consist_order_frame_t::update_data()
+{
+	if (!picker_controls_ready) {
+		return;
+	}
+	// A type that the rebuilt filters reject can no longer be added, so the
+	// choice does not survive it. Every accepted type keeps its mark.
+	if (selected_vehicle != NULL && !single_type_accepts(selected_vehicle)) {
+		selected_vehicle = NULL;
+	}
+	picker_assembler.set_selected_type(selected_vehicle);
+	init_input_value_range();
+	update_operation_bar();
+	update_order_check();
+	fit_picker_assembler_to_screen();
+	reset_order_min_windowsize();
+	resize(scr_size(0, 0));
+}
+
+
+uint16 consist_order_frame_t::get_traction_types() const
+{
+	if (representative_convoy.is_bound()) {
+		return representative_convoy->get_traction_types();
+	}
+	// No consist has been chosen yet: offer every traction type, as the depot
+	// window does for a depot that accepts several types.
+	return vehicle_desc_t::get_all_traction_types_mask();
+}
+
+
+void consist_order_frame_t::single_type_selected(const vehicle_desc_t *desc)
+{
+	selected_vehicle = desc;
+	picker_assembler.set_selected_type(desc);
+	init_input_value_range();
+	// The operations act on the selected position and the chosen type; the
+	// specification pane already shows the type under the mouse.
+	update_operation_bar();
+}
+
+
+bool consist_order_frame_t::single_type_accepts(const vehicle_desc_t *desc) const
+{
+	if (desc == NULL || is_filtered(desc)) {
+		return false;
+	}
+	// Alternative mode cannot offer a type that the target slot already
+	// lists: the slot would hold the same type twice.
+	if (is_alternative_mode() && order.get_count() > 0) {
+		const uint32 target = picker_target_slot();
+		if (target < order.get_count() && order.get_order(target).has_same_vehicle(desc)) {
+			return false;
+		}
+	}
+	// The coupling filter is the tab's own "Only vehicles that fit" option.
+	// The assembler's list of types has no composition to test against, so
+	// this is the only place the order's connection rules apply.
+	return !bt_connectable_vehicle_filter.pressed || picker_type_connects(desc);
+}
+
+
+uint32 consist_order_frame_t::picker_target_slot() const
+{
+	const uint32 count = order.get_count();
+	const uint32 position = (uint32)max((sint32)1, picker_position());
+	if (is_alternative_mode()) {
+		return count == 0 ? 0 : min(position - 1, count - 1);
+	}
+	return min(position - 1, count);
+}
+
+
+sint32 consist_order_frame_t::picker_position() const
+{
+	// gui_numberinput_t::get_value() only clamps the stored value but is not
+	// declared const. The assembler calls the type filter through a const
+	// host pointer; the frame itself is never a const object.
+	return const_cast<gui_numberinput_t &>(numimp_append_target).get_value();
+}
+
+
+int consist_order_frame_t::engine_filter_selection() const
+{
+	// The same non-const read accessor problem as picker_position().
+	return const_cast<gui_combobox_t &>(engine_filter).get_selection();
+}
+
+
+bool consist_order_frame_t::picker_type_connects(const vehicle_desc_t *veh_type) const
+{
+	const uint32 count = order.get_count();
+	const uint32 target = picker_target_slot();
+	const bool alternative = is_alternative_mode();
+	// The position before the vehicle. A new position at the front has no
+	// position before it; an alternative for the first position would become
+	// the head of the consist, so it must be able to lead.
+	if (target == 0 && alternative) {
+		if (!(veh_type->get_basic_constraint_prev() & vehicle_desc_t::can_be_head)) {
+			return false;
+		}
+	}
+	else if (target > 0 && !order.get_order(target - 1).can_connect(veh_type, true)) {
+		return false;
+	}
+	// The position after the vehicle. An alternative added to the last
+	// position would become the tail of the consist, so it must be able to
+	// trail. A new position is checked against the position it displaces,
+	// which becomes the position after it.
+	const uint32 next = alternative ? target + 1 : target;
+	if (next < count) {
+		if (!order.get_order(next).can_connect(veh_type, false)) {
+			return false;
+		}
+	}
+	else if (alternative && !veh_type->can_lead(NULL)) {
+		return false;
+	}
+	return true;
+}
+
+
+void consist_order_frame_t::refresh_picker_list()
+{
+	// The assembler is the depot window's vehicle list, which keeps its own
+	// list filters. The tab's filters reach it through single_type_accepts().
+	// update_data() refreshes the specification and the list heights at the
+	// end of the rebuild.
+	picker_assembler.build_vehicle_lists();
+}
+
+
+void consist_order_frame_t::fit_picker_assembler_to_screen()
+{
+	if (!picker_controls_ready) {
+		return;
+	}
+	// Keep the three-column specification and the vehicle list inside the
+	// usable screen height: the assembler gets the screen height left after
+	// the window's other controls. The computation uses the window minimum,
+	// which itself depends on the assembler heights, so it is applied twice
+	// to settle.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	for (uint8 pass = 0; pass < 2; pass++) {
+		reset_min_windowsize();
+		const scr_coord_val outside = max((scr_coord_val)0,
+			get_min_windowsize().h - picker_assembler.get_min_size().h);
+		picker_assembler.fit_spec_viewport(max(available - outside, (scr_coord_val)0));
+	}
+	reset_min_windowsize();
+}
+
+
+void consist_order_frame_t::set_windowsize(scr_size size)
+{
+	// The vehicle lists wrap at the width the window gives them.
+	picker_assembler.set_panel_width();
+	gui_frame_t::set_windowsize(size);
 }
 
 
@@ -2821,15 +2930,13 @@ void consist_order_frame_t::init_table()
 		cont_order.new_component<gui_fill_t>(false, true);
 	}
 	const scr_coord grid = gui_convoy_assembler_t::get_grid(way_type);
-	const scr_coord_val order_min_height = cont_order.get_min_size().h;
-	// Keep room for the slot cards in the window minimum even when the
-	// Departure Preview below claims space. The floor estimates one compact
-	// card column (position header + shifter row + image grid + badges line
-	// + Details button); expanded cards raise the cap in draw() once the
-	// cards have measured themselves.
-	// (gui_scrollpane_t::set_min_height stores a value nothing reads.)
+	// Keep room for a fixed number of compact card rows in the window
+	// minimum even when the Departure Preview below claims space. The floor
+	// estimates one compact card column (position header + shifter row + image
+	// grid + captions + status labels + Details button); draw() keeps the pane
+	// at ORDER_VISIBLE_ROWS of these and scrolls a longer or taller list.
 	order_pane_min_floor = grid.y + LINESPACE*2 + D_BUTTON_HEIGHT*2 + D_V_SPACE*5;
-	scroll_order.set_max_height(max(order_pane_min_floor, order_min_height));
+	scroll_order.set_max_height(order_pane_min_floor * ORDER_VISIBLE_ROWS);
 	scroll_order.set_maximize(true);
 	left_pane->add_component(&scroll_order);
 
@@ -2849,7 +2956,6 @@ void consist_order_frame_t::init_table()
 	// something to say; an unremarkable list stays quiet.
 	left_pane->add_component(&lb_order_check);
 	left_pane->new_component<gui_textarea_t>(&order_check_buf);
-	left_pane->new_component<gui_margin_t>(540, 0); // room for two slot cards
 	left_pane->new_component<gui_divider_t>();
 	body->end_table();
 
@@ -2922,131 +3028,114 @@ void consist_order_frame_t::init_table()
 	right_pane->end_table();
 
 	// [VEHICLE PICKER]
-	old_vehicle_assets = player->get_finance()->get_history_veh_year(finance_t::translate_waytype_to_tt(schedule->get_waytype()), 0, ATV_NEW_VEHICLE);
-	cont_picker_frame.set_table_layout(2,2);
+	// The type list is the depot window's assembler in single-type mode, so
+	// the tab shows the same vehicle images, tabs, filters and specification
+	// pane, and a click on a type chooses it. The tab's own filters are
+	// applied on top through single_type_accepts().
+	cont_picker_frame.set_table_layout(1, 0);
 	cont_picker_frame.set_alignment(ALIGN_TOP);
+	cont_picker_frame.set_spacing(scr_size(0, D_V_SPACE));
+
+	cont_picker_frame.new_component<gui_label_t>("Add the chosen vehicle as:")->set_tooltip(translator::translate("Choose whether the chosen vehicle starts a new position or becomes another acceptable type for an existing position."));
+	cont_picker_frame.add_table(2, 1);
 	{
-		cont_picker_frame.new_component<gui_label_t>("Filter:");
-		cont_picker_frame.add_table(5,1);
-		{
-			edit_action_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("add_elem_at"), SYSCOL_TEXT); // add consist_order_element_t at certain position
-			edit_action_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("append_vde"), SYSCOL_TEXT); // append the vehicle as a vehicle description element
-			edit_action_selector.set_selection(0);
-			edit_action_selector.add_listener(this);
-			cont_picker_frame.add_component(&edit_action_selector);
+		bt_insert_new.init(button_t::roundbox_left_state, "New position");
+		bt_insert_new.set_tooltip(translator::translate("Add the chosen vehicle as a new position. Positions at and after the chosen number move back one place."));
+		bt_insert_new.pressed = true;
+		bt_insert_new.add_listener(this);
+		cont_picker_frame.add_component(&bt_insert_new);
 
-			init_input_value_range();
-			numimp_append_target.set_value(1);
-			numimp_append_target.add_listener(this);
-			cont_picker_frame.add_component(&numimp_append_target);
-			cont_order_overview.set_selected_index(1);
-
-			bt_add_vehicle.init(button_t::roundbox, "Add vehicle");
-			bt_add_vehicle.set_tooltip(translator::translate("Add the selected vehicle to the consist order"));
-			bt_add_vehicle.enable( selected_vehicle!=NULL );
-			bt_add_vehicle.add_listener(this);
-			cont_picker_frame.add_component(&bt_add_vehicle);
-			bt_add_rule_slot.init(button_t::roundbox, "Add rule slot");
-			bt_add_rule_slot.set_tooltip(translator::translate("Add a new slot with a rule-based alternative"));
-			bt_add_rule_slot.add_listener(this);
-			cont_picker_frame.add_component(&bt_add_rule_slot);
-			bt_change_to_type.init(button_t::roundbox, "Change to this type");
-			bt_change_to_type.set_tooltip(translator::translate("Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings."));
-			bt_change_to_type.enable(false);
-			bt_change_to_type.add_listener(this);
-			cont_picker_frame.add_component(&bt_change_to_type);
-			cont_picker_frame.new_component<gui_fill_t>();
-		}
-		cont_picker_frame.end_table();
-
-
-		cont_picker_frame.add_table(2,7);
-		{
-			bt_connectable_vehicle_filter.init(button_t::square_state, "show_only_appendable");
-			bt_connectable_vehicle_filter.set_tooltip(translator::translate("Show only vehicles that can be added to the end of the selected order."));
-			bt_connectable_vehicle_filter.pressed = true;
-			bt_connectable_vehicle_filter.add_listener(this);
-			cont_picker_frame.add_component(&bt_connectable_vehicle_filter, 2);
-
-		cont_picker_frame.new_component<gui_label_t>("powered_filter")->set_tooltip(translator::translate("Show only powered or unpowered vehicles"));
-		// Two inclusive checkboxes preserve the old three dropdown states
-		// (both on = all, one on = only that class). square_automatic flips
-		// pressed itself; the filter only rebuilds the list.
-		cont_picker_frame.add_table(1,2);
-		{
-			bt_show_powered.init(button_t::square_automatic, "Show powered vehicles");
-			bt_show_powered.set_tooltip(translator::translate("Include powered vehicles in the list."));
-			bt_show_powered.pressed = true;
-			bt_show_powered.add_listener(this);
-			cont_picker_frame.add_component(&bt_show_powered);
-
-			bt_show_unpowered.init(button_t::square_automatic, "Show unpowered vehicles");
-			bt_show_unpowered.set_tooltip(translator::translate("Include unpowered vehicles in the list."));
-			bt_show_unpowered.pressed = true;
-			bt_show_unpowered.add_listener(this);
-			cont_picker_frame.add_component(&bt_show_unpowered);
-		}
-		cont_picker_frame.end_table();
-
-			cont_picker_frame.new_component<gui_label_t>("engine_type")->set_tooltip(translator::translate("Show only vehicles with the selected engine type"));
-			engine_filter.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("All"), SYSCOL_TEXT);
-			for (uint8 i = 1; i < 11; i++) {
-				engine_filter.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vehicle_builder_t::engine_type_names[(vehicle_desc_t::engine_t)i]), SYSCOL_TEXT);
-			}
-			engine_filter.set_selection(0);
-			engine_filter.add_listener(this);
-			cont_picker_frame.add_component(&engine_filter);
-
-			if (world()->get_settings().get_allow_buying_obsolete_vehicles()) {
-				bt_outdated.init(button_t::square_state, "Show outdated");
-				bt_outdated.set_tooltip("Show also vehicles no longer in production.");
-				bt_outdated.pressed = true;
-				bt_outdated.add_listener(this);
-				cont_picker_frame.add_component(&bt_outdated, 2);
-			}
-			if (world()->get_settings().get_allow_buying_obsolete_vehicles() == 1) {
-				bt_obsolete.init(button_t::square_state, "Show obsolete");
-				bt_obsolete.set_tooltip("Show also vehicles whose maintenance costs have increased due to obsolescence.");
-				bt_obsolete.pressed = true;
-				bt_obsolete.add_listener(this);
-				cont_picker_frame.add_component(&bt_obsolete, 2);
-			}
-
-			bt_show_unidirectional.init(button_t::square_state, "Show unidirectional vehicle");
-			bt_show_unidirectional.set_tooltip("Show also unidirectional vehicles.");
-			bt_show_unidirectional.pressed = true;
-			bt_show_unidirectional.add_listener(this);
-			cont_picker_frame.add_component(&bt_show_unidirectional, 2);
-		}
-		cont_picker_frame.end_table();
-
-		build_vehicle_list();
-
-		cont_picker_frame.add_table(1,2)->set_alignment(ALIGN_TOP);
-		{
-			cont_picker_frame.add_table(3, 2);
-			{
-				cont_picker_frame.new_component<gui_label_t>("cl_txt_sort")->set_tooltip(translator::translate("Sort the vehicle list by the selected criterion"));
-				for (uint8 i = 0; i < vehicle_scrollitem_t::SORT_MODES; i++) {
-					vp_sortedby.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vp_sort_text[i]), SYSCOL_TEXT);
-				}
-				vp_sortedby.set_selection(0);
-				vp_sortedby.add_listener(this);
-				cont_picker_frame.add_component(&vp_sortedby);
-				bt_sort_order_veh.init(button_t::sortarrow_state, "");
-				bt_sort_order_veh.set_tooltip(translator::translate("Toggle ascending/descending order"));
-				bt_sort_order_veh.add_listener(this);
-				bt_sort_order_veh.pressed = vehicle_scrollitem_t::sortreverse;
-				cont_picker_frame.add_component(&bt_sort_order_veh);
-			}
-			cont_picker_frame.end_table();
-
-			scl_vehicles.set_maximize(true);
-			scl_vehicles.add_listener(this);
-			cont_picker_frame.add_component(&scl_vehicles);
-		}
-		cont_picker_frame.end_table();
+		bt_insert_alternative.init(button_t::roundbox_right_state, "Alternative to position");
+		bt_insert_alternative.set_tooltip(translator::translate("Add the chosen vehicle as another acceptable type for an existing position. The position may be filled with any type it lists. This needs at least one position in the order."));
+		bt_insert_alternative.add_listener(this);
+		cont_picker_frame.add_component(&bt_insert_alternative);
 	}
+	cont_picker_frame.end_table();
+
+	cont_picker_frame.add_table(6, 1)->set_spacing(scr_size(D_H_SPACE, 0));
+	{
+		lb_position.set_text("Position");
+		lb_position.set_tooltip(translator::translate("The position number the chosen vehicle is added at. In New position mode the end of the order is a valid choice."));
+		cont_picker_frame.add_component(&lb_position);
+		numimp_append_target.set_size(scr_size(D_BUTTON_WIDTH / 2, D_EDIT_HEIGHT));
+		numimp_append_target.add_listener(this);
+		cont_picker_frame.add_component(&numimp_append_target);
+
+		bt_add_vehicle.init(button_t::roundbox, "Add vehicle");
+		bt_add_vehicle.set_tooltip(translator::translate("Add the chosen vehicle to the consist order at the chosen position."));
+		bt_add_vehicle.enable(selected_vehicle != NULL);
+		bt_add_vehicle.add_listener(this);
+		cont_picker_frame.add_component(&bt_add_vehicle);
+		bt_add_rule_slot.init(button_t::roundbox, "Add rule slot");
+		bt_add_rule_slot.set_tooltip(translator::translate("Add a new position with a rule-based alternative"));
+		bt_add_rule_slot.add_listener(this);
+		cont_picker_frame.add_component(&bt_add_rule_slot);
+		bt_change_to_type.init(button_t::roundbox, "Change to this type");
+		bt_change_to_type.set_tooltip(translator::translate("Replace the selected position's vehicle types with this type. The position keeps its Replace, optional and load settings."));
+		bt_change_to_type.enable(false);
+		bt_change_to_type.add_listener(this);
+		cont_picker_frame.add_component(&bt_change_to_type);
+		cont_picker_frame.new_component<gui_fill_t>();
+	}
+	cont_picker_frame.end_table();
+
+	cont_picker_frame.add_component(&lb_insert_meaning);
+
+	// [FILTERS] The tab's own filters. The assembler carries the depot's
+	// filters as well (name, goods, new, outdated, obsolete, sort), and the
+	// two sets intersect.
+	cont_picker_frame.add_table(4, 0)->set_spacing(scr_size(D_H_SPACE, D_V_SPACE / 2));
+	{
+		bt_connectable_vehicle_filter.init(button_t::square_state, "Only vehicles that fit");
+		bt_connectable_vehicle_filter.set_tooltip(translator::translate("Show only vehicle types that can be coupled at the chosen position."));
+		bt_connectable_vehicle_filter.pressed = true;
+		bt_connectable_vehicle_filter.add_listener(this);
+		cont_picker_frame.add_component(&bt_connectable_vehicle_filter);
+
+		bt_show_powered.init(button_t::square_automatic, "Show powered vehicles");
+		bt_show_powered.set_tooltip(translator::translate("Include powered vehicles in the list."));
+		bt_show_powered.pressed = true;
+		bt_show_powered.add_listener(this);
+		cont_picker_frame.add_component(&bt_show_powered);
+
+		bt_show_unpowered.init(button_t::square_automatic, "Show unpowered vehicles");
+		bt_show_unpowered.set_tooltip(translator::translate("Include unpowered vehicles in the list."));
+		bt_show_unpowered.pressed = true;
+		bt_show_unpowered.add_listener(this);
+		cont_picker_frame.add_component(&bt_show_unpowered);
+
+		bt_show_unidirectional.init(button_t::square_state, "Show unidirectional vehicles");
+		bt_show_unidirectional.set_tooltip(translator::translate("Include vehicles that cannot be coupled either way round."));
+		bt_show_unidirectional.pressed = true;
+		bt_show_unidirectional.add_listener(this);
+		cont_picker_frame.add_component(&bt_show_unidirectional);
+
+		cont_picker_frame.new_component<gui_label_t>("engine_type")->set_tooltip(translator::translate("Show only vehicles with the selected engine type"));
+		engine_filter.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("All"), SYSCOL_TEXT);
+		for (uint8 i = 1; i < 11; i++) {
+			engine_filter.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vehicle_builder_t::engine_type_names[(vehicle_desc_t::engine_t)i]), SYSCOL_TEXT);
+		}
+		engine_filter.set_selection(0);
+		engine_filter.add_listener(this);
+		cont_picker_frame.add_component(&engine_filter);
+		cont_picker_frame.new_component<gui_fill_t>();
+		cont_picker_frame.new_component<gui_fill_t>();
+	}
+	cont_picker_frame.end_table();
+
+	picker_assembler.set_single_type_mode(true);
+	// The tab sits beside the order cards, so the specification omits the
+	// depot's extra minimum-width margin.
+	picker_assembler.set_compact_spec(true);
+	picker_assembler.init(way_type, player->get_player_nr(), true);
+	cont_picker_frame.add_component(&picker_assembler);
+
+	// The assembler calls update_data() from build_vehicle_lists(), so the
+	// controls it refreshes must exist before the first build.
+	picker_controls_ready = true;
+	numimp_append_target.set_value(1);
+	init_input_value_range();
+	build_vehicle_list();
 
 	// [CONVOY COPIER]
 	cont_convoy_copier.set_table_layout(2,1);
@@ -3131,7 +3220,9 @@ void consist_order_frame_t::init_table()
 					lb_open_convoy_filter.set_rigid(false);
 					cont_convoy_copier.add_component(&lb_open_convoy_filter);
 					cont_convoy_copier.add_component(&cont_convoy_filter);
-					cont_convoy_copier.new_component<gui_margin_t>(cont_convoy_filter.get_min_size().w);
+					// No width reservation for the hidden filter: the window
+					// minimum follows the active tab's content, and toggling
+					// the filter re-reads it (see the show/hide handler).
 				}
 				cont_convoy_copier.end_table();
 			}
@@ -3169,7 +3260,11 @@ void consist_order_frame_t::init_table()
 			cont_convoy_copier.add_component(&bt_copy_convoy);
 
 			cont_convoy_copier.add_component(&line_label);
-			cont_convoy_copier.add_component(&img_convoy);
+			// A long selected consist scrolls sideways inside the pane instead
+			// of widening the window.
+			scrollx_convoy_image.set_size_corner(false);
+			cont_convoy_copier.add_component(&scrollx_convoy_image);
+
 			scrollx_formation.set_maximize(true);
 			cont_convoy_copier.add_component(&scrollx_formation);
 			cont_convoy_copier.add_component(&lb_vehicle_count);
@@ -3200,8 +3295,12 @@ void consist_order_frame_t::init_table()
 	update_operation_bar();
 	update_loose_stock();
 	reset_order_min_windowsize();
+	fit_picker_assembler_to_screen();
 	const scr_size min_size = get_min_windowsize();
-	set_min_windowsize(scr_size(min_size.w, max(min_size.h, 520)));
+	// The specification's three columns set the real minimum width. The floor
+	// keeps an empty filtered type list from collapsing the window below a
+	// readable width.
+	set_min_windowsize(scr_size(max(min_size.w, (scr_coord_val)(D_BUTTON_WIDTH * 4)), max(min_size.h, 520)));
 	set_windowsize(get_min_windowsize());
 	resize(scr_size(0,0));
 	set_resizemode(diagonal_resize);
@@ -3310,6 +3409,7 @@ void consist_order_frame_t::update_loose_stock()
 		cont_loose_stock.set_table_layout(1, 0);
 		cont_loose_stock.new_component<gui_label_t>("No stop at this entry.")->set_color(SYSCOL_TEXT_INACTIVE);
 		cont_loose_stock.set_size(cont_loose_stock.get_min_size());
+		scroll_loose_stock.set_min_width(cont_loose_stock.get_min_size().w);
 		return;
 	}
 
@@ -3580,7 +3680,12 @@ void consist_order_frame_t::update_loose_stock()
 		{
 			cont_loose_stock.new_component<gui_empty_t>();
 		}
-		cont_loose_stock.new_component<gui_label_t>("Vehicles left here by an order, or carried here by a consist that lays over at this stop, appear in this list.")->set_color(SYSCOL_TEXT_INACTIVE);
+		// The explanation is wrapped at a fixed width and spans the row, so it
+		// does not widen the table's first column past the window.
+		loose_hint_buf.clear();
+		loose_hint_buf.append(translator::translate("Vehicles left here by an order, or carried here by a consist that lays over at this stop, appear in this list."));
+		gui_fixedwidth_textarea_t *hint = cont_loose_stock.new_component_span<gui_fixedwidth_textarea_t>(&loose_hint_buf, D_BUTTON_WIDTH*3, 6);
+		hint->set_color(SYSCOL_TEXT_INACTIVE);
 		for (uint8 i = 0; i < 5; i++)
 		{
 			cont_loose_stock.new_component<gui_empty_t>();
@@ -3595,6 +3700,15 @@ void consist_order_frame_t::update_loose_stock()
 		cont_loose_stock.new_component<gui_empty_t>();
 	}
 	cont_loose_stock.set_size(cont_loose_stock.get_min_size());
+	// The Loose stock pane does not scroll horizontally, so its minimum width
+	// follows the table content; otherwise the headers and the rightmost
+	// control column are clipped at the window edge.
+	scroll_loose_stock.set_min_width(cont_loose_stock.get_min_size().w);
+	if (tabs.get_active_tab_index() == 0)
+	{
+		reset_order_min_windowsize();
+		resize(scr_size(0, 0));
+	}
 }
 
 
@@ -3773,11 +3887,11 @@ bool consist_order_frame_t::update_departure_preview()
 		return true;
 	}
 
-	cont_departure_preview.set_table_layout(count, 2);
+	// The same wrap as the slot cards: each position is a single column group
+	// (picture, name and state) so a wrapped row keeps a position together.
+	cont_departure_preview.set_table_layout(ORDER_CARDS_PER_ROW, 0);
 	cont_departure_preview.set_alignment(ALIGN_CENTER_H | ALIGN_TOP);
-	cont_departure_preview.set_spacing(scr_size(2, 0));
-	vector_tpl<char> letters;
-	vector_tpl<PIXVAL> letter_colours;
+	cont_departure_preview.set_spacing(scr_size(2, 2));
 	cbuffer_t left_types;
 	uint32 left_count = 0;
 	for (uint32 i = 0; i < count; i++) {
@@ -3793,22 +3907,22 @@ bool consist_order_frame_t::update_departure_preview()
 			}
 		}
 		const bool kept = arriving != NULL && fits && !elem.is_replace();
-		char letter;
+		const char *state_word;
 		const char *state_text;
 		if (kept) {
-			letter = 'K';
+			state_word = "Kept";
 			state_text = "Kept: the arriving vehicle already fits this position.";
 		}
 		else if (elem.is_replace()) {
-			letter = 'R';
+			state_word = "Replaced";
 			state_text = "Replaced: this position never keeps the arriving vehicle.";
 		}
 		else if (arriving == NULL) {
-			letter = 'A';
+			state_word = "Added";
 			state_text = "Added: the arriving formation has no vehicle at this position.";
 		}
 		else {
-			letter = 'E';
+			state_word = "Exchanged";
 			state_text = "Exchanged: the arriving vehicle does not fit this position.";
 		}
 		PIXVAL letter_colour = SYSCOL_TEXT;
@@ -3876,11 +3990,27 @@ bool consist_order_frame_t::update_departure_preview()
 			tip->append(" ");
 			tip->append(translator::translate(shown->get_name()));
 		}
-		gui_image_t *img = cont_departure_preview.new_component<gui_image_t>(shown != NULL ? shown->get_image_id(ribi_t::dir_southwest, goods_manager_t::none) : IMG_EMPTY, player->get_player_nr(), ALIGN_CENTER_H, true);
+		// One column group per position: picture, then its name, then the
+		// full-word state. Every part carries the same tooltip.
+		gui_aligned_container_t *cell = cont_departure_preview.add_table(1, 0);
+		cell->set_alignment(ALIGN_TOP | ALIGN_CENTER_H);
+		cell->set_spacing(scr_size(0, 0));
+		gui_image_t *img = cell->new_component<gui_image_t>(shown != NULL ? shown->get_image_id(ribi_t::dir_southwest, goods_manager_t::none) : IMG_EMPTY, player->get_player_nr(), ALIGN_CENTER_H, true);
 		img->set_tooltip(tip->get_str());
+		gui_label_buf_t *lb_name = cell->new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::centered);
+		lb_name->buf().append(shown != NULL ? translator::translate(shown->get_name()) : translator::translate("none"));
+		lb_name->set_fixed_width(D_BUTTON_WIDTH);
+		lb_name->set_tooltip(tip->get_str());
+		lb_name->update();
+		gui_label_buf_t *lb_state = cell->new_component<gui_label_buf_t>(letter_colour, gui_label_t::centered);
+		lb_state->buf().append(translator::translate(state_word));
+		lb_state->set_fixed_width(D_BUTTON_WIDTH);
+		lb_state->set_tooltip(tip->get_str());
+		lb_state->update();
+		// Close the group cell on its parent, not on the cell: the cell's own
+		// child pointer is NULL because its components were added directly.
+		cont_departure_preview.end_table();
 		departure_tooltips.append(tip);
-		letters.append(letter);
-		letter_colours.append(letter_colour);
 		if (!kept && arriving != NULL) {
 			if (left_count > 0) {
 				left_types.append(", ");
@@ -3897,13 +4027,17 @@ bool consist_order_frame_t::update_departure_preview()
 		left_types.append(translator::translate(representative_convoy->get_vehicle(i)->get_desc()->get_name()));
 		left_count++;
 	}
-	for (uint32 i = 0; i < count; i++) {
-		gui_label_buf_t *lb = cont_departure_preview.new_component<gui_label_buf_t>(letter_colours[i], gui_label_t::centered);
-		lb->buf().printf("%c", letters[i]);
-		lb->set_tooltip(departure_tooltips[i]->get_str());
-		lb->update();
-	}
 	cont_departure_preview.set_size(cont_departure_preview.get_min_size());
+	// The preview wraps like the slot cards, so a long consist scrolls
+	// vertically inside two position rows instead of making the window taller
+	// for every row. Its minimum width follows the wrapped row (plus the pane's
+	// own vertical scrollbar), so a row is never clipped sideways.
+	{
+		const uint32 rows = (count + ORDER_CARDS_PER_ROW - 1u) / ORDER_CARDS_PER_ROW;
+		const scr_coord_val preview_row_h = max((scr_coord_val)1, cont_departure_preview.get_min_size().h / (scr_coord_val)rows);
+		scrollx_departure.set_max_height(preview_row_h * DEPARTURE_VISIBLE_ROWS);
+		scrollx_departure.set_min_width(cont_departure_preview.get_min_size().w + D_SCROLLBAR_WIDTH);
+	}
 
 	if (left_count > 0) {
 		cbuffer_t recipient;
@@ -3958,26 +4092,86 @@ bool consist_order_frame_t::update_departure_preview()
 
 void consist_order_frame_t::init_input_value_range()
 {
-	numimp_append_target.enable(!(edit_action_selector.get_selection() == 1 && !order.get_count()));
-	const bool is_append_mode = (edit_action_selector.get_selection() == 0);
-	const uint32 max_vehicles = is_append_mode ? order.get_count() + 1 : max(1, order.get_count());
-	if (numimp_append_target.get_value()>=max_vehicles) {
-		cont_order_overview.set_selected_index(is_append_mode ? max_vehicles : -max_vehicles);
-		numimp_append_target.set_value(max_vehicles);
+	// An alternative can only be added to a position that exists.
+	if (order.get_count() == 0) {
+		insert_alternative = false;
 	}
-	numimp_append_target.set_limits(1, (sint32)max_vehicles);
+	bt_insert_new.pressed = !is_alternative_mode();
+	bt_insert_alternative.pressed = is_alternative_mode();
+	bt_insert_alternative.enable(order.get_count() > 0);
+	bt_add_rule_slot.enable(!is_alternative_mode());
+	bt_add_vehicle.enable(selected_vehicle != NULL);
+	bt_change_to_type.enable(selected_vehicle != NULL && selected_operation_slot >= 0
+		&& (uint32)selected_operation_slot < order.get_count());
+	// A new position always has a valid range; alternative mode keeps the
+	// same input with a smaller range.
+	numimp_append_target.enable(true);
+
+	const uint32 max_target = is_alternative_mode() ? max((uint32)1, order.get_count()) : order.get_count() + 1;
+	// The stored value may be outside the new range (for example after the
+	// range shrinks when Alternative mode is chosen). set_value() also
+	// refreshes the displayed text, which set_limits() alone does not.
+	const sint32 target = min(numimp_append_target.get_value(), (sint32)max_target);
+	numimp_append_target.set_limits(1, (sint32)max_target);
+	numimp_append_target.set_value(max(target, (sint32)1));
+	const uint32 position = (uint32)max((sint32)1, numimp_append_target.get_value());
+
+	lb_insert_meaning.buf().clear();
+	if (is_alternative_mode()) {
+		lb_insert_meaning.buf().printf(translator::translate("The selected vehicle becomes another alternative for position %u."), position);
+	}
+	else if (position <= order.get_count()) {
+		lb_insert_meaning.buf().printf(translator::translate("The selected vehicle is inserted as new position %u; later positions move back one place."), position);
+	}
+	else {
+		lb_insert_meaning.buf().printf(translator::translate("The selected vehicle is added at the end as position %u."), position);
+	}
+	lb_insert_meaning.update();
+
+	sync_picker_marker();
 }
 
 
 void consist_order_frame_t::reset_order_min_windowsize()
 {
+	// The order pane's minimum width follows the wrapped card grid, so the
+	// cards are readable without a horizontal scrollbar. gui_scrollpane_t::
+	// get_min_size() clamps the content minimum down to max_width, so max_width
+	// is set from the same content here. The width is re-read only while every
+	// card is compact: a widened (expanded) card then scrolls sideways instead
+	// of widening the window.
+	bool any_expanded = false;
+	for (uint32 i = 0; i < expanded_slots.get_count(); i++) {
+		if (expanded_slots[i]) {
+			any_expanded = true;
+			break;
+		}
+	}
+	if (!any_expanded) {
+		order_pane_width = cont_order.get_min_size().w;
+		// A stale horizontal offset would hide the left of the cards while the
+		// bar is hidden.
+		scroll_order.set_scroll_position(0, scroll_order.get_scroll_y());
+	}
+	// A horizontal scrollbar is only needed for a widened (expanded) card;
+	// compact cards fit the wrapped grid.
+	scroll_order.set_show_scroll_x(any_expanded);
+	scroll_order.set_min_width(max(order_pane_width, (scr_coord_val)1) + D_SCROLLBAR_WIDTH);
 	reset_min_windowsize();
+	// The vertical scrollbar takes its width out of the pane's viewport, and
+	// the pane minimum never exceeds the content minimum, so the reservation
+	// lives in the window minimum; otherwise the rightmost card column loses
+	// the scrollbar's width at the minimum window size.
+	if (scroll_order.is_scroll_y_visible()) {
+		set_min_windowsize(get_min_windowsize() + scr_size(D_SCROLLBAR_WIDTH, 0));
+	}
 	// The horizontal scrollbar takes its height out of the pane's viewport
 	// (gui_scrollpane_t::set_size), but gui_scrollpane_t::get_min_size clamps
 	// the pane minimum DOWN to the content minimum and never above it, so
 	// the reservation must live in the window minimum: without it the cards'
 	// bottom row sits one scrollbar height below the viewport and needs
-	// vertical scrolling even on an unclamped screen.
+	// vertical scrolling even on an unclamped screen. It is still needed for
+	// expanded cards, which can be wider than the wrapped grid.
 	if (scroll_order.is_scroll_x_visible()) {
 		set_min_windowsize(get_min_windowsize() + scr_size(0, D_SCROLLBAR_HEIGHT));
 	}
@@ -3988,9 +4182,16 @@ void consist_order_frame_t::draw(scr_coord pos, scr_size size)
 {
 	if (player != welt->get_active_player() || !schedule->get_count()) { destroy_win(this); }
 	// The cards finish sizing on their first draw, after init_table measured
-	// them, so the order pane's minimum follows its content here; a
-	// construction-time cap alone clips the cards' last row.
-	const scr_coord_val order_cap = max(order_pane_min_floor, cont_order.get_min_size().h);
+	// them, so the order pane's cap is measured here from the wrapped card
+	// grid: ORDER_VISIBLE_ROWS complete rows, with any further row reachable by
+	// vertical scrolling instead of making the window taller.
+	const uint32 order_rows = max((uint32)1, (order.get_count() + ORDER_CARDS_PER_ROW - 1) / ORDER_CARDS_PER_ROW);
+	const scr_coord_val order_content = cont_order.get_min_size().h;
+	// Vertical chrome inside cont_order: its own top and bottom margins plus
+	// the overview's bottom margin.
+	const scr_coord_val order_chrome = D_V_SPACE + 2 * D_SCROLLBAR_HEIGHT;
+	const scr_coord_val order_row_h = max(order_pane_min_floor, (order_content - order_chrome) / (scr_coord_val)order_rows);
+	const scr_coord_val order_cap = max(order_pane_min_floor, min(order_content, order_row_h * ORDER_VISIBLE_ROWS + order_chrome));
 	const bool order_xbar = scroll_order.is_scroll_x_visible();
 	if (order_cap != order_pane_cap || order_xbar != order_pane_xbar) {
 		order_pane_cap = order_cap;
@@ -4128,7 +4329,9 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		lb_open_convoy_filter.set_visible(!lb_open_convoy_filter.is_visible());
 		cont_convoy_filter.set_visible(!lb_open_convoy_filter.is_visible());
 		bt_show_hide_convoy_filter.set_text(lb_open_convoy_filter.is_visible() ? "+" : "-");
-
+		// The filter panel's width is part of the active tab's minimum only
+		// while it is visible, so re-read the window minimum.
+		reset_order_min_windowsize();
 	}
 	else if( comp==&bt_sort_order_cnv ) {
 		consist_scrollitem_t::sortreverse = !consist_scrollitem_t::sortreverse;
@@ -4155,10 +4358,14 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		else {
 			order.set_convoy_order(selected_convoy);
 		}
+		// A copied list is a new target: the picker goes back to adding at
+		// the end. init_input_value_range() must raise the input limit from
+		// the new order length before set_value() clamps the target.
+		insert_alternative = false;
 		init_input_value_range();
-		edit_action_selector.set_selection(0);
-		numimp_append_target.set_value(order.get_count()+1);
-		cont_order_overview.set_selected_index(order.get_count() + 1);
+		numimp_append_target.set_value(order.get_count() + 1);
+		init_input_value_range();
+		refresh_picker_list();
 	}
 	else if(  comp==&bt_convoy_detail  ) {
 		if (selected_convoy.is_bound()) {
@@ -4188,110 +4395,78 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 					break;
 			}
 		}
-		build_vehicle_list();
+		refresh_picker_list();
 	}
 	// [VEHICLE PICKER]
-	else if( comp==&scl_vehicles ) {
-		scl_vehicles.get_selection();
-		vehicle_scrollitem_t *item = (vehicle_scrollitem_t*)scl_vehicles.get_element(v.i);
-		selected_vehicle = item->get_vehicle();
-		if( selected_vehicle==NULL ) {
-			bt_add_vehicle.disable();
-			bt_change_to_type.disable();
-		}
-		else {
-			open_vehicle_detail(selected_vehicle);
-			bt_add_vehicle.enable();
-			bt_change_to_type.enable(selected_operation_slot >= 0 && (uint32)selected_operation_slot < order.get_count());
-		}
-		cont_picker_frame.set_size(cont_picker_frame.get_min_size());
-		// adjust the size if the tab is open
-		if (tabs.get_active_tab_index() == 2) {
-			reset_order_min_windowsize();
-			resize(scr_size(0,0));
-		}
-	}
-	else if( comp==&vp_sortedby ) {
-		vehicle_scrollitem_t::sort_mode = v.i;
-		scl_vehicles.refresh();
-	}
-	else if( comp==&bt_sort_order_veh ) {
-		vehicle_scrollitem_t::sortreverse = !vehicle_scrollitem_t::sortreverse;
-		scl_vehicles.refresh();
-		bt_sort_order_veh.pressed = vehicle_scrollitem_t::sortreverse;
+	else if( comp==&bt_insert_new || comp==&bt_insert_alternative ) {
+		// The two buttons are mutually exclusive; alternative mode needs a
+		// position to attach to, which init_input_value_range() enforces.
+		insert_alternative = comp==&bt_insert_alternative && order.get_count() > 0;
+		init_input_value_range();
+		// The target slot decides the category and connection gates.
+		refresh_picker_list();
 	}
 	else if( comp==&bt_connectable_vehicle_filter ) {
 		bt_connectable_vehicle_filter.pressed ^= 1;
-		build_vehicle_list();
-	}
-	else if( comp==&bt_outdated ) {
-		bt_outdated.pressed ^= 1;
-		build_vehicle_list();
-	}
-	else if( comp==&bt_obsolete ) {
-		bt_obsolete.pressed ^= 1;
-		build_vehicle_list();
+		refresh_picker_list();
 	}
 	else if(comp==&bt_show_unidirectional ) {
 		bt_show_unidirectional.pressed ^= 1;
-		build_vehicle_list();
+		refresh_picker_list();
 	}
 	else if( comp==&bt_show_powered || comp==&bt_show_unpowered || comp==&engine_filter ) {
 		// square_automatic buttons already flipped pressed; combos report selection.
-		build_vehicle_list();
+		refresh_picker_list();
 	}
 	else if( comp==&numimp_append_target ) {
-		build_vehicle_list();
-		const sint32 value = numimp_append_target.get_value();
-		cont_order_overview.set_selected_index((edit_action_selector.get_selection()==0) ? value : -value);
-	}
-	else if(  comp==&edit_action_selector  ) {
+		// The position decides the slot-category and connection gates, and
+		// the sentence and marker follow it.
 		init_input_value_range();
-		// The append target decides the slot-category gate in the list.
-		build_vehicle_list();
-		const sint32 value = numimp_append_target.get_value();
-		cont_order_overview.set_selected_index((edit_action_selector.get_selection()==0) ? value : -value);
+		refresh_picker_list();
 	}
 	else if( comp==&bt_add_vehicle ) {
 		if (!selected_vehicle) {
 			create_win(new news_img("No vehicle selected!"), w_time_delete, magic_none);
 			return true;
 		}
-		uint32 append_target_index = (uint32)numimp_append_target.get_value();
-		if (append_target_index<1 || append_target_index > order.get_count()+1) {
-			append_target_index=order.get_count();
-		}
-
-		if (edit_action_selector.get_selection()==0 || !order.get_count()) {
-			// add consist_order_element_t at certain position
-			consist_order_element_t new_elem;
-			new_elem.append_vehicle(selected_vehicle);
-			order.insert_at(append_target_index-1, new_elem);
-			const sint32 new_index = max(2, append_target_index + 1);
-			numimp_append_target.set_value(new_index);
-			cont_order_overview.set_selected_index((edit_action_selector.get_selection() == 0) ? new_index : -new_index);
-		}
-		else {
-			// append the vehicle as a vehicle description element
-			if (order.append_vehicle_at(append_target_index-1, selected_vehicle)) {
+		const uint32 count = order.get_count();
+		const uint32 position = (uint32)max((sint32)1, numimp_append_target.get_value());
+		if (is_alternative_mode() && count > 0) {
+			// Another acceptable type for the existing position.
+			const uint32 target = min(position - 1, count - 1);
+			if (order.append_vehicle_at(target, selected_vehicle)) {
 				order.touch();
 			}
 		}
-
+		else {
+			// A new position: insert before the chosen position, or append
+			// when the chosen position is one past the end.
+			const uint32 insert_at = min(position - 1, count);
+			consist_order_element_t new_elem;
+			new_elem.append_vehicle(selected_vehicle);
+			order.insert_at(insert_at, new_elem);
+			// The next add targets the position after the one just filled.
+			// set_value() clamps against the old limits, so the new limit from
+			// the longer order must be applied first.
+			init_input_value_range();
+			numimp_append_target.set_value(max((sint32)2, (sint32)position + 1));
+		}
 		init_input_value_range();
+		cont_order_overview.mark_selection_dirty();
 	}
 	else if( comp==&bt_add_rule_slot ) {
-		uint32 append_target_index = (uint32)numimp_append_target.get_value();
-		if (append_target_index<1 || append_target_index > order.get_count()+1) {
-			append_target_index=order.get_count()+1;
+		if (is_alternative_mode()) {
+			return true;
 		}
+		const uint32 count = order.get_count();
+		const uint32 insert_at = min((uint32)max((sint32)1, numimp_append_target.get_value()) - 1, count);
 		consist_order_element_t new_elem;
 		new_elem.append_rule();
 		new_elem.set_catg_index(consist_order_element_t::any_catg_index);
-		order.insert_at(append_target_index-1, new_elem);
+		order.insert_at(insert_at, new_elem);
 		order.touch();
 		init_input_value_range();
-		open_rule_editor(&order, append_target_index-1, 0);
+		open_rule_editor(&order, insert_at, 0);
 	}
 	else if( comp==&bt_change_to_type ) {
 		change_slot_to_type(selected_vehicle);
@@ -4373,13 +4548,17 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 	}
 	// others
 	if (comp == &tabs) {
-		if (tabs.get_active_tab_index() != 2) {
-			cont_order_overview.set_selected_index(0);
+		// The marker only exists on the Vehicle picker tab; sync_picker_marker
+		// clears it on every other tab. A switch to the picker also refits the
+		// specification pane and the list to the screen.
+		if (tabs.get_active_tab_index() == 2) {
+			fit_picker_assembler_to_screen();
 		}
-		else {
-			const sint32 value = numimp_append_target.get_value();
-			cont_order_overview.set_selected_index((edit_action_selector.get_selection() == 0) ? value : -value);
-		}
+		sync_picker_marker();
+		// The tabs panel reports the active page's minimum size, so a tab
+		// change can grow or shrink the window; re-read the minimum before
+		// the resize below.
+		reset_order_min_windowsize();
 	}
 	resize(scr_size(0,0));
 	return false;
@@ -4390,6 +4569,10 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 // v-shape filter, catg filter
 // TODO: Consider vehicle reversal
 // NOTE: The execution of consist orders entails, for reversed consists, de-reversing it, adding the new vehicle and then reversing it again.
+// Rebuild the Consist copier list and the Vehicle picker's type list. The
+// picker list is the depot window's assembler list, filtered through
+// single_type_accepts(); the assembler calls update_data() at the end of the
+// rebuild, so this function must not call build_vehicle_lists() again.
 void consist_order_frame_t::build_vehicle_list()
 {
 	// The halt filters list lines and consists registered at a halt. A depot
@@ -4397,13 +4580,6 @@ void consist_order_frame_t::build_vehicle_list()
 	// the player's vehicles and consists without a halt filter.
 	const bool search_only_halt_convoy = halt.is_bound() && bt_filter_halt_convoy.pressed;
 	const bool search_only_line_convoy = halt.is_bound() && bt_filter_line_convoy.pressed;
-	const bool search_only_appendable_vehicle = bt_connectable_vehicle_filter.pressed;
-
-	own_vehicles.clear();
-	scl_vehicles.clear_elements();
-	const vehicle_desc_t *old_vehicle = selected_vehicle;
-	selected_vehicle = NULL;
-	scl_vehicles.set_selection(-1);
 
 	own_convoys.clear();
 	scl_convoys.clear_elements();
@@ -4412,76 +4588,10 @@ void consist_order_frame_t::build_vehicle_list()
 	old_order_count = order.get_count();
 	old_order_mod_count = order.get_mod_count();
 
-	// Vehicles that have already been determined to be unconnectable
-	slist_tpl<const vehicle_desc_t *>unconnectable_vehicles;
-	uint32 append_target_index = min((uint32)numimp_append_target.get_value()-1, order.get_count());
-
 	// list only own vehicles
 	for (auto const cnv : world()->convoys()) {
 		if((cnv->get_owner() == player || cnv->get_owner()->allows_access_to(player->get_player_nr()) && player->allows_access_to(cnv->get_owner()->get_player_nr())) && cnv->front()->get_waytype()==schedule->get_waytype())
 		{
-			// count own vehicle
-			for (uint8 i = 0; i < cnv->get_vehicle_count(); i++) {
-				const vehicle_desc_t *veh_type = cnv->get_vehicle(i)->get_desc();
-				// filter
-				if (is_filtered(veh_type)) continue;
-
-				// serach for already own
-				bool found = false;
-				for (auto &own_veh : own_vehicles) {
-					if (own_veh.veh_type == veh_type) {
-						own_veh.count++;
-						found = true;
-						break;
-					}
-				}
-				if (!found){
-					// Exclude same vehicle
-					if (edit_action_selector.get_selection() == 1 && order.get_count() && append_target_index < order.get_count()) {
-						if(order.get_order(append_target_index).has_same_vehicle(veh_type)) {
-							unconnectable_vehicles.append(veh_type);
-							continue;
-						}
-					}
-
-					if (search_only_appendable_vehicle) {
-						// Check if appendable
-						if (unconnectable_vehicles.is_contained(veh_type)) {
-							continue;
-						}
-						// prev
-						if (append_target_index==0 && edit_action_selector.get_selection() == 1) {
-							if (!(veh_type->get_basic_constraint_prev()&vehicle_desc_t::can_be_head)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-						else if (append_target_index && !order.get_order(append_target_index-1).can_connect(veh_type, true)) {
-							unconnectable_vehicles.append(veh_type);
-							continue;
-						}
-						// next
-						uint32 target_order = edit_action_selector.get_selection()==0 ? append_target_index : append_target_index+1;
-						if (target_order<order.get_count()) {
-							if (!order.get_order(target_order).can_connect(veh_type, false)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-						else if (edit_action_selector.get_selection() == 1) {
-							if (!veh_type->can_lead(NULL)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-					}
-					own_vehicle_t temp;
-					temp.count = 1;
-					temp.veh_type = veh_type;
-					own_vehicles.append(temp);
-				}
-			}
-
 			// append convoy
 			if( bt_filter_single_vehicle.pressed  &&  cnv->get_vehicle_count()<2 ) {
 				continue;
@@ -4499,71 +4609,6 @@ void consist_order_frame_t::build_vehicle_list()
 		}
 	}
 
-	// also count vehicles that stored at depots
-	for( auto const depot : depot_t::get_depot_list() ) {
-		if( depot->get_owner() == player ) {
-			for( auto const veh : depot->get_vehicle_list() ) {
-				const vehicle_desc_t *veh_type = veh->get_desc();
-				// filter
-				if (is_filtered(veh_type)) continue;
-
-				// serach for already own
-				bool found = false;
-				for (auto &own_veh : own_vehicles) {
-					if (own_veh.veh_type == veh_type) {
-						own_veh.count++;
-						found = true;
-						break;
-					}
-				}
-				if (!found){
-					// Exclude same vehicle
-					if (edit_action_selector.get_selection() == 1 && order.get_count() && append_target_index < order.get_count()) {
-						if(order.get_order(append_target_index).has_same_vehicle(veh_type)) {
-							unconnectable_vehicles.append(veh_type);
-							continue;
-						}
-					}
-
-					if (search_only_appendable_vehicle) {
-						// Check if appendable
-						if (unconnectable_vehicles.is_contained(veh_type)) {
-							continue;
-						}
-						// prev
-						if (append_target_index==0 && edit_action_selector.get_selection() == 1) {
-							if (!(veh_type->get_basic_constraint_prev()&vehicle_desc_t::can_be_head)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-						else if (append_target_index && !order.get_order(append_target_index-1).can_connect(veh_type, true)) {
-							unconnectable_vehicles.append(veh_type);
-							continue;
-						}
-						// next
-						uint32 target_order = edit_action_selector.get_selection()==0 ? append_target_index : append_target_index+1;
-						if (target_order<order.get_count()) {
-							if (!order.get_order(target_order).can_connect(veh_type, false)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-						else if (edit_action_selector.get_selection() == 1) {
-							if (!veh_type->can_lead(NULL)) {
-								unconnectable_vehicles.append(veh_type);
-								continue;
-							}
-						}
-					}
-					own_vehicle_t temp;
-					temp.count = 1;
-					temp.veh_type = veh_type;
-					own_vehicles.append(temp);
-				}
-			}
-		}
-	}
 	if( search_only_halt_convoy || search_only_line_convoy ) {
 		// halt line
 		for (uint32 i=0; i < halt->registered_lines.get_count(); ++i) {
@@ -4622,26 +4667,6 @@ void consist_order_frame_t::build_vehicle_list()
 	}
 
 	// update selector
-	for (auto &own_veh : own_vehicles) {
-		if (own_veh.veh_type == old_vehicle) {
-			selected_vehicle = old_vehicle;
-		}
-		scl_vehicles.new_component<vehicle_scrollitem_t>(own_veh);
-		if (own_veh.veh_type == selected_vehicle) {
-			// reselect
-			scl_vehicles.set_selection(scl_vehicles.get_count()-1);
-		}
-	}
-	if( !own_vehicles.get_count() ) {
-		scl_vehicles.new_component<vehicle_scrollitem_t>(own_vehicle_t());
-	}
-	// NOTE: list refresh (sort + margins + scroll reset) happens once at the
-	// end of this function via refresh(), after both lists are filled.
-	if (!selected_vehicle) {
-		// close vehicle details
-		destroy_win(magic_vehicle_detail_for_consist_order);
-	}
-
 	bool found=false;
 	for (auto &own_cnv : own_convoys) {
 		scl_convoys.new_component<consist_scrollitem_t>(own_cnv, false);
@@ -4657,27 +4682,33 @@ void consist_order_frame_t::build_vehicle_list()
 	// Reset the containers to the current content and restart at the top;
 	// without the reset the convoy container keeps a stale (taller) size after
 	// filtering down, and without the scroll reset stale offsets push rows down.
-	scl_vehicles.refresh();
 	scl_convoys.refresh();
 	if (!found) {
 		// The selected one has been lost from the list. So turn off the display as well. Otherwise the execute button will cause confusion.
 		selected_convoy = convoihandle_t();
 	}
 	update_convoy_info();
+	if (picker_controls_ready) {
+		picker_assembler.build_vehicle_lists();
+	}
 	reset_order_min_windowsize();
 	resize(scr_size(0,0));
 }
 
 
-bool consist_order_frame_t::is_filtered(const vehicle_desc_t *veh_type)
+// The tab's own type filters. The assembler applies the depot window's filters
+// (name, goods, new, outdated, obsolete) to the same list, so the two sets
+// intersect. The coupling gate is not a filter of this function: see
+// picker_type_connects().
+bool consist_order_frame_t::is_filtered(const vehicle_desc_t *veh_type) const
 {
-	const int filter_engine_type = engine_filter.get_selection();
-	// Appending an alternative to an existing slot (append_vde mode): the
-	// slot's category is fixed by its first alternative, so only vehicles of
-	// that category qualify (consist_order_element_t::append_vehicle refuses
-	// the rest). The wildcard category and an empty slot accept anything.
-	if (edit_action_selector.get_selection() == 1 && order.get_count()) {
-		const uint32 target = min((uint32)numimp_append_target.get_value()-1, order.get_count());
+	const int filter_engine_type = engine_filter_selection();
+	// Alternative mode: the slot's category is fixed by its first alternative,
+	// so only vehicles of that category qualify (consist_order_element_t::
+	// append_vehicle refuses the rest). The wildcard category and an empty
+	// slot accept anything.
+	if (is_alternative_mode() && order.get_count()) {
+		const uint32 target = picker_target_slot();
 		if (target < order.get_count()) {
 			const consist_order_element_t &slot = order.get_order(target);
 			if (slot.get_count() && slot.get_catg_index() != consist_order_element_t::any_catg_index
@@ -4689,8 +4720,7 @@ bool consist_order_frame_t::is_filtered(const vehicle_desc_t *veh_type)
 	if (filter_catg != 255 && veh_type->get_freight_type()->get_catg_index() != filter_catg) {
 		return true;
 	}
-	// Inclusive pair, consistent with the outdated/obsolete toggles below:
-	// an unchecked class is hidden; both off shows nothing.
+	// Inclusive pair: an unchecked class is hidden; both off shows nothing.
 	if (!bt_show_powered.pressed && veh_type->get_power()) {
 		return true;
 	}
@@ -4698,12 +4728,6 @@ bool consist_order_frame_t::is_filtered(const vehicle_desc_t *veh_type)
 		return true;
 	}
 	if (filter_engine_type > 0 && (uint8)veh_type->get_engine_type() != filter_engine_type - 1) {
-		return true;
-	}
-	if (!bt_outdated.pressed && veh_type->get_vehicle_status_color() == SYSCOL_OUT_OF_PRODUCTION) {
-		return true;
-	}
-	if (!bt_obsolete.pressed && veh_type->get_vehicle_status_color() == SYSCOL_OBSOLETE) {
 		return true;
 	}
 	if (!bt_show_unidirectional.pressed && !veh_type->is_bidirectional()) {
@@ -5220,29 +5244,6 @@ void consist_order_frame_t::open_rule_editor(consist_order_t *edit_order, uint32
 }
 
 
-void consist_order_frame_t::open_vehicle_detail(const vehicle_desc_t* veh_type) const
-{
-	if (veh_type) {
-		vehicle_detail_t *win = dynamic_cast<vehicle_detail_t*>(win_get_magic(magic_vehicle_detail_for_consist_order));
-		if (!win) {
-			// try to open to the right
-			scr_coord sc = win_get_pos(this);
-			scr_coord lc = sc;
-			lc.x += get_windowsize().w;
-			if (lc.x > display_get_width()) {
-				lc.x = max(0, display_get_width() - 100);
-			}
-			create_win(lc, new vehicle_detail_t(selected_vehicle), w_info, magic_vehicle_detail_for_consist_order, true);
-			top_win(this, false); // Keyscroll should be enabled continuously. This window must remain on topmost.
-		}
-		else {
-			win->set_vehicle(selected_vehicle);
-			////top_win(win, false); // NOTE: Keyscroll should be enabled continuously. So don't bring the new window to topmost.
-		}
-	}
-}
-
-
 // ---------------------------------------------------------------------------
 // Locomotive and horses change shortcut
 // ---------------------------------------------------------------------------
@@ -5432,6 +5433,78 @@ static void append_rule_traction_slot(consist_order_t &order, const vehicle_desc
 }
 
 
+// Number of replacement chains that each analysed traction group receives for
+// a requested total number of chains. Groups are weighted by their powered
+// unit count. A request of zero, or one equal to the total weight, keeps one
+// chain per powered unit, which is the default. Otherwise the chains are
+// distributed proportionally by largest remainder: each group first receives
+// floor(request * weight / total_weight) chains, and the remaining chains go
+// one each to the groups with the largest remainder (request * weight) %
+// total_weight, ties to the earlier group. A group can receive zero chains;
+// the caller then leaves that group out of the order and the preview.
+static void allocate_traction_copies(const traction_change_analysis_t &analysis, uint32 requested, vector_tpl<uint32> &copies)
+{
+	const uint32 group_count = analysis.groups.get_count();
+	copies.clear();
+	copies.set_count(group_count);
+	uint32 total_weight = 0;
+	for (uint32 g = 0; g < group_count; g++)
+	{
+		total_weight += max(1u, analysis.groups[g].powered_units);
+	}
+	if (requested == 0 || total_weight == 0 || requested == total_weight)
+	{
+		for (uint32 g = 0; g < group_count; g++)
+		{
+			copies[g] = max(1u, analysis.groups[g].powered_units);
+		}
+		return;
+	}
+
+	uint32 assigned = 0;
+	for (uint32 g = 0; g < group_count; g++)
+	{
+		const uint32 weight = max(1u, analysis.groups[g].powered_units);
+		copies[g] = (uint32)(((uint64)requested * weight) / total_weight);
+		assigned += copies[g];
+	}
+
+	vector_tpl<bool> has_extra;
+	has_extra.set_count(group_count);
+	for (uint32 g = 0; g < group_count; g++)
+	{
+		has_extra[g] = false;
+	}
+	uint32 leftover = requested > assigned ? requested - assigned : 0;
+	while (leftover > 0)
+	{
+		uint32 best = UINT32_MAX_VALUE;
+		uint64 best_remainder = 0;
+		for (uint32 g = 0; g < group_count; g++)
+		{
+			if (has_extra[g])
+			{
+				continue;
+			}
+			const uint32 weight = max(1u, analysis.groups[g].powered_units);
+			const uint64 remainder = ((uint64)requested * weight) % total_weight;
+			if (best == UINT32_MAX_VALUE || remainder > best_remainder)
+			{
+				best = g;
+				best_remainder = remainder;
+			}
+		}
+		if (best == UINT32_MAX_VALUE)
+		{
+			break;
+		}
+		copies[best]++;
+		has_extra[best] = true;
+		leftover--;
+	}
+}
+
+
 // Build the end-state order from the analysed formation and the chosen change.
 static void build_traction_order(const traction_change_analysis_t &analysis,
 	const traction_replacement_spec_t &spec, bool alternating,
@@ -5439,6 +5512,13 @@ static void build_traction_order(const traction_change_analysis_t &analysis,
 {
 	out = consist_order_t();
 	replaced_slots.clear();
+	// One entry per analysed group: the number of replacement chains that the
+	// group receives for a specific target type.
+	vector_tpl<uint32> group_copies;
+	if (spec.choice == traction_choice_different && spec.target_type != NULL)
+	{
+		allocate_traction_copies(analysis, spec.target_count, group_copies);
+	}
 	const uint32 count = analysis.descs.get_count();
 	uint32 i = 0;
 	while (i < count)
@@ -5479,9 +5559,10 @@ static void build_traction_order(const traction_change_analysis_t &analysis,
 			slist_tpl<const vehicle_desc_t*> target_chain;
 			get_compulsory_coupling_chain(spec.target_type, target_chain);
 			const uint32 target_count = target_chain.get_count();
-			if (target_count > 0)
+			const uint32 target_copies = group_index < group_copies.get_count() ? group_copies[group_index] : 0;
+			if (target_count > 0 && target_copies > 0)
 			{
-				if (alternating && group.powered_units == 1)
+				if (alternating && target_copies == 1 && group.powered_units == 1)
 				{
 					const uint32 slots = max(group.count, target_count);
 					for (uint32 j = 0; j < slots; j++)
@@ -5495,7 +5576,7 @@ static void build_traction_order(const traction_change_analysis_t &analysis,
 				}
 				else
 				{
-					for (uint32 copy = 0; copy < copies; copy++)
+					for (uint32 copy = 0; copy < target_copies; copy++)
 					{
 						for (uint32 j = 0; j < target_count; j++)
 						{
@@ -6013,34 +6094,107 @@ scr_size gui_traction_strip_t::get_min_size() const
 }
 
 
+// Fixed cells of the traction change wizard's choice table. The preview cell
+// holds a 1 to 4 vehicle chain without clipping. The description column width
+// is also the wrap width of init_help_texts, so every description line fits.
+static const scr_coord_val TRACTION_PREVIEW_CELL_W = 160;
+static const scr_coord_val TRACTION_PREVIEW_CELL_H = 44;
+static const scr_coord_val TRACTION_DESCRIPTION_CELL_W = 360;
+
+
+traction_choice_row_t::traction_choice_row_t(gui_traction_strip_t *preview_, button_t *button_, gui_label_buf_t *recommended_, gui_textarea_t *description_, bool alternate_)
+	: preview(preview_), button(button_), recommended(recommended_), description(description_), alternate(alternate_)
+{
+	add_component(preview);
+	add_component(button);
+	add_component(recommended);
+	add_component(description);
+}
+
+
+void traction_choice_row_t::init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val recommended_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h)
+{
+	preview_w = preview_cell.w;
+	preview_h = preview_cell.h;
+	button_w = button_cell_w;
+	recommended_w = recommended_cell_w;
+	description_w = description_cell_w;
+	const scr_coord_val cells_h = max(max(preview_h, max(D_BUTTON_HEIGHT, LINESPACE)), max(description_cell_h, D_LABEL_HEIGHT));
+	row_size = scr_size(D_H_SPACE + preview_w + D_H_SPACE + button_w + D_H_SPACE + recommended_w + D_H_SPACE + description_w + D_H_SPACE,
+		cells_h + 2 * D_V_SPACE);
+}
+
+
+void traction_choice_row_t::set_row_style(bool recommended_, bool selected_)
+{
+	recommended_row = recommended_;
+	selected_row = selected_;
+	recommended->set_visible(recommended_);
+}
+
+
+void traction_choice_row_t::set_size(scr_size new_size)
+{
+	gui_component_t::set_size(scr_size(new_size.w, row_size.h));
+	const scr_coord_val button_h = max(D_BUTTON_HEIGHT, LINESPACE);
+	scr_coord_val x = D_H_SPACE;
+	preview->set_pos(scr_coord(x, (row_size.h - preview_h) / 2));
+	preview->set_size(scr_size(preview_w, preview_h));
+	x += preview_w + D_H_SPACE;
+	button->set_pos(scr_coord(x, (row_size.h - button_h) / 2));
+	button->set_size(scr_size(button_w, button_h));
+	x += button_w + D_H_SPACE;
+	recommended->set_pos(scr_coord(x, (row_size.h - D_LABEL_HEIGHT) / 2));
+	recommended->set_size(scr_size(recommended_w, D_LABEL_HEIGHT));
+	x += recommended_w + D_H_SPACE;
+	description->set_pos(scr_coord(x, D_V_SPACE));
+	description->set_size(scr_size(description_w, row_size.h - 2 * D_V_SPACE));
+}
+
+
+void traction_choice_row_t::draw(scr_coord offset)
+{
+	const scr_coord screen_pos = pos + offset;
+	const PIXVAL background = recommended_row ? SYSCOL_TD_BACKGROUND_HIGHLIGHT
+		: (alternate ? SYSCOL_LIST_BACKGROUND_ODD : SYSCOL_LIST_BACKGROUND_EVEN);
+	display_fillbox_wh_clip_rgb(screen_pos.x, screen_pos.y, size.w, size.h, background, false);
+	gui_container_t::draw(offset);
+	display_fillbox_wh_clip_rgb(screen_pos.x, screen_pos.y + size.h - 1, size.w, 1, SYSCOL_SHADOW, false);
+	if (selected_row)
+	{
+		display_ddd_box_clip_rgb(screen_pos.x, screen_pos.y, size.w, size.h, SYSCOL_TEXT_STRONG, SYSCOL_TEXT_STRONG);
+	}
+}
+
+
 void change_traction_frame_t::init_help_texts()
 {
 	same_help_buf.clear();
 	append_wrapped(same_help_buf, translator::translate(horses
 		? "Changes the horses for exactly the same type, but fully replenished."
-		: "Changes the locomotive for exactly the same type, but a fully replenished replacement."), 380);
+		: "Changes the locomotive for exactly the same type, but a fully replenished replacement."), TRACTION_DESCRIPTION_CELL_W);
 	same_help_buf.append("\n");
 	append_wrapped(same_help_buf, translator::translate(horses
 		? "This is useful where the horses in a stagecoach need to stop to replenish when hauling over a long distance."
-		: "This is useful where a locomotive needs to stop to replenish when hauling over a long distance."), 380);
+		: "This is useful where a locomotive needs to stop to replenish when hauling over a long distance."), TRACTION_DESCRIPTION_CELL_W);
 
 	different_help_buf.clear();
 	append_wrapped(different_help_buf, translator::translate(horses
 		? "Changes the horses to a different type."
-		: "Changes the locomotive to a different type, such as between steam or diesel and electric."), 380);
+		: "Changes the locomotive to a different type, such as between steam or diesel and electric."), TRACTION_DESCRIPTION_CELL_W);
 	different_help_buf.append("\n");
 	append_wrapped(different_help_buf, translator::translate(horses
 		? "This is useful where a different type of horse is wanted."
-		: "This is useful at an electrification boundary."), 380);
+		: "This is useful at an electrification boundary."), TRACTION_DESCRIPTION_CELL_W);
 
 	flexible_help_buf.clear();
 	append_wrapped(flexible_help_buf, translator::translate(horses
 		? "Changes the horses to any type of horse that matches a rule you choose, rather than one exact type."
-		: "Changes the locomotive to any locomotive that matches a rule you choose, rather than one exact type."), 380);
+		: "Changes the locomotive to any locomotive that matches a rule you choose, rather than one exact type."), TRACTION_DESCRIPTION_CELL_W);
 	flexible_help_buf.append("\n");
 	append_wrapped(flexible_help_buf, translator::translate(horses
 		? "Choose a rule to see an example of what might be chosen."
-		: "Choose a rule to see an example of what might be chosen."), 380);
+		: "Choose a rule to see an example of what might be chosen."), TRACTION_DESCRIPTION_CELL_W);
 }
 
 
@@ -6171,6 +6325,7 @@ void change_traction_frame_t::build_spec_for_choice(traction_replacement_spec_t 
 	else if (choice == traction_choice_different)
 	{
 		spec.target_type = chosen_type;
+		spec.target_count = chosen_count;
 	}
 	else if (choice == traction_choice_flexible && has_flexible_rule)
 	{
@@ -6231,9 +6386,11 @@ void change_traction_frame_t::build_replacement_preview(const traction_replaceme
 	{
 		slist_tpl<const vehicle_desc_t*> chain;
 		get_compulsory_coupling_chain(spec.target_type, chain);
+		vector_tpl<uint32> group_copies;
+		allocate_traction_copies(analysis, spec.target_count, group_copies);
 		for (uint32 g = 0; g < analysis.groups.get_count(); g++)
 		{
-			const uint32 copies = max(1u, analysis.groups[g].powered_units);
+			const uint32 copies = g < group_copies.get_count() ? group_copies[g] : 0;
 			for (uint32 copy = 0; copy < copies; copy++)
 			{
 				for (uint32 j = 0; j < chain.get_count(); j++)
@@ -6282,9 +6439,6 @@ void change_traction_frame_t::refresh_choice()
 	bt_same.pressed = (choice == traction_choice_same);
 	bt_different.pressed = (choice == traction_choice_different);
 	bt_flexible.pressed = (choice == traction_choice_flexible);
-	bt_same.set_text(rec_same ? "Same type (recommended)" : "Same type");
-	bt_different.set_text(rec_different ? "Different type... (recommended)" : "Different type...");
-	bt_flexible.set_text(rec_flexible ? "Flexible... (recommended)" : "Flexible...");
 	bt_same.text_color = SYSCOL_BUTTON_TEXT;
 	bt_different.text_color = SYSCOL_BUTTON_TEXT;
 	bt_flexible.text_color = SYSCOL_BUTTON_TEXT;
@@ -6298,34 +6452,73 @@ void change_traction_frame_t::refresh_choice()
 		? "Recommended because several replacement types are available or the line's consists differ."
 		: "Choose a rule for a flexible replacement.");
 
+	row_same.set_row_style(rec_same, choice == traction_choice_same);
+	row_different.set_row_style(rec_different, choice == traction_choice_different);
+	row_flexible.set_row_style(rec_flexible, choice == traction_choice_flexible);
+
 	traction_replacement_spec_t spec;
-	build_spec_for_choice(spec);
-	vector_tpl<const vehicle_desc_t*> preview;
-	build_replacement_preview(spec, preview);
-	strip_replacement.set_descs(preview);
-	strip_replacement.set_faded(choice == traction_choice_flexible);
+	spec.choice = traction_choice_same;
+	spec.waytype = waytype;
+	vector_tpl<const vehicle_desc_t*> preview_same;
+	build_replacement_preview(spec, preview_same);
+	strip_same.set_descs(preview_same);
+	strip_same.set_faded(false);
+
+	vector_tpl<const vehicle_desc_t*> preview_different;
+	traction_replacement_spec_t different_spec;
+	if (chosen_type != NULL)
+	{
+		different_spec = traction_replacement_spec_t();
+		different_spec.choice = traction_choice_different;
+		different_spec.target_type = chosen_type;
+		different_spec.target_count = chosen_count;
+		different_spec.waytype = waytype;
+		build_replacement_preview(different_spec, preview_different);
+	}
+	strip_different.set_descs(preview_different);
+	strip_different.set_faded(false);
+
+	vector_tpl<const vehicle_desc_t*> preview_flexible;
+	if (has_flexible_rule)
+	{
+		spec = traction_replacement_spec_t();
+		spec.choice = traction_choice_flexible;
+		spec.rule = flexible_rule;
+		spec.has_rule = true;
+		spec.waytype = waytype;
+		build_replacement_preview(spec, preview_flexible);
+	}
+	strip_flexible.set_descs(preview_flexible);
+	strip_flexible.set_faded(true);
+
 	bool can_commit = false;
 	if (choice == traction_choice_same)
 	{
-		can_commit = !preview.empty();
+		can_commit = !preview_same.empty();
 	}
 	else if (choice == traction_choice_different)
 	{
-		can_commit = chosen_type != NULL && !preview.empty();
+		can_commit = chosen_type != NULL && !preview_different.empty()
+			&& traction_order_valid(analysis, different_spec, mirrored && different_spec.choice == traction_choice_different);
 	}
 	else if (choice == traction_choice_flexible)
 	{
-		can_commit = has_flexible_rule && !preview.empty();
+		can_commit = has_flexible_rule && !preview_flexible.empty();
 	}
 	bt_commit.enable(can_commit);
 	bt_same.enable(true);
 	bt_different.enable(true);
 	bt_flexible.enable(true);
+	set_dirty();
 }
 
 
 change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_)
-	: gui_frame_t(translator::translate("Change locomotive here...")), player(player_), owner(owner_)
+	: gui_frame_t(translator::translate("Change locomotive here...")), player(player_), owner(owner_),
+	same_help(&same_help_buf), different_help(&different_help_buf), flexible_help(&flexible_help_buf),
+	row_same(&strip_same, &bt_same, &lb_rec_same, &same_help, false),
+	row_different(&strip_different, &bt_different, &lb_rec_different, &different_help, true),
+	row_flexible(&strip_flexible, &bt_flexible, &lb_rec_flexible, &flexible_help, false)
 {
 	if (player != NULL)
 	{
@@ -6359,11 +6552,15 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 	}
 	analyse_traction_consist(representative, analysis);
 	horses = analysis.horses;
+	chosen_count = max(1u, analysis.powered_units);
 	if (horses)
 	{
 		set_name(translator::translate("Change horses here..."));
 	}
 	init_help_texts();
+	same_help.recalc_size();
+	different_help.recalc_size();
+	flexible_help.recalc_size();
 	compute_recommendations();
 
 	set_table_layout(1, 0);
@@ -6380,36 +6577,42 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 			replaced.append(analysis.descs[group.start + j]);
 		}
 	}
-	const scr_size strip_min = scr_size(D_BUTTON_WIDTH * 3, 44);
+	const scr_size strip_min = scr_size(D_BUTTON_WIDTH * 3, TRACTION_PREVIEW_CELL_H);
 	strip_source.set_min_reserved(strip_min);
 	strip_source.set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
 	strip_source.set_descs(replaced);
 	add_component(&strip_source);
 	add_component(new gui_divider_t());
-	strip_replacement.set_min_reserved(scr_size(D_BUTTON_WIDTH * 2, 44));
-	strip_replacement.set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
 
-	add_table(2, 0);
+	bt_same.init(button_t::roundbox_state, "Same type");
+	bt_same.add_listener(this);
+	bt_different.init(button_t::roundbox_state, "Different type...");
+	bt_different.add_listener(this);
+	bt_flexible.init(button_t::roundbox_state, "Flexible...");
+	bt_flexible.add_listener(this);
+	// One shared button width: wide enough for the longest label, so the three
+	// buttons line up without the old double button width.
+	const scr_coord_val button_w = max(bt_same.get_min_size().w, max(bt_different.get_min_size().w, bt_flexible.get_min_size().w));
+	const scr_coord_val recommended_w = proportional_string_width(translator::translate("Recommended")) + D_H_SPACE;
+	// Every row uses the tallest description, so the three rows keep one height.
+	const scr_coord_val description_h = max(same_help.get_min_size().h, max(different_help.get_min_size().h, flexible_help.get_min_size().h));
+
+	gui_traction_strip_t *const row_strips[3] = { &strip_same, &strip_different, &strip_flexible };
+	gui_label_buf_t *const row_labels[3] = { &lb_rec_same, &lb_rec_different, &lb_rec_flexible };
+	for (uint32 i = 0; i < 3; i++)
 	{
-		add_component(&strip_replacement);
-		new_component<gui_empty_t>();
-
-		bt_same.init(button_t::roundbox_state, "Same type", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
-		bt_same.add_listener(this);
-		add_component(&bt_same);
-		new_component<gui_textarea_t>(&same_help_buf);
-
-		bt_different.init(button_t::roundbox_state, "Different type...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
-		bt_different.add_listener(this);
-		add_component(&bt_different);
-		new_component<gui_textarea_t>(&different_help_buf);
-
-		bt_flexible.init(button_t::roundbox_state, "Flexible...", scr_coord(0, 0), scr_size(D_BUTTON_WIDTH * 2, D_BUTTON_HEIGHT));
-		bt_flexible.add_listener(this);
-		add_component(&bt_flexible);
-		new_component<gui_textarea_t>(&flexible_help_buf);
+		row_strips[i]->set_min_reserved(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H));
+		row_strips[i]->set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
+		row_labels[i]->buf().append(translator::translate("Recommended"));
+		row_labels[i]->set_color(SYSCOL_TEXT_STRONG);
+		row_labels[i]->update();
 	}
-	end_table();
+	row_same.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	row_different.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	row_flexible.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	add_component(&row_same);
+	add_component(&row_different);
+	add_component(&row_flexible);
 
 	add_table(3, 1);
 	{
@@ -6434,9 +6637,10 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 }
 
 
-void change_traction_frame_t::set_chosen_type(const vehicle_desc_t *desc)
+void change_traction_frame_t::set_chosen_type(const vehicle_desc_t *desc, uint32 count)
 {
 	chosen_type = desc;
+	chosen_count = max(1u, count);
 	choice = traction_choice_different;
 	has_flexible_rule = false;
 	refresh_choice();
@@ -6467,6 +6671,15 @@ void change_traction_frame_t::open_type_picker()
 		}
 		create_win(pos, new traction_type_picker_t(player, this), w_info, magic_traction_type_picker);
 		win = dynamic_cast<traction_type_picker_t*>(win_get_magic(magic_traction_type_picker));
+		if (win)
+		{
+			// The depot-style picker is wide, so keep it fully on the screen.
+			const scr_coord_val max_x = max((scr_coord_val)0, display_get_width() - win->get_windowsize().w);
+			const scr_coord_val max_y = max((scr_coord_val)0,
+				display_get_height() - win->get_windowsize().h - win_get_statusbar_height());
+			const scr_coord wpos = win_get_pos(win);
+			win_set_pos(win, scr_coord(min(wpos.x, max_x), min(wpos.y, max_y)));
+		}
 	}
 	if (win)
 	{
@@ -6489,6 +6702,16 @@ void change_traction_frame_t::open_rule_picker()
 		}
 		create_win(pos, new traction_rule_picker_t(player, this), w_info, magic_traction_rule_picker);
 		win = dynamic_cast<traction_rule_picker_t*>(win_get_magic(magic_traction_rule_picker));
+		if (win)
+		{
+			// The picker shows a grid and a specification, so keep it fully on
+			// the screen.
+			const scr_coord_val max_x = max((scr_coord_val)0, display_get_width() - win->get_windowsize().w);
+			const scr_coord_val max_y = max((scr_coord_val)0,
+				display_get_height() - win->get_windowsize().h - win_get_statusbar_height());
+			const scr_coord wpos = win_get_pos(win);
+			win_set_pos(win, scr_coord(min(wpos.x, max_x), min(wpos.y, max_y)));
+		}
 	}
 	if (win)
 	{
@@ -6540,7 +6763,9 @@ void change_traction_frame_t::do_commit()
 	context.spec = spec;
 	context.horses = horses;
 	context.line_consist_count = line_consist_count;
-	context.needed_units = max(1u, analysis.powered_units) * line_consist_count;
+	const uint32 replacement_units = (spec.choice == traction_choice_different && spec.target_count > 0)
+		? spec.target_count : max(1u, analysis.powered_units);
+	context.needed_units = replacement_units * line_consist_count;
 	const uint16 line_id = line_bound && owner->get_schedule_owner() && owner->get_schedule_owner()->get_line().is_bound()
 		? owner->get_schedule_owner()->get_line().get_id() : 0;
 	const uint32 present = traction_count_stop_units(context, representative, line_id);
@@ -6605,7 +6830,7 @@ bool change_traction_frame_t::action_triggered(gui_action_creator_t *comp, value
 
 
 // ---------------------------------------------------------------------------
-// Simplified specific-type picker
+// Specific-type picker
 // ---------------------------------------------------------------------------
 
 traction_type_picker_t::traction_type_picker_t(player_t *player_, change_traction_frame_t *host_)
@@ -6613,30 +6838,46 @@ traction_type_picker_t::traction_type_picker_t(player_t *player_, change_tractio
 	player(player_),
 	host(host_),
 	waytype(host_ != NULL ? host_->waytype : invalid_wt),
-	scl_types(gui_scrolled_list_t::listskin, 0, 10),
-	img_selected(IMG_EMPTY, player_ != NULL ? (uint8)player_->get_player_nr() : 0, ALIGN_CENTER_H, true)
+	assembler(this)
 {
 	set_owner(player);
-	build_candidates();
+	// One vehicle per powered unit in the host wizard's analysed formation,
+	// which is the count that change_traction_frame_t uses by default.
+	const uint32 default_count = host_ != NULL ? max(1u, host_->analysis.powered_units) : 1;
+	const sint32 max_count = (sint32)max(default_count, max(8u, min(99u, default_count * 4)));
+	num_count.init((sint32)default_count, 1, max_count, 1);
+
 	set_table_layout(1, 0);
 	set_alignment(ALIGN_TOP);
-	const bool horses = host_ != NULL && host_->horses;
-	new_component<gui_label_t>(horses ? "Choose the replacement type of horse:" : "Choose the replacement locomotive type:");
-	scl_types.set_maximize(true);
-	scl_types.add_listener(this);
-	add_component(&scl_types);
+
+	// The depot window's vehicle list, filters and specification pane, in
+	// single-type mode: a click on a vehicle chooses its type instead of
+	// adding it to a composition.
+	assembler.set_single_type_mode(true);
+	assembler.set_compact_spec(true);
+	assembler.init(waytype, get_player_nr(), true);
+	add_component(&assembler);
+
 	add_component(new gui_divider_t());
-	add_table(2, 1);
+	lb_selected.set_color(SYSCOL_TEXT_INACTIVE);
+	add_component(&lb_selected);
+	lb_status.set_color(COL_WARNING);
+	add_component(&lb_status);
+
+	add_table(3, 1);
 	{
-		add_component(&img_selected);
-		lb_selected.set_color(SYSCOL_TEXT);
-		add_component(&lb_selected);
+		gui_label_t *const count_label = new_component<gui_label_t>("Number of vehicles:");
+		count_label->set_tooltip("How many vehicles of the chosen type replace the powered units in the current formation. Two of one type can haul what one of another hauls; for horses, one vehicle is a pair as the pakset names it.");
+		add_component(&num_count);
+		new_component<gui_fill_t>();
 	}
 	end_table();
-	add_table(2, 1);
+
+	add_table(3, 1);
 	{
+		new_component<gui_fill_t>();
 		bt_choose.init(button_t::roundbox, "Choose");
-		bt_choose.set_tooltip("Use this vehicle type for the change.");
+		bt_choose.set_tooltip("Use this vehicle type and number for the change.");
 		bt_choose.add_listener(this);
 		bt_choose.enable(false);
 		add_component(&bt_choose);
@@ -6646,107 +6887,141 @@ traction_type_picker_t::traction_type_picker_t(player_t *player_, change_tractio
 		add_component(&bt_cancel);
 	}
 	end_table();
+
 	set_resizemode(diagonal_resize);
+	layout_ready = true;
 	reset_min_windowsize();
-	set_windowsize(get_min_windowsize());
+	fit_assembler_to_screen();
+	// The same opening size rule as fleet_replace_frame_t: at least 940 pixels
+	// wide when the screen allows it, never wider than the screen, and no
+	// taller than the usable screen height.
+	set_windowsize(scr_size(
+		min(max(get_min_windowsize().w, (scr_coord_val)940), display_get_width() - 20),
+		min(get_min_windowsize().h, display_get_height() - env_t::iconsize.h - win_get_statusbar_height())));
 	resize(scr_size(0, 0));
-	if (scl_types.get_count() > 0)
-	{
-		scl_types.set_selection(0);
-	}
-	update_selected();
+	update_choice_state();
 }
 
 
-void traction_type_picker_t::build_candidates()
+void traction_type_picker_t::fit_assembler_to_screen()
 {
-	candidates.clear();
-	if (player == NULL || host == NULL || waytype == invalid_wt)
+	// The window minimum covers the fixed controls plus the assembler at its
+	// current specification viewport height. The difference is the height of
+	// everything outside the assembler; the assembler gets the rest of the
+	// usable screen height. The computation uses the window minimum, which
+	// depends on the assembler heights, so it is applied twice to settle.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	for (uint8 pass = 0; pass < 2; pass++)
+	{
+		reset_min_windowsize();
+		const scr_coord_val outside = max((scr_coord_val)0,
+			get_min_windowsize().h - assembler.get_min_size().h);
+		assembler.fit_spec_viewport(max(available - outside, (scr_coord_val)0));
+	}
+	reset_min_windowsize();
+}
+
+
+void traction_type_picker_t::update_data()
+{
+	if (!layout_ready)
 	{
 		return;
 	}
-	vector_tpl<const vehicle_desc_t*> pool;
-	collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
-	for (uint32 i = 0; i < pool.get_count(); i++)
-	{
-		const vehicle_desc_t *desc = pool[i];
-		if (!traction_desc_is_powered_unit(desc))
-		{
-			continue;
-		}
-		traction_replacement_spec_t spec;
-		spec.choice = traction_choice_different;
-		spec.target_type = desc;
-		spec.waytype = waytype;
-		if (!traction_order_valid(host->analysis, spec, false))
-		{
-			continue;
-		}
-		uint32 pos = candidates.get_count();
-		while (pos > 0 && strcmp(candidates[pos - 1]->get_name(), desc->get_name()) > 0)
-		{
-			pos--;
-		}
-		candidates.insert_at(pos, desc);
-	}
-	for (uint32 i = 0; i < candidates.get_count(); i++)
-	{
-		own_vehicle_t own;
-		own.veh_type = candidates[i];
-		own.count = 1;
-		scl_types.new_component<vehicle_scrollitem_t>(own);
-	}
-	scl_types.refresh();
+	// The vehicle list and the specification changed size; refit the
+	// specification viewport and let the frame take the resulting height.
+	// Nothing here may rebuild the lists: the assembler calls this method at
+	// the end of its own rebuild.
+	fit_assembler_to_screen();
+	resize(scr_size(0, 0));
 }
 
 
-void traction_type_picker_t::update_selected()
+void traction_type_picker_t::set_windowsize(scr_size size)
 {
-	const sint32 sel = scl_types.get_selection();
-	if (sel >= 0 && (uint32)sel < candidates.get_count())
+	// The vehicle lists wrap at the width the window gives them.
+	assembler.set_panel_width();
+	gui_frame_t::set_windowsize(size);
+}
+
+
+void traction_type_picker_t::single_type_selected(const vehicle_desc_t *desc)
+{
+	selected_type = desc;
+	assembler.set_selected_type(desc);
+	update_choice_state();
+}
+
+
+bool traction_type_picker_t::single_type_accepts(const vehicle_desc_t *desc) const
+{
+	if (host == NULL || player == NULL || waytype == invalid_wt || !traction_desc_is_powered_unit(desc))
 	{
-		const vehicle_desc_t *desc = candidates[sel];
-		img_selected.set_image(desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none), true);
-		lb_selected.buf().clear();
-		lb_selected.buf().append(translator::translate(desc->get_name()));
-		lb_selected.update();
-		bt_choose.enable(true);
+		return false;
+	}
+	// The list offers only types that can replace every group of the host
+	// wizard's analysed formation with one chain per powered unit.
+	traction_replacement_spec_t spec;
+	spec.choice = traction_choice_different;
+	spec.target_type = desc;
+	spec.target_count = 0;
+	spec.waytype = waytype;
+	return traction_order_valid(host->analysis, spec, false);
+}
+
+
+void traction_type_picker_t::update_choice_state()
+{
+	const uint32 count = (uint32)max(num_count.get_value(), 1);
+	bool valid = false;
+	if (selected_type != NULL && host != NULL && waytype != invalid_wt)
+	{
+		traction_replacement_spec_t spec;
+		spec.choice = traction_choice_different;
+		spec.target_type = selected_type;
+		spec.target_count = count;
+		spec.waytype = waytype;
+		valid = traction_order_valid(host->analysis, spec, false);
+	}
+
+	lb_selected.buf().clear();
+	status_buf.clear();
+	if (selected_type == NULL)
+	{
+		lb_selected.buf().append(translator::translate("No vehicle type selected."));
+		lb_selected.set_color(SYSCOL_TEXT_INACTIVE);
 	}
 	else
 	{
-		img_selected.set_image(IMG_EMPTY, false);
-		lb_selected.buf().clear();
-		lb_selected.buf().append(translator::translate(waytype == invalid_wt
-			? "No suitable type is available."
-			: "No suitable type is available for this way type."));
-		lb_selected.update();
-		bt_choose.enable(false);
+		lb_selected.buf().append(translator::translate(selected_type->get_name()));
+		lb_selected.set_color(valid ? SYSCOL_TEXT : COL_WARNING);
+		if (!valid)
+		{
+			status_buf.append(translator::translate("This type and number cannot replace the selected vehicles."));
+		}
 	}
-	reset_min_windowsize();
-	resize(scr_size(0, 0));
+	lb_selected.update();
+	lb_status.buf().clear();
+	lb_status.buf().append(status_buf);
+	lb_status.update();
+	bt_choose.enable(valid);
+	set_dirty();
 }
 
 
 bool traction_type_picker_t::action_triggered(gui_action_creator_t *comp, value_t)
 {
-	if (comp == &scl_types)
+	if (comp == &num_count)
 	{
-		update_selected();
+		update_choice_state();
 		return true;
 	}
 	if (comp == &bt_choose)
 	{
-		const sint32 sel = scl_types.get_selection();
-		if (sel < 0 || (uint32)sel >= candidates.get_count())
+		if (selected_type != NULL && host != NULL && bt_choose.enabled() && win_get_magic(magic_change_traction) == host)
 		{
-			return true;
+			host->set_chosen_type(selected_type, (uint32)max(num_count.get_value(), 1));
 		}
-		if (host == NULL || win_get_magic(magic_change_traction) != host)
-		{
-			destroy_win(this);
-			return true;
-		}
-		host->set_chosen_type(candidates[sel]);
 		destroy_win(this);
 		return true;
 	}
@@ -6815,26 +7090,53 @@ traction_rule_picker_t::traction_rule_picker_t(player_t *player_, change_tractio
 	set_owner(player);
 	set_table_layout(1, 0);
 	set_alignment(ALIGN_TOP);
-	add_table(2, 1);
+
+	// Traction type: one mutually exclusive state button per type, plus Any.
+	// A type whose fuel symbol the theme does not define uses its name, so no
+	// control is blank.
+	gui_label_t *const engine_label = new_component<gui_label_t>("Traction type");
+	engine_label->set_tooltip("Allow only vehicles of the chosen traction type.");
 	{
-		new_component<gui_label_t>("Traction type");
-		engine_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate("Any"), SYSCOL_TEXT);
-		for (uint8 i = 0; i < 10; i++)
+		gui_aligned_container_t *const engine_row = add_table(6, 0);
+		engine_row->set_spacing(scr_size(D_H_SPACE, D_V_SPACE));
+		bt_any_engine.init(button_t::roundbox_state, "Any");
+		bt_any_engine.set_tooltip("Allow every traction type.");
+		bt_any_engine.add_listener(this);
+		engine_row->add_component(&bt_any_engine);
+		for (uint8 e = 0; e < 10; e++)
 		{
-			engine_selector.new_component<gui_scrolled_list_t::const_text_scrollitem_t>(translator::translate(vehicle_builder_t::engine_type_names[i + 1]), SYSCOL_TEXT);
+			const skin_desc_t *const symbol = get_engine_fuel_symbol(e);
+			const char *const name = vehicle_builder_t::engine_type_names[e + 1];
+			if (symbol != NULL)
+			{
+				bt_engine[e].init(button_t::imagebox_state, "");
+				bt_engine[e].set_image(symbol->get_image_id(0));
+				bt_engine[e].set_size(bt_engine[e].get_min_size());
+			}
+			else
+			{
+				// No glyph in the theme: use the translated engine name.
+				bt_engine[e].init(button_t::roundbox_state, name);
+				bt_engine[e].set_size(bt_engine[e].get_min_size());
+			}
+			bt_engine[e].set_tooltip(name);
+			bt_engine[e].add_listener(this);
+			engine_row->add_component(&bt_engine[e]);
 		}
-		engine_selector.set_selection(0);
-		engine_selector.add_listener(this);
-		add_component(&engine_selector);
 	}
 	end_table();
 	new_component<gui_label_t>("The rule always requires a powered vehicle with no payload.");
 
-	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
+	// One table for the six bounds, so the three columns have one width on
+	// every row. The first column holds the tick box and its line name.
+	add_table(3, COMPACT_LINE_COUNT + 1);
 	{
-		const uint8 line = compact_rule_lines[i];
-		add_table(3, 1);
+		new_component<gui_label_t>("Constraint");
+		new_component<gui_label_t>("Minimum");
+		new_component<gui_label_t>("Maximum");
+		for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
 		{
+			const uint8 line = compact_rule_lines[i];
 			bt_use[i].init(button_t::square_automatic, rule_line_defs[line].name);
 			bt_use[i].set_tooltip("Constrain this line (unchecked means any value).");
 			bt_use[i].add_listener(this);
@@ -6846,12 +7148,20 @@ traction_rule_picker_t::traction_rule_picker_t(player_t *player_, change_tractio
 			num_max[i].add_listener(this);
 			add_component(&num_max[i]);
 		}
-		end_table();
 	}
+	end_table();
 	lb_matches.set_color(SYSCOL_TEXT);
 	add_component(&lb_matches);
-	add_table(2, 1);
+
+	// The matching types as the depot's vehicle pictures, with the full
+	// specification of the type under the mouse below them.
+	type_grid.set_grid_width(D_BUTTON_WIDTH * 4);
+	type_grid.set_spec_height(D_LABEL_HEIGHT * 18 + D_MARGIN_BOTTOM);
+	add_component(&type_grid);
+
+	add_table(3, 1);
 	{
+		new_component<gui_fill_t>();
 		bt_ok.init(button_t::roundbox, "OK");
 		bt_ok.set_tooltip("Use this rule for the replacement.");
 		bt_ok.add_listener(this);
@@ -6862,11 +7172,24 @@ traction_rule_picker_t::traction_rule_picker_t(player_t *player_, change_tractio
 		add_component(&bt_cancel);
 	}
 	end_table();
+
 	set_resizemode(diagonal_resize);
 	init_controls();
+
+	// Open at the content minimum with the specification pane reduced when
+	// the screen is too short for the full height. The window remains
+	// resizable in both directions.
+	const scr_coord_val available = display_get_height() - env_t::iconsize.h - win_get_statusbar_height();
+	const scr_coord_val spec_wanted = D_LABEL_HEIGHT * 18 + D_MARGIN_BOTTOM;
 	reset_min_windowsize();
-	set_windowsize(get_min_windowsize());
+	const scr_coord_val outside = max((scr_coord_val)0, get_min_windowsize().h - spec_wanted);
+	type_grid.set_spec_height(max((scr_coord_val)(D_LABEL_HEIGHT * 8), min(spec_wanted, available - outside)));
+	reset_min_windowsize();
+	set_windowsize(scr_size(
+		min(max(get_min_windowsize().w, (scr_coord_val)940), display_get_width() - 20),
+		min(get_min_windowsize().h, available)));
 	resize(scr_size(0, 0));
+	sized = true;
 }
 
 
@@ -6877,8 +7200,19 @@ void traction_rule_picker_t::init_controls()
 		line_used[i] = false;
 		bt_use[i].pressed = false;
 	}
+	refresh_engine_buttons();
 	refresh_lines();
 	validate();
+}
+
+
+void traction_rule_picker_t::refresh_engine_buttons()
+{
+	bt_any_engine.pressed = engine_selection < 0;
+	for (uint8 e = 0; e < 10; e++)
+	{
+		bt_engine[e].pressed = engine_selection == (sint16)e;
+	}
 }
 
 
@@ -6887,8 +7221,8 @@ bool traction_rule_picker_t::build_rule(vehicle_description_element &rule)
 	rule = vehicle_description_element();
 	rule.specific_vehicle = nullptr;
 	rule.empty = false;
-	const sint32 eng = engine_selector.get_selection();
-	rule.engine_type = eng <= 0 ? vehicle_desc_t::MAX_TRACTION_TYPE : (uint8)(eng - 1);
+	rule.engine_type = engine_selection < 0 || engine_selection >= (sint16)vehicle_desc_t::MAX_TRACTION_TYPE
+		? (uint8)vehicle_desc_t::MAX_TRACTION_TYPE : (uint8)engine_selection;
 	rule.min_power = 1;
 	rule.max_power = UINT32_MAX_VALUE;
 	rule.min_capacity = 0;
@@ -6944,25 +7278,25 @@ bool traction_rule_picker_t::build_rule(vehicle_description_element &rule)
 }
 
 
-uint32 traction_rule_picker_t::count_matches(const vehicle_description_element &rule)
+uint32 traction_rule_picker_t::collect_matches(const vehicle_description_element &rule, vector_tpl<const vehicle_desc_t*> &out)
 {
+	out.clear();
 	if (player == NULL || waytype == invalid_wt || rule.empty)
 	{
 		return 0;
 	}
 	vector_tpl<const vehicle_desc_t*> pool;
 	collect_vehicle_pool(player, waytype, consist_order_element_t::any_catg_index, pool);
-	uint32 matches = 0;
 	for (uint32 i = 0; i < pool.get_count(); i++)
 	{
 		const vehicle_desc_t *desc = pool[i];
 		if (traction_desc_is_powered_unit(desc)
 			&& vehicle_t::desc_matches_rule(desc, goods_manager_t::INDEX_NONE, rule))
 		{
-			matches++;
+			out.append(desc);
 		}
 	}
-	return matches;
+	return out.get_count();
 }
 
 
@@ -7001,7 +7335,6 @@ void traction_rule_picker_t::validate()
 {
 	vehicle_description_element rule;
 	bool bounds_ok = build_rule(rule);
-	uint32 matches = 0;
 	for (uint8 i = 0; i < COMPACT_LINE_COUNT; i++)
 	{
 		if (line_used[i] && num_min[i].get_value() > num_max[i].get_value())
@@ -7009,42 +7342,64 @@ void traction_rule_picker_t::validate()
 			bounds_ok = false;
 		}
 	}
+	matches.clear();
 	if (bounds_ok)
 	{
-		matches = count_matches(rule);
+		collect_matches(rule, matches);
 	}
 	matches_buf.clear();
 	if (!bounds_ok)
 	{
 		matches_buf.append(translator::translate("A minimum is greater than its maximum."));
 	}
-	else if (matches == 0)
+	else if (matches.empty())
 	{
 		matches_buf.append(translator::translate("No vehicle type matches this rule."));
 	}
 	else
 	{
-		matches_buf.printf(translator::translate("Matching vehicle types: %u"), matches);
+		matches_buf.printf(translator::translate("Matching vehicle types: %u"), matches.get_count());
 	}
 	lb_matches.buf().clear();
 	lb_matches.buf().append(matches_buf);
-	lb_matches.set_color(matches > 0 ? SYSCOL_TEXT : COL_WARNING);
+	lb_matches.set_color(!matches.empty() ? SYSCOL_TEXT : COL_WARNING);
 	lb_matches.update();
-	bt_ok.enable(matches > 0);
+	type_grid.set_types(matches, waytype, player != NULL ? (sint8)player->get_player_nr() : 0);
+	bt_ok.enable(bounds_ok && !matches.empty());
+	if (sized)
+	{
+		// The specification pane's width follows the shown type and the grid's
+		// height follows its match count, so follow the new window minimum.
+		// The size is unchanged when the matches keep the same pane size.
+		reset_min_windowsize();
+	}
 }
 
 
 bool traction_rule_picker_t::action_triggered(gui_action_creator_t *comp, value_t)
 {
-	if (comp == &engine_selector)
+	if (comp == &bt_any_engine)
 	{
+		engine_selection = -1;
+		refresh_engine_buttons();
 		validate();
 		return true;
+	}
+	for (uint8 e = 0; e < 10; e++)
+	{
+		if (comp == &bt_engine[e])
+		{
+			engine_selection = (sint16)e;
+			refresh_engine_buttons();
+			validate();
+			return true;
+		}
 	}
 	if (comp == &bt_ok)
 	{
 		vehicle_description_element rule;
-		if (!build_rule(rule) || count_matches(rule) == 0)
+		vector_tpl<const vehicle_desc_t*> found;
+		if (!build_rule(rule) || collect_matches(rule, found) == 0)
 		{
 			return true;
 		}
@@ -7087,9 +7442,6 @@ bool traction_rule_picker_t::action_triggered(gui_action_creator_t *comp, value_
 			}
 			refresh_lines();
 			validate();
-			reset_min_windowsize();
-			set_windowsize(get_min_windowsize());
-			resize(scr_size(0, 0));
 			return true;
 		}
 		if (comp == &num_min[i] || comp == &num_max[i])

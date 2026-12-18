@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 646073946f plus working-tree depot labels, maintenance bar, schedule target selectors, coordinate alignment, traction change shortcut, replacement pickers and spare vehicle selection window (2026-12-17)
+verified: ex-15 @ 094214846b plus working-tree depot labels, maintenance bar, schedule target selectors, coordinate alignment, traction change shortcut, replacement pickers, spare vehicle selection window, traction change wizard choice table and consist-order UI redesign (2026-12-18)
 ---
 # GUI
 
@@ -1405,22 +1405,73 @@ the source usability report are already addressed in Extended.
 - Commit-path rule: windows edit working copies (the schedule GUIs' editing copies, the
   consist-order window's working `consist_order_t`); only the commit path sends tools, and
   restore must never mutate synced state → [sync-and-determinism](sync-and-determinism.md) [CODE].
-- `consist_order_frame_t` is a two-pane window. The left pane holds the operation bar
-  ("Copy existing", "Replace", "Attach", "Detach", "Clear"), the "Change locomotive here..."
-  button (`bt_change_traction`), the slot row and the order check; each slot card has
-  a "Select" button (`gui_consist_order_shifter_t`) and the "Replace the vehicle here"
-  checkbox (`gui_vehicle_description_element_t`). The button changes to "Change horses here..."
+- `consist_order_frame_t` is a two-pane window whose minimum size follows the active tab: the tab
+  panel is `order_tab_panel_t`, a `gui_tab_panel_t` subclass whose `get_min_size` returns the
+  active page's minimum size plus the tab header from `gui_tab_panel_t::get_header_min_size()`,
+  rather than the widest and tallest of every page. The window therefore opens at the size the
+  visible page needs and grows when a newly selected tab needs more room.
+  The left pane holds the operation bar ("Copy existing", "Replace", "Attach", "Detach",
+  "Clear"), the Arriving formation strip (`gui_arriving_formation_t`), the "Change locomotive
+  here..." button (`bt_change_traction`), the order pane, and the order check with its
+  explanation (`lb_order_check` and `order_check_buf`). Each slot card carries a shifter row
+  with "<", "X", ">" and "Select" (`gui_consist_order_shifter_t`); a click on the card
+  background also selects the position. `bt_change_traction` changes to "Change horses here..."
   when every powered descriptor in the replaced traction groups has only the `vehicle_desc_t::bio`
   traction type bit, and is enabled only when the consist has powered zero-capacity traction units
   followed by an unpowered payload vehicle.
-  Pressing it opens the transient `change_traction_frame_t` (`magic_change_traction`), which shows
-  the replaced vehicles in `gui_traction_strip_t`, a replacement preview above the left-column
-  choice buttons, explanations in the right column, and Commit and Cancel at the bottom. Its
-  "Different type..." and "Flexible..." choices open the transient `traction_type_picker_t`
+  The order pane (`scroll_order`) lays the cards in wrapped rows:
+  `cont_order_overview_t::init_table` (gui/consist_order_gui.cc) places one
+  `gui_consist_order_element_t` per position in a table of `ORDER_CARDS_PER_ROW` (four) columns
+  inside one scroll pane, so a long order wraps onto further rows and leaves the window width as
+  it is. The pane is capped at the height of `ORDER_VISIBLE_ROWS` (two) card rows
+  and scrolls vertically for the rest; a horizontal bar is enabled only while at least one card is
+  expanded, because the compact grid fits the pane width. While the Vehicle picker tab is active,
+  the picker's "+" insertion marker occupies one cell at its position in New position mode, and
+  every position at and after it moves back one place. A card is compact by default and its
+  "Details" button reveals the full control set for that position. Every card shows the position
+  number, the vehicle images and a translated caption under each specific-vehicle alternative
+  (fixed width, with the full name in the tooltip); the compact form adds, on separate lines, one
+  full-word label per active setting: "Replace", "Optional", "Loaded only" or "Empty only", with
+  "-" when no setting is active. The full control set is "Any vehicle may occupy this slot",
+  "This slot may be omitted", "Replace the vehicle here", the "Required load state" selector and
+  one Edit/Remove row per rule-based alternative (`gui_vehicle_description_element_t`).
+  The Departure preview (`update_departure_preview`) sits under the order pane and uses the
+  same four-column wrap: one group per position with the picture, the translated vehicle name
+  and the full state word "Kept", "Replaced", "Added" or "Exchanged", all carrying the
+  position's tooltip. It scrolls vertically inside `DEPARTURE_VISIBLE_ROWS` (two) position
+  rows and has no horizontal bar; the sentence below it names the vehicles left at the stop
+  and the line or consist that may take them.
+  Pressing `bt_change_traction` opens the transient `change_traction_frame_t`
+  (`magic_change_traction`), which shows the replaced vehicles in `gui_traction_strip_t` above a
+  table of three fixed-height choice rows, one row for "Same type", "Different type..." and
+  "Flexible...". Each row is a `traction_choice_row_t` holding a fixed-size preview
+  `gui_traction_strip_t`, the choice button, a separate "Recommended" label and the wrapped
+  explanation. The rows use the alternating
+  `SYSCOL_LIST_BACKGROUND_EVEN` and `SYSCOL_LIST_BACKGROUND_ODD` colours and a
+  `SYSCOL_SHADOW` separator line. A recommended row uses `SYSCOL_TD_BACKGROUND_HIGHLIGHT`,
+  and the selected row an accent border in `SYSCOL_TEXT_STRONG`. The preview cells reserve
+  their size on every row, so selecting a choice or choosing a type or rule changes only the
+  graphic and never the row heights or the window size. Commit and Cancel sit at the bottom.
+  Its "Different type..." and "Flexible..." choices open the transient `traction_type_picker_t`
   (`magic_traction_type_picker`) and `traction_rule_picker_t` (`magic_traction_rule_picker`)
-  windows. Recommendations are shown by a "(recommended)" label on the corresponding choice.
+  windows. `traction_type_picker_t` is a depot-style picker: through `gui_convoy_assembler_host_t`
+  it hosts `gui_convoy_assembler_t` in single-type mode (a click on a vehicle reports its type as
+  the chosen type instead of adding it to a composition) with the depot's images, tabs, filters
+  and hover specification pane, and offers only powered zero-capacity types that satisfy
+  `traction_order_valid`. Its "Number of vehicles:" input (`gui_numberinput_t num_count`) sets
+  how many vehicles of the chosen type replace the analysed powered units, and "Choose" is
+  disabled with an explanatory message when the type and number fail `traction_order_valid`.
+  `traction_rule_picker_t` shows the six rule-bound rows as one three-column table headed
+  "Constraint", "Minimum" and "Maximum" with fixed-width `rule_bound_numberinput_t` inputs; the
+  traction type is chosen with mutually exclusive buttons ("Any" and one per
+  `vehicle_desc_t::engine_t` value) that draw the theme's fuel symbol where one exists and the
+  translated type name otherwise; the matching types appear as pictures in
+  `gui_vehicle_type_grid_t` (gui/components/gui_convoy_assembler.*), whose specification pane
+  shows the full specification of the type under the mouse.
+  A recommendation is shown by the row's separate "Recommended" label, which is
+  visible only on a recommended row; the button text never contains the recommendation.
   Committing applies a new order through `consist_order_frame_t::apply_traction_order` and, when
-  the stop has fewer suitable spare traction units than the line needs, opens the transient
+  the stop has fewer suitable spare traction units than the change needs, opens the transient
   `traction_spare_prompt_t` (`magic_traction_spare_prompt`). Its "Set up spare vehicles..." button,
   enabled only when `haltestelle_t::can_lay_over()` is true, opens `traction_spares_frame_t`
   (`magic_traction_spares`), which lists suitable stored consists and loose vehicles by connected
@@ -1429,17 +1480,45 @@ the source usability report are already addressed in Extended.
   "Send" button calls `depot_t::call_depot_tool('T', ...)`. Closing `consist_order_frame_t` destroys these
   transient windows. None of these transient frames overrides `get_rdwr_id()`, so they are not
   written to the window restore block.
-  The right pane holds the "Loose stock",
-  "Consist copier" and "Vehicle picker" tabs and the "Leftover vehicles" Recipient block.
+  The right pane holds the "Loose stock", "Consist copier" and "Vehicle picker" tabs and the
+  "Leftover vehicles" block, which sets
+  which line or consist may take the vehicles the order releases.
   The block has the mutually exclusive buttons "Same line or consist" and "Any line or
   consist", and the button "Choose line or consist..." opens `fleet_picker_frame_t` with
   `leftover_recipient_picker_model_t`, a `fleet_picker_model_t` that lists the lines and
   consists of the schedule's way type registered at the edited stop. The chosen line or
-  consist appears beside the button; a stored named recipient that no longer uses the stop
+  consist appears beside the button; a stored named line or consist that no longer uses the stop
   reverts to "Same line or consist".
   The "Loose stock" tab (`update_loose_stock`) lists `haltestelle_t::get_laid_over()` with
-  load, readiness, Recipient and a "Use type" button; its rows rebuild from a signature that
-  includes the readiness. The schedule stop row shows an R/C/D operation badge
+  load, readiness, the line or consist that may take the vehicle and a "Use type" button; its
+  rows rebuild from a signature that includes the readiness. It sits in the scroll pane
+  `scroll_loose_stock`, whose content container is a `content_min_scroll_container_t`; that
+  container reports a non-zero minimum scroll size, so the pane is as wide as the table it holds.
+  The "Consist copier" shows the selected consist in `scrollx_convoy_image`, a horizontal
+  scroll pane around `consist_preview_t`; that component's non-zero minimum scroll size makes
+  the pane use the image's own size, so a long consist scrolls sideways inside the window.
+  The "Vehicle picker" tab embeds the depot window's `gui_convoy_assembler_t picker_assembler`
+  in single-type mode at compact specification width (`set_compact_spec(true)`), so a click on a
+  vehicle chooses its type rather than adding it to a composition.
+  `consist_order_frame_t` implements `gui_convoy_assembler_host_t`: `single_type_accepts`
+  applies the tab's filters and `picker_type_connects` (coupling to the positions before and
+  after the target), and rejects in Alternative mode a type that the target position already
+  lists; `single_type_selected` records the choice and marks it with
+  `set_selected_type`, `update_data` refreshes the controls without rebuilding the lists,
+  `set_windowsize` calls `set_panel_width` so the list wraps at the window width, and
+  `fit_picker_assembler_to_screen` sizes the specification viewport to the screen height left
+  after the window's other controls.
+  The tab's insertion controls are two mutually exclusive `button_t::roundbox_state` buttons,
+  "New position" and "Alternative to position" (the member `insert_alternative`, read through
+  `is_alternative_mode()`), the "Position" label with `numimp_append_target`, the buttons
+  "Add vehicle", "Add rule slot" and "Change to this type", and a `gui_label_buf_t` sentence
+  (`lb_insert_meaning`) that `init_input_value_range` rewrites to state what the chosen number
+  does. "New position"
+  accepts 1 to the position count plus one and inserts a new position there, moving later
+  positions back; "Alternative to position" accepts 1 to the position count, is disabled while
+  the order is empty, adds the chosen type as another acceptable type for that position, and
+  disables "Add rule slot" while it is active. "Change to this type" acts on the position
+  selected in the operation bar. The schedule stop row shows an R/C/D operation badge
   (`gui_schedule_entry_t::set_reformation_marker`) beside the trigger display [CODE].
 - Separate mechanism: `rdwr_win_settings` (gui/simwin.cc, called from the environment settings)
   keeps a window position/size memory keyed by `guess_magic_number`; that is settings.xml state,

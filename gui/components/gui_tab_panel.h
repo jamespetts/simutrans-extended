@@ -111,6 +111,14 @@ public:
 	// size of tab header
 	scr_size get_required_size() const { return required_size; }
 
+	/**
+	 * Minimum size of the tab header row alone, without any tab page. A host
+	 * that fits itself to the active page only adds this to that page's
+	 * minimum size; get_min_size() instead takes the widest and tallest of
+	 * every page, including the hidden ones.
+	 */
+	scr_size get_header_min_size() const;
+
 	bool is_marginless() const OVERRIDE { return true; }
 
 	/**

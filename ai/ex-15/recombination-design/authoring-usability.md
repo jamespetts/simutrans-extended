@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14)
+verified: ex-15 @ 094214846b plus working tree (2026-12-18, consist-order UI redesign: wrapped four-column card grid with a two-row vertical pane, active-tab window sizing, depot-style vehicle picker and insertion-mode buttons, traction choice-row table, depot-style traction type picker with a replacement count, and the rule picker's bound table, traction buttons and matching grid); ex-15 @ 646073946f plus working tree (2026-12-17, traction change shortcut, replacement pickers, spare vehicle selection window and consist terminology); ex-15 @ bf012e7db4 plus working tree (2026-12-13, Replace Flag implemented and rotation tested); Replace Flag player control @ working tree (2026-12-14); operation bar, Loose stock tab, stop-row marker and Loose Stock replenishment @ working tree (2026-12-14); leftover-vehicle recipient buttons and named-recipient picker @ working tree (2026-12-14)
 ---
 # Consist recombination: authoring usability
 
@@ -64,11 +64,21 @@ buttons "Same line or consist" and "Any line or consist", and the button
 `fleet_picker_frame_t` window with `leftover_recipient_picker_model_t`, which
 lists the lines and consists of the schedule's way type registered at the edited
 stop. The chosen line or consist is shown beside the Choose button [CODE]. The
-operation bar has "Copy existing", "Replace", "Attach", "Detach" and "Clear"; each slot
-card has a "Select" button and the checkboxes "Any
-vehicle may occupy this slot", "This slot may be omitted" and "Replace the
-vehicle here", and the "Required load state" selector
-(`gui_vehicle_description_element_t`) [CODE].
+operation bar has "Copy existing", "Replace", "Attach", "Detach" and "Clear". Each slot card
+is compact by default: it shows the position number, the vehicle images, a translated caption
+under each specific-vehicle alternative, one full-word status label per active setting ("Replace",
+"Optional", "Loaded only" or "Empty only") and a "Details" button that reveals the full controls
+for that position ("Any vehicle may occupy this slot", "This slot may be omitted", "Replace the
+vehicle here", the "Required load state" selector and the rule-alternative rows,
+`gui_vehicle_description_element_t`). The shifter row above each card holds "<", "X", ">" and
+"Select" (`gui_consist_order_shifter_t`); a click on the card background also selects the
+position [CODE].
+
+The cards wrap four per row (`ORDER_CARDS_PER_ROW`) and the order pane shows at most two card
+rows (`ORDER_VISIBLE_ROWS`) before it scrolls vertically, so a long consist keeps the window
+width. The window's minimum follows the active tab: `order_tab_panel_t` reports the active
+page's minimum size plus the tab header, so the window opens at the size the visible page needs
+and grows when a newly selected tab needs more room [CODE].
 
 "Copy existing" replaces the order with the current formation of the representative
 consist and selects its first position. "Replace" toggles
@@ -138,43 +148,73 @@ otherwise it reads "Change locomotive here...". The button is below the Arriving
 the left pane [CODE].
 
 The button opens `change_traction_frame_t` (`magic_change_traction`). Its top strip shows the
-vehicles that will be replaced. In the left column, a replacement preview sits above the three
-choice buttons; the right column explains each choice:
+vehicles that will be replaced. Below it, each choice is one fixed-height row of a choice table,
+a `traction_choice_row_t` holding a fixed-size preview `gui_traction_strip_t`, the choice button,
+a separate "Recommended" label and the wrapped explanation. The rows alternate the
+`SYSCOL_LIST_BACKGROUND_EVEN` and `SYSCOL_LIST_BACKGROUND_ODD` colours, a `SYSCOL_SHADOW` line
+separates them, a recommended row uses `SYSCOL_TD_BACKGROUND_HIGHLIGHT` and the selected row an
+accent border in `SYSCOL_TEXT_STRONG`. Every cell keeps its size, so a choice, type or rule
+changes only the preview graphics and the row heights and window size stay as they are. A
+recommendation appears as the row's "Recommended" label, whose tooltip states the reason.
 <br>- "Same type" keeps the original types and sets `consist_order_element_t::replace` on the
-replaced slots. It is marked "(recommended)" when the edited entry is a range stop for the
+replaced slots. It is recommended when the edited entry is a range stop for the
 representative consist (`traction_entry_is_range_stop`), the stop is a replenishment point, and a
 powered descriptor in a replaced group has `get_range() > 0` and
 `get_replenishment_seconds() > 900`.
-<br>- "Different type..." opens `traction_type_picker_t` (`magic_traction_type_picker`), which lists
-powered vehicle types with `get_total_capacity() == 0` that satisfy `traction_order_valid` for the
-analysed consist. The chosen type brings its Compulsory Companions from
-`get_compulsory_coupling_chain`; the order repeats the chain for each original Powered Traction Unit.
-This choice is marked "(recommended)" when `traction_entry_is_electrification_boundary` is true on a
+<br>- "Different type..." opens `traction_type_picker_t` (`magic_traction_type_picker`). The
+picker hosts the depot window's `gui_convoy_assembler_t` in single-type mode (a click on a vehicle
+reports its type as the chosen type instead of adding it to a composition), so the player
+chooses from the depot's vehicle images, tabs, filters and hover specification pane. Its list
+holds only powered vehicle types with `get_total_capacity() == 0` that satisfy
+`traction_order_valid` with one replacement chain per analysed Powered Traction Unit. A
+replacement chain is the chosen type together with its Compulsory Companions, in
+`get_compulsory_coupling_chain` front-to-rear order. A "Number of vehicles:" input (`num_count`)
+sets how many vehicles of the chosen type replace the analysed powered units; it starts at
+`max(1, analysis.powered_units)`, and its upper limit is the larger of that starting value and
+`max(8, min(99, default * 4))`. "Choose" is disabled with a message while the chosen type and
+number fail `traction_order_valid`;
+`change_traction_frame_t::set_chosen_type` stores them as `chosen_type` and `chosen_count`, and
+`traction_replacement_spec_t::target_count` carries the count to the order builder, where zero
+means one chain per powered unit. `allocate_traction_copies` distributes the count over the
+analysed `traction_change_group_t`s in proportion to each group's `max(1, powered_units)`, using
+the largest remainder for the integer split; a group that receives no copy loses its position,
+and a count of zero or of all analysed powered units gives one chain per powered unit.
+`build_traction_order` and `build_replacement_preview` both use that distribution.
+This choice is recommended when `traction_entry_is_electrification_boundary` is true on a
 rail way type: every leg from schedule entry 0 to the edited entry has the same route electrification
 state and the next leg has the opposite state.
-<br>- "Flexible..." opens `traction_rule_picker_t` (`magic_traction_rule_picker`), a compact rule
-editor with a Traction type selector and ticked or unticked minimum and maximum bounds for power,
-tractive effort, top speed, range, weight and axle load. The rule always requires a powered vehicle
-with no payload capacity. Its preview uses `gui_traction_strip_t` with `TRANSPARENT50_FLAG` to show
-one matching example in half transparency. The built order has a rule-based traction slot and
-`companion_slots` optional rule-based slots for Compulsory Companions, so a companion fills a slot
-when the matched type needs one and the slot is omitted otherwise. This choice is marked
-"(recommended)" when the line-bound schedule's consists have different traction types
-(`traction_stop_has_varied_line_consists`), or when the stop's laid-over pool has at least two
-compatible powered types and no single type supplies all `analysis.powered_units` units.
+<br>- "Flexible..." opens `traction_rule_picker_t` (`magic_traction_rule_picker`). Its bounds
+form one three-column table headed "Constraint", "Minimum" and "Maximum" with the rows power,
+tractive effort, top speed, range, weight and axle load; each row's tick box enables its two
+`rule_bound_numberinput_t` inputs. The traction type is chosen with one mutually exclusive state
+button per type plus "Any" (`engine_selection`, -1 for any); each button draws the theme's fuel
+symbol where one exists and the translated type name otherwise. The rule always requires a
+powered vehicle with no payload capacity. The picker shows the matching types as pictures in
+`gui_vehicle_type_grid_t`, with the full specification of the type under the mouse below them,
+and enables OK only while no minimum exceeds its maximum and at least one type matches. The
+preview row uses `gui_traction_strip_t` with `TRANSPARENT50_FLAG` to show one matching example in
+half transparency. The built order has a rule-based traction slot and `companion_slots` optional
+rule-based slots for Compulsory Companions, so a companion fills a slot when the matched type
+needs one and the slot is omitted otherwise. This choice is recommended when the line-bound
+schedule's consists have different traction types (`traction_stop_has_varied_line_consists`), or
+when the stop's laid-over pool has at least two compatible powered types and no single type
+supplies all `analysis.powered_units` units.
 
-On a mirrored schedule, a Different type replacement puts the new type and the original type as
-alternatives in each replaced slot, so the order works in both directions. Commit
-(`change_traction_frame_t::do_commit`) builds the end-state order with `build_traction_order`, keeps
-every non-replaced slot, copies the previous order's `available_to` recipient setting, calls
-`consist_order_frame_t::apply_traction_order` and selects the replaced positions. Cancel closes the
-window without changing the order. The order reaches the schedule when the order window and schedule
-window close, as with an order edited directly [CODE].
+On a mirrored schedule, a Different type replacement that gives one replacement chain to one
+analysed Powered Traction Unit puts the new type and the original type as alternatives in the
+replaced slot, so the order works in both directions; a larger count builds the chains as
+separate positions. Commit (`change_traction_frame_t::do_commit`) builds the end-state order with
+`build_traction_order`, keeps every non-replaced slot, copies the previous order's `available_to`
+recipient setting, calls `consist_order_frame_t::apply_traction_order` and selects the replaced
+positions. Cancel closes the window without changing the order. The order reaches the schedule
+when the order window and schedule window close, as with an order edited directly [CODE].
 
-Commit then calls `traction_count_stop_units` to compare suitable spare Powered Traction Units
-waiting in `haltestelle_t::get_laid_over()` with `max(1, analysis.powered_units) *
-line_consist_count`, where `line_consist_count` is `simline_t::count_convoys()` for a line-bound
-schedule and 1 otherwise. If fewer are waiting, `traction_spare_prompt_t`
+Commit then calls `traction_count_stop_units` to compare the complete suitable spare replacement
+chains waiting in `haltestelle_t::get_laid_over()` with `needed_units`, which is
+`target_count * line_consist_count` for a Different type choice with a non-zero count and
+`max(1, analysis.powered_units) * line_consist_count` otherwise, where `line_consist_count` is
+`simline_t::count_convoys()` for a line-bound schedule and 1 otherwise. If fewer are waiting,
+`traction_spare_prompt_t`
 (`magic_traction_spare_prompt`) offers "Set up spare vehicles..." when
 `haltestelle_t::can_lay_over()` is true. That button opens `traction_spares_frame_t`
 (`magic_traction_spares`). `traction_spares_frame_t` lists owned depots of the schedule's way type
@@ -250,7 +290,7 @@ Cost: the player fills the order from the arriving formation with "Copy existing
 selects the horse position and presses Replace, or presses "Change horses here..." and commits
 the Same type choice. The released horse becomes fresh after its
 replenishment duration if the stop replenishes its transport type; the next
-order then prefers it. The slot card also carries the "Replace the vehicle here"
+order then prefers it. The expanded slot card also carries the "Replace the vehicle here"
 checkbox.
 
 ### 2. Electric and diesel locomotive change
@@ -265,7 +305,7 @@ Authoring: press "Change locomotive here..." and use "Different type..." and
 Commit, or open the schedule, select the stop, open "Consist re-formation",
 press "Modify consist at this stop", press "Copy existing", select the locomotive
 position, press Replace, and add the wanted locomotive type as a second
-alternative in the "Vehicle picker" ("Insert here (alternative)"). The slot then
+alternative in the "Vehicle picker" ("Alternative to position"). The slot then
 lists both traction types with the Replace Flag; the arriving type is excluded and the
 other type is taken from the pool.
 
@@ -385,7 +425,9 @@ free slot, and the coach's Recipient.
   first, so positions the player does not edit keep the representative types.
   There is no separate "Keep the rest" action; the Departure preview shows the
   effect on the formation [CODE].
-- The list is one card per position and scrolls horizontally [CODE].
+- The list holds one card per position, wrapped four cards per row; the order pane shows two
+  card rows and scrolls vertically, and a horizontal bar appears only while a card is expanded
+  [CODE].
 - Closing the order window writes the order into the schedule window's working
   copy and refreshes the "(*)" marker beside "Modify consist"; the copy reaches
   the line or consist only when the schedule window closes [CODE].

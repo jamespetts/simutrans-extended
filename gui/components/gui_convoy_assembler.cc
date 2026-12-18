@@ -5261,7 +5261,13 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 
 				const bool correct_way_constraint = !way || missing_way_constraints_t(info->get_way_constraints(), way->get_way_constraints()).check_next_tile();
 
-				if(!correct_way_constraint || (!correct_traction_type && (info->get_power() > 0 || (veh_action == va_insert && info->get_leader_count() == 1 && info->get_leader(0) && info->get_leader(0)->get_power() > 0))))
+				// A replacement host can reject types that it cannot use as the
+				// single chosen type. This filters only the list of types to
+				// choose from; a vehicle already in a composition is not
+				// filtered here.
+				const bool accepted_single_type = !(single_type_mode && replace_frame != NULL) || replace_frame->single_type_accepts(info);
+
+				if(!correct_way_constraint || !accepted_single_type || (!correct_traction_type && (info->get_power() > 0 || (veh_action == va_insert && info->get_leader_count() == 1 && info->get_leader(0) && info->get_leader(0)->get_power() > 0))))
 
 				{
 
@@ -6909,6 +6915,17 @@ void gui_convoy_assembler_t::update_livery()
 
 
 
+void gui_convoy_assembler_t::set_selected_type(const vehicle_desc_t *desc)
+{
+	// Only the entries for newly purchasable types are in vehicle_map; the
+	// stock and second-hand entries of the same type are separate list entries.
+	for (auto const& i : vehicle_map) {
+		i.value->selected = i.key == desc;
+	}
+}
+
+
+
 
 void gui_convoy_assembler_t::image_from_storage_list(gui_image_list_t::image_data_t* image_data)
 
@@ -7002,7 +7019,9 @@ void gui_convoy_assembler_t::image_from_storage_list(gui_image_list_t::image_dat
 
 			const vehicle_desc_t *const chosen = vehicle_builder_t::get_info(image_data->text);
 
-			if (chosen != NULL) {
+			// A stale list entry can survive a host filter change; the host
+			// must still accept the type before it becomes the chosen type.
+			if (chosen != NULL && replace_frame->single_type_accepts(chosen)) {
 
 				replace_frame->single_type_selected(chosen);
 
@@ -8730,4 +8749,113 @@ gui_vehicle_bar_legends_t::gui_vehicle_bar_legends_t()
 
 	set_size(get_min_size());
 
+}
+
+
+
+
+gui_vehicle_type_grid_t::gui_vehicle_type_grid_t() :
+	list(&pics),
+	scroll(&list, false, true),
+	scroll_spec(&spec)
+{
+	set_table_layout(1, 0);
+	spec.set_compact_width(true);
+	// Until the host sets a width, wrap the grid at half the default dialog
+	// width so a long list does not form one very wide row.
+	list.set_max_width(D_DEFAULT_WIDTH / 2);
+	add_component(&scroll);
+	add_component(&scroll_spec);
+}
+
+
+
+
+gui_vehicle_type_grid_t::~gui_vehicle_type_grid_t()
+{
+	clear_types();
+}
+
+
+
+
+void gui_vehicle_type_grid_t::clear_types()
+{
+	for (gui_image_list_t::image_data_t *const pic : pics) {
+		delete pic;
+	}
+	pics.clear();
+	types.clear();
+	shown = NULL;
+	spec.set_vehicle(NULL);
+	scroll_spec.set_size(scroll_spec.get_size());
+}
+
+
+
+
+void gui_vehicle_type_grid_t::set_types(const vector_tpl<const vehicle_desc_t*> &new_types, waytype_t wt, sint8 player_nr)
+{
+	clear_types();
+
+	const scr_coord grid = gui_convoy_assembler_t::get_grid(wt);
+	scr_coord placement = gui_convoy_assembler_t::get_placement(wt);
+	// Place the picture in its cell as the depot's vehicle lists do: scale the
+	// placement to the raster width and move it half a cell to the left.
+	placement.x = placement.x * get_base_tile_raster_width() / 64 + 2 - (grid.x >> 1);
+	placement.y = placement.y * get_base_tile_raster_width() / 64 + 2;
+
+	list.set_grid(grid);
+	list.set_placement(placement);
+	list.set_player_nr(player_nr);
+	// The grid's minimum height is at most three rows; a longer list scrolls
+	// inside the grid instead of making the host window taller.
+	scroll.set_max_height(grid.y * 3 + gui_image_list_t::BORDER * 2);
+
+	for (const vehicle_desc_t *const desc : new_types) {
+		gui_image_list_t::image_data_t *const pic = new gui_image_list_t::image_data_t(desc->get_name(), desc->get_image_id(ribi_t::dir_southwest, goods_manager_t::none));
+		const PIXVAL status_color = desc->get_vehicle_status_color();
+		pic->lcolor = status_color;
+		pic->rcolor = status_color;
+		pics.append(pic);
+		types.append(desc);
+	}
+
+	if (types.get_count() > 0) {
+		shown = types[0];
+		spec.set_vehicle(shown, gui_convoy_assembler_t::va_append, 0);
+	}
+
+	// The specification pane lives in a scroll pane; recompute its child size
+	// and scrollbar visibility after the specification content has been rebuilt.
+	scroll_spec.set_size(scroll_spec.get_size());
+}
+
+
+
+
+void gui_vehicle_type_grid_t::draw(scr_coord offset)
+{
+	// get_mouse_pos() returns screen coordinates. The offset and this
+	// component's position give this component's screen position, and the
+	// scroll pane reports the state of its viewport. index_at() expects the
+	// screen position of the scroll pane less its scroll offsets, so that a
+	// scrolled row maps to the picture drawn at that place.
+	const scr_coord screen_pos = offset + pos;
+	const scr_coord mouse_pos = get_mouse_pos();
+	int index = -1;
+	if (scroll.getroffen(mouse_pos - screen_pos)) {
+		index = list.index_at(screen_pos + scroll.get_pos() - scr_coord(scroll.get_scroll_x(), scroll.get_scroll_y()), mouse_pos.x, mouse_pos.y);
+	}
+
+	// Keep the last shown type when the mouse leaves the grid, so moving to
+	// the specification pane does not clear it.
+	const vehicle_desc_t *const hovered = index >= 0 ? types[index] : shown;
+	if (hovered != shown) {
+		shown = hovered;
+		spec.set_vehicle(shown, gui_convoy_assembler_t::va_append, 0);
+		scroll_spec.set_size(scroll_spec.get_size());
+	}
+
+	gui_aligned_container_t::draw(offset);
 }
