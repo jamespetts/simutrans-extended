@@ -99,6 +99,7 @@ static pthread_mutex_t step_convois_mutex = PTHREAD_MUTEX_INITIALIZER;
 karte_ptr_t convoi_t::welt;
 
 static uint64 calc_coordinate_leg_steps(const koord3d &from, const koord3d &to);
+static uint64 calc_route_steps(const route_t &route);
 
 /*
  * Debugging helper - translate state value to human readable name
@@ -9364,6 +9365,21 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 	}
 
 	const koord3d forced_pos = forced_depot != NULL ? *forced_depot : koord3d::invalid;
+	const uint64 remaining_range_steps = get_min_remaining_range_steps();
+	// Going to a depot is a new destination, so the route to it must fit in
+	// the remaining range. If no route is available, fall back to the
+	// coordinate-based step estimate.
+	const auto route_is_in_range = [this, remaining_range_steps](const route_t &candidate, const koord3d &target) -> bool
+	{
+		if (remaining_range_steps == UINT64_MAX_VALUE)
+		{
+			return true;
+		}
+		const uint64 steps = candidate.get_count() > 1
+			? calc_route_steps(candidate)
+			: calc_coordinate_leg_steps(get_pos(), target);
+		return steps <= remaining_range_steps;
+	};
 
 	bool home_depot_valid = false;
 	if (use_home_depot) {
@@ -9409,7 +9425,10 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			return false;
 		}
 		front()->release_target_reservations();
-		if (front()->calc_route(get_pos(), forced_pos, get_min_top_speed(), has_tall_vehicles(), &route) == route_t::no_route)
+		const route_t::route_result_t result = front()->calc_route(get_pos(), forced_pos,
+			get_min_top_speed(), has_tall_vehicles(), &route);
+		if (result == route_t::no_route
+			|| !route_is_in_range(route, forced_pos))
 		{
 			return false;
 		}
@@ -9451,7 +9470,10 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 				continue;
 			}
 			front()->release_target_reservations();
-			if (front()->calc_route(get_pos(), schedule->entries[pos].pos, get_min_top_speed(), has_tall_vehicles(), &route) != route_t::no_route)
+			const route_t::route_result_t result = front()->calc_route(get_pos(), schedule->entries[pos].pos,
+				get_min_top_speed(), has_tall_vehicles(), &route);
+			if (result != route_t::no_route
+				&& route_is_in_range(route, schedule->entries[pos].pos))
 			{
 				depot_pos = schedule->entries[pos].pos;
 				other_depot_found = true;
@@ -9461,12 +9483,26 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		}
 	}
 
-	if (!other_depot_found && use_home_depot && home_depot_valid) {
-		// The home depot is OK, use it.
-		depot_pos = get_home_depot();
-		home_depot_found = true;
+	if (!other_depot_found && use_home_depot && home_depot_valid
+		&& !(aircraft && !aircraft->is_on_ground()))
+	{
+		bool home_depot_in_range = true;
+		if (remaining_range_steps != UINT64_MAX_VALUE)
+		{
+			front()->release_target_reservations();
+			route_t home_route;
+			front()->calc_route(get_pos(), get_home_depot(), get_min_top_speed(),
+				has_tall_vehicles(), &home_route);
+			home_depot_in_range = route_is_in_range(home_route, get_home_depot());
+		}
+		if (home_depot_in_range)
+		{
+			depot_pos = get_home_depot();
+			home_depot_found = true;
+		}
 	}
-	else if (!other_depot_found) {
+
+	if (!other_depot_found && !home_depot_found && (!aircraft || aircraft->is_on_ground())) {
 		// See if we're already sitting on top of a depot.
 		// (The route finder won't find a depot if we're standing on top of it, believe it or not.)
 		bool current_location_valid = false;
@@ -9487,8 +9523,12 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 			depot_finder_t finder(self, traction_types);
 			route.find_route(welt, get_vehicle(0)->get_pos(), &finder, speed_to_kmh(get_min_top_speed()), ribi_t::all, get_highest_axle_load(), get_tile_length(), get_weight_summary().weight / 1000, 0x7FFFFFFF, has_tall_vehicles());
 			if (!route.empty()) {
-				depot_pos = route.at(route.get_count() - 1);
-				other_depot_found = true;
+				const koord3d candidate_depot = route.at(route.get_count() - 1);
+				if (route_is_in_range(route, candidate_depot))
+				{
+					depot_pos = candidate_depot;
+					other_depot_found = true;
+				}
 			}
 		}
 	}
@@ -9502,8 +9542,16 @@ bool convoi_t::go_to_depot(bool show_success, bool use_home_depot, bool maintain
 		aircraft->calc_route(get_pos(), home_depot, speed_to_kmh(get_min_top_speed()), has_tall_vehicles(), &route);
 		if(!route.empty())
 		{
-			depot_pos = route.at(route.get_count() - 1);
-			home_depot_found = true;
+			const koord3d candidate_depot = route.at(route.get_count() - 1);
+			if (route_is_in_range(route, candidate_depot))
+			{
+				depot_pos = candidate_depot;
+				home_depot_found = true;
+			}
+			else
+			{
+				home_depot_found = false;
+			}
 		}
 	}
 
@@ -10315,6 +10363,17 @@ static uint64 calc_coordinate_leg_steps(const koord3d &from, const koord3d &to)
 }
 
 
+static uint64 calc_route_steps(const route_t &route)
+{
+	uint64 total = 0;
+	for (uint32 i = 1; i < route.get_count(); i++)
+	{
+		total += calc_coordinate_leg_steps(route.at(i - 1), route.at(i));
+	}
+	return total;
+}
+
+
 const route_distance_cache_t &convoi_t::get_route_distance_cache() const
 {
 	if (line.is_bound() && line.get_rep() != NULL)
@@ -10493,14 +10552,10 @@ bool convoi_t::search_route_leg_steps(const schedule_t *sch, uint8 from_index, u
 	{
 		return false;
 	}
-	uint64 total = 0;
-	for (uint32 i = 1; i < route.get_count(); i++)
+	const uint64 total = calc_route_steps(route);
+	if (total >= route_distance_cache_t::INVALID_STEPS)
 	{
-		total += calc_coordinate_leg_steps(route.at(i - 1), route.at(i));
-		if (total >= route_distance_cache_t::INVALID_STEPS)
-		{
-			return false;
-		}
+		return false;
 	}
 	steps = (uint32)total;
 	return true;
@@ -10865,10 +10920,7 @@ uint64 convoi_t::get_depot_to_entry_metres(const koord3d &depot_pos, const depot
 		&& route.front().get_2d() == depot_pos.get_2d()
 		&& route.back() == entry_pos)
 	{
-		for (uint32 i = 1; i < route.get_count(); i++)
-		{
-			step_distance += calc_coordinate_leg_steps(route.at(i - 1), route.at(i));
-		}
+		step_distance = calc_route_steps(route);
 	}
 	else
 	{
