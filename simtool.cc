@@ -12071,7 +12071,7 @@ bool tool_change_depot_t::init( player_t *player )
 			break;
 		}
 		case 'B': { // start all convoys
-			depot->start_all_convoys();
+			depot->start_all_convoys(is_local_execution());
 			break;
 		}
 		case 'd':   // disassemble convoi

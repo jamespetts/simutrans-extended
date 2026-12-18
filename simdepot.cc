@@ -1913,11 +1913,11 @@ bool depot_t::disassemble_convoi(convoihandle_t cnv, bool sell)
 }
 
 
-bool depot_t::start_all_convoys()
+bool depot_t::start_all_convoys(bool local_execution)
 {
 	uint32 i = 0;
 	while(  i < convois.get_count()  ) {
-		if(  !start_convoi( convois.at(i), false )  ) {
+		if(  !start_convoi( convois.at(i), local_execution )  ) {
 			i++;
 		}
 	}
@@ -1997,6 +1997,24 @@ bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
 		// under maintenance) would do nothing in convoi_t::start but still take it off the depot's lists.
 		const int state = cnv->get_state();
 		if(state != convoi_t::INITIAL && state != convoi_t::ROUTING_1 && state != convoi_t::ROUTE_JUST_FOUND) {
+			return false;
+		}
+	}
+
+	if (cnv.is_bound() && cnv->get_state() == convoi_t::INITIAL)
+	{
+		const sint64 replenishment_remaining = cnv->get_stored_replenishment_remaining(welt->get_ticks());
+		if (replenishment_remaining > 0)
+		{
+			if (local_execution)
+			{
+				char remaining_text[64];
+				welt->sprintf_ticks(remaining_text, sizeof(remaining_text), replenishment_remaining);
+				cbuffer_t buf;
+				buf.printf(translator::translate("Consist %s cannot start until its range has been replenished. It must remain in the depot for another %s (%u km of %u km available)."),
+					cnv->get_name(), remaining_text, cnv->get_min_remaining_range(), cnv->get_min_range());
+				create_win(new news_img(buf), w_time_delete, magic_none);
+			}
 			return false;
 		}
 	}
@@ -2099,7 +2117,10 @@ bool depot_t::start_convoi(convoihandle_t cnv, bool local_execution)
 		else
 		{
 			// convoi can start now
-			cnv->start(this);
+			if (!cnv->start(this))
+			{
+				return false;
+			}
 			clear_convoy_maintenance_jobs(cnv);
 
 			// remove from depot lists

@@ -252,7 +252,7 @@ public:
 	 */
 	bool start_convoi(convoihandle_t cnv, bool local_execution);
 
-	bool start_all_convoys();
+	bool start_all_convoys(bool local_execution = false);
 
 	/**
 	 * Destroy the convoi and put the vehicles in the vehicles list (sell==false),

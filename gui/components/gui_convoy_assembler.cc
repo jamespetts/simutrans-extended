@@ -3246,7 +3246,7 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 
 					add_consist_spec_header("Range", skinverwaltung_t::vehicle_range);
 
-					lb_convoi_range.set_tooltip(translator::translate("The remaining range the consist would have if started now, and its full range."));
+					lb_convoi_range.set_tooltip(translator::translate("The remaining range the consist has now, and its full range."));
 
 					cont_convoi_spec.add_component(&lb_convoi_range);
 

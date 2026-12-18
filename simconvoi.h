@@ -1162,9 +1162,11 @@ public:
 	void threaded_step();
 
 	/**
-	* sets a new convoi in route
+	* sets a new convoi in route. Returns false when a stored Convoy's range
+	* replenishment is still in progress and the Convoy must remain in the
+	* depot.
 	*/
-	void start(depot_t* dep = nullptr);
+	bool start(depot_t* dep = nullptr);
 
 	void ziel_erreicht(); ///< Called, when the first vehicle reaches the target
 
@@ -1635,6 +1637,21 @@ public:
 	 * limited range.
 	 */
 	uint32 get_limiting_replenishment_time() const;
+
+	/**
+	 * Ticks remaining before a stored Convoy's range is restored. Returns zero
+	 * when no storage-visit replenishment is in progress, the Convoy is not in
+	 * INITIAL state, simplified maintenance is active, or every ranged vehicle
+	 * is already replenished.
+	 */
+	sint64 get_stored_replenishment_remaining(sint64 now) const;
+
+	/**
+	 * Completes a due storage-visit replenishment for an INITIAL Convoy in a
+	 * depot, resetting every ranged vehicle's counters. Returns true when the
+	 * counters were reset.
+	 */
+	bool complete_stored_replenishment();
 
 	/**
 	 * True when no vehicle with a limited consumable traction range has used any

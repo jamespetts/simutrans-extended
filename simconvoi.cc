@@ -2605,6 +2605,11 @@ void convoi_t::step()
 		}
 	}
 
+	if (state == INITIAL)
+	{
+		complete_stored_replenishment();
+	}
+
 	if(wait_lock !=0)
 	{
 		return;
@@ -3888,15 +3893,23 @@ void convoi_t::enter_depot(depot_t *dep, uint16 flags)
 }
 
 
-void convoi_t::start(depot_t* dep)
+bool convoi_t::start(depot_t* dep)
 {
 	if(state == INITIAL || state == ROUTING_1 || state == ROUTE_JUST_FOUND)
 	{
 		const bool leaving_depot = state == INITIAL;
-		bool refuel_at_departure = leaving_depot;
 		if (state == INITIAL)
 		{
-			if (welt->get_settings().get_simplified_maintenance())
+			const bool simplified_maintenance = welt->get_settings().get_simplified_maintenance();
+			if (!simplified_maintenance && get_stored_replenishment_remaining(welt->get_ticks()) > 0)
+			{
+				// A storage visit replenishes the range of every ranged vehicle
+				// once the consist has remained in the depot for the limiting
+				// replenishment time. Refuse to start while that is incomplete so
+				// that a Convoy never leaves with exhausted range and stops.
+				return false;
+			}
+			if (simplified_maintenance)
 			{
 				// Simplified maintenance replenishes a consist on depot
 				// departure: every halt in service replenishes range, so a
@@ -3911,43 +3924,24 @@ void convoi_t::start(depot_t* dep)
 			}
 			else if (arrival_time != WAIT_INFINITE)
 			{
-				// A storage visit replenishes the range of every ranged vehicle
-				// once the consist has remained in the depot for the limiting
-				// replenishment time. Starting earlier leaves the counters
-				// unchanged and reports the remaining range.
-				const uint32 replenishment_seconds = get_limiting_replenishment_time();
-				if (replenishment_seconds > 0)
+				// The storage visit has lasted at least the limiting
+				// replenishment time. Restore every ranged vehicle's range.
+				bool needs_replenishment = false;
+				for (uint8 i = 0; i < vehicle_count; i++)
 				{
-					bool any_needs_replenishment = false;
+					if (vehicle[i]->needs_replenishment())
+					{
+						needs_replenishment = true;
+						break;
+					}
+				}
+				if (needs_replenishment)
+				{
 					for (uint8 i = 0; i < vehicle_count; i++)
 					{
-						if (vehicle[i]->needs_replenishment())
+						if (vehicle[i]->has_limited_range())
 						{
-							any_needs_replenishment = true;
-							break;
-						}
-					}
-
-					const sint64 now = welt->get_ticks();
-					const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
-					if (any_needs_replenishment && now - arrival_time < required)
-					{
-						// The visit is too short to replenish, so it does not
-						// refuel either: the fuel mass stays with the range state.
-						refuel_at_departure = false;
-						cbuffer_t buf;
-						buf.printf(translator::translate("Consist %s leaves the depot before its range is fully replenished; %u km of range remain."), get_name(), get_min_remaining_range());
-						const koord3d message_pos = dep ? dep->get_pos() : front()->get_pos();
-						welt->get_message()->add_message(buf, message_pos.get_2d(), message_t::warnings, PLAYER_FLAG | get_owner()->get_player_nr(), IMG_EMPTY);
-					}
-					else if (any_needs_replenishment)
-					{
-						for (uint8 i = 0; i < vehicle_count; i++)
-						{
-							if (vehicle[i]->has_limited_range())
-							{
-								vehicle[i]->reset_replenishment();
-							}
+							vehicle[i]->reset_replenishment();
 						}
 					}
 				}
@@ -3955,7 +3949,7 @@ void convoi_t::start(depot_t* dep)
 			arrival_time = WAIT_INFINITE;
 		}
 
-		if (refuel_at_departure && vehicle_count > 0)
+		if (leaving_depot && vehicle_count > 0)
 		{
 			// A depot is a replenishment point and the start of the journey.
 			// Every vehicle is topped up for the next leg when the schedule
@@ -4065,9 +4059,11 @@ void convoi_t::start(depot_t* dep)
 		wait_lock = 0;
 
 		DBG_MESSAGE("convoi_t::start()","Convoi %s wechselt von INITIAL nach ROUTING_1", name_and_id);
+		return true;
 	}
 	else {
 		dbg->warning("convoi_t::start()","called with state=%s\n",state_names[state]);
+		return false;
 	}
 }
 
@@ -10242,6 +10238,49 @@ uint32 convoi_t::get_limiting_replenishment_time() const
 		}
 	}
 	return longest;
+}
+
+sint64 convoi_t::get_stored_replenishment_remaining(sint64 now) const
+{
+	if (state != INITIAL || arrival_time == WAIT_INFINITE
+		|| welt->get_settings().get_simplified_maintenance()
+		|| all_ranged_vehicles_replenished())
+	{
+		return 0;
+	}
+	const uint32 replenishment_seconds = get_limiting_replenishment_time();
+	if (replenishment_seconds == 0)
+	{
+		return 0;
+	}
+	const sint64 required = welt->get_seconds_to_ticks(replenishment_seconds);
+	const sint64 elapsed = now > arrival_time ? now - arrival_time : 0;
+	return required > elapsed ? required - elapsed : 0;
+}
+
+bool convoi_t::complete_stored_replenishment()
+{
+	if (state != INITIAL || arrival_time == WAIT_INFINITE
+		|| welt->get_settings().get_simplified_maintenance()
+		|| all_ranged_vehicles_replenished())
+	{
+		return false;
+	}
+	const sint64 now = welt->get_ticks();
+	const sint64 required = welt->get_seconds_to_ticks(get_limiting_replenishment_time());
+	const sint64 elapsed = now > arrival_time ? now - arrival_time : 0;
+	if (elapsed < required)
+	{
+		return false;
+	}
+	for (int i = 0; i < vehicle_count; i++)
+	{
+		if (vehicle[i]->has_limited_range())
+		{
+			vehicle[i]->reset_replenishment();
+		}
+	}
+	return true;
 }
 
 bool convoi_t::all_ranged_vehicles_replenished() const

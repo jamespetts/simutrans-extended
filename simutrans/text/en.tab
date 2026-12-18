@@ -7730,12 +7730,12 @@ No consists from this line are in this depot.
 No consists from this line are in this depot.
 Click the depot icon to show this depot on the map.
 Click the depot icon to show this depot on the map.
-The remaining range the consist would have if started now, and its full range.
-The remaining range the consist would have if started now, and its full range.
+The remaining range the consist has now, and its full range.
+The remaining range the consist has now, and its full range.
 The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit.
 The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit.
-Consist %s leaves the depot before its range is fully replenished; %u km of range remain.
-Consist %s leaves the depot before its range is fully replenished; %u km of range remain.
+Consist %s cannot start until its range has been replenished. It must remain in the depot for another %s (%u km of %u km available).
+Consist %s cannot start until its range has been replenished. It must remain in the depot for another %s (%u km of %u km available).
 Replenishing range
 Replenishing range
 Replace manually
