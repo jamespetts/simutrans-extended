@@ -98,6 +98,13 @@ void interrupt_check(const char* caller_info)
 	if(  !enabled  ) {
 		return;
 	}
+	// Paused games must not advance through an interrupt check, even if a
+	// caller temporarily re-enabled interrupts before restoring the previous
+	// state.
+	if(  world() == NULL  ||  world()->is_paused()  ) {
+		enabled = false;
+		return;
+	}
 
 	static sint64 last_ms = 0;
 
@@ -143,6 +150,11 @@ void intr_disable()
 void intr_enable()
 {
 	enabled = true;
+}
+
+bool intr_is_enabled()
+{
+	return enabled;
 }
 
 

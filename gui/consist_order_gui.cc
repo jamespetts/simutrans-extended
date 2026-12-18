@@ -5748,10 +5748,14 @@ static int traction_leg_electrification(convoi_t *cnv, waytype_t wt, koord3d fro
 	const uint32 weight_tons = (uint32)(cnv->get_weight_summary().weight / 1000);
 	route_t route;
 	traction_route_driver_t electrified_driver(driver, wt, true);
+	const bool intr_was_enabled = intr_is_enabled();
 	intr_disable();
 	route_t::route_result_t result = route.calc_route(world(), from, to, &electrified_driver,
 		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
-	intr_enable();
+	if (intr_was_enabled)
+	{
+		intr_enable();
+	}
 	if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short)
 	{
 		return 2;
@@ -5761,7 +5765,10 @@ static int traction_leg_electrification(convoi_t *cnv, waytype_t wt, koord3d fro
 	intr_disable();
 	result = route.calc_route(world(), from, to, &normal_driver,
 		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
-	intr_enable();
+	if (intr_was_enabled)
+	{
+		intr_enable();
+	}
 	if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short)
 	{
 		return 1;
@@ -7560,10 +7567,14 @@ static bool traction_route_exists_for_vehicle(vehicle_t *driver, convoi_t *cnv, 
 		weight_tons = (uint32)(desc->get_weight() / 1000);
 	}
 	route_t route;
+	const bool intr_was_enabled = intr_is_enabled();
 	intr_disable();
 	const route_t::route_result_t result = route.calc_route(world(), from, to, driver,
 		max_speed_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
-	intr_enable();
+	if (intr_was_enabled)
+	{
+		intr_enable();
+	}
 	return result == route_t::valid_route || result == route_t::valid_route_halt_too_short;
 }
 

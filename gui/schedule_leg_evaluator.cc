@@ -105,6 +105,7 @@ route_t::route_result_t schedule_leg_evaluator_t::search_leg(convoi_t *cnv, cons
 	const sint32 tile_length = cnv->get_true_tile_length();
 
 	route_t::route_result_t result;
+	const bool intr_was_enabled = intr_is_enabled();
 	intr_disable();
 	if (driver->get_waytype() == water_wt
 		&& driver->get_desc()->get_way_constraints().get_permissive() == 0
@@ -125,7 +126,9 @@ route_t::route_result_t schedule_leg_evaluator_t::search_leg(convoi_t *cnv, cons
 	else {
 		result = search_route.calc_route(world(), from, to, driver, max_kmh, axle_load, tall, tile_length, SINT64_MAX_VALUE, weight_tons);
 	}
-	intr_enable();
+	if (intr_was_enabled) {
+		intr_enable();
+	}
 
 	if (result == route_t::valid_route || result == route_t::valid_route_halt_too_short) {
 		out.grade = leg_ok;

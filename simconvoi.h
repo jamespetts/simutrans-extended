@@ -1647,24 +1647,33 @@ public:
 	 * True when the convoy should replenish at its current schedule visit. A
 	 * forced range stop replenishes unless every ranged vehicle is already
 	 * replenished. Otherwise the convoy replenishes at a facility when the
-	 * schedule distance to the next replenishment point exceeds its limiting
+	 * route distance to the next replenishment point exceeds its limiting
 	 * remaining range.
 	 */
-	bool needs_replenishment_here() const;
+	bool needs_replenishment_here();
+
+	/**
+	 * Validates a candidate schedule against this convoy's full range using
+	 * the route distance between replenishment points. Falls back to the
+	 * schedule polyline when a leg has no route. Returns false and fills the
+	 * failing entry and gap when a gap exceeds range_km.
+	 */
+	bool check_schedule_replenishment_range(const schedule_t *sch, player_t *player, waytype_t wt,
+		uint16 traction_types, uint16 range_km, uint8 &failing_index, uint64 &gap_metres);
+
+	/**
+	 * The distance in metres along the driven route from the convoy's current
+	 * visit to the next replenishment point. Falls back to the schedule polyline
+	 * when a leg has no route. Returns false when there is no further
+	 * replenishment point.
+	 */
+	bool get_next_leg_metres(uint64 &leg_metres);
 
 	/**
 	 * Resets the replenishment counters of every vehicle with a limited
 	 * consumable traction range. Called when the replenishment dwell completes.
 	 */
 	void complete_replenishment();
-
-	/**
-	 * The distance in metres along the schedule's Expanded Sequence from the
-	 * convoy's current visit to the next replenishment point. Returns false
-	 * when the convoy has no schedule, no current visit, or no further
-	 * replenishment point.
-	 */
-	bool get_next_leg_metres(uint64 &leg_metres);
 
 	/**
 	 * The straight-line distance in metres between two schedule positions,
@@ -1674,12 +1683,13 @@ public:
 	static uint64 schedule_leg_metres(const koord3d &from, const koord3d &to);
 
 	/**
-	 * The distance in metres from a depot being left to the convoy's current
-	 * schedule entry. Zero when that entry is the depot itself. This completes
-	 * the first leg at a depot departure, whose schedule walk starts at the
-	 * current entry and so omits the depot-to-entry distance.
+	 * The distance in metres along the driven route from a depot being left to
+	 * the convoy's current schedule entry, falling back to the schedule polyline
+	 * when there is no route. Zero when that entry is the depot itself. This
+	 * completes the first leg at a depot departure, whose schedule walk starts
+	 * at the current entry and so omits the depot-to-entry distance.
 	 */
-	uint64 get_depot_to_entry_metres(const koord3d &depot_pos, const depot_t *dep) const;
+	uint64 get_depot_to_entry_metres(const koord3d &depot_pos, const depot_t *dep);
 
 	//@author: jamespetts
 	uint32 calc_longest_min_loading_time();
@@ -1831,7 +1841,24 @@ public:
 private:
 	// True when the convoy would replenish at the given schedule visit,
 	// adding the distance from its current position to that visit.
-	bool needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres) const;
+	bool needs_replenishment_at(uint8 index, bool reversed, uint64 distance_to_entry_metres);
+
+	// Transient cache for the route distance from a schedule visit to the
+	// next replenishment point, so repeated loading steps do not repeat the
+	// route search. Cleared when the convoy reaches a stop, its schedule
+	// changes or its consist changes.
+	struct replenishment_lookahead_cache_t {
+		const schedule_t *schedule;
+		uint8 index;
+		bool reversed;
+		bool found;
+		uint64 distance_metres;
+	};
+	replenishment_lookahead_cache_t replenishment_lookahead_cache[2];
+	uint8 replenishment_lookahead_cache_next;
+	void invalidate_replenishment_lookahead();
+	bool get_route_leg_metres(const koord3d &from, const koord3d &to, bool reverse_at_destination, uint64 &metres);
+	bool find_next_replenishment_distance_cached(uint8 index, bool reversed, uint64 &distance_metres);
 
 	// returns level of coupling constraints between vehicles
 	uint8 check_couple_constraint_level(uint8 car_no, bool rear_side) const;
@@ -1873,11 +1900,11 @@ public:
 
 	// True when the next non-halt schedule entry is a depot, so the
 	// current halt is the last chance to empty the convoy before the visit.
-	bool is_last_halt_before_depot() const;
+	bool is_last_halt_before_depot();
 
 	// Finds the next depot on the schedule before any halt. Stores its index,
-	// direction and the schedule distance from the current visit.
-	bool find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres) const;
+	// direction and the route distance from the current visit.
+	bool find_next_depot_visit(uint8 &depot_index, bool &depot_reversed, uint64 &distance_metres);
 
 	// Returns true if any vehicle in this consist requires an overhaul.
 	bool is_overhaul_due() const;

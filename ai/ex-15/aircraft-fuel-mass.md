@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 94fc3d2235 plus working tree, revision 34 (2026-12-11)
+verified: ex-15 @ d5d850173d plus working tree, revision 34 (2026-12-18; Route distance leg load)
 ---
 # Aircraft fuel mass
 
@@ -65,10 +65,12 @@ refuelling.
 ## 3. The fuel load for the next leg
 
 The implemented load is `vehicle_t::refuel_for_leg(leg_metres, leg_known)`. It is called at a depot
-departure and at a replenishment point. The leg `d` is the schedule-polyline distance from the
-current visit to the next replenishment point, not the next stop; `convoi_t::get_next_leg_metres`
-measures it, and the depot departure path adds the depot-to-first-entry distance. Tiles are
-converted with `settings_t::get_meters_per_tile()`.
+departure and at a replenishment point. The leg `d` is the [Route distance](range-stops-replenishment.md#terms)
+from the current visit to the next replenishment point, not the next stop;
+`convoi_t::get_next_leg_metres` measures it and falls back to the
+[Schedule polyline](range-stops-replenishment.md#terms) for a leg with no route. The depot
+departure path adds the depot-to-first-entry distance. Tiles are converted with
+`settings_t::get_meters_per_tile()`.
 
 The inputs are:
 

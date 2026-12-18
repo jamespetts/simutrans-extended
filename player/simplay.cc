@@ -1890,19 +1890,37 @@ void player_t::report_vehicle_problem(convoihandle_t cnv,const koord3d position)
 					: 0;
 				const uint32 distance_tiles = distance_from_last_stop_to_here_tiles + shortest_distance(cnv->get_pos().get_2d(), destination.get_2d());
 				const double distance = (double)(distance_tiles * (double)welt->get_settings().get_meters_per_tile()) / 1000.0;
+				// A convoy can also enter OUT_OF_RANGE when its stored range is
+				// exhausted on the active traction mode between stops. In that case
+				// the leg distance is not the cause; report the exhausted range.
+				const uint16 remaining_range = cnv->get_min_remaining_range();
+				if (cnv->has_limited_range() && remaining_range == 0)
+				{
+					DBG_MESSAGE("player_t::report_vehicle_problem","Vehicle %s has exhausted its range before reaching (%i,%i)", cnv->get_name(), destination.x, destination.y);
+					if(this == welt->get_active_player())
+					{
+						const halthandle_t destination_halt = haltestelle_t::get_halt(destination, welt->get_active_player());
+						const grund_t* destination_ground = welt->lookup(destination);
+						const bool destination_is_depot = destination_ground != NULL && destination_ground->get_depot() != NULL;
+						const char* name = destination_is_depot ? translator::translate(destination_ground->get_depot()->get_name()) : destination_halt.is_bound() ? destination_halt->get_name() : translator::translate("unknown");
+						cbuffer_t buf;
+						buf.printf( translator::translate("Vehicle %s has exhausted its range before reaching %s."), cnv->get_name(), name);
+						welt->get_message()->add_message( (const char *)buf, cnv->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | player_nr, cnv->front()->get_base_image());
+					}
+					break;
+				}
 				// The check that failed is the remaining-range check. The full
 				// descriptor range would make the excess negative whenever some
 				// range had already been used.
-				const uint16 remaining_range = cnv->get_min_remaining_range();
 				const double excess = distance - (double)remaining_range;
 				DBG_MESSAGE("player_t::report_vehicle_problem","Vehicle %s cannot travel %.2fkm to (%i,%i) because it would exceed its remaining range of %i by %.2fkm", cnv->get_name(), distance, destination.x, destination.y, remaining_range, excess);
 				if(this == welt->get_active_player())
 				{
-					cbuffer_t buf;
 					const halthandle_t destination_halt = haltestelle_t::get_halt(destination, welt->get_active_player());
 					const grund_t* destination_ground = welt->lookup(destination);
 					const bool destination_is_depot = destination_ground != NULL && destination_ground->get_depot() != NULL;
 					const char* name = destination_is_depot ? translator::translate(destination_ground->get_depot()->get_name()) : destination_halt.is_bound() ? destination_halt->get_name() : translator::translate("unknown");
+					cbuffer_t buf;
 					buf.printf( translator::translate("Vehicle %s cannot travel %.2fkm to %s because that would exceed its range of %ikm by %.2fkm"), cnv->get_name(), distance, name, remaining_range, excess);
 					welt->get_message()->add_message( (const char *)buf, cnv->get_pos().get_2d(), message_t::warnings, PLAYER_FLAG | player_nr, cnv->front()->get_base_image());
 				}
