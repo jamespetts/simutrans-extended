@@ -140,6 +140,13 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     task. A user-facing change is complete only when the affected help pages describe the
     current interface and behaviour. Load the `help-text-writing` skill before writing,
     editing or reviewing any help page or help dialogue.
+20. **Record every discovered bug.** Any bug discovered during a session that is not already
+    listed in `ai/known-bugs.md` must be added there automatically, with a priority 0–4 and
+    the branch and provenance tags required by `ai/conventions.md`, whether or not it lies
+    within the current task's scope. If the bug is fixed during the session, delete its entry
+    when the fix is made, as `ai/conventions.md` requires; the fix history is recorded by the
+    `FIX:` commit. A bug mentioned only in a reply, a test log or a commit message is not
+    recorded in the registry.
 
 
 ## GitHub issue comments

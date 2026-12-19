@@ -10012,10 +10012,11 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 		// Pair the halts' layover pools with their convoys (the pools load before the
 		// convoys): rebuild from the convoys' own state, then drop stale entries, so
 		// every layover convoy is registered exactly once and no entry survives for a
-		// convoy that has left the stop or was saved mid-shunt.
+		// convoy that has left the stop or was saved mid-shunt. The front vehicle can
+		// stand outside the stop, so find the halt from any of the convoy's vehicles.
 		for( auto cnv : convoi_array ) {
 			if(  cnv->get_state()==convoi_t::LAYOVER  ) {
-				halthandle_t halt = haltestelle_t::get_halt( cnv->get_pos(), cnv->get_owner() );
+				halthandle_t halt = cnv->get_laid_over_halt();
 				if(  halt.is_bound()  ) {
 					halt->add_laid_over( cnv );
 				}

@@ -1991,6 +1991,12 @@ public:
 
 	void exit_layover();
 
+	// The front vehicle of a laid-over convoy can stand outside the stop's tiles,
+	// so these inspect every vehicle's tile to find the halt whose layover pool
+	// holds the convoy. They are used to repair the pools at load time.
+	bool is_laid_over_at(halthandle_t halt) const;
+	halthandle_t get_laid_over_halt() const;
+
 	enum consist_order_process_result { fail, succeed, no_change_needed };
 
 	// Why a consist order could not be carried out. Diagnostic only: filled on

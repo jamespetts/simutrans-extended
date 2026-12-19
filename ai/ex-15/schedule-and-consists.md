@@ -565,8 +565,9 @@ emptied joining convoy in `process_consist_order` deregisters before `self_destr
 emptied convoy has no position for destroy() to find the stop by) and is destroyed promptly —
 and repaired at load (`karte_t::load`, beside the maintenance-queue pairing): LAYOVER convoys
 re-register at their stop and `haltestelle_t::validate_laid_over()` drops unbound entries and
-entries whose convoy is not in layover at that stop. Pool iteration is defensive about
-unbound/stale handles regardless.
+entries whose convoy is not in layover at that stop. Both find the halt from any of the convoy's
+vehicles' tiles, since the front vehicle can stand outside the stop. Pool iteration is defensive
+about unbound/stale handles regardless.
 
 ## Open questions
 

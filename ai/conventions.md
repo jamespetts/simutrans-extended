@@ -69,4 +69,4 @@ preserve all necessary data.
 
 ## Bugs
 - Before investigating a reported or suspected bug, check [known-bugs](known-bugs.md). After fixing a bug, DELETE its entry (and dedicated bug doc, if any) from that doc. HARD RULE: only open bugs are listed there; fixed bugs are never kept — fix history lives in git `FIX:` commits.
-- Add any newly discovered open bug (including ones deliberately not fixed) to [known-bugs](known-bugs.md) with a priority 0–4 (0 = critical showstopper, reserved; scale defined in that doc). Simple bugs are described inline there; complex bugs get their own dedicated doc linked from it.
+- Add every newly discovered open bug to [known-bugs](known-bugs.md) automatically, including bugs deliberately left unfixed and bugs outside the current task's scope. Give each entry a priority 0–4 (0 = critical showstopper, reserved; scale defined in that doc) and the applicable branch and provenance tags. Simple bugs are described inline there; complex bugs get their own dedicated doc linked from it. Do not leave a discovered bug only in a reply, a test log or a commit message.

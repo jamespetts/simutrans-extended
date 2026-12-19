@@ -7614,7 +7614,7 @@ void haltestelle_t::validate_laid_over()
 	for (slist_tpl<convoihandle_t>::iterator i = laid_over.begin(); i != laid_over.end(); )
 	{
 		const convoihandle_t cnv = *i;
-		if (!cnv.is_bound() || cnv->get_state() != convoi_t::LAYOVER || haltestelle_t::get_halt(cnv->get_pos(), cnv->get_owner()) != self)
+		if (!cnv.is_bound() || cnv->get_state() != convoi_t::LAYOVER || !cnv->is_laid_over_at(self))
 		{
 			i = laid_over.erase(i);
 		}

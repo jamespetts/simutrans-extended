@@ -3226,6 +3226,34 @@ void convoi_t::exit_layover()
 	}
 }
 
+bool convoi_t::is_laid_over_at(halthandle_t halt) const
+{
+	for (uint16 i = 0; i < vehicle_count; ++i)
+	{
+		if (vehicle[i] != NULL && haltestelle_t::get_halt(vehicle[i]->get_pos(), owner) == halt)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+halthandle_t convoi_t::get_laid_over_halt() const
+{
+	for (uint16 i = 0; i < vehicle_count; ++i)
+	{
+		if (vehicle[i] != NULL)
+		{
+			const halthandle_t halt = haltestelle_t::get_halt(vehicle[i]->get_pos(), owner);
+			if (halt.is_bound())
+			{
+				return halt;
+			}
+		}
+	}
+	return halthandle_t();
+}
+
 void convoi_t::advance_past_current_depot_entry()
 {
 	if (schedule && schedule->get_current_entry().pos == get_pos())

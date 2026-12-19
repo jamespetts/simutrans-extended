@@ -54,8 +54,9 @@ verified: ex-15 @ 1c8d9cadf; waiting-time estimates @ ex-15 @ f809a1e55 (2026-11
   Consistency: the pool mirrors exactly the convoys in LAYOVER standing at the stop — the
   SHUNTING transition and departures call `exit_layover()`, `convoi_t::destroy()` and the
   emptied-joining-convoy path deregister, and `karte_t::load` repairs the pools
-  (`haltestelle_t::validate_laid_over` plus re-registration of LAYOVER convoys); pool iteration
-  is defensive about unbound/stale handles.
+  (`haltestelle_t::validate_laid_over` plus re-registration of LAYOVER convoys); both load-time
+  checks find the halt from any of the convoy's vehicles' tiles, because the front vehicle can
+  stand outside the stop. Pool iteration is defensive about unbound/stale handles.
 - Stop deletion with a pool: `haltestelle_t::destroy` calls `evacuate_loose_vehicles()` (skipped
   at world teardown, `karte_t::is_destroying`): each vehicle is moved into the nearest depot of
   the right type owned by the vehicle's owner (charged to that owner at 1.1x the straight-line

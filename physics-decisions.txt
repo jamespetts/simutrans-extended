@@ -1,0 +1,28 @@
+W1 - Option A.
+W2 - Hang on, are you sure that gear still also reduces tractive effort? I thought that it was now just a power divider? If it really does both, then we need something that it not water specific - we need to keep gear as doing both for legacy compatibility and have new power_output_ratio and force_output_ratio .dat elements.
+W3 - Accept recommendation
+W4 - Actual air resistance for ships is surely trivial, except for hovercraft, which have *only* air resistance. We only need one value for this, which can be either water or air resistance depeding on the vehicle. 
+W5 - Surely we don't need this just for fuel calibration?
+W6 - Any passenger/fright difference must be set by pakset object or, at most, a default - this can't ever be hard coded as carrying passengers does not inherently and physically import auxilliary power demand. If we are having auxilliary base power, this needs to be a *general* parameter for all vehicles (default: 0) as there are multiple vehicle types (internal/external combusion) that have some base/idle power draw. This cannot be water-specific.
+W7 - Surely we're implementing a dynamic fuel weight model for aircraft? If we need to apply this to ships, we can just use the same model? There's no reason to hard code this to be unique/specific to aircraft.
+W8 - I do not understand this distinction between interim/final. There is no direction to implement anything interim. Our priority is balancing, and we can't balance until we have a final design. It's not clear to precisely what extent that hovercraft need anything fundamentally different here - they should surely just have their air_resistence set to their on-cushion value and use the non-propeller version of propulsion, which is the general version for all types?
+
+A1 - Do we actually need all this complexity to get *approximately* correct fuel burn here? You have not demonstrated this.
+A2 - The same applies as to A1.
+A3 - As recommended if I understand correctly that we will be *deriving* taxiing, circling, climb, cruise and descent from actual reality based numbers that do not require significant research beyond what we already ahve.
+A4 - Sorry, I have no idea what "If the pakset's power is installed power, the aircraft is over-thrust by 1/η, as the ships are." means. What does it mean to be "over power"? Is this an efficiency thing? Gear is all about proportion of power. See W2 for the solution if this is just about using a proportio of power.
+A5 - Include
+
+L1 - Include
+L2 - Option B. This was a deliberate system installed to abstract real gradients from Simutrans's flat and fixed angle tiles.
+L3 - I have no idea what this is about. I do not even fully understand the description. Delete it.
+L4 - Noted
+L5 - As recommended
+L6 - As recommended
+
+R1 - A
+R2 - The terms are too misleading and ambiguous to be fit for inclusion in the design. It's not even totally clear to me now what any of this means, as this section totally fails the theory of mind audit. Do you just mean a system for choosing whether to use the proposed new or a previous design? If so, this is unnecessary - the current badly flawed and totally incoherent "design" has never even been committed. If you mean something else, I am totally lost and you will have to explain properly. 
+R3 - Yes, charge auxilliary when standing but not when laid over, in the depot, mothballed, etc.. 
+R4 - Apply once
+
+S1 - Incoherence surely comes from *not* considering everything together at least at the design stage. Proceed to implement the whole package now *but* break it down into sensible sections and get a subagent with fresh context to produce each section so as not to exhaust context. Don't fully review the subagent's work as that is duplication especially if the subagent is the same as you and will exhaust context almost as badly as if you did the work - just review a summary produced by the subagent of what it has done.

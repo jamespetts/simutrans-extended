@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19; signal connector null-tile, radius-0 signalbox reassignment and signal-connector restore-magic entries removed 2026-12-19; depot assembly Recipient entry removed 2026-12-19
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19; signal connector null-tile, radius-0 signalbox reassignment and signal-connector restore-magic entries removed 2026-12-19; depot assembly Recipient entry removed 2026-12-19; depot-order-mothball test defect recorded 2026-12-19
 ---
 # Known bugs (open only)
 
@@ -167,20 +167,6 @@ Rank on discovery; re-rank on triage.
   finance history, path explorer, private-car queue) whenever the pakset's goods
   categories or classes changed since saving. Symmetric across peers with identical
   file and pakset, so not a network join vector; single-player load corruption.
-
-### Restored loose convoy dropped when its front tile is outside the halt — priority 2
-
-- `haltestelle_t::validate_laid_over()` removes a saved laid-over convoy when
-  `haltestelle_t::get_halt(cnv->get_pos(), cnv->get_owner()) != self` (simhalt.cc). A convoy
-  entering layover through `convoi_t::enter_layover()` is registered with the halt even when its
-  front vehicle stands outside the halt's station coverage, as the rear of a long train can.
-- Consequence: loading a save that contains such a pool removes the loose convoy from the halt's
-  laid-over list. The convoy remains in the world in `convoi_t::LAYOVER` at the stop, but no
-  consist order at that halt can draw on it and the stop's loose-vehicle list does not show it.
-- Exposed by `tests/pending-runtime/rotation-reload` on 2026-12-14: the donor's loose pair stood
-  with its front at (7, 2), one tile west of the station building at (8, 2), and the restored pool
-  held 0 vehicles. The reload case asserts the Replace Flag only; the pool persistence remains
-  open. [CODE 2026-12-14; EXECUTION-VERIFIED:2026-12-14]
 
 ### Server ignores nettool shutdown for 30+ minutes on the gargantuan fixture — priority 2
 
@@ -442,6 +428,7 @@ confirms they affect current builds in live games.
 | City List faded electricity symbol compares a city with world demand (not a forum report: help review 2026-12-19) | — | The faded electricity symbol is triggered by comparing a city's power received with one ninetieth of the world's demand. [CODE ex-15 @ 474998b59d] |
 | English UI text defects found by the help review (not a forum report: help review 2026-12-19) | — | `en.tab`: `Free Capacity` displays as "Spare passenger km"; `Infrastructures` displays as "Infrastucture"; the `Staff` entry is missing so the Finances `Staff` button shows `%107_CITY_SYLL`; `traveling_post_office` uses American spelling; `Convoy tooltips` keeps the historic word; a shifted English block renders the monument filter as "Departed" and the city-building population line as "City industries"; `Maglevdepot`, `Narrowgaugedepot`, `fab_stuck`, `Scenario_msg` and `Eigenbesitz` are missing; several labels (`hl_btn_sort_order`, `Side view`, `Capacity`, `Max. speed`, `Axle load:`, `Intro. date`, `Retire date`, `Show future`, `Show available`) have no entry and show their keys. [CODE ex-15 @ 474998b59d] |
 | Attraction List compares a yearly arrival count with a monthly demand (not a forum report: help review 2026-12-19) | — | The Attraction List brackets the whole-year passenger arrival count against the monthly visitor demand. [CODE ex-15 @ 474998b59d] |
+| `depot-order-mothball` pending-runtime case uses a spare type that the released pool already contains (not a forum report: execution 2026-12-19) | — | The case authors a Depot Consist Order requiring the Lead Vehicle followed by a spare vehicle. The original rail Convoy has a locomotive and carriage, and Decomposition places the non-mothballed carriage in `depot_t::vehicles`; the spare added by the case is `4wheel-stanhope-brake`, the same vehicle type as that carriage. When the Lead Vehicle's depot job completes, `depot_t::try_assemble_convoy()` satisfies the order's spare slot with the carriage in the Depot Vehicle Pool instead of the mothballed spare, and `observe_mothball_wait()` fails with "the mothballed spare was used: the original convoy has 2 vehicles". The failure is identical on `Simutrans-Extended-debug-optimised.exe` built before the Recipient changes and on the current Debug x64 build with `pak128.Britain-Ex`. The case needs to choose a spare type absent from the decomposed Consist or exclude the released carriage from the order [CODE ex-15 @ 55d87ea88a; EXECUTION-VERIFIED:2026-12-19]. |
 
 ## P4 — very low / backlog
 

@@ -364,8 +364,9 @@ function remember_reload_state()
 
 // Called by the scenario host after a savegame has been loaded. The join save
 // and the fresh offline load both restore the committed collector schedule.
-// Re-assert the Replace Flag from the loaded schedule and stop: this case tests
-// the flag's persistence, while fresh-preference tests the runtime rotation.
+// Re-assert the Replace Flag from the loaded schedule and the donor's laid-over
+// pool: this case tests their persistence, while fresh-preference tests the
+// runtime rotation.
 function resume_game()
 {
 	if (!RELOAD)
@@ -393,6 +394,8 @@ function resume_game()
 	if (!check(order.slots.len() == 2, "the restored collector order has " + order.slots.len() + " slots, expected 2")) { return }
 	if (!check(order.slots[0].replace == false, "the restored collector order has the Replace Flag on the leading slot")) { return }
 	if (!check(order.slots[1].replace == true, "the restored collector order has lost the Replace Flag from the second slot")) { return }
+	local loose = pool_vehicles()
+	if (!check(loose.len() == 2, "the restored world's laid-over pool holds " + loose.len() + " vehicles, expected 2")) { return }
 
 	fixture.phase = "done"
 	print("RUNTIME CASE " + case_name + " RESTORED")
