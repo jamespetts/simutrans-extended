@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
 ---
 # GUI
 
@@ -516,6 +516,15 @@ consumption is `vehicle_desc_t::get_reference_fuel_per_km(0)` with the unit from
 `vehicle_desc_t::get_fuel_unit_name()`, at the first mode's design speed and the
 model's reference mass. The window holds no `vehicle_t`, so it shows no live fuel
 mass or fuel cost.
+
+`vehicle_detail_t` has an upgrade tab listing the vehicle types that the
+displayed vehicle type can upgrade from and to. Clicking a listed type calls
+`vehicle_detail_t::set_pending_vehicle` on the window that contains the row;
+the next draw calls `vehicle_detail_t::set_vehicle` with the queued type, so
+that window switches to the clicked vehicle type. The deferral keeps the
+clicked row alive while its own event is handled, because `set_vehicle`
+rebuilds the upgrade tab. This applies to a window opened from the vehicle list
+and to one opened from the consist-order editor.
 
 ## Depot stock and maintenance window
 

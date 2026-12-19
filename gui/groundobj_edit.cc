@@ -159,7 +159,7 @@ void groundobj_edit_frame_t::change_item_info(sint32 entry)
 			buf.printf( "\n%s\n", translator::translate("Can be overgrown") );
 		}
 		buf.printf("\n%s ", translator::translate("cost for removal"));
-		buf.append_money( convert_money( desc->get_value() ) );
+		buf.append_money( convert_money( -desc->get_value() ) );
 		buf.append("\n");
 
 		if (char const* const maker = desc->get_copyright()) {

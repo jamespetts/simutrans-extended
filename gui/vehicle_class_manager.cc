@@ -560,7 +560,7 @@ void vehicle_class_manager_t::update_list()
 				// col4 - accomodation rank
 				if (number_of_classes>1) {
 					lb = cont_by_vehicle.new_component<gui_label_buf_t>();
-					lb->buf().printf("[%u]", ac);
+					lb->buf().printf("[%u]", ac + 1);
 					lb->update();
 					lb->set_fixed_width(lb->get_min_size().w);
 				}

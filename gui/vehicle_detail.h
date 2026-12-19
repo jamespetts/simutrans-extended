@@ -18,6 +18,7 @@
 #include "components/gui_tab_panel.h"
 
 class vehicle_desc_t;
+class vehicle_detail_t;
 
 
 // draw vehicle capacity table
@@ -34,8 +35,9 @@ public:
 class gui_vehicle_detail_access_t : public gui_aligned_container_t
 {
 	const vehicle_desc_t *veh_type;
+	vehicle_detail_t *detail_win;
 public:
-	gui_vehicle_detail_access_t(const vehicle_desc_t *veh_type);
+	gui_vehicle_detail_access_t(const vehicle_desc_t *veh_type, vehicle_detail_t *detail_win);
 
 	bool infowin_event(event_t const*) OVERRIDE;
 };
@@ -45,6 +47,8 @@ class vehicle_detail_t : public gui_frame_t, private action_listener_t
 {
 private:
 	const vehicle_desc_t *veh_type;
+	// Applied in draw(), so the upgrade row is not deleted during its own event.
+	const vehicle_desc_t *pending_vehicle;
 
 	uint16 month_now; // auto update flag
 
@@ -68,6 +72,7 @@ public:
 	vehicle_detail_t(const vehicle_desc_t *v);
 
 	void set_vehicle(const vehicle_desc_t *v) { veh_type = v; update_components(); }
+	void set_pending_vehicle(const vehicle_desc_t *v) { pending_vehicle = v; }
 	const vehicle_desc_t* get_vehicle() { return veh_type; }
 
 	const char *get_help_filename() const OVERRIDE {return "vehicle_detail.txt"; }

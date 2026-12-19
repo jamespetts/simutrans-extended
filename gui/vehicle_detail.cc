@@ -150,9 +150,10 @@ void gui_vehicle_capacity_t::init_table(const vehicle_desc_t *veh_type)
 }
 
 
-gui_vehicle_detail_access_t::gui_vehicle_detail_access_t(const vehicle_desc_t *veh)
+gui_vehicle_detail_access_t::gui_vehicle_detail_access_t(const vehicle_desc_t *veh, vehicle_detail_t *detail_win)
 {
 	veh_type = veh;
+	this->detail_win = detail_win;
 	if( veh_type==NULL ) {
 		dbg->warning("gui_vehicle_detail_access_t::gui_vehicle_detail_access_t()", "Component created with vehicle_desc is null");
 	}
@@ -200,17 +201,9 @@ bool gui_vehicle_detail_access_t::infowin_event(const event_t *ev)
 	if( veh_type==NULL ) {
 		dbg->warning("gui_vehicle_detail_access_t::infowin_event()", "vehicle_desc is null");
 	}
-	else {
-		if( !swallowed  &&  IS_LEFTRELEASE(ev) ) {
-			vehicle_detail_t *win = dynamic_cast<vehicle_detail_t*>(win_get_magic(magic_vehicle_detail));
-			if( win ) {
-				win->set_vehicle(veh_type);
-				swallowed = true;
-			}
-			else {
-				dbg->warning("gui_vehicle_detail_access_t::infowin_event()", "vehicle_detail dialog is not found");
-			}
-		}
+	else if( !swallowed  &&  IS_LEFTRELEASE(ev)  &&  detail_win ) {
+		detail_win->set_pending_vehicle(veh_type);
+		swallowed = true;
 	}
 	return swallowed;
 }
@@ -224,6 +217,7 @@ vehicle_detail_t::vehicle_detail_t(const vehicle_desc_t *v) :
 
 {
 	veh_type = v;
+	pending_vehicle = NULL;
 
 	gui_frame_t::set_name(translator::translate("vehicle_details"));
 	init_table();
@@ -557,7 +551,7 @@ void vehicle_detail_t::update_components()
 				show_upgrade_info = true;
 				cont_upgrade.new_component<gui_table_header_t>("this_vehicle_can_upgrade_from", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left)->set_flexible(true,false);
 			}
-			cont_upgrade.new_component<gui_vehicle_detail_access_t>(veh_from);
+			cont_upgrade.new_component<gui_vehicle_detail_access_t>(veh_from, this);
 		}
 	}
 	if (veh_type->get_upgrades_count()) {
@@ -566,7 +560,7 @@ void vehicle_detail_t::update_components()
 		}
 		cont_upgrade.new_component<gui_table_header_t>("this_vehicle_can_upgrade_to", SYSCOL_TH_BACKGROUND_TOP, gui_label_t::left)->set_flexible(true, false);
 		for( uint8 i=0; i<veh_type->get_upgrades_count(); ++i ) {
-			cont_upgrade.new_component<gui_vehicle_detail_access_t>(veh_type->get_upgrades(i));
+			cont_upgrade.new_component<gui_vehicle_detail_access_t>(veh_type->get_upgrades(i), this);
 		}
 
 		show_upgrade_info = true;
@@ -593,6 +587,11 @@ void vehicle_detail_t::update_components()
 
 void vehicle_detail_t::draw(scr_coord pos, scr_size size)
 {
+	if( pending_vehicle != NULL ) {
+		const vehicle_desc_t *next_vehicle = pending_vehicle;
+		pending_vehicle = NULL;
+		set_vehicle(next_vehicle);
+	}
 	if( welt->use_timeline()  &&  month_now != world()->get_timeline_year_month() ) {
 		update_components();
 	}

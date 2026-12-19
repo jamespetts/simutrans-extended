@@ -49,7 +49,7 @@ slim_obj_info_t::slim_obj_info_t(const obj_t* obj) :
 
 			label.buf().append(translator::translate("cost for removal"));
 			char buffer[128];
-			money_to_string( buffer, g_obj->get_desc()->get_value()/100.0 );
+			money_to_string( buffer, -g_obj->get_desc()->get_value()/100.0 );
 			label.buf().append( buffer );
 			label.update();
 
@@ -64,7 +64,7 @@ slim_obj_info_t::slim_obj_info_t(const obj_t* obj) :
 
 			label.buf().append(translator::translate("cost for removal"));
 			char buffer[128];
-			money_to_string( buffer, m_obj->get_desc()->get_value()/100.0 );
+			money_to_string( buffer, -m_obj->get_desc()->get_value()/100.0 );
 			label.buf().append( buffer );
 			label.update();
 

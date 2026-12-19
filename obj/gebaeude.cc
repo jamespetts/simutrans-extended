@@ -821,6 +821,7 @@ void gebaeude_t::show_info()
 		return;
 	}
 
+	const bool show_building_info = !tile->get_desc()->no_info_window();
 	const uint32 old_count = win_get_open_count();
 
 	if (is_headquarter()) {
@@ -830,11 +831,11 @@ void gebaeude_t::show_info()
 	else if (is_townhall()) {
 		get_stadt()->show_info();
 	}
-	else {
+	else if (show_building_info) {
 		create_win(new building_info_t(access_first_tile(), get_owner()), w_info, (ptrdiff_t)access_first_tile());
 	}
 
-	if (!tile->get_desc()->no_info_window()) {
+	if (show_building_info) {
 		if( env_t::townhall_info  &&  old_count==win_get_open_count() ) {
 			// open info window for the first tile of our building (not relying on presence of (0,0) tile)
 			create_win(new building_info_t(access_first_tile(), get_owner()), w_info, (ptrdiff_t)access_first_tile());

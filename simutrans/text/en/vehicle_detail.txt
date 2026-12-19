@@ -54,7 +54,7 @@ The <strong>Maintenance</strong> tab gives the commercial figures:
 The <strong>Selectable livery schemes</strong> tab appears where the pakset gives the vehicle liveries and the game's livery schemes include one that is available in the current year. It shows each available livery as a picture of the vehicle with the name of the scheme.
 </p>
 <p>
-The tab with the upgrade arrow shows the vehicle types that this one can be upgraded from and the types that it can be upgraded to. In the window opened from the Vehicle Catalogue, clicking one of the listed types switches the window to that type.
+The tab with the upgrade arrow shows the vehicle types that this one can be upgraded from and the types that it can be upgraded to. Clicking one of the listed types switches the window to that vehicle type, whether the window was opened from the Vehicle Catalogue or from a consist order.
 </p>
 <p>
 <h1><strong>Related help</strong></h1>

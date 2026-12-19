@@ -11,7 +11,7 @@ The <strong>Vehicle catalogue</strong> lists every vehicle type that the <a href
 
 The top row filters the list:
 <br>- the search box keeps the types whose name contains the text entered, ignoring upper and lower case;
-<br>- the traction list keeps the types that can use the chosen source of power; <em>All traction types</em> keeps every type and <em>unpowered</em> keeps the vehicles with no engine;
+<br>- the traction list keeps the types that can use the chosen source of power; <em>All traction types</em> keeps every type and <em>Trailers</em> keeps the vehicles with no engine;
 <br>- the goods list keeps the types that can carry a chosen load, which is either a single good or a whole goods category; <em>All freight types</em> keeps every type;
 <br>- <em>Upgradable</em> keeps the types for which an upgrade exists at the current date.
 </p>

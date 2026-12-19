@@ -41,7 +41,7 @@ The <em>only_single_info</em> setting in simuconf.tab, the game's configuration 
 <br>
 <em>Electricity infrastructure</em>: a <a href="electricity.txt">power line or substation</a> opens a window with the grid's <em>Net ID</em>, <em>Capacity</em>, <em>Demand</em>, <em>Generation</em>, <em>Act. load</em> and <em>Usage</em>.
 <br>
-<em>Trees and ground objects</em>: these open a small window with the object's name and, for a tree, its age.
+<em>Trees and ground objects</em>: these open a small window with the object's name. For a tree it also gives the tree's age, and for a ground object or a moving object it gives the sum charged for removal.
 <br>
 <em>Ground and water</em>: bare land opens a land information window and water opens a water information window.
 <br>
