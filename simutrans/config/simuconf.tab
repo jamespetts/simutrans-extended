@@ -989,7 +989,7 @@ overdraft_percent_above_base_rate = 2
 # To revert to the behaviour of Simutrans standard, set interest_rate_percent to
 # 0, set allow_bankruptsy to 1, and set allow_purchases_when_insolvent to 1.
 
-allow_bankruptcyallow_bankruptcy = 1
+allow_bankruptcy = 1
 allow_purchases_when_insolvent = 0
 
 ################################### Miscellaneous settings ##################################
