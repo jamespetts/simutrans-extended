@@ -42,6 +42,13 @@ protected:
         uint8 ticks_amber_ns, ticks_amber_ow;
 	uint8 ticks_offset;
 
+	// The four phase durations share a cycle of at most 256 seconds.
+	// Return the largest duration that fits alongside the three given ones.
+	static uint8 limited_ticks(uint8 requested, uint8 a, uint8 b, uint8 c) {
+		const int remaining = 256 - a - b - c;
+		return requested > remaining ? (remaining > 0 ? (uint8)remaining : 0) : requested;
+	}
+
 	sint8 after_yoffset, after_xoffset;
 
 	// 0 = not fixed, 1 = only fix left lane, 2 = only fix right lane, 3 = fix both lane, 4 = not applied
@@ -133,35 +140,25 @@ public:
 	// change the phases of the traffic lights
 	uint8 get_ticks_ns() const { return ticks_ns; }
 	void set_ticks_ns(uint8 ns) {
-		ticks_ns = ns;
-		// To prevent overflow in ticks_offset when rotating
-		if (ticks_ow > 256-ticks_ns - ticks_amber_ns - ticks_amber_ow ) {
-			ticks_ow = 256-ticks_ns-ticks_amber_ns-ticks_amber_ow;
-		}
+		// The green phases fit in the time left by the amber phases
+		ticks_ns = limited_ticks(ns, 0, ticks_amber_ns, ticks_amber_ow);
+		// A longer ticks_ns phase shortens ticks_ow, keeping the four
+		// durations within the cycle so that ticks_offset stays in range
+		// when the phases rotate
+		ticks_ow = limited_ticks(ticks_ow, ticks_ns, ticks_amber_ns, ticks_amber_ow);
 	}
 	uint8 get_ticks_ow() const { return ticks_ow; }
 	void set_ticks_ow(uint8 ow) {
-		ticks_ow = ow;
-		// To prevent overflow in ticks_offset when rotating
-		if (ticks_ns > 256-ticks_ow - ticks_amber_ns-ticks_amber_ow ) {
-			ticks_ns = 256-ticks_ow-ticks_amber_ns-ticks_amber_ow;
-		}
+		ticks_ow = limited_ticks(ow, 0, ticks_amber_ns, ticks_amber_ow);
+		ticks_ns = limited_ticks(ticks_ns, ticks_ow, ticks_amber_ns, ticks_amber_ow);
 	}
 	uint8 get_ticks_amber_ns() const { return ticks_amber_ns; }
 	void set_ticks_amber_ns(uint8 amber) {
-		ticks_amber_ns = amber;
-		// To prevent overflow in ticks_offset when rotating
-		if (ticks_amber_ns > 256-ticks_ns - ticks_ow - ticks_amber_ow) {
-		  ticks_amber_ns = 256-ticks_ns-ticks_ow-ticks_amber_ow;
-		}
+		ticks_amber_ns = limited_ticks(amber, ticks_ns, ticks_ow, ticks_amber_ow);
 	}
 	uint8 get_ticks_amber_ow() const { return ticks_amber_ow; }
 	void set_ticks_amber_ow(uint8 amber) {
-		ticks_amber_ow = amber;
-		// To prevent overflow in ticks_offset when rotating
-		if (ticks_amber_ow > 256-ticks_ns - ticks_ow - ticks_amber_ns) {
-		  ticks_amber_ow = 256-ticks_ns-ticks_ow-ticks_amber_ns;
-		}
+		ticks_amber_ow = limited_ticks(amber, ticks_ns, ticks_ow, ticks_amber_ns);
 	}
 	uint8 get_ticks_offset() const { return ticks_offset; }
 	void set_ticks_offset(uint8 offset) { ticks_offset = offset; }

@@ -21,6 +21,10 @@ The green time is how long a pair of directions may proceed. The amber time is t
 </p>
 
 <p>
+The four green and amber times make up one cycle, which can be at most 256 seconds long. A green time is limited to the time left after the two amber times; raising one can shorten the green time for the opposite pair of directions. An amber time is limited to the time left by the other three times.
+</p>
+
+<p>
 Every traffic light takes its timing from the same clock. The offset moves this light's cycle relative to the others in seconds, so that a vehicle travelling along a road can meet a succession of green lights.
 </p>
 
