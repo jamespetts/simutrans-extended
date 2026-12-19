@@ -582,13 +582,13 @@ void gui_way_detail_info_t::draw(scr_coord offset)
 				add_table(1,2)->set_spacing(scr_size(D_H_SPACE, 1));
 				{
 					char upgrade_cost_number[64];
-					money_to_string(upgrade_cost_number, (double)world()->calc_adjusted_monthly_figure(way->get_desc()->get_upgrade_group() == replacement_way->get_upgrade_group() ? replacement_way->get_way_only_cost() : replacement_way->get_value()) / 100 / 2);
+					money_to_string(upgrade_cost_number, (double)(way->get_desc()->get_upgrade_group() == replacement_way->get_upgrade_group() ? replacement_way->get_way_only_cost() : replacement_way->get_value()) / 100);
 					lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
 					lb->buf().printf("%s", upgrade_cost_number);
 					lb->update();
 
 					char upgrade_cost_pr_km_number[64];
-					money_to_string(upgrade_cost_pr_km_number, (double)world()->calc_adjusted_monthly_figure(way->get_desc()->get_upgrade_group() == replacement_way->get_upgrade_group() ? replacement_way->get_way_only_cost() : replacement_way->get_value()) / 100 / 2 * tiles_pr_km);
+					money_to_string(upgrade_cost_pr_km_number, (double)(way->get_desc()->get_upgrade_group() == replacement_way->get_upgrade_group() ? replacement_way->get_way_only_cost() : replacement_way->get_value()) / 100 * tiles_pr_km);
 					lb = new_component<gui_label_buf_t>(SYSCOL_TEXT, gui_label_t::right);
 					lb->buf().printf("(%s/%s)", upgrade_cost_pr_km_number, translator::translate("km"));
 					lb->update();
