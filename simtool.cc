@@ -13167,7 +13167,7 @@ bool tool_change_traffic_light_t::init( player_t *player )
 /* Sets overtaking_mode via default_param:
  *
  */
-bool tool_change_roadsign_t::init(player_t *)
+bool tool_change_roadsign_t::init(player_t *player)
 {
 	koord3d pos;
 	sint16 z, inst;
@@ -13177,7 +13177,7 @@ bool tool_change_roadsign_t::init(player_t *)
 	pos.z = (sint8)z;
 	if(  grund_t *gr = welt->lookup(pos)  ) {
 		if( roadsign_t *rs = gr->find<roadsign_t>()  ) {
-			if(  rs->get_intersection()!=koord3d::invalid  ) {
+			if(  rs->get_intersection()!=koord3d::invalid  &&  player_t::check_owner(rs->get_owner(),player)  ) {
 				rs->set_lane_affinity(inst);
 			}
 			onewaysign_info_t* onewaysign_win = (onewaysign_info_t*)win_get_magic((ptrdiff_t)rs);

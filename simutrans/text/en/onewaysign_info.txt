@@ -19,5 +19,9 @@ The buttons work independently: either, both or neither may be pressed, and each
 </p>
 
 <p>
+Only the company that owns the one-way sign, or the <a href="players.txt">public service company</a>, can change these settings.
+</p>
+
+<p>
 Keeping turning traffic in its own lane leaves the other lane clear for vehicles that continue straight on, so a queue for a turn does not hold up the traffic behind it.
 </p>
