@@ -688,6 +688,9 @@ bool halt_list_frame_t::action_triggered( gui_action_creator_t *comp,value_t /* 
 		btn_show_mutual_use.pressed = show_mutual_stops;
 	}
 	else if (comp == &bt_cancel_cityfilter) {
+		m_player = welt->get_active_player();
+		set_owner(m_player);
+		win_set_magic(this, magic_halt_list + m_player->get_player_nr());
 		set_cityfilter(NULL);
 	}
 	return true;

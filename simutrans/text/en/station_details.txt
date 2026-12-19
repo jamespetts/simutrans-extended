@@ -74,7 +74,7 @@ Each row of the category list gives the distance to the destination, the name of
 A left click on a row opens the Stop Information window of the destination, a left click with <em>Shift</em> held opens its Stop Details window, and a right click centres the main game window on it. The window symbol at the start of a row opens the <strong>Route details</strong> window for that destination.
 </p>
 <p>
-With <em>Group by destination</em> each destination appears once, followed by a row for each kind of item that the stop sends there, and the rows serve as a summary.
+With <em>Group by destination</em> each destination appears once, followed by a row for each kind of item that the stop sends there, and the rows serve as a summary. A left click on any row of a destination opens that destination's Stop Information window, a left click with <em>Shift</em> held opens its Stop Details window, and a right click centres the main game window on it.
 </p>
 
 <p>

@@ -439,7 +439,7 @@ void gui_halt_waiting_indicator_t::init()
 			if (show_transfer_time) {
 				new_component<gui_margin_t>(D_H_SPACE);
 
-				new_component<gui_label_t>(i==2 ? "Transfer time: " : "Transshipment time: ");
+				new_component<gui_label_t>(i==2 ? "Transshipment time: " : "Transfer time: ");
 				lb_transfer_time[i].set_fixed_width(L_WAITING_CELL_WIDTH);
 				add_component(&lb_transfer_time[i]);
 			}

@@ -2312,42 +2312,61 @@ void gui_halt_route_info_t::build_halt_list(uint8 catg_index, uint8 g_class, boo
 
 bool gui_halt_route_info_t::infowin_event(const event_t * ev)
 {
-	if (!station_display_mode) {
-		const unsigned int line = (ev->click_pos.y) / (LINESPACE + 1);
-		line_selected = 0xFFFFFFFFu;
-		if (line >= halt_list.get_count()) {
-			return false;
+	halthandle_t destination;
+	if (station_display_mode) {
+		// Each destination occupies its name row followed by one row per category
+		// with a connexion, matching the layout of draw_list_by_dest().
+		scr_coord_val y = 0;
+		for (const halthandle_t& dest : halt_list) {
+			y += D_V_SPACE;
+			if (ev->click_pos.y < y + LINESPACE) {
+				destination = dest;
+				break;
+			}
+			y += LINESPACE;
+			for (uint8 i = 0; i < goods_manager_t::get_max_catg_index(); i++) {
+				if (halt->get_connexions(i, goods_manager_t::get_classes_catg_index(i) - 1)->get(dest) != NULL) {
+					y += LINESPACE;
+				}
+			}
+			y += D_V_SPACE;
 		}
-
-		halthandle_t destination = halt_list[line];
-		const koord3d halt_pos = destination->get_basis_pos3d();
-		if (!destination.is_bound()) {
-			welt->get_viewport()->change_world_position(halt_pos);
-			return false;
+	}
+	else {
+		const uint32 line = (uint32)ev->click_pos.y / (LINESPACE + 1);
+		if (line < halt_list.get_count()) {
+			destination = halt_list[line];
 		}
+	}
+	line_selected = 0xFFFFFFFFu;
+	if (!destination.is_bound()) {
+		return false;
+	}
 
-		if (IS_LEFTRELEASE(ev)) {
+	const koord3d halt_pos = destination->get_basis_pos3d();
+	if (IS_LEFTRELEASE(ev)) {
+		if (!station_display_mode) {
 			const scr_coord_val route_button_x = get_route_button_x();
 			if (ev->click_pos.x >= route_button_x && ev->click_pos.x < route_button_x + GOODS_SYMBOL_CELL_WIDTH) {
-				if (destination.is_bound()
-					&& halt->get_connexions(selected_route_catg_index, selected_class)->get(destination) != NULL) {
+				if (halt->get_connexions(selected_route_catg_index, selected_class)->get(destination) != NULL) {
 					create_win({ -1, -1 }, new gui_halt_route_detail_t(halt, destination, selected_route_catg_index, selected_class), w_info,
 						magic_halt_route_detail + (((ptrdiff_t)halt.get_id() << 16) | destination.get_id()));
 				}
-			}
-			else if (ev->click_pos.x > 0 && ev->click_pos.x < 15) {
-				welt->get_viewport()->change_world_position(halt_pos);
-			}
-			else if (IS_SHIFT_PRESSED(ev)) {
-				destination->show_detail();
-			}
-			else {
-				destination->show_info();
+				return false;
 			}
 		}
-		else if (IS_RIGHTRELEASE(ev)) {
+		if (ev->click_pos.x > 0 && ev->click_pos.x < 15) {
 			welt->get_viewport()->change_world_position(halt_pos);
 		}
+		else if (IS_SHIFT_PRESSED(ev)) {
+			destination->show_detail();
+		}
+		else {
+			destination->show_info();
+		}
+	}
+	else if (IS_RIGHTRELEASE(ev)) {
+		welt->get_viewport()->change_world_position(halt_pos);
 	}
 	return false;
 }

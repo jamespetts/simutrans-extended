@@ -75,7 +75,7 @@ The <strong>Include other companies' stops</strong> button adds the stops of oth
 <p>
 <strong>The city restriction</strong><br>
 
-A list opened from a City Information window belongs to the public service company and covers the stops of every company in that town, whatever their owner. A label at the top names the town, and the <strong>Reset</strong> button removes the restriction, after which the list shows only the stops that the public service company owns. A list opened from the Lists toolstrip shows the stops of your own company.
+A list opened from a City Information window belongs to the <a href="players.txt">public service company</a> and covers the stops of every company in that town, whatever their owner. A label at the top names the town. The <strong>Reset</strong> button removes the city restriction, after which the list shows only the stops of your own company, as a list opened from the Lists toolstrip does.
 </p>
 
 <p>
