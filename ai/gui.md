@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
 ---
 # GUI
 
@@ -183,6 +183,10 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   panes, tab panels, charts, list rows, the convoy assembler, and so on.
 - `button_t::draw` (components/gui_button.cc) adds `D_H_SPACE` to the gap between the
   text area and a button image placed on the right.
+
+## Combobox popups
+
+A `gui_combobox_t` (gui/components/gui_combobox.cc) draws a closed box with a text field and left and right arrow buttons. Its popup is the `gui_scrolled_list_t droplist`, which becomes visible on the first left-button release inside the component (`gui_combobox_t::infowin_event`). When the popup opens, its width is the larger of the closed box's width and the row container's minimum width from `gui_scrolled_list_t::get_content_min_width()` plus `D_SCROLLBAR_WIDTH` (the theme constant in gui/gui_theme.h) to reserve space for the vertical bar. The width is capped at the distance from the popup's left edge to the right edge of the window returned by `win_get_top()`. The popup is left-aligned with the closed box. Horizontal scrolling is disabled on the droplist (`gui_combobox_t` calls `droplist.set_show_scroll_x(false)`), so the popup shows a vertical bar only when the space available for the list is smaller than the height of its rows. `gui_combobox_t::set_size` keeps the popup's width while it is open, because the `gui_aligned_container_t` that holds the combobox re-lays out the closed box on later draws.
 
 ## Depot header
 

@@ -168,6 +168,9 @@ public:
 	scrollitem_t* get_selected_item() const;
 	sint32 get_count() const { return item_list.get_count(); }
 
+	// Width that the row container needs to show every row at its minimum width.
+	scr_coord_val get_content_min_width() const { return container.get_min_size().w; }
+
 	void enable_multiple_selection() { multiple_selection = true; }
 
 	/*  when rebuilding a list, be sure to call recalculate the slider

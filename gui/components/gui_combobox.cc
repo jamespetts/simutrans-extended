@@ -41,6 +41,9 @@ gui_combobox_t::gui_combobox_t(gui_scrolled_list_t::item_compare_func cmp) :
 	finish = false;
 	wrapping = true;
 	droplist.set_visible(false);
+	// A combobox popup holds a fixed list of single-line labels. It widens to
+	// fit the widest label, so its rows never need horizontal scrolling.
+	droplist.set_show_scroll_x(false);
 	droplist.add_listener(this);
 	closed_size = get_size();
 	max_size = scr_size(0,10*LINESPACE);
@@ -172,9 +175,18 @@ DBG_MESSAGE("event","HOWDY!");
 			scr_coord_val height_below = win_height - (last_draw_y + textinp.get_size().h + D_V_SPACE);
 			scr_coord_val request_height = min(max_size.h - closed_size.h, droplist.get_max_size().h);
 
+			// Widen the popup to fit the widest label. Reserve the vertical bar's
+			// width so that the bar cannot push a label out of the client area,
+			// but keep the popup inside the window: the popup starts at the
+			// closed box's left edge, whose screen position is the draw offset
+			// plus this component's position.
+			scr_coord_val droplist_width = max(this->size.w, droplist.get_content_min_width() + D_SCROLLBAR_WIDTH);
+			const scr_coord_val left = last_draw_offset.x + get_pos().x - win_get_pos(win_get_top()).x;
+			droplist_width = min(droplist_width, win_get_top()->get_windowsize().w - left);
+
 			// request size of droplist, should stay inside window
 			// call returns actual height, might be smaller than request_height
-			request_height = droplist.request_size(scr_size(this->size.w, min(request_height, max(height_above, height_below))) ).h;
+			request_height = droplist.request_size(scr_size(droplist_width, min(request_height, max(height_above, height_below))) ).h;
 
 			// open below if enough space or more space than above
 			opened_above = request_height > height_below  &&  height_below < height_above;
@@ -398,7 +410,11 @@ void gui_combobox_t::set_size(scr_size size)
 	closed_size = size;
 	gui_component_t::set_size( scr_size( max(get_min_size().w, size.w),size.h) );
 
-	droplist.request_size(scr_size(this->size.w, droplist.get_size().h));
+	// The surrounding table keeps re-laying out the closed box while the
+	// popup is open. Keep the popup at the width at which it was opened so
+	// that its labels stay fully visible.
+	const scr_coord_val droplist_width = droplist.is_visible() ? max(this->size.w, droplist.get_size().w) : this->size.w;
+	droplist.request_size(scr_size(droplist_width, droplist.get_size().h));
 
 	textinp.set_size( scr_size( size.w - bt_prev.get_size().w - bt_next.get_size().w - D_H_SPACE, closed_size.h ) );
 	set_pos(get_pos());
