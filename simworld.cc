@@ -3576,7 +3576,6 @@ karte_t::karte_t() :
 	schedule_counter = 0;
 	nosave_warning = nosave = false;
 
-	recheck_road_connexions = true;
 	actual_industry_density = industry_density_proportion = 0;
 
 	loaded_rotation = 0;
@@ -5473,7 +5472,6 @@ void karte_t::new_month()
 		//INT_CHECK("simworld 3117");
 		total_electric_demand += s->get_power_demand();
 	}
-	recheck_road_connexions = false;
 
 	if(factory_builder_t::power_stations_available() && total_electric_demand && (((sint64)electric_productivity * 4000l) / total_electric_demand) < (sint64)get_settings().get_electric_promille())
 	{
@@ -9175,7 +9173,13 @@ DBG_MESSAGE("karte_t::save(loadsave_t *file)", "saved messages");
 
 		// Existing values now saved in order to prevent network desyncs
 		file->rdwr_long(citycar_speed_average);
-		file->rdwr_bool(recheck_road_connexions);
+		if (file->is_version_ex_less(15, 44))
+		{
+			// Was recheck_road_connexions. Private car routes are now refreshed
+			// continuously, so the flag had no effect and is no longer saved.
+			bool dummy = false;
+			file->rdwr_bool(dummy);
+		}
 		// The single values are still written so that a save targeting an older
 		// revision stays loadable by it; class 0's values are used for them.
 		uint32 single_city_road_time = generic_road_time_per_tile_city[0];
@@ -10896,7 +10900,13 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 
 		// Existing values now saved in order to prevent network desyncs
 		file->rdwr_long(citycar_speed_average);
-		file->rdwr_bool(recheck_road_connexions);
+		if (file->is_version_ex_less(15, 44))
+		{
+			// Was recheck_road_connexions. Private car routes are now refreshed
+			// continuously, so the flag had no effect and is no longer saved.
+			bool dummy = false;
+			file->rdwr_bool(dummy);
+		}
 		uint32 single_city_road_time = UINT32_MAX_VALUE;
 		uint32 single_intercity_road_time = UINT32_MAX_VALUE;
 		if (file->get_extended_version() >= 13 || file->get_extended_revision() >= 14)

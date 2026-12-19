@@ -121,27 +121,6 @@ Rank on discovery; re-rank on triage.
 - Priority 3: the popup's items remain selectable with the mouse, the arrow buttons or the up and down keys,
   so the defect costs legibility and display correctness only.
 
-### `recheck_road_connexions` flag is written but never read — priority 3
-
-- Every road-building/removal tool path (`wegbauer.cc`, `tunnelbauer.cc`, `brueckenbauer.cc`,
-  several sites in `simtool.cc`, one in `simcity.cc`) calls
-  `karte_t::set_recheck_road_connexions()`, but nothing ever reads the flag: its only other
-  occurrences are the clear in `new_month()` and its unconditional save and load `rdwr_bool`
-  calls in simworld.cc.
-  The intended "re-check private car routes
-  promptly after the road network changes" trigger therefore never fires; recorded private
-  car route data instead persists until the natural refresh cycle completes
-  [CODE ex-15 @ b5b6c1b5da; the calls to `karte_t::set_recheck_road_connexions()` are identical
-  on master @ 5ff46acbe4].
-- Consequence: after road construction or removal, stale private-car route entries persist
-  until the current refresh cycle finishes (up to a full cycle, or two for complete purging).
-  Moving cars detect deleted ways at drive time and fall back to wandering, so the visible
-  impact is limited to delayed route availability — hence priority 3.
-- To investigate: whether the flag was meant to force `refresh_private_car_routes()` early
-  (and whether reviving that is desirable now that refresh cycles run continuously), or
-  whether the flag and its rdwr should be removed as dead code. Any rdwr removal is
-  version-conditional — see [savegame-versioning](savegame-versioning.md).
-
 ### threads = 1 crashes multi-threaded builds on master (divide by zero) — priority 2
 
 - On master, with simuconf `threads = 1` on a MULTI_THREAD build,
@@ -394,7 +373,6 @@ confirms they affect current builds in live games.
 | Forum report | Last active | Notes |
 |---|---|---|
 | `float32e8_t` numeric edge cases (not a forum report: code inspection 2026-11-24) | — | detailed entry above; negative shift in `exp2()` on master, non-canonical zero from `operator /`, and exponent narrowing with corrupt saved exponents; no demonstrated trigger with valid pak/save values |
-| `recheck_road_connexions` flag is written but never read (not a forum report: code inspection 2026-09-15) | — | detailed entry above; road construction and removal never trigger the early private-car route refresh, so stale route entries persist until the normal refresh cycle |
 | Toolbar scroll arrows are not clickable (not a forum report: third-party usability transcript) | — | `gui/tool_selector.cc`: `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`, `arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img`; `tool_selector_t::infowin_event` handles dragging and icon hits only, so a click on an arrow activates the icon under it, and wheel events are not handled. Workaround: drag the toolbar. Proposed change and context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
 | Settings dialogue labels are raw configuration keys (not a forum report: third-party usability transcript) | — | `gui/settings_stats.h`: `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR` call `gui_label_t::set_text_pointer`, which does not translate; many keys (e.g. `frames_per_second`, `max_route_steps`) have no entry in `simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so they are displayed verbatim. `gui_numberinput_t::draw` adds only a numeric-range tooltip. Display/localisation only. Context → [gui/usability-considerations](gui/usability-considerations.md) [CODE ex-15 @ b5b6c1b5da] |
 | Combobox dropdown popups can show both scrollbars (not a forum report: third-party usability transcript) | — | detailed entry above; a `gui_combobox_t` popup takes the closed box's width and the list's minimum width ignores the row labels, so the row container overflows horizontally and the horizontal bar then forces the vertical bar on any popup whose labels are wider than the closed box. Workaround: click the item, use the arrow buttons or the up and down keys [CODE ex-15 @ 094214846b] |

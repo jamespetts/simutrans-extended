@@ -952,8 +952,6 @@ private:
 
 	void set_citycar_speed_average();
 
-	bool recheck_road_connexions;
-
 	/**
 	 * Journey time per tile in hundredths of a minute, for each passenger
 	 * wealth class.
@@ -2887,8 +2885,6 @@ public:
 	sint32 get_citycar_speed_average() const { return citycar_speed_average; }
 	/// The average car speed for this passenger wealth class, in km/h.
 	sint32 get_citycar_speed_average(uint8 g_class) const { return citycar_speed_average_by_class[g_class]; }
-
-	void set_recheck_road_connexions() { recheck_road_connexions = true; }
 
 	/**
 	 * These methods return an estimated

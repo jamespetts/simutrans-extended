@@ -2981,7 +2981,6 @@ void way_builder_t::build_road()
 			}
 			player_t::book_construction_costs(player_builder, cost, k, road_wt);
 		}
-		welt->set_recheck_road_connexions();
 	} // for
 }
 

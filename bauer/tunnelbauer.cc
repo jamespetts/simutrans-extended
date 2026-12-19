@@ -446,10 +446,6 @@ const char *tunnel_builder_t::build( player_t *player, koord pos, const tunnel_d
 		return "Ways not connected";
 	}
 
-	if(desc->get_waytype() == road_wt)
-	{
-		welt->set_recheck_road_connexions();
-	}
 	return NULL;
 }
 

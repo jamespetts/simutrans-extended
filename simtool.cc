@@ -639,10 +639,6 @@ DBG_MESSAGE("tool_remover()",  "removing roadsign at (%s)", pos.get_str());
 		// the company goes bankrupt and the public player tries to remove the signal
 		if (weg) {
 			weg->count_sign();
-			if(weg->get_waytype() == road_wt)
-			{
-				welt->set_recheck_road_connexions();
-			}
 		}
 
 		return true;
@@ -696,10 +692,6 @@ DBG_MESSAGE("tool_remover()",  "removing bridge from %d,%d,%d",gr->get_pos().x, 
 			}
 		}
 
-		if(br->get_desc()->get_waytype() == road_wt)
-		{
-			welt->set_recheck_road_connexions();
-		}
 		msg = bridge_builder_t::remove(player, gr->get_pos(), br->get_desc()->get_waytype());
 		return msg == NULL;
 	}
@@ -726,10 +718,6 @@ DBG_MESSAGE("tool_remover()",  "removing tunnel  from %d,%d,%d",gr->get_pos().x,
 			}
 		}
 
-		if(gr->get_weg_nr(0)->get_waytype() == road_wt)
-		{
-			welt->set_recheck_road_connexions();
-		}
 		waytype_t wegtyp =  gr->get_leitung() ? powerline_wt : gr->get_weg_nr(0)->get_waytype();
 		msg = tunnel_builder_t::remove(player, gr->get_pos(), wegtyp, is_ctrl_pressed());
 		return msg == NULL;
@@ -965,7 +953,6 @@ DBG_MESSAGE("tool_remover()", "removing way");
 					return false;
 				}
 			}
-			welt->set_recheck_road_connexions();
 		}
 
 		wt = w->get_desc()->get_finance_waytype();
@@ -1000,10 +987,6 @@ DBG_MESSAGE("tool_remover()", "removing way");
 	else {
 		// remove ways and tunnel
 		if(  weg_t *weg = gr->get_weg_nr(0)  ) {
-			if(gr->get_weg_nr(0)->get_waytype() == road_wt)
-			{
-				welt->set_recheck_road_connexions();
-			}
 			gr->remove_everything_from_way(player, weg->get_waytype(), ribi_t::none);
 		}
 		// tunnel without way: delete anything else
@@ -4863,7 +4846,6 @@ const char *tool_wayremover_t::do_work( player_t *player, const koord3d &start, 
 							return "Cannot delete a road where to do so would leave a city building unconnected by road.";
 						}
 					}
-					welt->set_recheck_road_connexions();
 				}
 
 				// now the tricky part: delete just part of a way (or everything, if possible)
@@ -8033,10 +8015,6 @@ built_sign:
 					player_t::book_construction_costs(player, -desc->get_value(), gr->get_pos().get_2d(), weg->get_waytype());
 					player_t::add_maintenance(player, desc->get_maintenance_milli(), MS_INFRASTRUCTURE, weg->get_waytype());
 				}
-			}
-			if(desc->get_wtyp() == road_wt)
-			{
-				welt->set_recheck_road_connexions();
 			}
 			error = NULL;
 		}

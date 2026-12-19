@@ -129,7 +129,7 @@ The phases run in the order below, each in the function named [CODE ex-15 @ f743
    `factory_builder_t::increase_industry_density()`.
 8. `gebaeude_t::check_road_tiles(false)` for every attraction in `world_attractions`.
 9. `cities.update_weights(get_population)`, then `stadt_t::new_month()` for every city,
-   accumulating the cities' power demand; `recheck_road_connexions` is cleared.
+   accumulating the cities' power demand.
 10. If power stations are available and `electric_productivity * 4000 / total_electric_demand`
     is below `get_settings().get_electric_promille()`,
     `factory_builder_t::increase_industry_density()` runs to add industries, which causes power

@@ -835,10 +835,6 @@ DBG_MESSAGE("bridge_builder_t::build()", "end not ok");
 	// Start and end have been checked, we can start to build eventually
 	build_bridge(player, gr->get_pos(), end, zv, bridge_height, desc, way_desc, overtaking_mode);
 
-	if(desc->get_waytype() == road_wt)
-	{
-		welt->set_recheck_road_connexions();
-	}
 	return NULL;
 }
 
