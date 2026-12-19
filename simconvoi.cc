@@ -2023,21 +2023,6 @@ void convoi_t::threaded_step()
 #endif
 }
 
-// A loose vehicle may name the line or convoy that is allowed to collect it.
-// Zero means any recipient. This is the same rule as the stop-side pool.
-static bool replacement_recipient_permits(const vehicle_t *v, const convoi_t *cnv)
-{
-	if (v->is_loose_recipient_any())
-	{
-		return true;
-	}
-	if (v->get_loose_recipient_is_convoy())
-	{
-		return v->get_loose_recipient_id() == cnv->self.get_id();
-	}
-	return cnv->get_line().is_bound() && cnv->get_line().get_id() == v->get_loose_recipient_id();
-}
-
 // Replacement stock is subject to the same availability rules as Depot
 // Assembly: a mothballed vehicle, a vehicle still in works or a vehicle before
 // its Release Time is not available, and the Recipient must permit this
@@ -2047,11 +2032,11 @@ static vehicle_t* find_replacement_vehicle(depot_t *dep, const vehicle_desc_t *d
 	const vector_tpl<vehicle_t*> &avoid, const convoi_t *cnv, sint64 now)
 {
 	vehicle_t *found = NULL;
+	const uint16 line_id = cnv->get_line().is_bound() ? cnv->get_line().get_id() : 0;
 	for (vehicle_t *const veh : dep->get_vehicle_list())
 	{
 		if (veh == NULL || veh->get_desc() != desc || avoid.is_contained(veh)
-			|| !depot_t::vehicle_is_available_for_depot_assembly(veh, now)
-			|| !replacement_recipient_permits(veh, cnv))
+			|| !depot_t::vehicle_is_available_for_depot_assembly(veh, now, cnv->self.get_id(), line_id))
 		{
 			continue;
 		}
@@ -13884,16 +13869,9 @@ convoi_t::pool_ineligibility_t convoi_t::pool_vehicle_ineligibility(const vehicl
 	}
 	// A released vehicle may name the line or convoy that is allowed to
 	// collect it. Zero means any recipient.
-	if (!v->is_loose_recipient_any())
+	if (!v->loose_recipient_permits(taker_convoy_id, taker_line_id))
 	{
-		const uint16 recipient_id = v->get_loose_recipient_id();
-		const bool reserved = v->get_loose_recipient_is_convoy()
-			? recipient_id != taker_convoy_id
-			: (taker_line_id == 0 || recipient_id != taker_line_id);
-		if (reserved)
-		{
-			return pool_recipient_other;
-		}
+		return pool_recipient_other;
 	}
 	return pool_eligible;
 }
@@ -16154,6 +16132,8 @@ bool convoi_t::solve_paired_exchange(convoi_t *const convoys[2], const consist_o
 
 	// Only the receiver may draw on the stop's laid-over vehicles, and only
 	// those whose recorded recipient permits this receiver to take them.
+	const uint16 receiver_convoy_id = convoys[0]->self.get_id();
+	const uint16 receiver_line_id = convoys[0]->get_line().is_bound() ? convoys[0]->get_line().get_id() : 0;
 	vector_tpl<vehicle_t*> pool_vehicles;
 	if (halt.is_bound())
 	{
@@ -16170,20 +16150,9 @@ bool convoi_t::solve_paired_exchange(convoi_t *const convoys[2], const consist_o
 				{
 					continue;
 				}
-				const uint16 recipient_id = v->get_loose_recipient_id();
-				if (!v->is_loose_recipient_any())
+				if (!v->loose_recipient_permits(receiver_convoy_id, receiver_line_id))
 				{
-					if (v->get_loose_recipient_is_convoy())
-					{
-						if (recipient_id != convoys[0]->self.get_id())
-						{
-							continue;
-						}
-					}
-					else if (!convoys[0]->get_line().is_bound() || convoys[0]->get_line().get_id() != recipient_id)
-					{
-						continue;
-					}
+					continue;
 				}
 				if (convoys[0]->vehicle_cargo_is_served(v, halt))
 				{

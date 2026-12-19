@@ -3091,16 +3091,22 @@ void depot_t::rebuild_maintenance_queue()
 	}
 }
 
-// A vehicle in the Depot Vehicle Pool is available to Depot Assembly when it
-// has no unfinished maintenance or overhaul job, its Release Time has passed
-// and it is not mothballed. Mothballed vehicles stay in the pool and are
-// excluded from every arrangement.
+// A vehicle in the Depot Vehicle Pool is ready for Depot Assembly when it has
+// no unfinished maintenance or overhaul job, its Release Time has passed and it
+// is not mothballed. Mothballed vehicles stay in the pool and are excluded from
+// every arrangement. Recipient eligibility is checked by the overload below.
 bool depot_t::vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now)
 {
 	return v != NULL
 		&& !v->get_is_mothballed()
 		&& !(v->has_depot_job() && !v->is_depot_job_complete())
 		&& v->get_depot_release_time() <= now;
+}
+
+bool depot_t::vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now, uint16 taker_convoy_id, uint16 taker_line_id)
+{
+	return vehicle_is_available_for_depot_assembly(v, now)
+		&& v->loose_recipient_permits(taker_convoy_id, taker_line_id);
 }
 
 void depot_t::try_assemble_depot_orders()
@@ -3171,10 +3177,22 @@ void depot_t::hold_original_convoy(convoihandle_t source)
 
 bool depot_t::try_form_new_convoy(convoihandle_t source, const consist_order_t &order, const vector_tpl<vehicle_t*> &available)
 {
+	// A New Convoy has a new id, so it can take only pool vehicles whose
+	// Recipient is Any or names the source Convoy's line.
+	const uint16 source_line_id = source->get_line().is_bound() ? source->get_line().get_id() : 0;
+	vector_tpl<vehicle_t*> eligible;
+	for (auto v : available)
+	{
+		if (v != NULL && v->loose_recipient_permits(0, source_line_id))
+		{
+			eligible.append(v);
+		}
+	}
+
 	vector_tpl<vehicle_t*> empty_shadow;
 	vector_tpl<vehicle_t*> final_consist;
 	vector_tpl<bool> final_reversed;
-	if (source->match_consist_order(order, available, empty_shadow, final_consist, final_reversed) == convoi_t::fail
+	if (source->match_consist_order(order, eligible, empty_shadow, final_consist, final_reversed) == convoi_t::fail
 		|| final_consist.empty())
 	{
 		return false;
@@ -3326,10 +3344,11 @@ bool depot_t::try_assemble_convoy(convoihandle_t cnv)
 	}
 
 	const sint64 now = welt->get_ticks();
+	const uint16 taker_line_id = cnv->get_line().is_bound() ? cnv->get_line().get_id() : 0;
 	vector_tpl<vehicle_t*> available;
 	for (auto v : vehicles)
 	{
-		if (!vehicle_is_available_for_depot_assembly(v, now))
+		if (!vehicle_is_available_for_depot_assembly(v, now, cnv.get_id(), taker_line_id))
 		{
 			continue;
 		}

@@ -369,11 +369,20 @@ public:
 	vehicle_t* find_oldest_newest(const vehicle_desc_t* desc, bool old, vector_tpl<vehicle_t*> *avoid = NULL);
 
 	/*
-	 * A vehicle in the Depot Vehicle Pool is available to Depot Assembly when
-	 * it has no unfinished maintenance or overhaul job, its Release Time has
-	 * passed and it is not mothballed.
+	 * A vehicle in the Depot Vehicle Pool is ready for Depot Assembly when it
+	 * has no unfinished maintenance or overhaul job, its Release Time has
+	 * passed and it is not mothballed. This checks only the vehicle's own
+	 * state; the overload below adds the Recipient rule.
 	 */
 	static bool vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now);
+
+	/*
+	 * A vehicle in the Depot Vehicle Pool is available to Depot Assembly when
+	 * it is ready and its Recipient permits the assembling Convoy. Pass 0 as
+	 * the line id when the assembling Convoy has no line, and 0 as the convoy
+	 * id for a New Convoy whose id is not yet assigned.
+	 */
+	static bool vehicle_is_available_for_depot_assembly(const vehicle_t *v, sint64 now, uint16 taker_convoy_id, uint16 taker_line_id);
 
 	// true if already stored here
 	bool is_contained(const vehicle_desc_t *info);

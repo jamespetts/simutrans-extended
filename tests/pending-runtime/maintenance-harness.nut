@@ -117,7 +117,11 @@ local DEPOT_ORDER_EXCLUDE_CASE = ("maintenance_depot_order_exclude_case" in getr
 // until it is released, and the original convoy must stay with its Lead
 // Vehicle.
 local DEPOT_ORDER_MOTHBALL_CASE = ("maintenance_depot_order_mothball_case" in getroottable()) && ::maintenance_depot_order_mothball_case
-local DEPOT_ORDER_ANY_CASE = DEPOT_ORDER_CASE || DEPOT_ORDER_EXCLUDE_CASE || DEPOT_ORDER_MOTHBALL_CASE
+// The recipient case authors an order whose released vehicles are reserved to
+// another line. Depot Assembly must leave those vehicles in the Depot Vehicle
+// Pool and keep the original Convoy with its Lead Vehicle.
+local DEPOT_ORDER_RECIPIENT_CASE = ("maintenance_depot_order_recipient_case" in getroottable()) && ::maintenance_depot_order_recipient_case
+local DEPOT_ORDER_ANY_CASE = DEPOT_ORDER_CASE || DEPOT_ORDER_EXCLUDE_CASE || DEPOT_ORDER_MOTHBALL_CASE || DEPOT_ORDER_RECIPIENT_CASE
 // The target case builds two convoys of one line, both held in the depot, and
 // drives the Target Fleet Size: raise it to dispatch Held Convoys, lower it to
 // withdraw a Deployed Convoy to the depot, and raise it again to dispatch the
@@ -248,6 +252,9 @@ local fixture = {
 	order_descs = [],
 	mothball_wait_steps = 0,
 	mothball_ready = false,
+	recipient_line_id = 0,
+	recipient_wait_steps = 0,
+	recipient_ready = false,
 	target_phase = 0,
 	held_a = false,
 	held_b = false,
@@ -707,7 +714,20 @@ function setup()
 			if (!check_tool(pl.book_cash(slots[last].overhaul_cost + 100000), "add cash for the excluded vehicle's overhaul")) { return false; }
 		}
 
+		if (DEPOT_ORDER_RECIPIENT_CASE)
+		{
+			local recipient_line = create_line_with_schedule(pl, schedule)
+			if (recipient_line == null) { return false }
+			fixture.recipient_line_id = recipient_line.id
+			print("RUNTIME CASE " + case_name + ": created recipient line " + recipient_line.id + " for the reserved pool vehicles")
+		}
+
 		local order = make_depot_order(descriptors);
+		if (DEPOT_ORDER_RECIPIENT_CASE)
+		{
+			order.available_to_id = fixture.recipient_line_id
+			order.available_to_flags = 0
+		}
 		local ordered = cnv.get_schedule();
 		ordered.orders.rawset(DEPOT_ENTRY_ID, order);
 		if (!check_tool(cnv.change_schedule(pl, ordered), "commit the depot consist order")) { return false; }
@@ -991,12 +1011,18 @@ function enter_service(cnv, state)
 		fixture.last_wait = fixture.first_wait
 		fixture.before_availability = slots[0].availability
 		fixture.before_km_overhaul = slots[0].km_since_last_overhaul
-		fixture.stage = DEPOT_ORDER_MOTHBALL_CASE ? "mothball-wait" : "service"
+		fixture.stage = DEPOT_ORDER_MOTHBALL_CASE ? "mothball-wait" : (DEPOT_ORDER_RECIPIENT_CASE ? "recipient-wait" : "service")
 		if (DEPOT_ORDER_MOTHBALL_CASE)
 		{
 			fixture.mothball_wait_steps = 0
 			fixture.mothball_ready = false
 			print("RUNTIME CASE " + case_name + ": the order decomposed the convoy; the mothballed spare must stay out of the assembly")
+		}
+		else if (DEPOT_ORDER_RECIPIENT_CASE)
+		{
+			fixture.recipient_wait_steps = 0
+			fixture.recipient_ready = false
+			print("RUNTIME CASE " + case_name + ": the order decomposed the convoy; the recipient-reserved vehicles must stay out of the assembly")
 		}
 		else
 		{
@@ -1159,6 +1185,39 @@ function observe_mothball_wait(cnv)
 	}
 	print("RUNTIME CASE " + case_name + ": the mothballed spare stayed out of the assembly; released it")
 	fixture.stage = "service"
+}
+
+
+// The recipient case: the released vehicles are reserved to another line, so
+// the original convoy must stay with its Lead Vehicle after its own job ends.
+function observe_recipient_wait(cnv)
+{
+	local slots = cnv.get_vehicle_snapshot()
+	if (!check(slots.len() == 1, "the recipient-reserved vehicles were used: the original convoy has " + slots.len() + " vehicles")) { return }
+	if (!check(cnv.get_state() == convoy_state_maintenance || cnv.get_state() == convoy_state_overhaul, "the convoy left the depot while its pool vehicles were reserved to another line")) { return }
+	if (!fixture.recipient_ready)
+	{
+		if (!cnv.is_depot_job_complete_for_testing(0))
+		{
+			++fixture.recipient_wait_steps
+			if (fixture.recipient_wait_steps > SERVICE_STEP_LIMIT)
+			{
+				fail("the Lead Vehicle's depot job did not finish within " + SERVICE_STEP_LIMIT + " observation steps")
+			}
+			return
+		}
+		fixture.recipient_ready = true
+		fixture.recipient_wait_steps = 0
+		print("RUNTIME CASE " + case_name + ": the Lead Vehicle's work is complete; the recipient-reserved vehicles are still in the Depot Vehicle Pool")
+	}
+	++fixture.recipient_wait_steps
+	if (fixture.recipient_wait_steps < 10)
+	{
+		return
+	}
+	if (!check(fixture.depot.get_vehicle_count() == fixture.order_descs.len() - 1, "the Depot Vehicle Pool holds " + fixture.depot.get_vehicle_count() + " vehicles, expected the " + (fixture.order_descs.len() - 1) + " recipient-reserved vehicles")) { return }
+	print("RUNTIME CASE " + case_name + ": the recipient-reserved vehicles stayed in the Depot Vehicle Pool and the Lead Vehicle stayed in the depot")
+	pass()
 }
 
 
@@ -1986,6 +2045,11 @@ function observe()
 	if (fixture.stage == "mothball-wait")
 	{
 		observe_mothball_wait(cnv)
+		return
+	}
+	if (fixture.stage == "recipient-wait")
+	{
+		observe_recipient_wait(cnv)
 		return
 	}
 	if (fixture.stage == "service")

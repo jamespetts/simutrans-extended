@@ -1306,6 +1306,23 @@ public:
 	bool get_loose_recipient_is_same() const { return (loose_recipient_flags & loose_recipient_is_same) != 0; }
 	bool is_loose_recipient_any() const { return loose_recipient_id == 0 || (loose_recipient_flags & loose_recipient_is_any) != 0; }
 
+	// True when this vehicle's Recipient permits the line or Convoy with the
+	// given IDs to take it. Pass 0 as the line id when the taker has no line,
+	// and 0 as the convoy id when no Convoy is identified yet.
+	bool loose_recipient_permits(uint16 taker_convoy_id, uint16 taker_line_id) const
+	{
+		if (is_loose_recipient_any())
+		{
+			return true;
+		}
+		const uint16 recipient_id = get_loose_recipient_id();
+		if (get_loose_recipient_is_convoy())
+		{
+			return recipient_id == taker_convoy_id;
+		}
+		return taker_line_id != 0 && recipient_id == taker_line_id;
+	}
+
 	void set_loose_recipient(uint16 id, bool is_convoy, bool same = false)
 	{
 		loose_recipient_id = id;
