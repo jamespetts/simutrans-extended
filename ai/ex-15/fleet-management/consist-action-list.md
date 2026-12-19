@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and vehicle-source options, the single `fleet_picker_frame_t` and its models, mutually exclusive button groups and specification pane)
+verified: ex-15 (2026-12-03; table and multi-step editor implemented; 2026-12-12 step disposal and vehicle-source options, the single `fleet_picker_frame_t` and its models, mutually exclusive button groups and specification pane); depot assembly Recipient filter (2026-12-19)
 ---
 # Fleet management: proposed Consist plan table
 
@@ -175,10 +175,9 @@ cascading.
   is restricted to those depots, and the [cascade depot flow check](cascade.md) reports a detached
   flow before the plan is confirmed.
 - The recipient is the next step's line. The per-vehicle recipient fields
-  (`vehicle_t::loose_recipient_id` and `vehicle_t::loose_recipient_flags`) already support a line
-  recipient [CODE `vehicle/vehicle.h`]. The Recipient filter in depot assembly is not implemented
-  yet, so the cascade depends on the Recipient work described in
-  [depot consist formation: interface](../depot-consist-formation/interface.md).
+  (`vehicle_t::loose_recipient_id` and `vehicle_t::loose_recipient_flags`) store the line
+  recipient [CODE `vehicle/vehicle.h`], and Depot Assembly and replacement apply it through
+  `vehicle_t::loose_recipient_permits()` [CODE `simdepot.cc`; `simconvoi.cc`].
 - A step with several lines would make the recipient ambiguous. A cascade source step is therefore
   limited to one line. A multi-line step can still be a final step, or a one-step plan, but it
   cannot feed a later step.
@@ -251,9 +250,6 @@ proceeds, the monthly fixed-maintenance change and action counts per step and fo
 
 - The table is larger than the old cycle. A single step keeps the simple case close to the old
   window; extra steps are added only for a cascade.
-- A cascade needs the Recipient filter in depot assembly before the flow is fully enforced. Until
-  then the vehicles are in the receiving depot and the next step can use them, but another line
-  could also take them.
 - The plan is one-shot. Progress is derived, and no named plan is saved [OPEN].
 - A **Release to pool** row adds one small piece of saved state: the per-Consist release order. It
   is the only state in the plan table that survives the action, and it is cleared when the release

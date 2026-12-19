@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30); depot assembly filter and pool due-work status (2026-12-01); mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch and manual withdrawal (2026-12-01); replacement execution from convoi_t::step() (2026-12-01); functional-incompleteness status label (2026-12-08); single-window Replace window as the replacement authoring surface (2026-12-09)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Target Fleet Size control, Recipient control and replacement-integration status; other sections not rechecked); second-hand sale status (2026-11-30); depot assembly filter and pool due-work status (2026-12-01); mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch and manual withdrawal (2026-12-01); replacement execution from convoi_t::step() (2026-12-01); functional-incompleteness status label (2026-12-08); single-window Replace window as the replacement authoring surface (2026-12-09); depot assembly Recipient filter (2026-12-19)
 ---
 # ex-15: depot consist formation
 
@@ -169,7 +169,9 @@ stop.
 ### Release and availability
 
 A moved vehicle is an Available Vehicle when its Release Time has been reached, it is not
-mothballed, and its recipient setting permits the assembling Convoy to take it [PROPOSED].
+mothballed, and its recipient setting permits the assembling Convoy to take it. Depot Assembly
+applies the Recipient rule with `vehicle_t::loose_recipient_permits()` [CODE
+`depot_t::vehicle_is_available_for_depot_assembly()`].
 
 The design also gives a pool vehicle that becomes due for routine maintenance while it is stored the
 work before it can depart. A distance-based counter and the aircraft takeoff counter do not advance
@@ -186,10 +188,7 @@ remaining work. Second-hand listing and moves wait until the Release Time. The d
 the vehicle's state and release date; the sale options are described in
 [interface](depot-consist-formation/interface.md).
 
-Current gaps: `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build
-the available list from `depot_t::vehicles` by filtering incomplete depot jobs, future
-`vehicle_t::depot_release_time` values and mothballed vehicles; they do not yet filter the
-Recipient, and `depot_t::sync_step()` does not queue a stored vehicle when its work becomes due
+Current gap: `depot_t::sync_step()` does not queue a stored vehicle when its work becomes due
 [CODE].
 
 ### Depot Assembly

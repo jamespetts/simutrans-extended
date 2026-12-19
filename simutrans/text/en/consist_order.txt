@@ -192,7 +192,7 @@ If the game cannot carry out the order when the consist stops, the consist is le
 <p>
 <strong>Depot entries</strong><br>
 
-A depot entry in a schedule has the same button, which sets the vehicles that leave the depot in the consist. A blank order leaves the consist together. An order re-forms the consist from the depot's vehicles once any maintenance or overhaul there is complete; a vehicle that the order does not use stays in the depot. If the order cannot be satisfied, the consist stays in the depot and the owner is warned.
+A depot entry in a schedule has the same button, which sets the vehicles that leave the depot in the consist. A blank order leaves the consist together. An order re-forms the consist from the depot's vehicles once any maintenance or overhaul there is complete. It takes only vehicles whose <a href="loose_vehicles.txt">recipient</a> allows the consist being formed, or its line, to take them; every other vehicle stays in the depot. If the order cannot be satisfied, the consist stays in the depot and the owner is warned.
 </p>
 
 <p>

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); second-hand sale decision (2026-11-30); assembly and pool due-work status (2026-12-01); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01); manual withdrawal hold and manual-start semantics (2026-12-01); replacement execution and disposal open questions (2026-12-01)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and interface-status decisions; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); second-hand sale decision (2026-11-30); assembly and pool due-work status (2026-12-01); mothball filter implemented; Recipient filter and pool due-work remain (2026-12-01); manual withdrawal hold and manual-start semantics (2026-12-01); replacement execution and disposal open questions (2026-12-01); depot assembly Recipient filter (2026-12-19)
 ---
 # Depot consist formation: decisions, plan and open questions
 
@@ -168,8 +168,8 @@ work.
    `gui/depot_frame.cc`, described in [gui](../../gui.md#depot-stock-and-maintenance-window))
    provides the loose vehicle list, mothball controls and maintenance queue priority. Still to add:
    Recipient editing, depot pooling, the "awaiting" report, the "target met, held as spare" report,
-   the "withdrawal in progress" report, the help page, the Recipient filter in depot
-   assembly, and the pool-side due-work check in `depot_t::sync_step()`.
+   the "withdrawal in progress" report, the help page, and the pool-side due-work check in
+   `depot_t::sync_step()`.
 9. **Persistence, network and performance.** Save and load mid-assembly and mid-withdrawal, join a
    loopback client mid-assembly, verify two-process determinism, and add the dirty-flag and
    wake-up scheduling.

@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 4ea2c77073; withdrawal_pending hold and release (2026-12-01)
+verified: ex-15 @ 4ea2c77073; withdrawal_pending hold and release (2026-12-01); depot-order-recipient case (2026-12-19)
 ---
 # Depot consist formation: persistence, network and performance
 
@@ -168,7 +168,7 @@ Convoy and every pooled vehicle.
   - add `depot-order-spare`: a New Convoy departs from the pool while the Original is under
     maintenance;
   - add `depot-order-partial`: an unsatisfiable order dispatches nothing and reports the slot;
-  - add `depot-order-recipient`: a vehicle reserved to another line is not taken;
+  - `depot-order-recipient`: a vehicle reserved to another line is not taken;
   - add `depot-order-owner`: the Multi-Owner Access Rule refuses an assembly;
   - add `depot-order-target`: a Held Convoy is held when the target is met and starts when the
     target is raised;

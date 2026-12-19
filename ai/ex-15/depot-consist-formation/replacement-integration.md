@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 19e718142c (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09); disposal choices, second-hand purchase and coupled-set replacement (2026-12-11)
+verified: ex-15 @ 19e718142c (2026-12-08, current replacement path, stock availability rules, skipped-order report and replacement timing on replenishment); single-window Replace window as the authoring surface (2026-12-09); disposal choices, second-hand purchase and coupled-set replacement (2026-12-11); Recipient rule shared with depot assembly (2026-12-19)
 ---
 # Depot consist formation: replacement integration
 
@@ -63,8 +63,8 @@ The old vehicles follow the existing rules [CODE `convoi_t::replace_now()` in `s
 - retained vehicles go to `depot_t::vehicles` with a recipient for the same line or Convoy;
 - `replace_data_t::get_allow_using_existing_vehicles()` lets the assembly take matching vehicles
   from the Depot Vehicle Pool before buying new. `find_replacement_vehicle()` calls
-  `depot_t::vehicle_is_available_for_depot_assembly()` and applies the Recipient check, so it does
-  not take a vehicle reserved to another line, still in works or mothballed;
+  `depot_t::vehicle_is_available_for_depot_assembly()` with the Recipient check included, so it
+  does not take a vehicle reserved to another line, still in works or mothballed;
 - the automatic upgrade selected by `vehicle_t::get_auto_upgrade()` is still applied in place and
   charges the overhaul-equivalent wait.
 

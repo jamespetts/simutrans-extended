@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; restored loose-convoy entry (2026-12-14); combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19; signal connector null-tile, radius-0 signalbox reassignment and signal-connector restore-magic entries removed 2026-12-19; depot assembly Recipient entry removed 2026-12-19
 ---
 # Known bugs (open only)
 
@@ -167,20 +167,6 @@ Rank on discovery; re-rank on triage.
   finance history, path explorer, private-car queue) whenever the pakset's goods
   categories or classes changed since saving. Symmetric across peers with identical
   file and pakset, so not a network join vector; single-player load corruption.
-
-### Depot assembly ignores the Recipient — priority 2
-
-- `depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build the available
-  list from `depot_t::vehicles` through `depot_t::vehicle_is_available_for_depot_assembly()`, which
-  rejects an incomplete depot job, a future `vehicle_t::depot_release_time`, and a mothballed
-  vehicle (simdepot.cc) [CODE ex-15 @ b5b6c1b5da]. The helper does not filter
-  `vehicle_t::loose_recipient_id`.
-- Consequence: a vehicle whose `vehicle_t::loose_recipient_id` reserves it to another line or
-  Convoy can be selected into a Depot Consist Order.
-  `convoi_t::get_recombination_available_vehicles()` applies the recipient filter to the stop's
-  laid-over pool, so the depot path is inconsistent with the stop path.
-- The design defines an Available Vehicle as one whose Recipient permits the assembling Convoy;
-  [depot-consist-formation](ex-15/depot-consist-formation.md) records the gap.
 
 ### Restored loose convoy dropped when its front tile is outside the halt — priority 2
 
@@ -365,7 +351,6 @@ confirms they affect current builds in live games.
 | threads = 1 crashes multi-threaded builds on master (divide by zero) (not a forum report: found during determinism triage 2026-09-13) | — | detailed entry above; master only; non-default config only |
 | Industry density cap fails open when actual exceeds target on master (not a forum report: code inspection 2026-12-08) | — | master only: unsigned subtraction `get_target_industry_density() - get_actual_industry_density()` wraps in `factory_builder_t::increase_industry_density`, so `do_not_add_beyond_target_density` stops bounding; detailed entry → [bug-industry-generation](bug-industry-generation.md) |
 | Await gaps around map operations on master (not a forum report: code triage) | — | detailed entry above; `karte_t::enlarge_map` does not await the convoy or passenger/mail threads before reallocating the map arrays, and `karte_t::update_map` performs no awaits; single-player crash/corruption risk |
-| Depot assembly ignores the Recipient (not a forum report: code inspection) | — | detailed entry above; `depot_t::vehicle_is_available_for_depot_assembly()` does not apply the Recipient rule, so a vehicle reserved to another line or Convoy can be selected into a Depot Consist Order; definitions → [depot-consist-formation](ex-15/depot-consist-formation.md) |
 | Server ignores nettool shutdown for 30+ minutes on the gargantuan fixture (not a forum report: execution 2026-09-10) | — | detailed entry above; nettool reports success but the loopback server keeps simulating for 34+ minutes; blocks clean-exit automation on that save |
 | [Bug with replacing signals](https://forum.simutrans.com/index.php/topic,23958.0.html) | 2026 | |
 | [48,000 jobs and no production](https://forum.simutrans.com/index.php/topic,23771.0.html) | 2026 | industry simulation |
@@ -417,7 +402,6 @@ confirms they affect current builds in live games.
 | [Multitile signalbox refuses to be built on artificial flat slopes](https://forum.simutrans.com/index.php/topic,21429.0.html) | 2022 | |
 | [Overtaking algorithm is broken at a railroad crossing](https://forum.simutrans.com/index.php/topic,21030.0.html) | 2022 | |
 | [Choose Sign sends train to occupied platform (reproducible)](https://forum.simutrans.com/index.php/topic,21151.0.html) | 2022 | reported reproducible |
-| Signal Connector window dereferences a missing signal tile (not a forum report: help review 2026-12-19) | — | `gui/signal_connector_gui.cc` `draw` and `map_rotate90` call `welt->lookup(sig_pos)` without a null check, so removing the signal or rotating the map while the window is open can dereference null. The window's help text is `signal_connector.txt`. [CODE ex-15 @ 474998b59d] |
 | Load Height Map OK and Enter do not load the selected map (not a forum report: help review 2026-12-19) | — | `gui/load_relief_frame.cc`: confirming the box has no load action, and the constructor clears `sets->heightfield`, discarding a previously chosen height map. The help page `load_relief.txt` states the current behaviour. [CODE ex-15 @ 474998b59d] |
 
 ## P3 — low
@@ -447,7 +431,6 @@ confirms they affect current builds in live games.
 | `simuconf.tab` bankruptcy setting name misspelt (not a forum report: help review 2026-12-19) | — | `simutrans/config/simuconf.tab` contains `allow_bankruptcyallow_bankruptcy`, so the intended setting is never read. [CODE ex-15 @ 474998b59d] |
 | Enlarge the Map has inert controls (not a forum report: help review 2026-12-19) | — | `gui/enlarge_map_frame_t.cc`: Number of big cities and Number of city clusters save and immediately restore `env_t::number_of_big_cities` and `env_t::number_of_clusters`, and City cluster size never writes the local `cluster_size` into `env_t::cluster_size`; the size labels `info_x_size` and `info_y_size` are never filled. `enlarge_map.txt` states that the three controls have no effect. [CODE ex-15 @ 474998b59d] |
 | Factory Legend goods filter is disabled for Passengers (not a forum report: help review 2026-12-19) | — | `gui/factory_legend.cc` tests `!old_catg_index` as "no filter", but the Passengers category `INDEX_PAS` is 0, so selecting Passengers turns off greying and Hide mismatch for every category. [CODE ex-15 @ 474998b59d] |
-| Signal box reassignment refuses a radius-0 box (not a forum report: help review 2026-12-19) | — | `signalbox_t::transfer_signal` lacks the `radius > 0` guard, so a box with radius 0 refuses every reassignment even though it can hold signals. [CODE ex-15 @ 474998b59d] |
 | Stop windows: swapped time labels and non-clickable destination rows (not a forum report: help review 2026-12-19) | — | `gui/halt_info.cc` swaps the hard-coded "Transshipment time:" and "Transfer time:" labels between goods and passenger/mail rows; `gui/halt_detail.cc` returns early in `infowin_event` for Group by destination rows so they cannot be clicked; `gui/halt_list_frame` opened from a city keeps the public service company after Reset and therefore normally shows no stops. [CODE ex-15 @ 474998b59d] |
 | Message Centre copy-to-clipboard copies the oldest messages (not a forum report: help review 2026-12-19) | — | `gui/message_frame_t.cc` copies the oldest 22 messages instead of the latest twenty. [CODE ex-15 @ 474998b59d] |
 | Freeplay button loses its scenario condition on redraw (not a forum report: help review 2026-12-19) | — | `gui/player_frame_t.cc` `draw()` overwrites the scenario condition on the Freeplay button. [CODE ex-15 @ 474998b59d] |
@@ -478,7 +461,6 @@ confirms they affect current builds in live games.
 | `display_filled_circle_rgb` omits the rightmost pixel on Bresenham scanlines (not a forum report: visual and code inspection 2026-12-13) | — | In `display/simgraph16.cc`, `display_filled_circle_rgb(x0, y0, radius, colval)` draws width `radius + radius + 1` on `y == y0`, whereas the octant scanlines inside its loop call `display_fb_internal` with width `x + x` and `y + y` (1 pixel shorter on the right than `x + x + 1` and `y + y + 1`), leaving `(x0 + radius, y0)` protruding 1 pixel on the right edge. Affects `gui/components/gui_schedule_item.cc` and `gui/minimap.cc`; `gui_lane_use_glyph_t` in `gui/overtaking_mode.cc` draws circles with `draw_filled_circle_scanlines()` instead. [CODE ex-15 @ b5b6c1b5da; CODE master @ 5ff46acbe4] |
 | Display Settings tooltip hard-codes a pakset key (not a forum report: help review 2026-12-19) | — | `gui/display_settings.cc` hard-codes "Toggle with the v key." in a tooltip although tool shortcuts come from `menuconf.tab`. [CODE ex-15 @ 474998b59d] |
 | Beginner-mode tooltip is stale (not a forum report: help review 2026-12-19) | — | `gui/welt.cc` says beginner mode affects `crossconnect_factories`, while the setting changes the goods price multiplier and `just_in_time`. [CODE ex-15 @ 474998b59d] |
-| Signal Connector magic maps to an Options window on restore (not a forum report: help review 2026-12-19) | — | `gui/simwin.cc` maps the signal-connector window magic to `optionen_gui_t` when restoring windows; the mapping is unreachable in normal play but wrong. [CODE ex-15 @ 474998b59d] |
 | Dead `OUT_OF_RANGE` convoy state remains handled by windows (not a forum report: help review 2026-12-19) | — | `convoi_t::OUT_OF_RANGE` is never assigned, but several windows and strings still handle it. [CODE ex-15 @ 474998b59d] |
 | Prices window tooltip says "sampled every few years" (not a forum report: help review 2026-12-19) | — | `gui/prices_frame.cc` uses a vague sampling description in a tooltip; the help page states the actual sampling rule. [CODE ex-15 @ 474998b59d] |
 | Stop waiting indicator allocates one alert image per category (not a forum report: help review 2026-12-19) | — | `gui_halt_waiting_indicator_t` adds one `img_alert` member to the table per category, so the no-service triangle can appear in only one row. [CODE ex-15 @ 474998b59d] |

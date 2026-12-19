@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01); replacement stock search and availability filters (2026-12-08)
+verified: ex-15 @ ce97f6a556 (2026-11-30, Fleet tab and Consists tab status; other sections not rechecked); per-slot Fleet breakdown (2026-11-30); GUI authoring, New Convoy matching, reuse map, depot assembly filters and pool due-work status (2026-12-01); parse_orders depot skip, mothball assembly filter and depot-order tests (2026-12-01); Target Fleet Size dispatch, hold and manual-start flags (2026-12-01); replacement stock search and availability filters (2026-12-08); depot assembly Recipient filter (2026-12-19)
 ---
 # Depot consist formation: code baseline
 
@@ -265,7 +265,7 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 |---|---|---|
 | Describe the departing Consist | `consist_order_t`, `schedule_t::orders` | Implemented. The data model supports slots, alternatives, wildcards, optional slots and recipients. |
 | Match an order against vehicles | `convoi_t::match_consist_order()`, `vehicle_t::matches_consist_order_element()`, `consist_order_t::check()` | Implemented. `depot_t::try_assemble_convoy()` passes the Original Convoy's forward consist as the shadow; `depot_t::try_form_new_convoy()` passes an empty shadow for the New Convoy arrangement. |
-| Read the depot pool | `depot_t::get_vehicle_list()` | Implemented for job completion, `vehicle_t::depot_release_time` and the mothballed flag. The Recipient filter remains to be added. |
+| Read the depot pool | `depot_t::get_vehicle_list()` | Implemented for job completion, `vehicle_t::depot_release_time`, the mothballed flag and the Recipient rule (`vehicle_t::loose_recipient_permits()`). |
 | Detach vehicles | `convoi_t::remove_vehicle_at()`, `depot_t::vehicles.append()` | Implemented. Decomposition sets the recipient and release time; the commit sets the position and leading/last flags; `convoi_t::remove_vehicle_at()` clears `cnv`. |
 | Create a Convoy | `depot_t::add_convoi()` | Implemented in `depot_t::try_form_new_convoy()`, which sets the schedule, line, name, livery and home depot, checks the route and starts the Convoy. |
 | Copy the schedule past the depot | `copy_schedule_past_depot()` in simdepot.cc | Implemented for depot assembly. The function rejects a one-entry schedule. |
@@ -273,7 +273,7 @@ checked-out tree; `[PROPOSED]` is planned behaviour; `[OPEN]` is unresolved.
 | Route check | `vehicle_t::calc_route()` | Implemented in `depot_t::try_form_new_convoy()`. |
 | Ownership | `player_t::allows_access_to()`, `consist_owners_permitted()` | Implemented. The matcher applies the Multi-Owner Access Rule. |
 | Fixed costs | `depot_t::new_month()`, `convoi_t::new_month()` | Implemented; no new charge. |
-| Recipients | `vehicle_t::loose_recipient_id`, `_flags` | Set on decomposition. Pickup filtering in depot assembly remains to be added. |
+| Recipients | `vehicle_t::loose_recipient_id`, `_flags` | Set on decomposition and applied by Depot Assembly through `vehicle_t::loose_recipient_permits()`. |
 | Replacement | `replace_data_t`, `convoi_t::replace_now()` | Remaining. The replacement vehicle list must become a one-shot order and the order's clear must wait until departure. |
 | Line target | `simline_t::target_convoy_count` | Implemented with `TOOL_CHANGE_LINE` case `'n'`, the Fleet tab control and saved state. |
 | Depot order UI | `consist_order_frame_t` | Implemented for depot entries through the **Departure consist** tab. The Consists tab Maintenance column, depot pool view and diagnostics remain. |
@@ -351,11 +351,13 @@ window provides the Mothball and Unmothball controls; see
 
 ### Depot assembly pool filters
 
-`depot_t::try_assemble_convoy()` and `depot_t::try_assemble_depot_orders()` build the available
-list from `depot_t::vehicles` and filter out vehicles with an incomplete depot job, a future
-`vehicle_t::depot_release_time` or the mothballed flag. They do not yet filter the Recipient.
-`convoi_t::get_recombination_available_vehicles()` applies the Recipient filter to the stop's
-laid-over pool, so the depot path is the remaining gap.
+`depot_t::vehicle_is_available_for_depot_assembly()` rejects a vehicle with an incomplete depot
+job, a future `vehicle_t::depot_release_time` or the mothballed flag. Its four-argument overload
+also applies `vehicle_t::loose_recipient_permits()` to the assembling Convoy (in
+`depot_t::try_assemble_convoy()`) or, for a New Convoy whose id is not yet assigned, to the source
+Convoy's line only. `depot_t::try_form_new_convoy()` applies the same Recipient filter to its
+pool candidates. The replacement path uses the same overload. Stop-side eligibility uses the same
+`vehicle_t::loose_recipient_permits()` rule.
 
 ### Matching for the New Convoy arrangement
 
