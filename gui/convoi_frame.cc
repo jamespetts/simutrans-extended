@@ -105,7 +105,7 @@ bool convoi_frame_t::passes_filter(convoihandle_t cnv)
 	}
 
 	if(  get_filter(convoi_filter_frame_t::special_filter)  ) {
-		if ((!get_filter(convoi_filter_frame_t::noroute_filter)  || cnv->get_state() != convoi_t::NO_ROUTE) &&
+		if ((!get_filter(convoi_filter_frame_t::noroute_filter)  || (cnv->get_state() != convoi_t::NO_ROUTE && cnv->get_state() != convoi_t::NO_ROUTE_TOO_COMPLEX)) &&
 				(!get_filter(convoi_filter_frame_t::stucked_filter)    || (cnv->get_state() != convoi_t::WAITING_FOR_CLEARANCE_TWO_MONTHS && cnv->get_state() != convoi_t::CAN_START_TWO_MONTHS)) &&
 				(!get_filter(convoi_filter_frame_t::indepot_filter)    || !cnv->in_depot()) &&
 				(!get_filter(convoi_filter_frame_t::noline_filter)     ||  cnv->get_line().is_bound()) &&
