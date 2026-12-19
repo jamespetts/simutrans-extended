@@ -708,7 +708,6 @@ void rdwr_all_win(loadsave_t *file)
 					case magic_labellist:      w = new labellist_frame_t(); break;
 					case magic_color_gui_t:    w = new color_gui_t(); break;
 					case magic_optionen_gui_t: w = new optionen_gui_t(); break;
-					case magic_signal_connector_gui_t: w = new optionen_gui_t(); break;
 					case magic_player_ranking: w = new player_ranking_frame_t(); break;
 					case magic_prices_frame:   w = new prices_frame_t(); break;
 					case magic_loan_frame:     w = new loan_frame_t(wl->get_active_player()); break;

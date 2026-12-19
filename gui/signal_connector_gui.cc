@@ -154,15 +154,17 @@ bool signal_connector_gui_t::is_weltpos()
 void signal_connector_gui_t::map_rotate90(sint16 new_ysize)
 {
 	sig_pos.rotate90(new_ysize);
-	signal_t* sig = welt->lookup(sig_pos)->find<signal_t>();
+	grund_t* gr = welt->lookup(sig_pos);
+	signal_t* sig = gr ? gr->find<signal_t>() : NULL;
 	update(sig);
 }
 
 void signal_connector_gui_t::draw(scr_coord pos, scr_size size)
 {
-	signal_t* sig = welt->lookup(sig_pos)->find<signal_t>();
-	if (!sig) {
+	grund_t* gr = welt->lookup(sig_pos);
+	if (!gr || !gr->find<signal_t>()) {
 		destroy_win(this);
+		return;
 	}
 
 	gui_frame_t::draw(pos, size);
