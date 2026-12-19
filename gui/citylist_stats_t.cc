@@ -308,10 +308,11 @@ citylist_stats_t::citylist_stats_t(stadt_t *c)
 
 void citylist_stats_t::update_label()
 {
-	electricity.set_visible(city->get_finance_history_month(0, HIST_POWER_RECEIVED));
-	if ( (city->get_finance_history_month(0, HIST_POWER_RECEIVED) * 9) < (world()->get_finance_history_month(0, HIST_POWER_NEEDED) / 10) ) {
-		electricity.set_transparent(TRANSPARENT25_FLAG);
-	}
+	const sint64 power_received = city->get_finance_history_month(0, HIST_POWER_RECEIVED);
+	const sint64 power_needed = city->get_finance_history_month(0, HIST_POWER_NEEDED);
+	electricity.set_visible(power_received > 0);
+	// Fade the symbol while the supply is small compared with the city's own demand.
+	electricity.set_transparent(power_received * 9 < power_needed / 10 ? TRANSPARENT25_FLAG : 0);
 
 	const scr_coord_val temp_w = proportional_string_width( city->get_name() ) + D_H_SPACE;
 	if (temp_w > name_width) {
