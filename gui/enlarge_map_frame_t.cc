@@ -175,6 +175,7 @@ bool enlarge_map_frame_t::action_triggered( gui_action_creator_t *comp,value_t v
 	}
 	else if(comp==&inp_number_of_towns) {
 		sets->set_city_count( v.i );
+		changed_number_of_towns = true;
 		if (v.i == 0) {
 			number_of_big_cities = 0;
 			inp_number_of_big_cities.set_limits(0,0);
@@ -188,21 +189,38 @@ bool enlarge_map_frame_t::action_triggered( gui_action_creator_t *comp,value_t v
 			number_of_big_cities= v.i;
 			inp_number_of_big_cities.set_value( number_of_big_cities );
 		}
+
+		inp_number_of_clusters.set_limits(0, v.i/3);
+		if ( number_of_clusters > unsigned(v.i)/3 ) {
+			number_of_clusters = v.i/3;
+			inp_number_of_clusters.set_value( number_of_clusters );
+		}
 	}
 	else if(comp==&inp_number_of_big_cities) {
 		number_of_big_cities = v.i;
+	}
+	else if(comp==&inp_number_of_clusters) {
+		number_of_clusters = v.i;
+	}
+	else if(comp==&inp_cluster_size) {
+		cluster_size = v.i;
 	}
 	else if(comp==&inp_town_size) {
 		sets->set_mean_citizen_count( v.i );
 	}
 	else if(comp==&start_button) {
-		//Quick and Ugly Hack: we don't want change main env_t
-		uint32 saved_number_of_big_cities = env_t::number_of_big_cities; env_t::number_of_big_cities = number_of_big_cities;
-		uint32 saved_number_of_clusters  = env_t::number_of_clusters; env_t::number_of_clusters = number_of_clusters;
-		env_t::number_of_big_cities = saved_number_of_big_cities;
-		env_t::number_of_clusters = saved_number_of_clusters;
+		// Apply the town generation controls to this enlargement, then restore the settings of the running game.
+		uint32 const saved_number_of_big_cities = env_t::number_of_big_cities;
+		uint32 const saved_number_of_clusters  = env_t::number_of_clusters;
+		uint32 const saved_cluster_size = env_t::cluster_size;
+		env_t::number_of_big_cities = number_of_big_cities;
+		env_t::number_of_clusters = number_of_clusters;
+		env_t::cluster_size = cluster_size;
 		destroy_all_win( true );
 		welt->enlarge_map(sets, NULL);
+		env_t::number_of_big_cities = saved_number_of_big_cities;
+		env_t::number_of_clusters = saved_number_of_clusters;
+		env_t::cluster_size = saved_cluster_size;
 	}
 	else {
 		return false;
@@ -286,7 +304,17 @@ void enlarge_map_frame_t::update_preview()
 			inp_number_of_big_cities.set_value(1);
 			inp_number_of_big_cities.set_limits(1, new_towns);
 		}
+		inp_number_of_clusters.set_limits(0, new_towns/3);
+		if ( number_of_clusters > unsigned(new_towns)/3 ) {
+			number_of_clusters = new_towns/3;
+			inp_number_of_clusters.set_value( number_of_clusters );
+		}
 	}
+
+	info_x_size.buf().printf("%.2f km", sets->get_meters_per_tile()*sets->get_size_x()/1000.0);
+	info_x_size.update();
+	info_y_size.buf().printf("%.2f km", sets->get_meters_per_tile()*sets->get_size_y()/1000.0);
+	info_y_size.update();
 
 	// guess the new memory needed
 	welt_gui_t::update_memory(&size_label, sets);

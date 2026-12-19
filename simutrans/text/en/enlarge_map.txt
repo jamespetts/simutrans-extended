@@ -21,13 +21,13 @@ The window shows the world's map number above the size boxes. A preview of the e
 <p>
 <strong>Towns</strong><br>
 
-<em>Number of cities:</em> the number of new <a href="citywindow.txt">towns</a> to add to the enlarged land. The window recalculates this number when you change the size.
+<em>Number of cities:</em> the number of new <a href="citywindow.txt">towns</a> to add to the enlarged land. The window recalculates this number when you change the size until you enter a number yourself; after that, changing the size leaves your number unchanged.
 </p>
 <p>
 <em>Median town population:</em> the population of a typical new town. Town sizes vary widely: many towns are smaller than this value and a few are much larger.
 </p>
 <p>
-<em>Number of big cities</em>, <em>Number of city clusters</em> and <em>City cluster size</em> have no effect on the enlargement.
+<em>Number of big cities</em> sets how many of the new towns start at the large end of the range of town sizes. <em>Number of city clusters</em> sets how many of the new towns start groups: the game places the towns that follow near one of those groups. <em>City cluster size</em> sets how widely apart the towns in a group are placed; a larger value spreads them over a wider area. The number of big cities may be as high as the number of new towns, and the number of city clusters may be as high as one third of the number of new towns. These controls affect the towns added to the enlarged land.
 </p>
 
 <p>
