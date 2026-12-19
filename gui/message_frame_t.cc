@@ -183,24 +183,31 @@ bool message_frame_t::action_triggered( gui_action_creator_t *comp, value_t v )
 	else if(  comp==&copy_bt  ) {
 		cbuffer_t clipboard;
 		const sint32 message_type = tab_categories[ tabs.get_active_tab_index() ];
-		int count = 20; // just copy the last 20
+		// message_t::get_list() runs from the newest message to the oldest,
+		// so the first twenty matches are the twenty most recent messages.
+		message_t::node* latest[20];
+		uint32 count = 0;
 		for(message_t::node* const i : welt->get_message()->get_list() ) {
 			if( i->get_type_shifted() & message_type ) {
-				// add them to clipboard
-				char msg_no_break[ 258 ];
-				for( int j = 0; j < 256; j++ ) {
-					msg_no_break[ j ] = i->msg[ j ] == '\n' ? ' ' : i->msg[ j ];
-					if( msg_no_break[ j ] == 0 ) {
-						msg_no_break[ j++ ] = '\n';
-						msg_no_break[ j ] = 0;
-						break;
-					}
+				if(  count == lengthof(latest)  ) {
+					break;
 				}
-				clipboard.append( msg_no_break );
-				if( count-- < 0 ) {
+				latest[count++] = i;
+			}
+		}
+		// Write the collected messages in the order in which they were reported.
+		for(  uint32 n = count;  n-- > 0;  ) {
+			const message_t::node* const i = latest[n];
+			char msg_no_break[ 258 ];
+			for( int j = 0; j < 256; j++ ) {
+				msg_no_break[ j ] = i->msg[ j ] == '\n' ? ' ' : i->msg[ j ];
+				if( msg_no_break[ j ] == 0 ) {
+					msg_no_break[ j++ ] = '\n';
+					msg_no_break[ j ] = 0;
 					break;
 				}
 			}
+			clipboard.append( msg_no_break );
 		}
 		// copy, if there was anything ...
 		if( clipboard.len() > 0 ) {

@@ -11,7 +11,7 @@ Open it with the mailbox icon on the main toolbar, or with the shortcut that <a 
 </p>
 
 <p>
-The list runs from the oldest message at the top to the newest at the bottom. Each entry shows the date in brackets and the text of the message. An entry that refers to a place on the map has a button that moves the main view to that place, and a right-click anywhere in the entry does the same. A left click opens the message in its own window.
+The list runs from the newest message at the top to the oldest at the bottom. Each entry shows the date in brackets and the text of the message. An entry that refers to a place on the map has a button that moves the main view to that place, and a right-click anywhere in the entry does the same. A left click opens the message in its own window.
 </p>
 
 <p>
@@ -27,7 +27,7 @@ The tabs above the list filter it by subject, in this order: <em>All</em>; a <em
 </p>
 
 <p>
-The <em>Options</em> button opens the <strong>Message Centre Options</strong> window. The <em>Copy to clipboard</em> button copies the messages of the open tab into the computer's clipboard, one per line, beginning with the oldest.
+The <em>Options</em> button opens the <strong>Message Centre Options</strong> window. The <em>Copy to clipboard</em> button copies the twenty most recent messages of the open tab into the computer's clipboard, one per line, oldest first. If the open tab has fewer than twenty messages, the button copies all of them.
 </p>
 
 <p>
