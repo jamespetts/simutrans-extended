@@ -27,6 +27,7 @@ public:
     pier_rotation_select_t(const pier_desc_t *desc);
 
     bool action_triggered(gui_action_creator_t *comp, value_t extra) override;
+    const char * get_help_filename() const override {return "pier_rotation_select.txt";}
 };
 
 class pier_height_select_t : public gui_frame_t, action_listener_t{

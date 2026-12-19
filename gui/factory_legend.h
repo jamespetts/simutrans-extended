@@ -48,8 +48,7 @@ public:
 		MAX_IND_TYPE = 3
 	};
 
-	// Not enough space for gadgets
-	//const char * get_help_filename() const OVERRIDE { return "factory_legend.txt"; }
+	const char * get_help_filename() const OVERRIDE { return "factory_legend.txt"; }
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 

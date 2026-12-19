@@ -39,6 +39,8 @@ public:
 
 	bool has_title() const OVERRIDE { return false; }
 
+	const char *get_help_filename() const OVERRIDE { return "mainmenu.txt"; }
+
 	/**
 	* Window Title
 	*/

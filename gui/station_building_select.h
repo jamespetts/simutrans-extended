@@ -31,6 +31,8 @@ public:
 	station_building_select_t(const building_desc_t *desc);
 
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
+
+	const char * get_help_filename() const OVERRIDE { return "station_building_select.txt"; }
 };
 
 #endif

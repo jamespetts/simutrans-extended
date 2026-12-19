@@ -59,7 +59,7 @@ public:
 
 	~signal_connector_gui_t();
 
-	//const char * get_help_filename() const OVERRIDE { return "signal_connector.txt";}
+	const char * get_help_filename() const OVERRIDE { return "signal_connector.txt";}
 
 	koord3d get_weltpos(bool) OVERRIDE { return sig_pos; }
 	bool is_weltpos() OVERRIDE;

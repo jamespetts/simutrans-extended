@@ -79,10 +79,10 @@ help_frame_t::help_frame_t(char const* const filename) :
 	}
 	add_helpfile( usage, NULL, "mouse.txt", true, 0 );
 	add_helpfile( usage, NULL, "window.txt", true, 0 );
+	add_helpfile( usage, NULL, "jump_frame.txt", false, 0 );
 
 	// enumerate toolbars
 	bool special = false;
-	add_helpfile( toolbars, NULL, "mainmenu.txt", false, 0 );
 	for(toolbar_t * iter : tool_t::toolbar_tool ) {
 		if(  strstart(iter->get_tool_selector()->get_help_filename(),"list.txt" )  ) {
 			continue;
@@ -97,6 +97,7 @@ help_frame_t::help_frame_t(char const* const filename) :
 			add_helpfile( toolbars, NULL, "overtaking_mode_frame.txt", false, 1 );
 			add_helpfile( toolbars, NULL, "privatesign_info.txt", false, 1 );
 			add_helpfile( toolbars, NULL, "trafficlight_info.txt", false, 1 );
+			add_helpfile( toolbars, NULL, "onewaysign_info.txt", false, 1 );
 		}
 		if(  !special  &&  (  strstart(iter->get_tool_selector()->get_help_filename(),"special.txt" )
 							||  strstart(iter->get_tool_selector()->get_help_filename(),"edittools.txt" )  )
@@ -106,6 +107,7 @@ help_frame_t::help_frame_t(char const* const filename) :
 			add_helpfile( toolbars, "citybuilding builder", "citybuilding_build.txt", false, 1 );
 			add_helpfile( toolbars, "curiosity builder", "curiosity_build.txt", false, 1 );
 			add_helpfile( toolbars, "factorybuilder", "factory_build.txt", false, 1 );
+			add_helpfile( toolbars, "groundobj builder", "groundobj_build.txt", false, 1 );
 		}
 	}
 	add_helpfile( toolbars, NULL, "inspection_tool.txt", true, 0 );
@@ -116,12 +118,17 @@ help_frame_t::help_frame_t(char const* const filename) :
 	add_helpfile( toolbars, NULL, "convoi.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "convoi_filter.txt", false, 2 );
 	add_helpfile( toolbars, NULL, "curiositylist_filter.txt", false, 1 );
+	add_helpfile( toolbars, NULL, "depotlist.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "factorylist_filter.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "goods_filter.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "haltlist.txt", false, 1 );
 	add_helpfile( toolbars, NULL, "haltlist_filter.txt", false, 2 );
 	add_helpfile( toolbars, NULL, "labellist_filter.txt", false, 1 );
+	add_helpfile( toolbars, NULL, "signalboxlist.txt", false, 1 );
+	add_helpfile( toolbars, NULL, "vehiclelist.txt", false, 1 );
 
+	add_helpfile( game_start, NULL, "mainmenu.txt", false, 0 );
+	add_helpfile( game_start, NULL, "pakset.txt", false, 1 );
 	add_helpfile( game_start, "Neue Welt", "new_world.txt", false, 0 );
 	add_helpfile( game_start, "Lade Relief", "load_relief.txt", false, 1 );
 	add_helpfile( game_start, "Climate Control", "climates.txt", false, 1 );
@@ -132,40 +139,68 @@ help_frame_t::help_frame_t(char const* const filename) :
 	add_helpfile( game_start, "Speichern", "save.txt", false, 0 );
 
 	add_helpfile( how_to_play, "Reliefkarte", "map.txt", false, 0 );
+	add_helpfile( how_to_play, NULL, "factory_legend.txt", false, 1 );
 	add_helpfile( how_to_play, "enlarge map", "enlarge_map.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "underground.txt", true, 0 );
+	add_helpfile( how_to_play, NULL, "pier_height_select.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "pier_rotation_select.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "citywindow.txt", true, 0 );
+	add_helpfile( how_to_play, NULL, "building_info.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "depot.txt", false, 0 );
 	add_helpfile( how_to_play, NULL, "convoiinfo.txt", false, 0 );
 	add_helpfile( how_to_play, NULL, "convoidetail.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "vehicle_detail.txt", false, 2 );
 	add_helpfile( how_to_play, "Line Management", "linemanagement.txt", false, 0 );
+	add_helpfile( how_to_play, NULL, "line_color_edit.txt", false, 1 );
 	add_helpfile( how_to_play, "Fleet Management", "fleet_management.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "replace.txt", false, 2 );
 	add_helpfile( how_to_play, "Fahrplan", "schedule.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "consist_recombination.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "couple_divide.txt", false, 2 );
 	add_helpfile( how_to_play, NULL, "consist_order.txt", false, 2 );
 	add_helpfile( how_to_play, NULL, "loose_vehicles.txt", false, 2 );
+	add_helpfile( how_to_play, NULL, "vehicle_class_manager.txt", false, 2 );
 	add_helpfile( how_to_play, NULL, "station.txt", false, 0 );
 	add_helpfile( how_to_play, NULL, "station_details.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "station_building_select.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "industry_info.txt", false, 0 );
+	add_helpfile( how_to_play, NULL, "electricity.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "privatecar.txt", false, 1 );
 	add_helpfile( how_to_play, "Spielerliste", "players.txt", false, 0 );
+	add_helpfile( how_to_play, NULL, "player_ranking.txt", false, 1 );
 	add_helpfile( how_to_play, "Finanzen", "finances.txt", false, 1 );
 	add_helpfile( how_to_play, "Financing", "financing.txt", false, 2 );
+	add_helpfile( how_to_play, NULL, "insolvency.txt", false, 2 );
+	add_helpfile( how_to_play, NULL, "prices.txt", false, 2 );
 	add_helpfile( how_to_play, "Farbe", "color.txt", false, 1 );
 //	add_helpfile( how_to_play, "Scenario", "scenario.txt", false, 1 );
 	add_helpfile( how_to_play, "Enter Password", "password.txt", false, 1 );
 	add_helpfile( how_to_play, NULL, "way_wear.txt", false, 1);
+	add_helpfile( how_to_play, NULL, "catering.txt", false, 1 );
+	add_helpfile( how_to_play, NULL, "comfort.txt", false, 1 );
 	add_helpfile(how_to_play, NULL, "signals_overview.txt", false, 1);
+	add_helpfile(how_to_play, NULL, "signal_connector.txt", false, 2);
 	add_helpfile(how_to_play, NULL, "signals_help.txt", false, 2);
 	add_helpfile(how_to_play, NULL, "signals_working_methods.txt", false, 2);
+	add_helpfile(how_to_play, NULL, "signals_wm_absolute_block.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_cab_signalling.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_drive_by_sight.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_moving_block.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_one_train_staff.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_time_interval.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_time_interval_with_telegraph.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_token_block.txt", false, 3);
+	add_helpfile(how_to_play, NULL, "signals_wm_track_circuit_block.txt", false, 3);
 	add_helpfile(how_to_play, NULL, "signals_tips.txt", false, 2);
 	add_helpfile(how_to_play, NULL, "signals_signs.txt", false, 2);
 	add_helpfile(how_to_play, "set signal spacing", "signal_spacing.txt", false, 2);
 
 	add_helpfile( others, "Einstellungen aendern", "options.txt", false, 0 );
 	add_helpfile( others, "Helligk. u. Farben", "display.txt", false, 0 );
+	add_helpfile( others, NULL, "load_font.txt", false, 1 );
 	add_helpfile( others, "Mailbox", "mailbox.txt", false, 0 );
 	add_helpfile( others, "Sound settings", "sound.txt", false, 0 );
+	add_helpfile( others, NULL, "load_soundfont.txt", false, 1 );
 	add_helpfile( others, "Sprachen", "language.txt", false, 0 );
 
 	index_txt.printf( translator::translate("<h1>Index</h1><p>*: only english</p><p>General</p>%s<p>Usage</p>%s<p>Tools</p>%s<p>Start</p>%s<p>How to play</p>%s<p>Others:</p>%s"),
@@ -176,7 +211,16 @@ help_frame_t::help_frame_t(char const* const filename) :
 
 	set_resizemode(diagonal_resize);
 	reset_min_windowsize();
-	set_windowsize(scr_size(200, D_DEFAULT_HEIGHT));
+
+	// Open at a comfortable reading size: at least three fifths of the screen
+	// width and eight ninths of the usable height, never wider than the screen
+	// or than the text requires.
+	const scr_size content_size = get_windowsize();
+	const scr_coord_val available_height = max( (scr_coord_val)240, display_get_height() - D_TITLEBAR_HEIGHT - win_get_statusbar_height() - TICKER_HEIGHT );
+	const scr_coord_val default_width = min( max( max( content_size.w, (scr_coord_val)640 ), display_get_width() * 3 / 5 ), max( (scr_coord_val)240, display_get_width() - 32 ) );
+	const scr_coord_val default_height = min( max( max( content_size.h, (scr_coord_val)480 ), available_height * 8 / 9 ), available_height );
+	set_windowsize( scr_size( default_width, default_height ) );
+	resize( scr_coord(0, 0) );
 }
 
 
@@ -334,7 +378,14 @@ void help_frame_t::set_helpfile(const char *filename, bool resize_frame )
 	// the key help texts are built automagically
 	if (strcmp(filename, "keys.txt") == 0) {
 		cbuffer_t buf;
-		buf.append( translator::translate( "<title>Keyboard Help</title>\n<h1><strong>Keyboard Help</strong></h1><p>\n" ) );
+		if(  char *intro = load_text( "keys.txt" )  ) {
+			buf.append( intro );
+			free( intro );
+			buf.append( "<p>\n" );
+		}
+		else {
+			buf.append( translator::translate( "<title>Keyboard Help</title>\n<h1><strong>Keyboard Help</strong></h1><p>\n" ) );
+		}
 		player_t *player = welt->get_active_player();
 		const char *trad_str = translator::translate( "<em>%s</em> - %s<br>\n" );
 		for(tool_t* const i : tool_t::char_to_tool) {
@@ -375,10 +426,11 @@ void help_frame_t::set_helpfile(const char *filename, bool resize_frame )
 			}
 			buf.printf(trad_str, c.get_str(), i->get_tooltip(player));
 		}
+		buf.append( "</p>" );
 		set_text( buf, resize_frame );
 	}
-	else if(  strcmp( filename, "general.txt" )!=0  ) {
-		// and the actual help text (if not identical)
+	else if(  filename != NULL  &&  filename[0] != 0  ) {
+		// and the actual help text
 		if(  char *buf = load_text( filename )  ) {
 			set_text( buf, resize_frame );
 			free(buf);
