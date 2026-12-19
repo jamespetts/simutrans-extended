@@ -9,6 +9,7 @@
 
 #include "gui_frame.h"
 #include "simwin.h"
+#include "fleet_management_frame.h"
 #include "linelist_stats_t.h"
 #include "components/gui_aligned_container.h"
 #include "components/gui_button.h"
@@ -353,10 +354,16 @@ class consist_order_frame_t : public gui_frame_t , public gui_convoy_assembler_h
 	convoihandle_t representative_convoy;
 	gui_label_buf_t lb_representative;
 	cbuffer_t representative_tooltip;
-	// Line-bound schedules choose the representative consist here; the entry
-	// list is rebuilt when the line's consists change (representative_signature).
-	gui_combobox_t representative_selector;
+	// The selector under the heading. A line-bound schedule shows its image,
+	// the selected consist's name and a "Select consist..." button, stacked
+	// vertically; a consist-bound schedule hides it. update_representative()
+	// rewrites it only when the choice or the schedule binding changes.
+	fleet_selector_t representative_selector;
+	// Identity of the last written heading and selector state: the schedule
+	// binding plus the chosen consist. update_representative() runs every
+	// frame, so it compares this value before rewriting them.
 	uint32 representative_signature = 0xFFFFFFFF;
+	void open_representative_picker();
 	gui_arriving_formation_t arriving_formation;
 	gui_scrollpane_t scrollx_arriving;
 	button_t bt_fill_from_representative, bt_replace_operation, bt_attach_operation, bt_detach_operation, bt_clear_selection;
@@ -574,6 +581,10 @@ public:
 	void selection_after_remove(uint32 i);
 	void selection_after_swap(uint32 a, uint32 b);
 	void fill_from_representative();
+	// Choose the consist whose current formation the editor shows and copies.
+	// The line's consist picker reports here; update_representative()
+	// validates the choice against the line on the next draw.
+	void set_representative_consist(convoihandle_t cnv);
 	void open_change_traction();
 	void toggle_replace_operation();
 	void attach_operation();
@@ -789,12 +800,14 @@ public:
 };
 
 // One fixed-height row of the traction change wizard's choice table. The
-// preview cell, button cell, recommended-label cell and description cell keep
-// one width on every row, and the row height is fixed, so adding a preview
-// graphic or showing the recommended label never moves a control or changes
-// the row's size. The row paints its own background (an alternating row colour,
-// a highlight for the recommended row and an accent border for the selected
-// row) before drawing its children.
+// preview cell, the button cell and the description cell keep one width on
+// every row, and the row height is fixed, so adding a preview graphic or
+// showing the Recommended label never moves a control or changes the row's
+// size. The Recommended label sits directly under its button in the same
+// column; the label's line is reserved on every row, so a recommendation
+// never moves the rows or the buttons. The row paints its own background (an
+// alternating row colour, a highlight for the recommended row and an accent
+// border for the selected row) before drawing its children.
 class traction_choice_row_t : public gui_aligned_container_t
 {
 	gui_traction_strip_t *preview = nullptr;
@@ -804,7 +817,7 @@ class traction_choice_row_t : public gui_aligned_container_t
 
 	scr_coord_val preview_w = 0, preview_h = 0;
 	scr_coord_val button_w = 0;
-	scr_coord_val recommended_w = 0;
+	scr_coord_val button_h = 0;
 	scr_coord_val description_w = 0;
 	scr_size row_size = scr_size(0, 0);
 
@@ -815,9 +828,10 @@ class traction_choice_row_t : public gui_aligned_container_t
 public:
 	traction_choice_row_t(gui_traction_strip_t *preview_, button_t *button_, gui_label_buf_t *recommended_, gui_textarea_t *description_, bool alternate_);
 	// Sets the fixed cell sizes and derives the fixed row height from the
-	// tallest cell. Call after the description buffers are filled. All rows
-	// receive the same description height, so the rows keep one height.
-	void init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val recommended_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h);
+	// tallest cell, including the button and the Recommended label beneath it.
+	// Call after the description buffers are filled. All rows receive the same
+	// description height, so the rows keep one height.
+	void init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h);
 	void set_row_style(bool recommended_, bool selected_);
 	scr_size get_min_size() const OVERRIDE { return row_size; }
 	scr_size get_max_size() const OVERRIDE { return scr_size(scr_size::inf.w, row_size.h); }

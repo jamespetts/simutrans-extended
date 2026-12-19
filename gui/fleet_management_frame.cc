@@ -467,7 +467,8 @@ void fleet_row_t::set_cell(uint8 column, sint64 value, PIXVAL color)
 	set_cell(column, fleet_number_text(number, value), color);
 }
 
-fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text) :
+fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text,
+	bool stacked, const char *choose_text) :
 	kind(kind),
 	image(IMG_EMPTY, player_nr, ALIGN_CENTER_V, true),
 	line_code(0),
@@ -485,7 +486,8 @@ fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, co
 	static const char *const button_texts[] = {
 		"Choose vehicle type...", "Choose consist...", "Choose line...", "Choose depot..."
 	};
-	const char *const button_text = button_texts[kind <= fleet_picker_depot ? kind : fleet_picker_vehicle_type];
+	const char *const default_text = button_texts[kind <= fleet_picker_depot ? kind : fleet_picker_vehicle_type];
+	const char *const button_text = choose_text != NULL ? choose_text : default_text;
 	bt_choose.init(button_t::roundbox, button_text, scr_coord(0, 0),
 		scr_size(fleet_button_width(button_text), D_BUTTON_HEIGHT));
 
@@ -494,8 +496,11 @@ fleet_selector_t::fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, co
 	name.set_min_width(120);
 	set_empty_text(empty_text);
 
-	set_table_layout(3, 1);
-	set_spacing(scr_size(D_H_SPACE / 2, 0));
+	// Both forms add the same three components in the same order: image, name,
+	// button. The table shape decides whether they sit in one row or in one
+	// stacked column.
+	set_table_layout(stacked ? 1 : 3, stacked ? 3 : 1);
+	set_spacing(scr_size(stacked ? 0 : D_H_SPACE / 2, stacked ? D_V_SPACE / 2 : 0));
 	set_margin(scr_size(0, 0), scr_size(0, 0));
 	add_component(&glyphs);
 	add_component(&name);
@@ -991,7 +996,7 @@ static void fleet_picker_depot_text(const koord3d &pos, char *buf, size_t size)
 	}
 }
 
-static void fleet_picker_consist_depot_text(convoihandle_t cnv, char *buf, size_t size)
+void fleet_consist_home_depot_text(convoihandle_t cnv, char *buf, size_t size)
 {
 	fleet_picker_depot_text(cnv->get_home_depot(), buf, size);
 	if (buf[0] == 0)
@@ -1522,8 +1527,8 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 				case 3:
 				{
 					char a_depot[192], b_depot[192];
-					fleet_picker_consist_depot_text(a, a_depot, sizeof(a_depot));
-					fleet_picker_consist_depot_text(b, b_depot, sizeof(b_depot));
+					fleet_consist_home_depot_text(a, a_depot, sizeof(a_depot));
+					fleet_consist_home_depot_text(b, b_depot, sizeof(b_depot));
 					cmp = strcmp(a_depot, b_depot);
 					break;
 				}
@@ -1558,7 +1563,7 @@ class fleet_consist_picker_model_t : public fleet_picker_model_t
 			row->set_cell(1, fleet_picker_line_name(cnv->get_line()));
 			row->set_cell(2, (sint64)cnv->get_vehicle_count());
 			char depot[192];
-			fleet_picker_consist_depot_text(cnv, depot, sizeof(depot));
+			fleet_consist_home_depot_text(cnv, depot, sizeof(depot));
 			row->set_cell(3, depot);
 			row->selected = cnv == current;
 			row->set_disabled(!consist_is_applicable(cnv));

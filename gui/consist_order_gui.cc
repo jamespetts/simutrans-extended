@@ -124,17 +124,6 @@ int consist_scrollitem_t::sort_mode = convoi_frame_t::by_name;
 bool consist_scrollitem_t::sortreverse = false;
 
 
-// Non-editable consist entry for the representative selector: choosing the
-// consist to fill from must not offer the inline rename that
-// convoy_scrollitem_t's editable entries add to a combobox.
-class representative_scrollitem_t : public convoy_scrollitem_t
-{
-public:
-	representative_scrollitem_t(convoihandle_t c) : convoy_scrollitem_t(c, false) { }
-	bool is_editable() const OVERRIDE { return false; }
-};
-
-
 bool consist_scrollitem_t::compare(const gui_component_t *aa, const gui_component_t *bb)
 {
 	const consist_scrollitem_t *a = dynamic_cast<const consist_scrollitem_t*>(aa);
@@ -310,6 +299,134 @@ public:
 	scr_coord_val get_minimum_width() const OVERRIDE { return 420; }
 	bool is_host_live() const OVERRIDE { return win_get_magic(magic_consist_order) == frame; }
 };
+
+// Picker model for the representative consist of a line-bound schedule. It
+// lists the consists that run on the edited line, with the same four columns
+// as the fleet Consist picker, and reports the chosen consist to the
+// consist-order window while that window is still open.
+class representative_consist_picker_model_t : public fleet_picker_model_t
+{
+	consist_order_frame_t *frame;
+	linehandle_t line;
+	const char *title;
+	vector_tpl<convoihandle_t> convoys;
+
+	void collect_candidates(bool, waytype_t) OVERRIDE
+	{
+		convoys.clear();
+		if (!line.is_bound()) {
+			return;
+		}
+		for (uint32 i = 0; i < line->count_convoys(); i++) {
+			const convoihandle_t cnv = line->get_convoy(i);
+			if (cnv.is_bound()) {
+				convoys.append(cnv);
+			}
+		}
+		// Default order is by name; the picker's sort headers re-sort the list.
+		sort_candidates(0, false);
+	}
+
+	void sort_candidates(uint8 column, bool reverse) OVERRIDE
+	{
+		if (column >= 4) {
+			return;
+		}
+		std::sort(convoys.begin(), convoys.end(), [column](const convoihandle_t &a, const convoihandle_t &b) {
+			int cmp = 0;
+			switch (column) {
+				case 0: cmp = strcmp(a->get_name(), b->get_name()); break;
+				// Every listed consist runs on the same line, so the Line
+				// column only falls through to the name tiebreak.
+				case 2: cmp = (int)a->get_vehicle_count() - (int)b->get_vehicle_count(); break;
+				case 3:
+				{
+					char a_depot[192], b_depot[192];
+					fleet_consist_home_depot_text(a, a_depot, sizeof(a_depot));
+					fleet_consist_home_depot_text(b, b_depot, sizeof(b_depot));
+					cmp = strcmp(a_depot, b_depot);
+					break;
+				}
+			}
+			if (cmp == 0) {
+				cmp = strcmp(a->get_name(), b->get_name());
+			}
+			return cmp < 0;
+		});
+		if (reverse) {
+			std::reverse(convoys.begin(), convoys.end());
+		}
+	}
+
+	void fill_rows(gui_scrolled_list_t &list, const scr_coord_val *widths) OVERRIDE
+	{
+		const convoihandle_t current = frame->get_representative_convoy();
+		for (uint32 i = 0; i < convoys.get_count(); i++) {
+			const convoihandle_t cnv = convoys[i];
+			list.new_component<fleet_row_t>(4);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row == NULL) {
+				continue;
+			}
+			row->set_column_widths(widths, 4);
+			const image_id image = cnv->get_vehicle_count() > 0 ? cnv->front()->get_desc()->get_base_image() : IMG_EMPTY;
+			row->set_name_cell(cnv->get_name(), image, get_player()->get_player_nr());
+			row->set_cell(1, line->get_name());
+			row->set_cell(2, (sint64)cnv->get_vehicle_count());
+			char depot[192];
+			fleet_consist_home_depot_text(cnv, depot, sizeof(depot));
+			row->set_cell(3, depot);
+			row->selected = cnv == current;
+		}
+		if (list.get_count() == 0) {
+			list.new_component<fleet_row_t>(1);
+			fleet_row_t *const row = dynamic_cast<fleet_row_t *>(list.get_element((sint32)list.get_count() - 1));
+			if (row != NULL) {
+				row->set_cell(0, translator::translate("No consist is available."));
+				row->set_disabled(true);
+			}
+		}
+	}
+
+	void report(const vector_tpl<sint32> &selection) OVERRIDE
+	{
+		if (selection.empty() || selection[0] < 0 || (uint32)selection[0] >= convoys.get_count() || !is_host_live()) {
+			return;
+		}
+		frame->set_representative_consist(convoys[selection[0]]);
+	}
+
+	void append_row_keys(vector_tpl<uint64> &keys) const OVERRIDE
+	{
+		for (const convoihandle_t cnv : convoys) {
+			keys.append(1 + (uint64)cnv.get_id());
+		}
+	}
+
+public:
+	representative_consist_picker_model_t(consist_order_frame_t *frame_, linehandle_t line_) :
+		frame(frame_), line(line_),
+		title(translator::translate("Choose the arriving consist"))
+	{
+	}
+
+	player_t *get_player() const OVERRIDE { return frame->get_edit_player(); }
+	const char *get_title() const OVERRIDE { return title; }
+	uint8 get_column_count() const OVERRIDE { return 4; }
+	const char *get_column_title(uint8 column) const OVERRIDE
+	{
+		static const char *const titles[4] = { "Consist", "Line", "Vehicles", "Home depot" };
+		return column < 4 ? titles[column] : "";
+	}
+	scr_coord_val get_column_width(uint8 column) const OVERRIDE
+	{
+		static const scr_coord_val widths[4] = { 240, 140, 75, 190 };
+		return column < 4 ? widths[column] : 0;
+	}
+	scr_coord_val get_minimum_width() const OVERRIDE { return 700; }
+	bool is_host_live() const OVERRIDE { return win_get_magic(magic_consist_order) == frame; }
+};
+
 
 // One entry of the home-depot filter dropdown: the "All" template (invalid
 // position), or a depot of the player, identified by its position.
@@ -2015,6 +2132,8 @@ consist_order_frame_t::consist_order_frame_t(player_t* player, schedule_gui_t *o
 	: gui_frame_t(translator::translate("consist_order")),
 	halt_number(255),
 	cont_order_overview(&order, owner && owner->get_edit_schedule() ? owner->get_edit_schedule()->get_waytype() : invalid_wt, this),
+	representative_selector(fleet_picker_consist, player != NULL ? player->get_player_nr() : 0,
+		"No consist assigned", true, "Select consist..."),
 	arriving_formation(convoihandle_t()),
 	scrollx_arriving(&arriving_formation, true, false),
 	picker_assembler(this),
@@ -2070,75 +2189,102 @@ void consist_order_frame_t::save_order()
 
 // Choose the consist whose current formation the editor copies and shows in
 // the arriving strip. A consist-bound schedule always uses its own consist; a
-// line-bound schedule uses the consist chosen in the selector beside the
-// strip label, defaulting to the line's first consist. draw() calls this
-// every frame; only a change of the line's consists rebuilds the selector.
+// line-bound schedule uses the consist chosen with the selector under the
+// heading, defaulting to the line's first consist. draw() calls this every
+// frame: it validates the stored choice against the line on every pass and
+// rewrites the heading and the selector only when the schedule binding or the
+// chosen consist changes. The arriving strip always receives the current
+// choice, so it follows a change on the same pass.
 void consist_order_frame_t::update_representative()
 {
 	const bool consist_bound = owner && owner->get_cnv().is_bound();
 	const linehandle_t line = owner ? owner->get_line() : linehandle_t();
 	const bool line_bound = !consist_bound && line.is_bound();
 
-	uint32 signature = 1u;
+	// A stored consist that the line no longer runs cannot stay selected; use
+	// the line's first consist instead, or no consist when the line has none.
+	convoihandle_t selected = convoihandle_t();
 	if (consist_bound) {
-		signature = signature * 33u + owner->get_cnv().get_id();
+		selected = owner->get_cnv();
 	}
 	else if (line_bound) {
-		signature = signature * 33u + line.get_id();
 		for (uint32 i = 0; i < line->count_convoys(); i++) {
-			signature = signature * 33u + line->get_convoy(i).get_id();
-		}
-	}
-	if (signature != representative_signature) {
-		representative_signature = signature;
-		const convoihandle_t keep = representative_convoy;
-		int keep_index = -1;
-		representative_selector.clear_elements();
-		if (line_bound) {
-			for (uint32 i = 0; i < line->count_convoys(); i++) {
-				const convoihandle_t cnv = line->get_convoy(i);
-				representative_selector.new_component<representative_scrollitem_t>(cnv);
-				if (cnv == keep) {
-					keep_index = (int)i;
-				}
+			if (line->get_convoy(i) == representative_convoy) {
+				selected = representative_convoy;
+				break;
 			}
 		}
-		if (representative_selector.count_elements() > 0) {
-			representative_selector.set_selection(max(keep_index, 0));
-		}
-		representative_selector.set_visible(line_bound && representative_selector.count_elements() > 0);
-	}
-
-	representative_convoy = convoihandle_t();
-	if (consist_bound) {
-		representative_convoy = owner->get_cnv();
-	}
-	else if (line_bound && representative_selector.count_elements() > 0) {
-		const representative_scrollitem_t *item = dynamic_cast<const representative_scrollitem_t*>(representative_selector.get_element(representative_selector.get_selection()));
-		if (item) {
-			representative_convoy = item->get_convoy();
+		if (!selected.is_bound() && line->count_convoys() > 0) {
+			selected = line->get_convoy(0);
 		}
 	}
-	arriving_formation.set_cnv(representative_convoy);
+	representative_convoy = selected;
 
-	lb_representative.buf().clear();
-	representative_tooltip.clear();
-	representative_tooltip.append(translator::translate("Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order."));
-	if (representative_convoy.is_bound()) {
-		lb_representative.buf().printf("%s: %s", translator::translate("Arriving formation"), representative_convoy->get_name());
+	// The selector is written only when the binding or the chosen consist
+	// changes, so a per-frame call does not reset its image or its text.
+	uint32 signature = consist_bound ? 1u : (line_bound ? 2u : 3u);
+	signature = signature * 33u + (consist_bound ? owner->get_cnv().get_id() : 0u);
+	signature = signature * 33u + (line_bound ? line.get_id() : 0u);
+	signature = signature * 33u + (representative_convoy.is_bound() ? representative_convoy.get_id() : 0u);
+	if (signature != representative_signature) {
+		representative_signature = signature;
+		representative_selector.set_visible(line_bound);
 		if (line_bound) {
-			lb_representative.buf().append(translator::translate(" (representative)"));
-			representative_tooltip.append("\n");
-			representative_tooltip.append(translator::translate("The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop."));
+			if (representative_convoy.is_bound()) {
+				representative_selector.set_consist(representative_convoy);
+			}
+			else {
+				representative_selector.set_empty("No consist assigned");
+			}
 		}
+
+		lb_representative.buf().clear();
+		representative_tooltip.clear();
+		representative_tooltip.append(translator::translate("Click a vehicle in the arriving formation to select its position in the order. When the order is empty, this first copies the whole formation into the order."));
+		if (line_bound) {
+			lb_representative.buf().append(translator::translate("Arriving formation (representative):"));
+			if (representative_convoy.is_bound()) {
+				representative_tooltip.append("\n");
+				representative_tooltip.append(translator::translate("The formation shown is this consist's formation now. Orders at earlier stops may change the formation that arrives at this stop."));
+			}
+		}
+		else if (representative_convoy.is_bound()) {
+			lb_representative.buf().printf("%s: %s", translator::translate("Arriving formation"), representative_convoy->get_name());
+		}
+		else {
+			lb_representative.buf().append(translator::translate("Arriving formation: no consist assigned"));
+		}
+		lb_representative.set_tooltip(representative_tooltip.get_str());
+		lb_representative.update();
 	}
-	else {
-		lb_representative.buf().append(translator::translate("Arriving formation: no consist assigned"));
-	}
-	lb_representative.set_tooltip(representative_tooltip.get_str());
-	lb_representative.update();
+
+	arriving_formation.set_cnv(representative_convoy);
 	bt_fill_from_representative.enable(representative_convoy.is_bound());
 	update_change_traction_button();
+}
+
+
+void consist_order_frame_t::set_representative_consist(convoihandle_t cnv)
+{
+	// update_representative() validates the choice and refreshes the selector
+	// and the arriving strip on the next draw.
+	representative_convoy = cnv;
+}
+
+
+void consist_order_frame_t::open_representative_picker()
+{
+	if (!player || !owner) {
+		return;
+	}
+	const linehandle_t line = owner->get_line();
+	if (!line.is_bound()) {
+		return;
+	}
+	// The shared fleet picker lists the line's consists through the model in
+	// this file; the model reports the choice through set_representative_consist().
+	create_win(new fleet_picker_frame_t(new representative_consist_picker_model_t(this, line), false),
+		w_info, magic_none);
 }
 
 
@@ -2887,17 +3033,16 @@ void consist_order_frame_t::init_table()
 	bt_change_traction.set_tooltip("Change the locomotive or horses for this stop using a simplified set of choices.");
 	bt_change_traction.add_listener(this);
 	bt_change_traction.enable(false);
-	left_pane->add_table(4,1);
+	// The heading names the consist whose formation the strip shows. A
+	// line-bound schedule adds the stacked selector (image above name above
+	// button) beneath the heading; update_representative() shows or hides the
+	// selector and writes the heading.
+	left_pane->add_component(&lb_representative);
+	representative_selector.set_tooltip("The consist whose formation is shown below and copied by the Copy existing button. The line's consists are listed.");
+	representative_selector.add_listener(this);
+	left_pane->add_component(&representative_selector);
+	left_pane->add_table(2,1);
 	{
-		left_pane->add_component(&lb_representative);
-		// A line-bound schedule chooses its representative consist here;
-		// update_representative hides the selector otherwise. Fixed width so
-		// a long consist name cannot stretch the row.
-		representative_selector.set_size(scr_size(D_BUTTON_WIDTH * 2, D_EDIT_HEIGHT));
-		representative_selector.set_width_fixed(true);
-		representative_selector.set_tooltip(translator::translate("The consist whose formation is shown below and copied by the Copy existing button. The line's consists are listed."));
-		representative_selector.add_listener(this);
-		left_pane->add_component(&representative_selector);
 		left_pane->add_component(&bt_fill_from_representative);
 		left_pane->add_component(&bt_replace_operation);
 	}
@@ -3036,17 +3181,17 @@ void consist_order_frame_t::init_table()
 	cont_picker_frame.set_alignment(ALIGN_TOP);
 	cont_picker_frame.set_spacing(scr_size(0, D_V_SPACE));
 
-	cont_picker_frame.new_component<gui_label_t>("Add the chosen vehicle as:")->set_tooltip(translator::translate("Choose whether the chosen vehicle starts a new position or becomes another acceptable type for an existing position."));
+	cont_picker_frame.new_component<gui_label_t>("Add the chosen vehicle type:")->set_tooltip(translator::translate("Choose whether the chosen vehicle type starts a new position or becomes another type that may fill an existing position."));
 	cont_picker_frame.add_table(2, 1);
 	{
-		bt_insert_new.init(button_t::roundbox_left_state, "New position");
-		bt_insert_new.set_tooltip(translator::translate("Add the chosen vehicle as a new position. Positions at and after the chosen number move back one place."));
+		bt_insert_new.init(button_t::roundbox_left_state, "Insert as new position");
+		bt_insert_new.set_tooltip("Insert the chosen vehicle as a new position. Later positions move back one place.");
 		bt_insert_new.pressed = true;
 		bt_insert_new.add_listener(this);
 		cont_picker_frame.add_component(&bt_insert_new);
 
-		bt_insert_alternative.init(button_t::roundbox_right_state, "Alternative to position");
-		bt_insert_alternative.set_tooltip(translator::translate("Add the chosen vehicle as another acceptable type for an existing position. The position may be filled with any type it lists. This needs at least one position in the order."));
+		bt_insert_alternative.init(button_t::roundbox_right_state, "Add another type for position");
+		bt_insert_alternative.set_tooltip("Add the chosen vehicle type as another allowed type for an existing position. The position may be filled by any type it lists. This needs at least one position in the order.");
 		bt_insert_alternative.add_listener(this);
 		cont_picker_frame.add_component(&bt_insert_alternative);
 	}
@@ -3055,7 +3200,7 @@ void consist_order_frame_t::init_table()
 	cont_picker_frame.add_table(6, 1)->set_spacing(scr_size(D_H_SPACE, 0));
 	{
 		lb_position.set_text("Position");
-		lb_position.set_tooltip(translator::translate("The position number the chosen vehicle is added at. In New position mode the end of the order is a valid choice."));
+		lb_position.set_tooltip(translator::translate("The position number the chosen vehicle type is added at. When inserting a new position, the end of the order is a valid choice."));
 		cont_picker_frame.add_component(&lb_position);
 		numimp_append_target.set_size(scr_size(D_BUTTON_WIDTH / 2, D_EDIT_HEIGHT));
 		numimp_append_target.add_listener(this);
@@ -4092,7 +4237,7 @@ bool consist_order_frame_t::update_departure_preview()
 
 void consist_order_frame_t::init_input_value_range()
 {
-	// An alternative can only be added to a position that exists.
+	// Another type can only be added to a position that exists.
 	if (order.get_count() == 0) {
 		insert_alternative = false;
 	}
@@ -4103,13 +4248,13 @@ void consist_order_frame_t::init_input_value_range()
 	bt_add_vehicle.enable(selected_vehicle != NULL);
 	bt_change_to_type.enable(selected_vehicle != NULL && selected_operation_slot >= 0
 		&& (uint32)selected_operation_slot < order.get_count());
-	// A new position always has a valid range; alternative mode keeps the
-	// same input with a smaller range.
+	// A new position always has a valid range; adding another type to an
+	// existing position keeps the same input with a smaller range.
 	numimp_append_target.enable(true);
 
 	const uint32 max_target = is_alternative_mode() ? max((uint32)1, order.get_count()) : order.get_count() + 1;
 	// The stored value may be outside the new range (for example after the
-	// range shrinks when Alternative mode is chosen). set_value() also
+	// range shrinks when another-type mode is chosen). set_value() also
 	// refreshes the displayed text, which set_limits() alone does not.
 	const sint32 target = min(numimp_append_target.get_value(), (sint32)max_target);
 	numimp_append_target.set_limits(1, (sint32)max_target);
@@ -4118,7 +4263,7 @@ void consist_order_frame_t::init_input_value_range()
 
 	lb_insert_meaning.buf().clear();
 	if (is_alternative_mode()) {
-		lb_insert_meaning.buf().printf(translator::translate("The selected vehicle becomes another alternative for position %u."), position);
+		lb_insert_meaning.buf().printf(translator::translate("The chosen vehicle type is added as another type that may fill position %u."), position);
 	}
 	else if (position <= order.get_count()) {
 		lb_insert_meaning.buf().printf(translator::translate("The selected vehicle is inserted as new position %u; later positions move back one place."), position);
@@ -4294,8 +4439,8 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 		select_operation_slot((uint32)v.i);
 		return true;
 	}
-	else if (comp == &representative_selector) {
-		update_representative();
+	else if (comp == representative_selector.get_choose_button()) {
+		open_representative_picker();
 		return true;
 	}
 	// [CONVOY COPIER]
@@ -4399,7 +4544,7 @@ bool consist_order_frame_t::action_triggered(gui_action_creator_t *comp, value_t
 	}
 	// [VEHICLE PICKER]
 	else if( comp==&bt_insert_new || comp==&bt_insert_alternative ) {
-		// The two buttons are mutually exclusive; alternative mode needs a
+		// The two buttons are mutually exclusive; adding another type needs a
 		// position to attach to, which init_input_value_range() enforces.
 		insert_alternative = comp==&bt_insert_alternative && order.get_count() > 0;
 		init_input_value_range();
@@ -6134,15 +6279,19 @@ traction_choice_row_t::traction_choice_row_t(gui_traction_strip_t *preview_, but
 }
 
 
-void traction_choice_row_t::init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val recommended_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h)
+void traction_choice_row_t::init_cells(scr_size preview_cell, scr_coord_val button_cell_w, scr_coord_val description_cell_w, scr_coord_val description_cell_h)
 {
 	preview_w = preview_cell.w;
 	preview_h = preview_cell.h;
 	button_w = button_cell_w;
-	recommended_w = recommended_cell_w;
+	button_h = max((scr_coord_val)D_BUTTON_HEIGHT, (scr_coord_val)LINESPACE);
 	description_w = description_cell_w;
-	const scr_coord_val cells_h = max(max(preview_h, max(D_BUTTON_HEIGHT, LINESPACE)), max(description_cell_h, D_LABEL_HEIGHT));
-	row_size = scr_size(D_H_SPACE + preview_w + D_H_SPACE + button_w + D_H_SPACE + recommended_w + D_H_SPACE + description_w + D_H_SPACE,
+	// The button column holds the button with the Recommended label directly
+	// under it. The label's line is reserved on every row, whether or not the
+	// label is visible, so a recommendation never changes the row height or
+	// moves a control.
+	const scr_coord_val cells_h = max(max(preview_h, button_h + D_LABEL_HEIGHT), max(description_cell_h, (scr_coord_val)D_LABEL_HEIGHT));
+	row_size = scr_size(D_H_SPACE + preview_w + D_H_SPACE + button_w + D_H_SPACE + description_w + D_H_SPACE,
 		cells_h + 2 * D_V_SPACE);
 }
 
@@ -6158,17 +6307,20 @@ void traction_choice_row_t::set_row_style(bool recommended_, bool selected_)
 void traction_choice_row_t::set_size(scr_size new_size)
 {
 	gui_component_t::set_size(scr_size(new_size.w, row_size.h));
-	const scr_coord_val button_h = max(D_BUTTON_HEIGHT, LINESPACE);
 	scr_coord_val x = D_H_SPACE;
 	preview->set_pos(scr_coord(x, (row_size.h - preview_h) / 2));
 	preview->set_size(scr_size(preview_w, preview_h));
 	x += preview_w + D_H_SPACE;
-	button->set_pos(scr_coord(x, (row_size.h - button_h) / 2));
+	// The button and its label stack keeps one vertical position on every row,
+	// because every row has one height and one reserved label line. The label
+	// is centred in the button column, directly under the button.
+	const scr_coord_val stack_h = button_h + D_LABEL_HEIGHT;
+	const scr_coord_val stack_y = (row_size.h - stack_h) / 2;
+	button->set_pos(scr_coord(x, stack_y));
 	button->set_size(scr_size(button_w, button_h));
+	recommended->set_pos(scr_coord(x, stack_y + button_h));
+	recommended->set_size(scr_size(button_w, D_LABEL_HEIGHT));
 	x += button_w + D_H_SPACE;
-	recommended->set_pos(scr_coord(x, (row_size.h - D_LABEL_HEIGHT) / 2));
-	recommended->set_size(scr_size(recommended_w, D_LABEL_HEIGHT));
-	x += recommended_w + D_H_SPACE;
 	description->set_pos(scr_coord(x, D_V_SPACE));
 	description->set_size(scr_size(description_w, row_size.h - 2 * D_V_SPACE));
 }
@@ -6536,7 +6688,7 @@ void change_traction_frame_t::refresh_choice()
 
 
 change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_)
-	: gui_frame_t(translator::translate("Change locomotive here...")), player(player_), owner(owner_),
+	: gui_frame_t(translator::translate("Change locomotive here")), player(player_), owner(owner_),
 	same_help(&same_help_buf), different_help(&different_help_buf), flexible_help(&flexible_help_buf),
 	row_same(&strip_same, &bt_same, &lb_rec_same, &same_help, false),
 	row_different(&strip_different, &bt_different, &lb_rec_different, &different_help, true),
@@ -6577,7 +6729,7 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 	chosen_count = max(1u, analysis.powered_units);
 	if (horses)
 	{
-		set_name(translator::translate("Change horses here..."));
+		set_name(translator::translate("Change horses here"));
 	}
 	init_help_texts();
 	same_help.recalc_size();
@@ -6613,9 +6765,11 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 	bt_flexible.init(button_t::roundbox_state, "Flexible...");
 	bt_flexible.add_listener(this);
 	// One shared button width: wide enough for the longest label, so the three
-	// buttons line up without the old double button width.
+	// buttons line up without the old double button width. The Recommended
+	// label sits under its button, so its width also belongs to that column.
 	const scr_coord_val button_w = max(bt_same.get_min_size().w, max(bt_different.get_min_size().w, bt_flexible.get_min_size().w));
 	const scr_coord_val recommended_w = proportional_string_width(translator::translate("Recommended")) + D_H_SPACE;
+	const scr_coord_val button_column_w = max(button_w, recommended_w);
 	// Every row uses the tallest description, so the three rows keep one height.
 	const scr_coord_val description_h = max(same_help.get_min_size().h, max(different_help.get_min_size().h, flexible_help.get_min_size().h));
 
@@ -6627,26 +6781,27 @@ change_traction_frame_t::change_traction_frame_t(player_t *player_, consist_orde
 		row_strips[i]->set_player_nr(player != NULL ? (signed char)player->get_player_nr() : -1);
 		row_labels[i]->buf().append(translator::translate("Recommended"));
 		row_labels[i]->set_color(SYSCOL_TEXT_STRONG);
+		row_labels[i]->set_align(gui_label_t::centered);
 		row_labels[i]->update();
 	}
-	row_same.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
-	row_different.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
-	row_flexible.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_w, recommended_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	row_same.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_column_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	row_different.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_column_w, TRACTION_DESCRIPTION_CELL_W, description_h);
+	row_flexible.init_cells(scr_size(TRACTION_PREVIEW_CELL_W, TRACTION_PREVIEW_CELL_H), button_column_w, TRACTION_DESCRIPTION_CELL_W, description_h);
 	add_component(&row_same);
 	add_component(&row_different);
 	add_component(&row_flexible);
 
 	add_table(3, 1);
 	{
-		bt_commit.init(button_t::roundbox, "Commit");
-		bt_commit.set_tooltip("Apply this change to the consist order.");
-		bt_commit.add_listener(this);
-		add_component(&bt_commit);
-		new_component<gui_fill_t>();
 		bt_cancel.init(button_t::roundbox, "Cancel");
 		bt_cancel.set_tooltip("Close without changing the consist order.");
 		bt_cancel.add_listener(this);
 		add_component(&bt_cancel);
+		new_component<gui_fill_t>();
+		bt_commit.init(button_t::roundbox, "Commit");
+		bt_commit.set_tooltip("Apply this change to the consist order.");
+		bt_commit.add_listener(this);
+		add_component(&bt_commit);
 	}
 	end_table();
 

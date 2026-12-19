@@ -35,8 +35,9 @@ This document adds:
   implemented under [Replace flag](authoring-usability-design.md#replace-flag).
 - **Representative Consist.** The consist whose current formation the order window uses for
   "Copy existing" and for the Replace no-candidate warning. A consist-bound schedule uses its own
-  consist; a line-bound schedule uses the selected consist in the "Consist copier", or the
-  line's first consist when none is selected.
+  consist; a line-bound schedule uses the consist chosen with the "Select consist..." button
+  under the "Arriving formation (representative):" heading, or the line's first consist when
+  that choice is absent or no longer runs on the line, or no consist when the line has none.
 - **Powered Traction Unit.** A vehicle whose descriptor has `get_power() > 0` and
   `get_total_capacity() == 0`: a locomotive or a horse in a horse team.
 - **Compulsory Companion.** A vehicle returned alongside a Powered Traction Unit by
@@ -56,9 +57,10 @@ a "Departure consist" tab (`cont_depot_order`); a waypoint has only "Details"
 
 "Modify consist at this stop" opens `consist_order_frame_t`
 (`gui/consist_order_gui.cc`), a singleton window with two panes. The left pane
-holds the operation bar, the order and the order check; the right pane holds the
-tabs "Loose stock", "Consist copier" and "Vehicle picker" and the "Leftover
-vehicles" Recipient controls. The Recipient controls are the mutually exclusive
+holds the operation bar, the "Arriving formation" heading with its representative
+selector, the arriving formation strip, the order and the order check; the right
+pane holds the tabs "Loose stock", "Consist copier" and "Vehicle picker" and the
+"Leftover vehicles" Recipient controls. The Recipient controls are the mutually exclusive
 buttons "Same line or consist" and "Any line or consist", and the button
 "Choose line or consist..."; the Choose button opens the shared
 `fleet_picker_frame_t` window with `leftover_recipient_picker_model_t`, which
@@ -79,6 +81,17 @@ rows (`ORDER_VISIBLE_ROWS`) before it scrolls vertically, so a long consist keep
 width. The window's minimum follows the active tab: `order_tab_panel_t` reports the active
 page's minimum size plus the tab header, so the window opens at the size the visible page needs
 and grows when a newly selected tab needs more room [CODE].
+
+The heading above the operation bar introduces the Representative Consist, and the strip below
+the operation bar shows that consist's current formation. A consist-bound schedule heads the strip
+"Arriving formation: <name>" and shows no selector. A line-bound schedule heads it "Arriving
+formation (representative):" and places a stacked `fleet_selector_t` beneath the heading: the
+chosen consist's front-vehicle image above its name above a "Select consist..." button. The
+button opens `fleet_picker_frame_t` with `representative_consist_picker_model_t`, which lists
+the line's consists in the columns Consist, Line, Vehicles and Home depot.
+`consist_order_frame_t::update_representative()` validates the stored choice against the line on
+every call, falls back to the line's first consist, and writes the heading and selector when the
+binding or the chosen consist changes [CODE].
 
 "Copy existing" replaces the order with the current formation of the representative
 consist and selects its first position. "Replace" toggles
@@ -148,14 +161,19 @@ otherwise it reads "Change locomotive here...". The button is below the Arriving
 the left pane [CODE].
 
 The button opens `change_traction_frame_t` (`magic_change_traction`). Its top strip shows the
-vehicles that will be replaced. Below it, each choice is one fixed-height row of a choice table,
-a `traction_choice_row_t` holding a fixed-size preview `gui_traction_strip_t`, the choice button,
-a separate "Recommended" label and the wrapped explanation. The rows alternate the
+vehicles that will be replaced. The frame title is "Change locomotive here" or "Change horses
+here"; the opening button keeps the trailing ellipsis. Below the strip, each choice is one
+fixed-height row of a choice table, a `traction_choice_row_t` holding a fixed-size preview
+`gui_traction_strip_t`, the choice button with the "Recommended" label centred directly beneath
+it, and the wrapped explanation. The button column is as wide as the widest of the three choice
+buttons and the translated "Recommended" label. The rows alternate the
 `SYSCOL_LIST_BACKGROUND_EVEN` and `SYSCOL_LIST_BACKGROUND_ODD` colours, a `SYSCOL_SHADOW` line
 separates them, a recommended row uses `SYSCOL_TD_BACKGROUND_HIGHLIGHT` and the selected row an
-accent border in `SYSCOL_TEXT_STRONG`. Every cell keeps its size, so a choice, type or rule
-changes only the preview graphics and the row heights and window size stay as they are. A
-recommendation appears as the row's "Recommended" label, whose tooltip states the reason.
+accent border in `SYSCOL_TEXT_STRONG`. Every cell keeps its size and the label's line is
+reserved on every row, so a choice, type or rule changes only the preview graphics and the row
+heights and window size stay as they are. A recommendation appears as the row's "Recommended"
+label; the choice button's tooltip states the reason. Cancel sits at the bottom left and Commit
+at the bottom right.
 <br>- "Same type" keeps the original types and sets `consist_order_element_t::replace` on the
 replaced slots. It is recommended when the edited entry is a range stop for the
 representative consist (`traction_entry_is_range_stop`), the stop is a replenishment point, and a
@@ -305,7 +323,7 @@ Authoring: press "Change locomotive here..." and use "Different type..." and
 Commit, or open the schedule, select the stop, open "Consist re-formation",
 press "Modify consist at this stop", press "Copy existing", select the locomotive
 position, press Replace, and add the wanted locomotive type as a second
-alternative in the "Vehicle picker" ("Alternative to position"). The slot then
+alternative in the "Vehicle picker" ("Add another type for position"). The slot then
 lists both traction types with the Replace Flag; the arriving type is excluded and the
 other type is taken from the pool.
 

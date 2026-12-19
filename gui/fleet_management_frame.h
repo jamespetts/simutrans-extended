@@ -359,11 +359,25 @@ public:
 
 
 /**
+ * The home-depot cell text of a Consist row: the depot's name and map
+ * coordinates, or the translated "Not set" when the Consist records no home
+ * depot. Every picker that lists Consists uses this function, so the same
+ * value appears wherever a Consist is chosen.
+ */
+void fleet_consist_home_depot_text(convoihandle_t cnv, char *buf, size_t size);
+
+
+/**
  * One selected player-owned object in a fleet dialogue: a vehicle type or
  * consist shows its image, a line shows its letter-code plate and a depot
  * shows the depot glyph, followed by the object's name and a button that
  * opens the matching picker. The frame owns the component; the button text
  * names the object class that the picker chooses.
+ *
+ * The horizontal form is image, name and button in one row. The stacked form
+ * puts the image above the name and the button below both, for a form whose
+ * selected object needs a whole block of its own; choose_text replaces the
+ * default button text in either form.
  */
 class fleet_selector_t : public gui_aligned_container_t
 {
@@ -380,7 +394,8 @@ class fleet_selector_t : public gui_aligned_container_t
 	void set_empty_text(const char *text);
 
 public:
-	fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text);
+	fleet_selector_t(fleet_picker_kind_t kind, uint8 player_nr, const char *empty_text,
+		bool stacked = false, const char *choose_text = NULL);
 
 	void add_listener(action_listener_t *listener) { bt_choose.add_listener(listener); }
 	gui_action_creator_t *get_choose_button() { return &bt_choose; }

@@ -277,9 +277,12 @@ explorer's treatment of consist orders.
   (rules evaluated except preferences; enforces can_lead/can_follow). SHUNTING state with the delay
   in [consist-recombination](../consist-recombination.md#shunting-delay). GUI
   `consist_order_frame_t`: two panes. The left pane holds the operation bar
-  ("Copy existing", "Replace", "Attach", "Detach", "Clear"), the "Change locomotive here..."
-  or "Change horses here..." button, the order overview with a "Select" button per slot card
-  and the order check. The right pane holds the tabs "Loose stock", "Consist copier"
+  ("Copy existing", "Replace", "Attach", "Detach", "Clear"), the "Arriving formation" heading
+  (with a `fleet_selector_t` that chooses the representative consist on a line-bound schedule),
+  the "Change locomotive here..." or "Change horses here..." button, the order overview with a
+  "Select" button per slot card and the order check. The representative selector's "Select consist..." button opens
+  `fleet_picker_frame_t` with `representative_consist_picker_model_t`, which lists the line's
+  consists. The right pane holds the tabs "Loose stock", "Consist copier"
   (`set_convoy_order`, reversed-consist handling) and "Vehicle picker" with filters, plus the
   "Leftover vehicles" Recipient block. The Recipient block has the mutually exclusive "Same line or
   consist" and "Any line or consist" buttons and a "Choose line or consist..." button that opens
@@ -340,8 +343,10 @@ explorer's treatment of consist orders.
   locomotive here..." otherwise. The button opens `change_traction_frame_t`
   (`magic_change_traction`). The window shows the replaced vehicles in `gui_traction_strip_t` above
   a table of three fixed-height choice rows (`traction_choice_row_t`); each row holds a fixed-size
-  preview `gui_traction_strip_t`, the choice button, a separate "Recommended" label and the
-  wrapped explanation. The choices are Same type, Different type... (opens `traction_type_picker_t`,
+  preview `gui_traction_strip_t`, the choice button with a centred "Recommended" label directly
+  beneath it, and the wrapped explanation. The button column is as wide as the widest button and
+  the label, and the label's line is reserved on every row. The choices are Same type, Different
+  type... (opens `traction_type_picker_t`,
   `magic_traction_type_picker`, a depot-style single-type list with a "Number of vehicles:" input)
   and Flexible... (opens `traction_rule_picker_t`, `magic_traction_rule_picker`, with a
   three-column bound table, traction-type buttons and a matching-type picture grid).

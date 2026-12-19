@@ -89,7 +89,7 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   Maintenance, Lines, Disposals and Fleet Item tables are sortable, and every sort-header table fits
   its columns to its translated header titles, so no title is clipped; the Maintenance and Lines
   tables also fit their widest cell text. The action window is
-  `fleet_action_frame_t`, the Consist plan table is
+  `fleet_action_frame_t`, the [Consist](glossary.md) plan table is
   `fleet_plan_frame_t`, and the policy editor for the two policies with further settings is
   `fleet_policy_frame_t`. The other two policies are toggled by a checkbox in their row of the
   Fleet tab's lower policy pane; a policy's line scope opens `fleet_picker_frame_t` with the
@@ -142,13 +142,22 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   (gui/fleet_management_frame.*). `fleet_selector_t` is one selected object in a form: for a
   vehicle type or a Consist it shows the type's side-view image or the Consist's front-vehicle
   image; for a line it shows the line's colour plate from `gui_line_lettercode_t`; for a depot it
-  shows the `gui_depotbox_t` glyph. The name follows the glyph or image, then a
-  `button_t::roundbox` labelled **Choose vehicle type...**, **Choose consist...**, **Choose
-  line...** or **Choose depot...**. `fleet_picker_frame_t` is the one picker window for every
-  object class. A `fleet_picker_model_t` supplies the object-specific parts: the title, column
-  headers and widths, the candidate rows, the current selection, the optional filter criterion
-  and the report back to the host. There are four models in `gui/fleet_management_frame.cc`:
-  vehicle type, Consist, line and depot. The frame itself owns the fixed header whose columns are
+  shows the `gui_depotbox_t` glyph. The horizontal form puts the glyph or image, the object's
+  name and a `button_t::roundbox` in one row; the button text is **Choose vehicle type...**,
+  **Choose consist...**, **Choose line...** or **Choose depot...** by object class. The
+  constructor's `stacked` argument selects a one-column form with the glyph or image above the
+  name above the button, and its `choose_text` argument replaces the default button text in
+  either form. The selector for a line-bound consist-order schedule is the stacked form with the
+  button text **Select consist...**. A picker that lists consists with a Home depot column fills
+  that cell from `fleet_consist_home_depot_text` (gui/fleet_management_frame.*), which writes the
+  home depot's name and map coordinates, the map coordinates alone when no depot stands at that
+  position, or the translated **Not set** when the consist records no home depot;
+  `fleet_consist_picker_model_t` and `representative_consist_picker_model_t` both call it.
+  `fleet_picker_frame_t` is the one picker window for every object class. A `fleet_picker_model_t`
+  supplies the object-specific parts: the title, column headers and widths, the candidate rows,
+  the current selection, the optional filter criterion and the report back to the host. There are
+  four models in `gui/fleet_management_frame.cc`: vehicle type, Consist, line and depot. The frame
+  itself owns the fixed header whose columns are
   sort buttons, the `gui_scrolled_list_t` of `fleet_row_t` rows, the optional waytype tab strip,
   the optional **Show all** control, `Choose` and `Cancel`, and the liveness record that prevents
   a picker from calling a host window the player has closed. Multi-select is a constructor
@@ -1414,14 +1423,35 @@ the source usability report are already addressed in Extended.
   rather than the widest and tallest of every page. The window therefore opens at the size the
   visible page needs and grows when a newly selected tab needs more room.
   The left pane holds the operation bar ("Copy existing", "Replace", "Attach", "Detach",
-  "Clear"), the Arriving formation strip (`gui_arriving_formation_t`), the "Change locomotive
-  here..." button (`bt_change_traction`), the order pane, and the order check with its
-  explanation (`lb_order_check` and `order_check_buf`). Each slot card carries a shifter row
-  with "<", "X", ">" and "Select" (`gui_consist_order_shifter_t`); a click on the card
-  background also selects the position. `bt_change_traction` changes to "Change horses here..."
-  when every powered descriptor in the replaced traction groups has only the `vehicle_desc_t::bio`
-  traction type bit, and is enabled only when the consist has powered zero-capacity traction units
-  followed by an unpowered payload vehicle.
+  "Clear"), the Arriving formation heading (`lb_representative`) with the representative
+  selector, the Arriving formation strip (`gui_arriving_formation_t`), the "Change locomotive
+  here..." button (`bt_change_traction`), the order pane, the Departure preview and the order
+  check with its explanation (`lb_order_check` and `order_check_buf`). Each slot card carries a
+  shifter row with "<", "X", ">" and "Select" (`gui_consist_order_shifter_t`); a click on the
+  card background also selects the position. `bt_change_traction` changes to "Change horses
+  here..." when every powered descriptor in the replaced traction groups has only the
+  `vehicle_desc_t::bio` traction type bit, and is enabled only when the consist has powered
+  zero-capacity traction units followed by an unpowered payload vehicle.
+  `consist_order_frame_t::update_representative()` resolves the consist whose formation the
+  window shows on every call: a consist-bound schedule uses `owner->get_cnv()`, and a line-bound
+  schedule uses the stored `representative_convoy` while the line still runs it, otherwise the
+  line's first consist, otherwise no consist. It writes the heading and the selector only when the
+  schedule binding or the chosen consist changes. A line-bound schedule shows the heading
+  **Arriving formation (representative):** and, beneath it, `representative_selector`: a stacked
+  `fleet_selector_t` whose image is the chosen consist's front vehicle, whose name is the
+  consist name and whose button reads **Select consist...**. While the line has no consist, the
+  selector shows the translated **No consist assigned**. The button opens
+  `fleet_picker_frame_t` with `representative_consist_picker_model_t`, a `fleet_picker_model_t`
+  in gui/consist_order_gui.cc whose title is **Choose the arriving consist**. The picker lists
+  the line's consists in the columns Consist, Line, Vehicles and Home depot (initial widths 240,
+  140, 75 and 190; minimum width 700), marks the chosen consist as selected and shows a disabled
+  **No consist is available.** row when the line has none. The model's `report` calls
+  `consist_order_frame_t::set_representative_consist`, which stores the choice;
+  `consist_order_frame_t::update_representative()` validates the choice on its next call and
+  updates the arriving strip on that call. A consist-bound schedule shows **Arriving formation:
+  <name>** and hides the selector. The heading's tooltip states that a click on a vehicle in the
+  strip selects its position; for a line-bound schedule it adds that orders at earlier stops may
+  change the formation that arrives.
   The order pane (`scroll_order`) lays the cards in wrapped rows:
   `cont_order_overview_t::init_table` (gui/consist_order_gui.cc) places one
   `gui_consist_order_element_t` per position in a table of `ORDER_CARDS_PER_ROW` (four) columns
@@ -1429,8 +1459,9 @@ the source usability report are already addressed in Extended.
   it is. The pane is capped at the height of `ORDER_VISIBLE_ROWS` (two) card rows
   and scrolls vertically for the rest; a horizontal bar is enabled only while at least one card is
   expanded, because the compact grid fits the pane width. While the Vehicle picker tab is active,
-  the picker's "+" insertion marker occupies one cell at its position in New position mode, and
-  every position at and after it moves back one place. A card is compact by default and its
+  the picker's "+" insertion marker occupies one cell at its position while **Insert as new
+  position** is chosen, and every position at and after it moves back one place. A card is
+  compact by default and its
   "Details" button reveals the full control set for that position. Every card shows the position
   number, the vehicle images and a translated caption under each specific-vehicle alternative
   (fixed width, with the full name in the tooltip); the compact form adds, on separate lines, one
@@ -1447,14 +1478,20 @@ the source usability report are already addressed in Extended.
   Pressing `bt_change_traction` opens the transient `change_traction_frame_t`
   (`magic_change_traction`), which shows the replaced vehicles in `gui_traction_strip_t` above a
   table of three fixed-height choice rows, one row for "Same type", "Different type..." and
-  "Flexible...". Each row is a `traction_choice_row_t` holding a fixed-size preview
-  `gui_traction_strip_t`, the choice button, a separate "Recommended" label and the wrapped
-  explanation. The rows use the alternating
+  "Flexible...". The frame title is the translation key "Change locomotive here" or "Change
+  horses here"; the opening button `bt_change_traction` uses the same words with a trailing
+  ellipsis. Each row is a `traction_choice_row_t` holding a fixed-size preview
+  `gui_traction_strip_t`, the choice button with the **Recommended** label centred directly
+  beneath it, and the wrapped explanation. The button column is as wide as the widest of the
+  three choice buttons and the translated **Recommended** label; the label's line is reserved on
+  every row, so a recommendation changes neither the row height nor the position of a control. The
+  rows use the alternating
   `SYSCOL_LIST_BACKGROUND_EVEN` and `SYSCOL_LIST_BACKGROUND_ODD` colours and a
   `SYSCOL_SHADOW` separator line. A recommended row uses `SYSCOL_TD_BACKGROUND_HIGHLIGHT`,
-  and the selected row an accent border in `SYSCOL_TEXT_STRONG`. The preview cells reserve
-  their size on every row, so selecting a choice or choosing a type or rule changes only the
-  graphic and never the row heights or the window size. Commit and Cancel sit at the bottom.
+  and the selected row an accent border in `SYSCOL_TEXT_STRONG`. The preview cell and the
+  button/label stack keeps its size on every row, so selecting a choice or choosing a type
+  or rule changes only the graphic and never the row heights or the window size. Cancel sits at
+  the bottom left and Commit at the bottom right.
   Its "Different type..." and "Flexible..." choices open the transient `traction_type_picker_t`
   (`magic_traction_type_picker`) and `traction_rule_picker_t` (`magic_traction_rule_picker`)
   windows. `traction_type_picker_t` is a depot-style picker: through `gui_convoy_assembler_host_t`
@@ -1471,8 +1508,9 @@ the source usability report are already addressed in Extended.
   translated type name otherwise; the matching types appear as pictures in
   `gui_vehicle_type_grid_t` (gui/components/gui_convoy_assembler.*), whose specification pane
   shows the full specification of the type under the mouse.
-  A recommendation is shown by the row's separate "Recommended" label, which is
-  visible only on a recommended row; the button text never contains the recommendation.
+  A recommendation is shown by the row's **Recommended** label, which is visible only on a
+  recommended row, and the choice button's tooltip states the reason; the button text states the
+  choice.
   Committing applies a new order through `consist_order_frame_t::apply_traction_order` and, when
   the stop has fewer suitable spare traction units than the change needs, opens the transient
   `traction_spare_prompt_t` (`magic_traction_spare_prompt`). Its "Set up spare vehicles..." button,
@@ -1512,16 +1550,21 @@ the source usability report are already addressed in Extended.
   `fit_picker_assembler_to_screen` sizes the specification viewport to the screen height left
   after the window's other controls.
   The tab's insertion controls are two mutually exclusive `button_t::roundbox_state` buttons,
-  "New position" and "Alternative to position" (the member `insert_alternative`, read through
-  `is_alternative_mode()`), the "Position" label with `numimp_append_target`, the buttons
-  "Add vehicle", "Add rule slot" and "Change to this type", and a `gui_label_buf_t` sentence
+  **Insert as new position** and **Add another type for position** (the member
+  `insert_alternative`, read through `is_alternative_mode()`), the heading **Add the chosen
+  vehicle type:**, the "Position" label with `numimp_append_target`, the buttons "Add vehicle",
+  "Add rule slot" and "Change to this type", and a `gui_label_buf_t` sentence
   (`lb_insert_meaning`) that `init_input_value_range` rewrites to state what the chosen number
-  does. "New position"
+  does. **Insert as new position**
   accepts 1 to the position count plus one and inserts a new position there, moving later
-  positions back; "Alternative to position" accepts 1 to the position count, is disabled while
-  the order is empty, adds the chosen type as another acceptable type for that position, and
-  disables "Add rule slot" while it is active. "Change to this type" acts on the position
-  selected in the operation bar. The schedule stop row shows an R/C/D operation badge
+  positions back; **Add another type for position** accepts 1 to the position count, is disabled
+  while the order is empty, adds the chosen type as another type that may fill that position, and
+  disables "Add rule slot" while it is active. The sentence reads "The chosen vehicle type is
+  added as another type that may fill position %u." in the another-type mode, "The selected
+  vehicle is inserted as new position %u; later positions move back one place." for a new
+  position before the end, and "The selected vehicle is added at the end as position %u." at the
+  end. "Change to this type" acts on the position selected in the operation bar. The schedule
+  stop row shows an R/C/D operation badge
   (`gui_schedule_entry_t::set_reformation_marker`) beside the trigger display [CODE].
 - Separate mechanism: `rdwr_win_settings` (gui/simwin.cc, called from the environment settings)
   keeps a window position/size memory keyed by `guess_magic_number`; that is settings.xml state,

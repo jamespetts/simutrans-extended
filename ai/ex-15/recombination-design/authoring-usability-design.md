@@ -49,10 +49,14 @@ changes when a vehicle becomes fresh [CODE].
 
 Implemented as the Arriving formation strip (`gui_arriving_formation_t`) and the
 Departure preview (`consist_order_frame_t::update_departure_preview`) in
-`gui/consist_order_gui.cc`. The Arriving formation strip shows the formation of
-the representative consist and labels it as representative for a line-bound
-schedule. The Departure preview compares the order with that formation position
-by position and marks each position as kept, exchanged, replaced or added, with
+`gui/consist_order_gui.cc`. For a line-bound schedule the heading above the strip
+reads "Arriving formation (representative):" and a stacked `fleet_selector_t`
+beneath the heading shows the chosen consist's image, name and a "Select
+consist..." button; the button opens `fleet_picker_frame_t` with
+`representative_consist_picker_model_t`. A consist-bound schedule heads the strip
+"Arriving formation: <name>" and shows its own formation. The Departure preview compares the
+order with that formation, position by position, and marks each position as kept, exchanged,
+replaced or added, with
 the first matching candidate and the alternating-slot explanation in its
 tooltips and text. This makes visible the rule that
 `convoi_t::match_consist_order` tries the vehicle already in the position first:
@@ -88,11 +92,13 @@ button is enabled when the representative consist has powered zero-capacity trac
 followed by an unpowered payload vehicle, and its horse label appears when the powered traction is
 all bio. The window shows the replaced vehicles above a table of three fixed-height choice rows
 (`traction_choice_row_t`), one for Same type, Different type... and Flexible.... Each row holds a
-fixed-size preview, the choice button, a separate "Recommended" label and the wrapped
-explanation, so a choice, type or rule changes only the preview graphics and the window keeps its
-size. The recommended row is highlighted, and its label states the recommendation. Different
-type... opens `traction_type_picker_t`; Flexible... opens
-`traction_rule_picker_t`.
+fixed-size preview, the choice button with the "Recommended" label centred directly beneath it,
+and the wrapped explanation. The button column is as wide as the widest of the three choice
+buttons and the translated "Recommended" label, and the label's line is reserved on every row, so
+a choice, type or rule changes only the preview graphics and the window keeps its size. The
+recommended row is highlighted and shows the "Recommended" label; the choice button's tooltip
+states the reason. Cancel sits at the bottom left and Commit at the bottom right. Different
+type... opens `traction_type_picker_t`; Flexible... opens `traction_rule_picker_t`.
 
 `traction_type_picker_t` is a depot-style picker: it hosts the depot window's vehicle list,
 filters and hover specification in single-type mode (a click on a vehicle reports its type as the
@@ -211,7 +217,7 @@ and `traction_spares_frame_t` are implemented. The remaining work is:
    shorten the paired-exchange and mirrored-schedule flows; the existing
    couple/uncouple selectors and two-alternative Replace slot already author
    those operations.
-2. The arriving/final formation preview and an explicit "Keep the rest" action.
+2. An explicit "Keep the rest" action.
 3. The runtime failure message that names the unfilled position and type, the
    maintenance checks and the help recipes.
 
