@@ -33,6 +33,7 @@ class grund_t;
 class player_t;
 class karte_t;
 class loadsave_t;
+class schedule_t;
 
 
 /**
