@@ -102,6 +102,8 @@ public:
 	halt_list_filter_frame_t(player_t *player, halt_list_frame_t *main_frame);
 	~halt_list_filter_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_halt_list_filter; }
+
 	/**
 	 * Propagate function from main_frame for ware_item_t
 	 */

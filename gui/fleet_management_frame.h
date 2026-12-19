@@ -352,6 +352,7 @@ public:
 	fleet_picker_frame_t(fleet_picker_model_t *model, bool multi_select);
 	~fleet_picker_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_picker; }
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t *, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
@@ -531,6 +532,7 @@ public:
 	fleet_action_frame_t(player_t *player, uint8 action, const fleet_action_settings_t &settings);
 	~fleet_action_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_action; }
 	player_t *get_picker_player() const OVERRIDE { return player; }
 	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
 	void picker_lines_chosen(const vector_tpl<linehandle_t> &lines, bool all_lines, sint32 purpose) OVERRIDE;
@@ -766,6 +768,7 @@ public:
 	fleet_replace_frame_t(player_t *player, uint8 initial_mode, const fleet_action_settings_t &settings);
 	~fleet_replace_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_replace; }
 	player_t *get_player() const { return player; }
 	uint32 get_instance_id() const { return instance_id; }
 	player_t *get_picker_player() const OVERRIDE { return player; }
@@ -905,6 +908,7 @@ public:
 	fleet_plan_frame_t(player_t *player, const fleet_plan_draft_t &draft);
 	~fleet_plan_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_plan; }
 	player_t *get_player() const { return player; }
 	uint32 get_instance_id() const { return instance_id; }
 	player_t *get_picker_player() const OVERRIDE { return player; }
@@ -993,6 +997,7 @@ public:
 	fleet_policy_frame_t(player_t *player, uint8 policy_nr, const vehicle_desc_t *policy_type);
 	~fleet_policy_frame_t();
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_policy; }
 	player_t *get_picker_player() const OVERRIDE { return player; }
 	uint32 get_picker_instance_id() const OVERRIDE { return instance_id; }
 	void picker_vehicle_type_chosen(const vehicle_desc_t *desc, sint32 purpose) OVERRIDE;
@@ -1012,6 +1017,7 @@ class fleet_policy_log_frame_t : public gui_frame_t, private action_listener_t
 public:
 	fleet_policy_log_frame_t(player_t *player);
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_fleet_policy_log; }
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "fleet_management.txt"; }
 };

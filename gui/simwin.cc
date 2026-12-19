@@ -88,8 +88,11 @@
 
 class inthashtable_tpl<ptrdiff_t,scr_coord, N_BAGS_MEDIUM> old_win_pos;
 
-// hash-table: magic number to windowsize
+// hash-table: geometry id to windowsize, persisted in the environment settings
 class inthashtable_tpl<ptrdiff_t, scr_size, N_BAGS_MEDIUM> saved_windowsizes;
+
+// hash-table: geometry id to screen position, persisted in the environment settings
+class inthashtable_tpl<uint32, scr_coord, N_BAGS_MEDIUM> saved_win_positions;
 
 
 // I added a button to the map window to fix it's size to the best one.
@@ -463,22 +466,49 @@ ptrdiff_t guess_magic_number(simwin_t *win, ptrdiff_t magic = magic_none)
 }
 
 
+static ptrdiff_t get_settings_geometry_key(simwin_t *win)
+{
+	const uint32 geometry_id = win->gui->get_geometry_id();
+	if (geometry_id != gui_geom_none) {
+		return (ptrdiff_t)geometry_id;
+	}
+	return guess_magic_number(win);
+}
+
+
 static void save_windowsize(simwin_t *win)
 {
-	ptrdiff_t magic = guess_magic_number(win);
-	if (magic != magic_none) {
-		saved_windowsizes.set(magic, win->gui->get_windowsize() );
+	const ptrdiff_t key = get_settings_geometry_key(win);
+	if (key != magic_none) {
+		saved_windowsizes.set(key, win->gui->get_windowsize() );
 	}
 }
 
 
 static scr_size get_stored_windowsize(simwin_t *win)
 {
-	ptrdiff_t magic = guess_magic_number(win);
-	if (magic != magic_none) {
-		return saved_windowsizes.get(magic);
+	const ptrdiff_t key = get_settings_geometry_key(win);
+	if (key != magic_none) {
+		return saved_windowsizes.get(key);
 	}
 	return scr_size();
+}
+
+
+// Sizes and positions share one settings list. Position records use a key in
+// a second range so that the two integers of each record are read as the
+// correct pair. Older builds read the position records as unused window sizes;
+// settings written by older builds contain only size records.
+static const uint32 geometry_position_key_offset = 0x10000;
+
+// A settings key is either a stable geometry id of a secondary dialogue or a
+// magic number that guess_magic_number recognises as a window identity.
+static bool is_valid_settings_geometry_key(ptrdiff_t key)
+{
+	if (key >= gui_geom_first  &&  key < gui_geom_max) {
+		return true;
+	}
+	return key == guess_magic_number(NULL, key);
 }
 
 
@@ -486,18 +516,23 @@ void rdwr_win_settings(loadsave_t *file)
 {
 	if (file->is_loading()) {
 		saved_windowsizes.clear();
+		saved_win_positions.clear();
 		ptrdiff_t magic;
 		do {
 			sint64 rd_magic;
 			file->rdwr_longlong(rd_magic);
 			magic = (ptrdiff_t)rd_magic;
 			if (magic != magic_none) {
-				scr_size s;
-				file->rdwr_long(s.w);
-				file->rdwr_long(s.h);
+				sint32 first, second;
+				file->rdwr_long(first);
+				file->rdwr_long(second);
+				const ptrdiff_t pos_key = magic - (ptrdiff_t)geometry_position_key_offset;
+				if (pos_key >= (ptrdiff_t)gui_geom_first  &&  pos_key < (ptrdiff_t)gui_geom_max) {
+					saved_win_positions.put((uint32)pos_key, scr_coord(first, second));
+				}
 				// ignore stuff that will not be used anymore
-				if (magic == guess_magic_number(NULL, magic)) {
-					saved_windowsizes.put(magic, s);
+				else if (is_valid_settings_geometry_key(magic)) {
+					saved_windowsizes.put(magic, scr_size(first, second));
 				}
 			}
 		} while (magic != magic_none);
@@ -508,6 +543,12 @@ void rdwr_win_settings(loadsave_t *file)
 			file->rdwr_longlong(m);
 			file->rdwr_long(it.value.w);
 			file->rdwr_long(it.value.h);
+		}
+		for(auto it : saved_win_positions) {
+			sint64 m = (sint64)it.key + geometry_position_key_offset;
+			file->rdwr_longlong(m);
+			file->rdwr_long(it.value.x);
+			file->rdwr_long(it.value.y);
 		}
 		sint64 m = magic_none;
 		file->rdwr_longlong(m);
@@ -856,6 +897,17 @@ int create_win(scr_coord pos, gui_frame_t *const gui, wintype const wt, ptrdiff_
 			pos = *k;
 		}
 	}
+	if(  env_t::remember_window_positions  ) {
+		// A secondary dialogue can be opened at a fixed default position, but
+		// the position from the settings file takes precedence once set.
+		const uint32 geometry_id = gui->get_geometry_id();
+		if(  geometry_id != gui_geom_none  ) {
+			if(  scr_coord *k = saved_win_positions.access(geometry_id)  ) {
+				pos = *k;
+				move_to_full_view = false;
+			}
+		}
+	}
 
 	/* if there are too many handles (likely in large games)
 	 * we search for any error/news message at the bottom of the stack and delete it
@@ -981,6 +1033,12 @@ static void save_win_position(const simwin_t &win)
 		else {
 			old_win_pos.put( win.magic_number, win.pos );
 		}
+	}
+	// Secondary dialogues use a stable geometry id instead of a window magic
+	// number, so their position survives a restart through the settings file.
+	const uint32 geometry_id = win.gui->get_geometry_id();
+	if(  geometry_id != gui_geom_none  ) {
+		saved_win_positions.set( geometry_id, win.pos );
 	}
 }
 

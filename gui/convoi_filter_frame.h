@@ -117,6 +117,7 @@ public:
 	 */
 	convoi_filter_frame_t(player_t *player, convoi_frame_t *parent);
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_convoi_filter; }
 	void init(uint32 filter_flags, const slist_tpl<const goods_desc_t*>* wares);
 
 	/**

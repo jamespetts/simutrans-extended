@@ -71,6 +71,7 @@ private:
 public:
 	vehicle_detail_t(const vehicle_desc_t *v);
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_vehicle_detail; }
 	void set_vehicle(const vehicle_desc_t *v) { veh_type = v; update_components(); }
 	void set_pending_vehicle(const vehicle_desc_t *v) { pending_vehicle = v; }
 	const vehicle_desc_t* get_vehicle() { return veh_type; }

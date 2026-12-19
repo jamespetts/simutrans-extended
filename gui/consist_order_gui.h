@@ -898,6 +898,7 @@ public:
 	change_traction_frame_t(player_t *player_, consist_order_frame_t *owner_);
 	void set_chosen_type(const vehicle_desc_t *desc, uint32 count);
 	void set_flexible_rule(const vehicle_description_element &rule);
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_change_traction; }
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
@@ -933,6 +934,7 @@ class traction_type_picker_t : public gui_frame_t, public gui_convoy_assembler_h
 	void fit_assembler_to_screen();
 public:
 	traction_type_picker_t(player_t *player_, change_traction_frame_t *host_);
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_traction_type_picker; }
 	convoihandle_t get_convoy() const OVERRIDE { return convoihandle_t(); }
 	uint16 get_traction_types() const OVERRIDE { return vehicle_desc_t::get_all_traction_types_mask(); }
 	uint8 get_player_nr() const OVERRIDE { return player != NULL ? (uint8)player->get_player_nr() : 0; }
@@ -995,6 +997,7 @@ private:
 	void init_controls();
 public:
 	traction_rule_picker_t(player_t *player_, change_traction_frame_t *host_);
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_traction_rule_picker; }
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 };
@@ -1009,6 +1012,7 @@ class traction_spare_prompt_t : public gui_frame_t, private action_listener_t
 	button_t bt_setup, bt_close;
 public:
 	traction_spare_prompt_t(const traction_spare_context_t &context_);
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_traction_spare_prompt; }
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;
 };
@@ -1053,6 +1057,7 @@ class traction_spares_frame_t : public gui_frame_t, private action_listener_t
 public:
 	traction_spares_frame_t(const traction_spare_context_t &context_);
 	~traction_spares_frame_t();
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_traction_spares; }
 	const char *get_help_filename() const OVERRIDE { return "consist_order.txt"; }
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t*, value_t) OVERRIDE;

@@ -203,6 +203,7 @@ class depot_stock_frame_t : public gui_frame_t, private action_listener_t
 public:
 	depot_stock_frame_t(depot_t *d);
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_depot_stock; }
 	void draw(scr_coord pos, scr_size size) OVERRIDE;
 	bool action_triggered(gui_action_creator_t *comp, value_t) OVERRIDE;
 	const char *get_help_filename() const OVERRIDE { return "depot.txt"; }

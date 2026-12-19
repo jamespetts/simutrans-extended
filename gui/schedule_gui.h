@@ -289,6 +289,7 @@ public:
 	uncouple_entry_picker_t(player_t *pl, schedule_t *target_snapshot, halthandle_t halt, const char *target_name, bool for_couple = false);
 	~uncouple_entry_picker_t() { delete target_schedule; }
 
+	uint32 get_geometry_id() const OVERRIDE { return gui_geom_uncouple_picker; }
 	const char *get_help_filename() const OVERRIDE { return "couple_divide.txt"; }
 
 	bool is_for_couple() const { return for_couple; }

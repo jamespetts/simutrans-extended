@@ -22,6 +22,36 @@ class karte_ptr_t;
 class player_t;
 
 /**
+ * Stable identifiers used to remember a dialogue's screen position and size in
+ * the environment settings. A dialogue that returns gui_geom_none uses the
+ * window manager's identity derived from its window magic number instead.
+ * The numeric values are fixed so that settings written by one build keep
+ * their meaning in later builds.
+ */
+enum gui_geometry_id {
+	gui_geom_none = 0,
+	gui_geom_first = 0x10000,
+	gui_geom_fleet_picker = gui_geom_first,
+	gui_geom_fleet_action,
+	gui_geom_fleet_replace,
+	gui_geom_fleet_plan,
+	gui_geom_fleet_policy,
+	gui_geom_fleet_policy_log,
+	gui_geom_change_traction,
+	gui_geom_traction_type_picker,
+	gui_geom_traction_rule_picker,
+	gui_geom_traction_spare_prompt,
+	gui_geom_traction_spares,
+	gui_geom_vehicle_detail,
+	gui_geom_depot_stock,
+	gui_geom_line_color,
+	gui_geom_convoi_filter,
+	gui_geom_halt_list_filter,
+	gui_geom_uncouple_picker,
+	gui_geom_max
+};
+
+/**
  * A Class for window with Component.
  * Unlike other Window Classes in Simutrans, this is
  * a true component-oriented window that all actions
@@ -99,6 +129,14 @@ public:
 	 * This returns an unique id (different from magic_reserved), if the dialogue can be saved.
 	 */
 	virtual uint32 get_rdwr_id();
+
+	/**
+	 * Stable identity for remembering screen position and size in the
+	 * environment settings. Secondary dialogues override this because their
+	 * window magic number is either shared, per-instance or derived from a
+	 * pointer, and so cannot be used as a persistent settings key.
+	 */
+	virtual uint32 get_geometry_id() const { return gui_geom_none; }
 
 	virtual void rdwr( loadsave_t * ) {}
 

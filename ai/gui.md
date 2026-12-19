@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory)
 ---
 # GUI
 
@@ -1417,6 +1417,11 @@ the source usability report are already addressed in Extended.
   terminated by `magic_none`. The block is gated at Extended 15; a record may carry its own
   revision gate where its content changed — such records are skipped entirely for older save
   targets (example: the consist-order window and rule editor records) [CODE].
+- A dialogue can opt into persistent screen position and size by overriding
+  `gui_frame_t::get_geometry_id()` in gui/gui_frame.h. `gui/simwin.cc` stores both in settings.xml
+  through `saved_win_positions` and `saved_windowsizes`, and `create_win` applies a stored position
+  over the caller's default when `env_t::remember_window_positions` is set. Dialogues without a
+  geometry id keep the `guess_magic_number` behaviour [CODE].
 - Restore (the load side of `rdwr_all_win`) switches on the id: each case default-constructs the
   window, `create_win` places it, then `w->rdwr(file)` fills it. `rdwr()` may create its own real
   window and destroy the dummy it was called on (the `magic_schedule_rdwr_dummy` /
@@ -1589,9 +1594,6 @@ the source usability report are already addressed in Extended.
   end. "Change to this type" acts on the position selected in the operation bar. The schedule
   stop row shows an R/C/D operation badge
   (`gui_schedule_entry_t::set_reformation_marker`) beside the trigger display [CODE].
-- Separate mechanism: `rdwr_win_settings` (gui/simwin.cc, called from the environment settings)
-  keeps a window position/size memory keyed by `guess_magic_number`; that is settings.xml state,
-  not savegame state [CODE].
 
 ## Open questions
 
