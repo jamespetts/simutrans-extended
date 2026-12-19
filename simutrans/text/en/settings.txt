@@ -42,7 +42,7 @@ A setting that governs the creation of an object, such as the minimum spacing of
 The controls that define the generated world, including the starting year and month, the water level, the mountain height, the map roughness, the rivers and the forests, appear only when the window is opened from Create a New Game. During a game those controls are absent because the world already exists.
 </p>
 <p>
-The Extended tabs name their entries as they appear in simuconf.tab, where comments describe the entries.
+The settings labels are short English descriptions. Holding the mouse over a label or a checkbox for a setting shows the exact name of that setting's simuconf.tab entry and a short description of what the entry controls. Where a row has two number inputs, the tooltip names both entries and describes both.
 </p>
 <p>
 The window applies the values as entered; no check is made that the resulting world is playable.

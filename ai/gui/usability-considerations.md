@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 0c644ab457
+verified: ex-15 @ 5311f00c6d (settings labels and tooltips; rest @ 0c644ab457)
 ---
 # Interface usability considerations
 
@@ -51,6 +51,7 @@ provides the described behaviour. Verified against the checkout named in the fro
 | "Income" mixes revenue and operating cost | `line_cost_t` separates `LINE_REVENUE`, `LINE_OPERATIONS`, `LINE_PROFIT`, `LINE_REFUNDS` and `LINE_WAYTOLL`. |
 | An invalid schedule gives no warning | `depot_frame_t::action_triggered` checks `schedule_t::is_editing_finished` and displays a warning before starting a convoy. |
 | Road lane-use mode (`overtaking_mode_t`) is undiscoverable and unexplained | `dialog_lane_use_t` (`DIALOG_LANE_USE` in `simtool-dialogs.h`) opens `lane_use_frame_t` (`gui/overtaking_mode.*`) from the road toolbar button and shortcut, shows the lane-use map overlay while open, explains each mode with British road-sign glyphs and mutually exclusive buttons, and has context help in `simutrans/text/en/overtaking_mode_frame.txt` and `simutrans/text/en/way_info.txt`; `gui_way_detail_info_t` (`gui/way_info.cc`) displays `Lane use: <mode>` with a tooltip. |
+| Settings dialogue labels show raw configuration keys | The macros in `gui/settings_stats.h` pass each configuration parameter name to `gui_label_t::set_text`, which makes it a translation key; `simutrans/text/en.tab` holds a short English label for each one. A mouseover on a setting's label or checkbox shows the exact `simuconf.tab` parameter name and a description of what it controls; a row with two number inputs names and describes both parameters. |
 
 ## Proposed changes
 
@@ -73,28 +74,6 @@ not respond.
 
 **Priority and effort.** High / small. Shared fix: `master` first. Also recorded as a priority 3
 bug in [known-bugs](../known-bugs.md).
-
-### Translate and explain settings labels
-
-**Current behaviour.** The `INIT_NUM`, `INIT_BOOL`, `INIT_COST`, `INIT_LB` and `INIT_COLOR`
-macros in `gui/settings_stats.h` create a label and call `gui_label_t::set_text_pointer` with a
-configuration key such as `frames_per_second` or `max_route_steps`. `gui_label_t::set_text_pointer`
-does not translate; only `gui_label_t::set_text` does. Many of these keys have no entry in
-`simutrans/text/en.tab` or `simutrans/pak128.Britain-Ex/text/en.tab`, so the settings dialogue
-displays the key itself. A number input adds only the generic "enter a value between %i and %i"
-tooltip from `gui_numberinput_t::draw`.
-
-**Proposed change.** Make the macros call `gui_label_t::set_text` and add human-readable English
-entries for each key to `simutrans/text/en.tab`, translating the entries through the Simutranslator
-workflow described in [translations](../translations.md). Add a tooltip parameter to the macros
-for settings whose meaning is not obvious from the label. Prioritise the General and Extended
-tabs and the new-game dialogue.
-
-**Evidence.** The speaker repeatedly says the tooltips are useless and give only a range, and
-that settings assume knowledge the player does not have.
-
-**Priority and effort.** High / medium: the code change is small, but the translation and
-tooltip writing are substantial and mechanical. Shared fix: `master` first.
 
 ### Put the existing help behind a visible control
 

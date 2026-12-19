@@ -8471,3 +8471,1107 @@ This list is the part of the consist that stays.\nThe rest goes to another consi
 This list is the part of the consist that stays.\nThe rest goes to another consist at this stop.
 This list is the part of the consist that stays.\nThe rest is left at this stop.
 This list is the part of the consist that stays.\nThe rest is left at this stop.
+ai_construction_speed
+Computer player construction speed
+allow_airports_without_control_towers
+Allow airports without control towers
+allow_buying_obsolete_vehicles
+Allow buying obsolete vehicles
+allow_routing_on_foot
+Allow routing on foot
+allow_underground_transformers
+Allow underground transformers
+assume_everywhere_connected_by_road
+Assume road access everywhere
+assumed_curve_radius_45_degrees
+Assumed 45-degree curve radius (metres)
+auto_connect_industries_and_attractions_by_road
+Auto-connect industries and attractions by road
+autosave
+Autosave interval (months)
+avoid_overcrowding
+Avoid overcrowding
+beginner_price_factor
+Beginner price factor
+bits_per_month
+Time resolution (bits per month)
+bottom_window_darkness
+Bottom window darkening
+bottom_window_text_color
+Bottom window text colour
+capital_threshold_percentage
+Capital percentage threshold
+capital_threshold_size
+Capital population threshold
+catering_level1_max_revenue
+Catering level 1 maximum revenue
+catering_level1_minutes
+Catering level 1 minimum time (minutes)
+catering_level2_max_revenue
+Catering level 2 maximum revenue
+catering_level2_minutes
+Catering level 2 minimum time (minutes)
+catering_level3_max_revenue
+Catering level 3 maximum revenue
+catering_level3_minutes
+Catering level 3 minimum time (minutes)
+catering_level4_max_revenue
+Catering level 4 maximum revenue
+catering_level4_minutes
+Catering level 4 minimum time (minutes)
+catering_level5_max_revenue
+Catering level 5 maximum revenue
+catering_level5_minutes
+Catering level 5 minimum time (minutes)
+catering_min_minutes
+Minimum catering time (minutes)
+city_isolation_factor
+City isolation factor
+city_threshold_percentage
+City percentage threshold
+city_threshold_size
+City population threshold
+citycar_level
+Private car traffic level
+climate_borders
+Climate boundary heights
+commuting_trip_chance_percent
+Commuting trip chance (%)
+compass_map_position
+Compass position on map
+compass_screen_position
+Compass position on screen
+congestion_density_factor
+Congestion density factor
+cost_alter_climate
+Climate alteration cost
+cost_alter_land
+Land alteration cost
+cost_buy_city_land
+City land purchase cost
+cost_buy_land
+Land purchase cost
+cost_depot_air
+Air depot construction cost
+cost_depot_rail
+Rail depot construction cost
+cost_depot_road
+Road depot construction cost
+cost_depot_ship
+Ship depot construction cost
+cost_found_city
+Town foundation cost
+cost_maintain_transformer
+Transformer maintenance cost
+cost_make_public_months
+Time to make a way public (months)
+cost_multiply_airterminal
+Air terminal cost multiplier
+cost_multiply_dock
+Dock cost multiplier
+cost_multiply_found_industry
+Industry foundation cost multiplier
+cost_multiply_headquarter
+Headquarters cost multiplier
+cost_multiply_post
+Post office cost multiplier
+cost_multiply_remove_field
+Field removal cost multiplier
+cost_multiply_remove_haus
+Building removal cost multiplier
+cost_multiply_roadstop
+Road stop cost multiplier
+cost_multiply_station
+Station cost multiplier
+cost_reclaim_land
+Land reclamation cost
+cost_remove_tree
+Tree removal cost
+cost_set_slope
+Slope construction cost
+cost_transformer
+Transformer construction cost
+crossconnect_factories
+Cross-connect industries
+crossconnect_factories_percentage
+Industry cross-connection percentage
+cursor_overlay_color
+Mouse cursor overlay colour
+default_citycar_life
+Private car lifetime (months)
+default_increase_maintenance_after_years_air
+Air way maintenance increase interval (years)
+default_increase_maintenance_after_years_maglev
+Maglev way maintenance increase interval (years)
+default_increase_maintenance_after_years_monorail
+Monorail way maintenance increase interval (years)
+default_increase_maintenance_after_years_narrowgauge
+Narrow gauge way maintenance increase interval (years)
+default_increase_maintenance_after_years_other
+Other way maintenance increase interval (years)
+default_increase_maintenance_after_years_rail
+Rail way maintenance increase interval (years)
+default_increase_maintenance_after_years_road
+Road way maintenance increase interval (years)
+default_increase_maintenance_after_years_tram
+Tram way maintenance increase interval (years)
+default_increase_maintenance_after_years_water
+Waterway maintenance increase interval (years)
+default_window_title_color
+Default window title colour
+disable_make_way_public
+Disallow making ways public
+do_not_record_private_car_routes_to_city_attractions
+Visitor demand threshold for private car routes to attractions
+do_not_record_private_car_routes_to_city_buildings
+Exclude city buildings from private car routes
+do_not_record_private_car_routes_to_city_industries
+Visitor demand threshold for private car routes to industries
+do_not_record_private_car_routes_to_distant_non_consumer_industries
+Exclude distant producer industries from private car routes
+drive_left
+Drive on the left
+electric_promille
+Electricity supply threshold (per mille)
+enforce_weight_limits
+Enforce weight limits
+extended_maintenance_interval_months
+Extended maintenance interval (months)
+factory_arrival_periods
+Industry arrival periods
+factory_enforce_demand
+Enforce industry demand
+fast_forward
+Fast-forward speed
+fast_forward_frames_per_second
+Fast-forward frames per second
+first_beginner
+Beginner mode
+forest_base_size
+Base forest size
+forest_count_divisor
+Forest count divisor
+forest_inverse_spare_tree_density
+Inverse spare tree density
+forest_map_size_divisor
+Forest map size divisor
+forge_cost_air
+Air way forge cost
+forge_cost_maglev
+Maglev forge cost
+forge_cost_monorail
+Monorail forge cost
+forge_cost_narrowgauge
+Narrow gauge forge cost
+forge_cost_road
+Road forge cost
+forge_cost_track
+Rail forge cost
+forge_cost_tram
+Tram forge cost
+forge_cost_water
+Waterway forge cost
+frames_per_second
+Frames per second
+front_window_text_color
+Front window text colour
+fuel_reserve_minutes
+Fuel reserve (minutes)
+fuel_reserve_percent
+Fuel reserve (%)
+fuel_reserve_speed_kmh
+Fuel reserve speed (km/h)
+fuel_unit_cost_divider
+Fuel unit cost divider
+global_force_factor_percent
+Global force factor (%)
+global_power_factor_percent
+Global power factor (%)
+goods_multiplier
+Goods generation multiplier
+groundwater
+Water level
+growthfactor_capitals
+Capital growth factor
+growthfactor_cities
+City growth factor
+growthfactor_villages
+Village growth factor
+height_map_conversion_version
+Height map conversion version
+industry_density_proportion_override
+Industry density override
+industry_increase_every
+New industry interval (months)
+jobs_per_level
+Jobs per city level
+just_in_time
+Just-in-time supply level
+mail_multiplier
+Mail generation multiplier
+mail_packets_per_month_hundredths
+Mail packets per month
+mail_per_level
+Mail per city level
+maintenance_building
+Building maintenance factor
+maintenance_interval_months
+Maintenance interval (months)
+map_roughness
+Map roughness
+max_alternative_destinations_commuting
+Maximum alternative destinations when commuting
+max_alternative_destinations_per_job_millionths
+Alternative destinations per job (millionths)
+max_alternative_destinations_per_visitor_demand_millionths
+Alternative destinations per visitor demand (millionths)
+max_alternative_destinations_visiting
+Maximum alternative destinations when visiting
+max_choose_route_steps
+Maximum steps for choose-signal routing
+max_city_size
+Maximum city size
+max_comfort_preference_percentage
+Maximum comfort preference (%)
+max_diversion_tiles
+Maximum diversion route length (tiles)
+max_discomfort_penalty_differential
+Maximum discomfort penalty differential
+max_discomfort_penalty_percent
+Maximum discomfort penalty (%)
+max_factory_spacing
+Maximum industry spacing
+max_factory_spacing_percent
+Maximum industry spacing (%)
+max_hops
+Maximum route hops
+max_luxury_bonus_differential
+Maximum luxury bonus differential
+max_luxury_bonus_percent
+Maximum luxury bonus (%)
+max_mountain_height
+Mountain height
+max_no_of_trees_on_square
+Maximum trees per tile
+max_onward_trips
+Maximum onward trips
+max_river_length
+Maximum river length
+max_route_steps
+Maximum route steps
+max_route_tiles_to_process_in_a_step
+Route tiles processed per step
+max_route_tiles_to_process_in_a_step_paused_background
+Route tiles processed per step while paused
+max_small_city_size
+Maximum town size
+max_speed_drive_by_sight_kmh
+Drive-by-sight speed limit (km/h)
+max_speed_drive_by_sight_tram_kmh
+Tram drive-by-sight speed limit (km/h)
+max_transfers
+Maximum transfers
+maximum_intransit_percentage
+Maximum in-transit percentage
+min_alternative_destinations_commuting
+Minimum alternative destinations when commuting
+min_alternative_destinations_per_job_millionths
+Minimum alternative destinations per job (millionths)
+min_alternative_destinations_per_visitor_demand_millionths
+Minimum alternative destinations per visitor demand (millionths)
+min_alternative_destinations_visiting
+Minimum alternative destinations when visiting
+min_commuting_tolerance
+Minimum commuting tolerance (minutes)
+min_factory_spacing
+Minimum industry spacing
+min_layover_overhead_seconds
+Minimum layover overhead (seconds)
+min_river_length
+Minimum river length
+min_visiting_tolerance
+Minimum visiting tolerance (minutes)
+min_wait_airport
+Minimum airport wait
+minimum_industry_input_storage_raw
+Minimum industry input storage
+minimum_industry_output_storage_raw
+Minimum industry output storage
+minimum_staffing_percentage_consumer_industry
+Minimum staffing at consumer industries (%)
+minimum_staffing_percentage_full_production_producer_industry
+Minimum staffing for full producer output (%)
+no_tree_climates
+Climates without trees
+no_trees
+No trees
+numbered_stations
+Number stops
+only_single_info
+Show one information window only
+onward_trip_chance_percent
+Onward trip chance (%)
+parallel_ways_forge_cost_percentage_air
+Parallel air way forge cost (%)
+parallel_ways_forge_cost_percentage_maglev
+Parallel maglev forge cost (%)
+parallel_ways_forge_cost_percentage_monorail
+Parallel monorail forge cost (%)
+parallel_ways_forge_cost_percentage_narrowgauge
+Parallel narrow gauge forge cost (%)
+parallel_ways_forge_cost_percentage_road
+Parallel road forge cost (%)
+parallel_ways_forge_cost_percentage_track
+Parallel rail forge cost (%)
+parallel_ways_forge_cost_percentage_tram
+Parallel tram forge cost (%)
+parallel_ways_forge_cost_percentage_water
+Parallel waterway forge cost (%)
+passenger_max_wait
+Maximum passenger wait
+passenger_multiplier
+Passenger generation multiplier
+passenger_routing_packet_size
+Passenger routing packet size
+passenger_trips_per_month_hundredths
+Passenger trips per month
+path_explorer_time_midpoint
+Path explorer time midpoint
+pause_server_no_clients
+Pause server without clients
+player_finance_display_account
+Status bar shows account balance instead of net wealth
+population_per_level
+Population per city level
+power_revenue_factor_percentage
+Power station revenue factor (%)
+quick_city_growth
+Quick city growth
+random_grounds_probability
+Random ground object probability
+random_mode_commuting
+Commuting random mode weight
+random_mode_visiting
+Visiting random mode weight
+random_pedestrians
+Generate random pedestrians
+random_wildlife_probability
+Random wildlife probability
+range_commuting_tolerance
+Commuting tolerance range (minutes)
+range_visiting_tolerance
+Visiting tolerance range (minutes)
+remove_dummy_player_months
+Remove inactive company after (months)
+river_number
+Number of rivers
+rural_industries_no_staff_shortage
+No staff shortage at rural industries
+save_path_explorer_data
+Save path explorer data
+separate_halt_capacities
+Separate capacities at stops
+server_runs_background_tasks_when_paused
+Run server background tasks while paused
+show_future_vehicle_information
+Show future vehicle information
+show_tooltips
+Show tooltips
+shunting_time_seconds
+Shunting time (seconds)
+sighting_distance_meters
+Sighting distance (metres)
+signals_on_left
+Signals on the left
+simple_drawing_fast_forward
+Simple drawing during fast forward
+simple_drawing_tile_size
+Simple drawing tile size
+simplified_maintenance
+Simplified maintenance
+spacing_shift_divisor
+Schedule spacing shift divisor
+spacing_shift_mode
+Schedule spacing shift mode
+special_building_distance
+Special building distance
+starting_money
+Starting balance
+starting_month
+Starting month
+starting_year
+Starting year
+stop_pedestrians
+Show pedestrians
+tilting_min_radius_effect
+Tilting minimum radius effect
+time_interval_seconds_to_caution
+Signal caution interval (seconds)
+time_interval_seconds_to_clear
+Signal clear interval (seconds)
+tolerable_comfort_long
+Long journey comfort rating
+tolerable_comfort_long_minutes
+Long journey comfort duration (minutes)
+tolerable_comfort_median_long
+Median long journey comfort rating
+tolerable_comfort_median_long_minutes
+Median long journey comfort duration (minutes)
+tolerable_comfort_median_median
+Median journey comfort rating
+tolerable_comfort_median_median_minutes
+Median journey comfort duration (minutes)
+tolerable_comfort_median_short
+Median short journey comfort rating
+tolerable_comfort_median_short_minutes
+Median short journey comfort duration (minutes)
+tolerable_comfort_short
+Short journey comfort rating
+tolerable_comfort_short_minutes
+Short journey comfort duration (minutes)
+tolerance_modifier_percentage
+Tolerance modifier (%)
+toll_free_public_roads
+Toll-free public roads
+toll_revenue_percentage
+Toll on revenue (%)
+toll_runningcost_percentage
+Toll on running costs (%)
+toll_waycost_percentage
+Toll on way costs (%)
+tooltip_background_color
+Tooltip background colour
+tooltip_delay
+Tooltip delay (ms)
+tooltip_duration
+Tooltip duration (ms)
+tooltip_text_color
+Tooltip text colour
+town_road_speed_limit
+Town road speed limit (km/h)
+townhall_info
+Show town hall information
+tpo_min_minutes
+Travelling post office minimum time (minutes)
+tpo_revenue
+Travelling post office revenue
+trailing_drag_percent_maglev
+Maglev trailing drag (%)
+trailing_drag_percent_monorail
+Monorail trailing drag (%)
+trailing_drag_percent_narrowgauge
+Narrow gauge trailing drag (%)
+trailing_drag_percent_road
+Road trailing drag (%)
+trailing_drag_percent_track
+Rail trailing drag (%)
+trailing_drag_percent_tram
+Tram trailing drag (%)
+tree_climates
+Climates with trees
+unprotect_abandoned_player_months
+Unprotect abandoned company after (months)
+use_timeline
+Use timeline
+used_vehicle_reduction
+Used vehicle price reduction
+visitor_demand_per_level
+Visitor demand per city level
+water_animation_ms
+Water animation interval (ms)
+way_90_curve
+Way construction cost for right-angle curves
+way_curve
+Way construction cost for curves
+way_degradation_fraction
+Way degradation fraction
+way_double_curve
+Way construction cost for double curves
+way_height_clearance
+Way height clearance
+way_leaving_road
+Way construction cost for leaving a road
+way_max_bridge_len
+Maximum bridge length for way construction (tiles)
+way_slope
+Way construction cost for slopes
+way_straight
+Way construction cost for straights
+way_tunnel
+Way construction cost for tunnels
+window_buttons_right
+Window buttons on the right
+window_frame_active
+Active window frame
+winter_snowline
+Winter snowline
+world_maximum_height
+Maximum world height
+world_minimum_height
+Minimum world height
+simuconf.tab configuration parameter:
+simuconf.tab configuration parameter:
+ai_construction_speed description
+The construction speed used by computer-controlled companies.
+allow_airports_without_control_towers description
+Whether airports may be built without a control tower.
+allow_buying_obsolete_vehicles description
+Whether companies may buy vehicles that are no longer in production.
+allow_routing_on_foot description
+Whether passengers may choose a route made entirely of walking legs.
+allow_underground_transformers description
+Whether transformers may be built underground.
+assume_everywhere_connected_by_road description
+Whether towns are treated as connected by road when calculating private car traffic.
+assumed_curve_radius_45_degrees description
+The curve radius assumed when calculating the speed limit through a 45-degree curve, in metres.
+auto_connect_industries_and_attractions_by_road description
+The maximum distance over which a new industry or attraction is connected to a town by road.
+autosave description
+The number of months between automatic saves; zero disables automatic saving.
+avoid_overcrowding description
+Whether passengers avoid stops whose waiting area is overcrowded.
+beginner_price_factor description
+The multiplier applied to prices in beginner mode.
+bits_per_month description
+The precision of the in-game calendar, measured in bits per month.
+bottom_window_darkness description
+How far the colours of inactive windows are darkened.
+bottom_window_text_color description
+The text colour used in inactive windows.
+capital_threshold_percentage description
+The share of towns treated as capitals when the size threshold is applied by percentage.
+capital_threshold_size description
+The population above which a town is treated as a capital.
+catering_level1_max_revenue description
+The maximum fare that a level 1 catering service may earn from a passenger.
+catering_level1_minutes description
+The shortest journey for which level 1 catering is offered, in minutes.
+catering_level2_max_revenue description
+The maximum fare that a level 2 catering service may earn from a passenger.
+catering_level2_minutes description
+The shortest journey for which level 2 catering is offered, in minutes.
+catering_level3_max_revenue description
+The maximum fare that a level 3 catering service may earn from a passenger.
+catering_level3_minutes description
+The shortest journey for which level 3 catering is offered, in minutes.
+catering_level4_max_revenue description
+The maximum fare that a level 4 catering service may earn from a passenger.
+catering_level4_minutes description
+The shortest journey for which level 4 catering is offered, in minutes.
+catering_level5_max_revenue description
+The maximum fare that a level 5 catering service may earn from a passenger.
+catering_level5_minutes description
+The shortest journey for which level 5 catering is offered, in minutes.
+catering_min_minutes description
+The shortest journey for which any catering is offered, in minutes.
+city_isolation_factor description
+How strongly the placement of new towns avoids existing towns.
+city_threshold_percentage description
+The share of towns treated as cities when the size threshold is applied by percentage.
+city_threshold_size description
+The population above which a town is treated as a city.
+citycar_level description
+The amount of private car traffic generated by the population.
+climate_borders description
+The heights at which the desert, tropic, temperate and arctic climate zones begin.
+commuting_trip_chance_percent description
+The share of generated passenger trips that are commuting trips.
+compass_map_position description
+The corner of the map in which the compass is drawn.
+compass_screen_position description
+The corner of the screen in which the compass is drawn.
+congestion_density_factor description
+The factor used to turn private car density into congestion on town roads.
+cost_alter_climate description
+The cost of changing the climate of a tile.
+cost_alter_land description
+The cost of altering the shape or type of land.
+cost_buy_city_land description
+The cost of buying land inside a town.
+cost_buy_land description
+The cost of buying land outside a town.
+cost_depot_air description
+The cost of building an air depot.
+cost_depot_rail description
+The cost of building a rail depot.
+cost_depot_road description
+The cost of building a road depot.
+cost_depot_ship description
+The cost of building a ship depot.
+cost_found_city description
+The cost of founding a new town.
+cost_maintain_transformer description
+The monthly maintenance cost of a transformer.
+cost_make_public_months description
+The number of months after which a player's way becomes public.
+cost_multiply_airterminal description
+The multiplier applied to the base cost of an air terminal.
+cost_multiply_dock description
+The multiplier applied to the base cost of a dock.
+cost_multiply_found_industry description
+The multiplier applied to the base cost of founding an industry.
+cost_multiply_headquarter description
+The multiplier applied to the base cost of a company headquarters.
+cost_multiply_post description
+The multiplier applied to the base cost of a post office.
+cost_multiply_remove_field description
+The multiplier applied to the base cost of removing an industry field.
+cost_multiply_remove_haus description
+The multiplier applied to the base cost of demolishing a building.
+cost_multiply_roadstop description
+The multiplier applied to the base cost of a road stop.
+cost_multiply_station description
+The multiplier applied to the base cost of a rail station.
+cost_reclaim_land description
+The cost of turning water into land.
+cost_remove_tree description
+The cost of removing a tree.
+cost_set_slope description
+The cost of raising or lowering terrain to create a slope.
+cost_transformer description
+The cost of building a transformer.
+crossconnect_factories description
+Whether new industries are connected directly to other industries.
+crossconnect_factories_percentage description
+The share of new industries that are connected directly to other industries.
+cursor_overlay_color description
+The colour of the marker drawn beneath the mouse pointer.
+default_citycar_life description
+How long a private car remains in service before it is replaced, in months.
+default_increase_maintenance_after_years_air description
+The years after which maintenance costs rise on air ways.
+default_increase_maintenance_after_years_maglev description
+The years after which maintenance costs rise on maglev ways.
+default_increase_maintenance_after_years_monorail description
+The years after which maintenance costs rise on monorail ways.
+default_increase_maintenance_after_years_narrowgauge description
+The years after which maintenance costs rise on narrow gauge ways.
+default_increase_maintenance_after_years_other description
+The years after which maintenance costs rise on ways of other types.
+default_increase_maintenance_after_years_rail description
+The years after which maintenance costs rise on rail ways.
+default_increase_maintenance_after_years_road description
+The years after which maintenance costs rise on road ways.
+default_increase_maintenance_after_years_tram description
+The years after which maintenance costs rise on tram ways.
+default_increase_maintenance_after_years_water description
+The years after which maintenance costs rise on waterways.
+default_window_title_color description
+The title bar colour of inactive windows.
+disable_make_way_public description
+Whether players are prevented from making their ways public.
+do_not_record_private_car_routes_to_city_attractions description
+The visitor demand below which private car routes to attractions are ignored.
+do_not_record_private_car_routes_to_city_buildings description
+Whether private car routes to city buildings are ignored.
+do_not_record_private_car_routes_to_city_industries description
+The visitor demand below which private car routes to industries are ignored.
+do_not_record_private_car_routes_to_distant_non_consumer_industries description
+Whether private car routes to distant producer industries are ignored.
+drive_left description
+Whether road vehicles drive on the left.
+electric_promille description
+The electricity supply ratio above which consumer industries are added instead of power stations.
+enforce_weight_limits description
+How strictly the weight limits of ways are enforced.
+extended_maintenance_interval_months description
+The months after which maintenance becomes urgent for vehicles without a distance-based maintenance interval.
+factory_arrival_periods description
+The number of periods over which an industry spreads its deliveries.
+factory_enforce_demand description
+Whether an industry stops producing when no customer can take its output.
+fast_forward description
+The maximum speed multiplier available in fast-forward mode.
+fast_forward_frames_per_second description
+The frame rate used while fast forwarding.
+first_beginner description
+Whether new games start in beginner mode.
+forest_base_size description
+The base size of a generated forest.
+forest_count_divisor description
+The divisor used to calculate how many forests are generated.
+forest_inverse_spare_tree_density description
+The inverse of the density of spare trees placed in forests.
+forest_map_size_divisor description
+The divisor applied to the map size when placing forests.
+forge_cost_air description
+The cost of building a new air way outside towns.
+forge_cost_maglev description
+The cost of building a new maglev way outside towns.
+forge_cost_monorail description
+The cost of building a new monorail way outside towns.
+forge_cost_narrowgauge description
+The cost of building a new narrow gauge way outside towns.
+forge_cost_road description
+The cost of building a new road outside towns.
+forge_cost_track description
+The cost of building a new rail way outside towns.
+forge_cost_tram description
+The cost of building a new tram way outside towns.
+forge_cost_water description
+The cost of building a new waterway outside towns.
+frames_per_second description
+The frame rate used during normal play.
+front_window_text_color description
+The text colour used in the active window.
+fuel_reserve_minutes description
+The time of travel kept as a fuel reserve, in minutes.
+fuel_reserve_percent description
+The share of a vehicle's fuel capacity kept as a reserve.
+fuel_reserve_speed_kmh description
+The speed used to convert the fuel time reserve into a distance, in kilometres per hour.
+fuel_unit_cost_divider description
+The divisor that converts fuel prices into the cost units used by vehicles.
+global_force_factor_percent description
+The multiplier applied to the tractive effort of all vehicles.
+global_power_factor_percent description
+The multiplier applied to the power output of all vehicles.
+goods_multiplier description
+The multiplier applied to the goods generated by industries.
+groundwater description
+The height of the water table.
+growthfactor_capitals description
+The growth rate applied to capitals.
+growthfactor_cities description
+The growth rate applied to cities.
+growthfactor_villages description
+The growth rate applied to villages.
+height_map_conversion_version description
+The height map format used when loading maps.
+industry_density_proportion_override description
+The target industry density as a proportion of the pakset default.
+industry_increase_every description
+The interval at which new industries may be added, in months.
+jobs_per_level description
+The number of jobs created for each level of a town.
+just_in_time description
+The level of just-in-time delivery used by industries.
+lake description
+Whether lakes are generated on the map.
+mail_multiplier description
+The multiplier applied to the mail generated by towns.
+mail_packets_per_month_hundredths description
+The number of mail packets generated per month.
+mail_per_level description
+The amount of mail generated for each level of a town.
+maintenance_building description
+The multiplier applied to the maintenance cost of buildings and ways.
+maintenance_interval_months description
+The months between maintenance for vehicles without a distance-based maintenance interval.
+map_roughness description
+How rough the terrain generated for a new map is.
+max_alternative_destinations_commuting description
+The largest number of alternative destinations considered for a commuting trip.
+max_alternative_destinations_per_job_millionths description
+The upper limit on alternative destinations per job, in millionths.
+max_alternative_destinations_per_visitor_demand_millionths description
+The upper limit on alternative destinations per unit of visitor demand, in millionths.
+max_alternative_destinations_visiting description
+The largest number of alternative destinations considered for a visiting trip.
+max_choose_route_steps description
+The largest number of steps allowed when searching a route through a choose signal.
+max_city_size description
+The largest population that a city can reach.
+max_comfort_preference_percentage description
+The greatest weight that comfort may have when a passenger chooses a route.
+max_discomfort_penalty_differential description
+The largest difference in comfort rating that the discomfort penalty can span.
+max_discomfort_penalty_percent description
+The penalty applied at the end of the comfortable-to-tolerable journey time range.
+max_diversion_tiles description
+The greatest detour that a searched route may take, in tiles.
+max_factory_spacing description
+The greatest distance allowed between newly placed industries.
+max_factory_spacing_percent description
+The maximum industry spacing as a percentage of the map dimensions.
+max_hops description
+The largest number of stops allowed in a passenger route.
+max_luxury_bonus_differential description
+The largest difference in comfort rating that the luxury bonus can span.
+max_luxury_bonus_percent description
+The bonus applied at the top of the comfort scale.
+max_mountain_height description
+The greatest height of mountains generated on a new map.
+max_no_of_trees_on_square description
+The largest number of trees allowed on one tile.
+max_onward_trips description
+The largest number of onward trips that one passenger may make.
+max_river_length description
+The greatest length of a generated river.
+max_route_steps description
+The largest number of steps allowed in a route search.
+max_route_tiles_to_process_in_a_step description
+The number of route tiles processed in each simulation step.
+max_route_tiles_to_process_in_a_step_paused_background description
+The number of route tiles processed in each step while the game is paused.
+max_small_city_size description
+The largest population that a town can reach before becoming a city.
+max_speed_drive_by_sight_kmh description
+The speed limit for trains in drive-by-sight mode, in kilometres per hour.
+max_speed_drive_by_sight_tram_kmh description
+The speed limit for trams in drive-by-sight mode, in kilometres per hour.
+max_transfers description
+The largest number of transfers allowed in a passenger route.
+maximum_intransit_percentage description
+The largest share of an industry's output that may be in transit.
+min_alternative_destinations_commuting description
+The smallest number of alternative destinations considered for a commuting trip.
+min_alternative_destinations_per_job_millionths description
+The lower limit on alternative destinations per job, in millionths.
+min_alternative_destinations_per_visitor_demand_millionths description
+The lower limit on alternative destinations per unit of visitor demand, in millionths.
+min_alternative_destinations_visiting description
+The smallest number of alternative destinations considered for a visiting trip.
+min_commuting_tolerance description
+The shortest commuting journey that passengers accept, in minutes.
+min_factory_spacing description
+The smallest distance allowed between newly placed industries.
+min_layover_overhead_seconds description
+The time added to a layover when a consist changes formation, in seconds.
+min_river_length description
+The shortest length of a generated river.
+min_visiting_tolerance description
+The shortest visiting journey that passengers accept, in minutes.
+min_wait_airport description
+The shortest time that a passenger waits at an airport, in minutes.
+minimum_industry_input_storage_raw description
+The smallest stock of an input good held by a new industry.
+minimum_industry_output_storage_raw description
+The smallest stock of an output good held by a new industry.
+minimum_staffing_percentage_consumer_industry description
+The minimum staffing level at a consumer industry, as a percentage.
+minimum_staffing_percentage_full_production_producer_industry description
+The staffing needed for a producer industry to run at full output, as a percentage.
+no_tree_climates description
+The climates in which trees are not generated.
+no_trees description
+Whether tree generation is disabled.
+numbered_stations description
+Whether new stops are named with sequential numbers.
+only_single_info description
+Whether only one information window may be open at a time.
+onward_trip_chance_percent description
+The chance that a passenger makes an onward trip.
+parallel_ways_forge_cost_percentage_air description
+The share of the air way forge cost charged when building a parallel air way.
+parallel_ways_forge_cost_percentage_maglev description
+The share of the maglev forge cost charged when building a parallel maglev way.
+parallel_ways_forge_cost_percentage_monorail description
+The share of the monorail forge cost charged when building a parallel monorail way.
+parallel_ways_forge_cost_percentage_narrowgauge description
+The share of the narrow gauge forge cost charged when building a parallel narrow gauge way.
+parallel_ways_forge_cost_percentage_road description
+The share of the road forge cost charged when building a parallel road.
+parallel_ways_forge_cost_percentage_track description
+The share of the rail forge cost charged when building a parallel rail way.
+parallel_ways_forge_cost_percentage_tram description
+The share of the tram forge cost charged when building a parallel tram way.
+parallel_ways_forge_cost_percentage_water description
+The share of the waterway forge cost charged when building a parallel waterway.
+passenger_max_wait description
+The longest time that a passenger waits for a service.
+passenger_multiplier description
+The multiplier applied to the passengers generated by towns.
+passenger_routing_packet_size description
+The number of passengers grouped into one routing packet.
+passenger_trips_per_month_hundredths description
+The number of passenger trips generated per month.
+path_explorer_time_midpoint description
+The journey time at which the path explorer weights a quick route and a slow route equally.
+pause_server_no_clients description
+Whether a network server pauses when no clients are connected.
+player_finance_display_account description
+Whether the status bar shows the account balance or the net wealth.
+population_per_level description
+The population needed to raise a town by one level.
+power_revenue_factor_percentage description
+The multiplier applied to revenue from electricity sold to towns and industries.
+quick_city_growth description
+Whether towns use the faster but less accurate growth method.
+random_grounds_probability description
+The chance that a tile receives a random ground object.
+random_mode_commuting description
+How strongly random mode choice affects commuting trips.
+random_mode_visiting description
+How strongly random mode choice affects visiting trips.
+random_pedestrians description
+Whether pedestrians are generated on the map.
+random_wildlife_probability description
+The chance that a tile receives a random wild animal.
+range_commuting_tolerance description
+The extra journey time tolerated for a commuting trip, in minutes.
+range_visiting_tolerance description
+The extra journey time tolerated for a visiting trip, in minutes.
+remove_dummy_player_months description
+How long an inactive company is kept before being removed, in months.
+river_number description
+The number of rivers generated on a new map.
+rural_industries_no_staff_shortage description
+Whether industries in rural areas are exempt from staff shortages.
+save_path_explorer_data description
+Whether the path explorer tables are saved with the game.
+separate_halt_capacities description
+Whether a stop keeps separate capacity figures for passengers and goods.
+server_runs_background_tasks_when_paused description
+Whether a paused server continues its background route work.
+show_future_vehicle_information description
+Whether vehicles that are not yet available are shown in vehicle lists.
+show_tooltips description
+Whether tooltips appear when the mouse rests over a control.
+shunting_time_seconds description
+The time added to a journey for shunting at a stop, in seconds.
+sighting_distance_meters description
+The distance from which a driver can see a signal, in metres.
+signals_on_left description
+Whether signals are placed on the left side of the track in the direction of travel.
+simple_drawing_fast_forward description
+Whether simple drawing is used while fast forwarding.
+simple_drawing_tile_size description
+The tile size at which simple drawing replaces detailed drawing.
+simplified_maintenance description
+Whether the simplified maintenance model replaces maintenance intervals and overhauls.
+spacing_shift_divisor description
+The divisor used to spread schedules across their interval.
+spacing_shift_mode description
+How the departure times of successive services on a line are staggered.
+special_building_distance description
+The smallest distance allowed between special buildings in a town.
+starting_money description
+The balance with which each company starts.
+starting_month description
+The month in which a new game starts.
+starting_year description
+The year in which a new game starts.
+stop_pedestrians description
+Whether generated pedestrians are drawn on the map.
+tilting_min_radius_effect description
+How much tilting reduces the speed limit through a tight curve.
+time_interval_seconds_to_caution description
+The time after a train passes that a time-interval signal shows caution, in seconds.
+time_interval_seconds_to_clear description
+The time after a train passes that a time-interval signal returns to clear, in seconds.
+tolerable_comfort_long description
+The comfort rating considered tolerable on a long journey.
+tolerable_comfort_long_minutes description
+The duration used to define a long journey, in minutes.
+tolerable_comfort_median_long description
+The comfort rating considered tolerable on a median long journey.
+tolerable_comfort_median_long_minutes description
+The duration used to define a median long journey, in minutes.
+tolerable_comfort_median_median description
+The comfort rating considered tolerable on a median length journey.
+tolerable_comfort_median_median_minutes description
+The duration used to define a median length journey, in minutes.
+tolerable_comfort_median_short description
+The comfort rating considered tolerable on a median short journey.
+tolerable_comfort_median_short_minutes description
+The duration used to define a median short journey, in minutes.
+tolerable_comfort_short description
+The comfort rating considered tolerable on a short journey.
+tolerable_comfort_short_minutes description
+The duration used to define a short journey, in minutes.
+tolerance_modifier_percentage description
+The multiplier applied to all journey time tolerances.
+toll_free_public_roads description
+Whether public roads are exempt from player tolls.
+toll_revenue_percentage description
+The share of a line's revenue charged as a way toll.
+toll_runningcost_percentage description
+The share of a way's running cost charged as a toll.
+toll_waycost_percentage description
+The share of a way's construction cost charged as a toll.
+tooltip_background_color description
+The background colour of tooltips.
+tooltip_delay description
+The time that the mouse must rest before a tooltip appears, in milliseconds.
+tooltip_duration description
+The time that a tooltip stays visible, in milliseconds.
+tooltip_text_color description
+The text colour of tooltips.
+town_road_speed_limit description
+The speed limit on roads inside towns, in kilometres per hour.
+townhall_info description
+Whether town hall windows show additional information.
+tpo_min_minutes description
+The shortest journey for which a travelling post office is used, in minutes.
+tpo_revenue description
+The revenue earned by a travelling post office.
+trailing_drag_percent_maglev description
+The share of a trailing vehicle's drag that applies to a maglev consist.
+trailing_drag_percent_monorail description
+The share of a trailing vehicle's drag that applies to a monorail consist.
+trailing_drag_percent_narrowgauge description
+The share of a trailing vehicle's drag that applies to a narrow gauge consist.
+trailing_drag_percent_road description
+The share of a trailing vehicle's drag that applies to a road consist.
+trailing_drag_percent_track description
+The share of a trailing vehicle's drag that applies to a rail consist.
+trailing_drag_percent_tram description
+The share of a trailing vehicle's drag that applies to a tram consist.
+tree_climates description
+The climates in which trees are generated.
+unprotect_abandoned_player_months description
+How long an abandoned company's assets remain protected, in months.
+use_timeline description
+Whether vehicles and buildings are restricted by their introduction dates.
+used_vehicle_reduction description
+The reduction applied to the price of a used vehicle.
+visitor_demand_per_level description
+The visitor demand created for each level of a town.
+water_animation_ms description
+The interval between water animation frames, in milliseconds.
+way_90_curve description
+The construction cost added for a right-angled curve in a route.
+way_curve description
+The construction cost added for a curve in a route.
+way_degradation_fraction description
+The fraction by which a way degrades as it is used.
+way_double_curve description
+The construction cost added for a double curve in a route.
+way_height_clearance description
+The vertical clearance required above a newly built way.
+way_leaving_road description
+The construction cost added when a route leaves a road.
+way_max_bridge_len description
+The greatest length of a bridge that the way builder may choose, in tiles.
+way_slope description
+The construction cost added for climbing a slope in a route.
+way_straight description
+The base construction cost of one straight tile in a route.
+way_tunnel description
+The construction cost added for a tunnel in a route.
+window_buttons_right description
+Whether window control buttons are drawn on the right.
+window_frame_active description
+Whether the active window is drawn with a highlighted frame.
+winter_snowline description
+The height above which snow lies in winter.
+world_maximum_height description
+The greatest height that terrain may reach.
+world_minimum_height description
+The lowest height that terrain may reach.
+comfort_penalty_at_100_percent description
+The penalty applied to a journey at the limit of tolerable comfort.
+comfort_penalty_at_25_percent description
+The penalty applied a quarter of the way from comfortable to tolerable journey time.
+comfort_penalty_at_50_percent description
+The penalty applied halfway between comfortable and tolerable journey time.
+comfort_penalty_at_75_percent description
+The penalty applied three quarters of the way from comfortable to tolerable journey time.
+comfort_routing description
+Whether passengers weigh comfort when choosing a route.
+max_comfortable_journey_overcrowded description
+The longest ride considered comfortable in an overcrowded vehicle, in minutes.
+max_comfortable_wait_overcrowded description
+The longest wait considered comfortable at an overcrowded stop, in minutes.
+max_comfortable_walk_minutes description
+The longest walk considered comfortable, in minutes.
+max_tolerable_walk_minutes description
+The longest walk that passengers tolerate, in minutes.
+vehicle_comfort_weighting description
+Whether the comfort of a vehicle influences route choice.
+waiting_comfort_weighting description
+Whether the comfort of waiting influences route choice.
+walking_comfort_weighting description
+Whether the comfort of walking influences route choice.

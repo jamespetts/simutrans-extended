@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
+verified: ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order)
 ---
 # GUI
 
@@ -862,7 +862,13 @@ buttons have separate iterators), so adding a control requires the matching read
 the same relative order. General Ex. includes the fuel settings `fuel_unit_cost_divider`,
 `fuel_reserve_percent`, `fuel_reserve_minutes`, `fuel_reserve_speed_kmh` and the six
 `trailing_drag_percent_*` values for road, track, monorail, maglev, tram and narrow gauge.
-The labels are the `simuconf.tab` key names.
+The labels are short English descriptions: `settings_stats_t` passes each key to
+`gui_label_t::set_text`, and `simutrans/text/en.tab` maps the key to its English label.
+Each setting's label or checkbox has a `tooltip_t` whose first line names the exact
+`simuconf.tab` parameter and whose second line describes what the parameter controls.
+The tooltip on a row with two number inputs names both parameters and describes both.
+`settings_tooltip_label_t` supplies the structured tooltip for labels because
+`gui_label_t::set_tooltip` accepts only a plain-text pointer.
 
 ## Tooltips
 

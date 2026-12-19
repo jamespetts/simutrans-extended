@@ -19,8 +19,23 @@
 
 #include "components/action_listener.h"
 #include "components/gui_combobox.h"
+#include "tooltip.h"
 
 class settings_t;
+
+/**
+ * Settings label with a structured tooltip: one line naming the simuconf.tab
+ * parameter and one line describing what the parameter controls.
+ */
+class settings_tooltip_label_t : public gui_label_t
+{
+	tooltip_t tip;
+
+public:
+	void clear_tooltip_lines() { tip.clear(); }
+	void add_tooltip_line(const char *text) { tip.add(TOOLTIP_SYMBOL_NONE, text); }
+	void draw(scr_coord offset) OVERRIDE;
+};
 
 /* With the following macros, elements could be added to the property lists.
  * ATTENTION: In the init and read procedures, the order of the items MUST be identical!
@@ -40,36 +55,52 @@ class settings_t;
 	end_table();\
 	set_size( get_min_size());
 
+// t is the simuconf.tab configuration key; the label displays its translation.
 #define INIT_NUM(t,a,b,c,d,e) \
 {\
 	gui_numberinput_t *ni = new_component<gui_numberinput_t>();\
 	ni->init( (sint32)(a), (b), (c), (d), (e) );\
 	numinp.append( ni );\
-	gui_label_t *lb = new_component<gui_label_t>();\
-	lb->set_text_pointer(t);\
+	settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();\
+	lb->set_text(t);\
+	set_config_parameter_tooltip(lb, (t));\
 }
 
 #define INIT_NUM_NEW(t,a,b,c,d,e) if(  new_world  ) INIT_NUM( (t), (a), (b), (c), (d) , (e) )
 
-#define INIT_NUM_RANGE(t,a1,b1,c1,a2,b2,c2) \
+// A row with two number inputs edits two configuration keys; the label names both in its tooltip.
+#define INIT_NUM_RANGE(t,k1,k2,a1,b1,c1,a2,b2,c2) \
 {\
-	gui_label_t *lb = new_component<gui_label_t>();\
-	lb->set_text_pointer(t);\
+	settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();\
+	lb->set_text(t);\
+	set_config_parameter_tooltip(lb, (k1), (k2));\
 	gui_numberinput_t *ni1 = new_component<gui_numberinput_t>();\
 	ni1->init( (sint32)(a1), (b1), (c1) );\
 	numinp.append( ni1 );\
 	gui_numberinput_t *ni2 = new_component<gui_numberinput_t>();\
 	ni2->init( (sint32)(a2), (b2), (c2) );\
 	numinp.append( ni2 );\
-}\
+}
+
+// A label whose text is built at run time needs its configuration key passed separately.
+#define INIT_NUM_KEY(k,t,a,b,c,d,e) \
+{\
+	gui_numberinput_t *ni = new_component<gui_numberinput_t>();\
+	ni->init( (sint32)(a), (b), (c), (d), (e) );\
+	numinp.append( ni );\
+	settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();\
+	lb->set_text(t);\
+	set_config_parameter_tooltip(lb, (k));\
+}
 
 
 #define INIT_COLOR(t,val,step) {\
 	gui_numberinput_t *ni = new_component<gui_numberinput_t>();\
 	ni->init((sint32)((val).r << 16 | (val).g << 8 | (val).b), 0, 0x00FFFFFF, (step), 0);\
 	numinp.append(ni);\
-	gui_label_t *lb = new_component<gui_label_t>();\
-	lb->set_text_pointer(t);\
+	settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();\
+	lb->set_text(t);\
+	set_config_parameter_tooltip(lb, (t));\
 }
 #define INIT_COLOR_NEW(t,val,step) if (new_world) INIT_COLOR( (t), (val), (step) )
 
@@ -79,8 +110,9 @@ class settings_t;
 	gui_numberinput_t *ni = new_component<gui_numberinput_t>();\
 	ni->init( (sint32)( (a)/(sint64)100 ), (b), (c), (d), (e) );\
 	numinp.append( ni );\
-	gui_label_t *lb = new_component<gui_label_t>();\
-	lb->set_text_pointer(t);\
+	settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();\
+	lb->set_text(t);\
+	set_config_parameter_tooltip(lb, (t));\
 }\
 
 #define INIT_COST_NEW(t,a,b,c,d,e) if(  new_world  ) INIT_COST( (t), (a), (b), (c), (d) , (e) )
@@ -88,7 +120,7 @@ class settings_t;
 #define INIT_LB(t) \
 {\
 	gui_label_t *lb = new_component<gui_label_t>();\
-	lb->set_text_pointer(t);\
+	lb->set_text(t);\
 }\
 
 #define INIT_LB_NEW(t) if(  new_world  ) INIT_LB( (t) )
@@ -99,6 +131,7 @@ class settings_t;
 	bt->init(button_t::square_automatic, (t));\
 	button.append( bt );\
 	bt->pressed = (a);\
+	set_config_parameter_tooltip(bt, (t));\
 }\
 
 #define INIT_BOOL_NEW(t,a) if(  new_world  ) INIT_BOOL( (t), (a) )
@@ -141,6 +174,10 @@ protected:
 	// since the copy constructor will no copy the right action listener => pointer
 	slist_tpl<gui_numberinput_t *> numinp;
 	slist_tpl<button_t *> button;
+
+	void set_config_parameter_tooltip(settings_tooltip_label_t *lb, const char *key);
+	void set_config_parameter_tooltip(settings_tooltip_label_t *lb, const char *first_key, const char *second_key);
+	void set_config_parameter_tooltip(button_t *bt, const char *key);
 
 public:
 	settings_stats_t() {}

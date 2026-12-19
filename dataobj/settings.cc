@@ -3465,7 +3465,7 @@ void settings_t::parse_simuconf( tabfile_t& simuconf, sint16& disp_width, sint16
 	capital_threshold_size  = contents.get_int("capital_threshold_size", capital_threshold_size);
 	max_small_city_size  = contents.get_int("max_small_city_size", max_small_city_size);
 	max_city_size  = contents.get_int("max_city_size", max_city_size);
-	capital_threshold_percentage = contents.get_int("capial_threshold_percentage", capital_threshold_percentage);
+	capital_threshold_percentage = contents.get_int("capital_threshold_percentage", capital_threshold_percentage);
 	city_threshold_percentage = contents.get_int("city_threshold_percentage", city_threshold_percentage);
 
 	spacing_shift_mode = contents.get_int("spacing_shift_mode", spacing_shift_mode);

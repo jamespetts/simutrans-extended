@@ -15,6 +15,7 @@
 #include "../utils/simstring.h"
 #include "settings_stats.h"
 #include "components/gui_divider.h"
+#include "tooltip.h"
 
 /* stuff not set here ....
 INIT_NUM( "intercity_road_length", env_t::intercity_road_length);
@@ -172,6 +173,65 @@ static const char *revision_ex[] =
 	tbl.set_size(tbl.get_table_size());
 
 
+void settings_tooltip_label_t::draw(scr_coord offset)
+{
+	gui_label_t::draw(offset);
+	if (!tip.empty() && getroffen(get_mouse_pos() - offset)) {
+		const scr_coord tooltip_base_pos{ get_mouse_pos().x, offset.y + pos.y + size.h };
+		win_set_tooltip(tooltip_base_pos + TOOLTIP_MOUSE_OFFSET, tip, this);
+	}
+}
+
+
+static const char *config_parameter_description(const char *key)
+{
+	cbuffer_t description_key;
+	description_key.printf("%s description", key);
+	const char *const description = translator::translate(description_key);
+	return strcmp(description, description_key) == 0 ? NULL : description;
+}
+
+
+void settings_stats_t::set_config_parameter_tooltip(settings_tooltip_label_t *lb, const char *key)
+{
+	cbuffer_t line;
+	line.printf("%s %s", translator::translate("simuconf.tab configuration parameter:"), key);
+	lb->clear_tooltip_lines();
+	lb->add_tooltip_line(line);
+	if (const char *const description = config_parameter_description(key)) {
+		lb->add_tooltip_line(description);
+	}
+}
+
+
+void settings_stats_t::set_config_parameter_tooltip(settings_tooltip_label_t *lb, const char *first_key, const char *second_key)
+{
+	cbuffer_t line;
+	line.printf("%s %s, %s", translator::translate("simuconf.tab configuration parameter:"), first_key, second_key);
+	lb->clear_tooltip_lines();
+	lb->add_tooltip_line(line);
+	if (const char *const description = config_parameter_description(first_key)) {
+		lb->add_tooltip_line(description);
+	}
+	if (const char *const description = config_parameter_description(second_key)) {
+		lb->add_tooltip_line(description);
+	}
+}
+
+
+void settings_stats_t::set_config_parameter_tooltip(button_t *bt, const char *key)
+{
+	tooltip_t tip;
+	cbuffer_t line;
+	line.printf("%s %s", translator::translate("simuconf.tab configuration parameter:"), key);
+	tip.add(TOOLTIP_SYMBOL_NONE, line);
+	if (const char *const description = config_parameter_description(key)) {
+		tip.add(TOOLTIP_SYMBOL_NONE, description);
+	}
+	bt->set_tooltip(tip);
+}
+
+
 void settings_extended_general_stats_t::init( settings_t *sets )
 {
 	new_world = (win_get_magic(magic_welt_gui_t) != NULL);
@@ -182,7 +242,7 @@ void settings_extended_general_stats_t::init( settings_t *sets )
 		INIT_LB("above\nminutes");
 		INIT_LB("get\nrevenue " MONEY_SYMBOL);
 
-		INIT_NUM_RANGE("travelling post office", sets->get_tpo_min_minutes(), 0, 14400, sets->get_tpo_revenue(), 0, 10000);
+		INIT_NUM_RANGE("travelling post office", "tpo_min_minutes", "tpo_revenue", sets->get_tpo_min_minutes(), 0, 14400, sets->get_tpo_revenue(), 0, 10000);
 	}
 	end_table();
 
@@ -288,7 +348,7 @@ void settings_extended_general_stats_t::init( settings_t *sets )
 
 	INIT_NUM("do_not_record_private_car_routes_to_city_attractions", sets->get_do_not_record_private_car_routes_to_city_attractions(), 0, 65535, gui_numberinput_t::PLAIN, false);
 	INIT_NUM("do_not_record_private_car_routes_to_city_industries", sets->get_do_not_record_private_car_routes_to_city_industries(), 0, 65535, gui_numberinput_t::PLAIN, false);
-	INIT_BOOL("do_not_record_private_car_routes_to_distant_non_consumer_industries ", sets->get_do_not_record_private_car_routes_to_distant_non_consumer_industries());
+	INIT_BOOL("do_not_record_private_car_routes_to_distant_non_consumer_industries", sets->get_do_not_record_private_car_routes_to_distant_non_consumer_industries());
 	INIT_BOOL("do_not_record_private_car_routes_to_city_buildings", sets->get_do_not_record_private_car_routes_to_city_buildings());
 	INIT_NUM("maintenance_interval_months", sets->get_maintenance_interval_months(), 1, 8192, gui_numberinput_t::PLAIN, false);
 	INIT_NUM("extended_maintenance_interval_months", sets->get_extended_maintenance_interval_months(), 2, 8192, gui_numberinput_t::PLAIN, false);
@@ -482,8 +542,8 @@ void settings_extended_revenue_stats_t::init( settings_t *sets )
 		INIT_LB("waiting\ntolerance\nmin. min");
 		INIT_LB("waiting\ntolerance\nmax. min");
 
-		INIT_NUM_RANGE("commuting", sets->get_min_commuting_tolerance()/10, 1, 5256000, sets->get_range_commuting_tolerance()/10, 1, 5256000);
-		INIT_NUM_RANGE("visiting", sets->get_min_visiting_tolerance()/10, 1, 5256000, sets->get_range_visiting_tolerance()/10, 1, 5256000);
+		INIT_NUM_RANGE("commuting", "min_commuting_tolerance", "range_commuting_tolerance", sets->get_min_commuting_tolerance()/10, 1, 5256000, sets->get_range_commuting_tolerance()/10, 1, 5256000);
+		INIT_NUM_RANGE("visiting", "min_visiting_tolerance", "range_visiting_tolerance", sets->get_min_visiting_tolerance()/10, 1, 5256000, sets->get_range_visiting_tolerance()/10, 1, 5256000);
 
 		new_component_span<gui_divider_t>(3);
 
@@ -491,19 +551,19 @@ void settings_extended_revenue_stats_t::init( settings_t *sets )
 		INIT_LB("duration\nin minutes");
 		INIT_LB("min comfort\nrating");
 
-		INIT_NUM_RANGE("short time", sets->get_tolerable_comfort_short_minutes(), 0, 120, sets->get_tolerable_comfort_short(), 0, 255);
-		INIT_NUM_RANGE("median short time", sets->get_tolerable_comfort_median_short_minutes(), 0, 720, sets->get_tolerable_comfort_median_short(), 0, 255);
-		INIT_NUM_RANGE("median median time", sets->get_tolerable_comfort_median_median_minutes(), 0, 1440, sets->get_tolerable_comfort_median_median(), 0, 255);
-		INIT_NUM_RANGE("median long time", sets->get_tolerable_comfort_median_long_minutes(), 0, 1440*7, sets->get_tolerable_comfort_median_long(), 0, 255);
-		INIT_NUM_RANGE("long time", sets->get_tolerable_comfort_long_minutes(), 0, 1440*30, sets->get_tolerable_comfort_long(), 0, 255);
+		INIT_NUM_RANGE("short time", "tolerable_comfort_short_minutes", "tolerable_comfort_short", sets->get_tolerable_comfort_short_minutes(), 0, 120, sets->get_tolerable_comfort_short(), 0, 255);
+		INIT_NUM_RANGE("median short time", "tolerable_comfort_median_short_minutes", "tolerable_comfort_median_short", sets->get_tolerable_comfort_median_short_minutes(), 0, 720, sets->get_tolerable_comfort_median_short(), 0, 255);
+		INIT_NUM_RANGE("median median time", "tolerable_comfort_median_median_minutes", "tolerable_comfort_median_median", sets->get_tolerable_comfort_median_median_minutes(), 0, 1440, sets->get_tolerable_comfort_median_median(), 0, 255);
+		INIT_NUM_RANGE("median long time", "tolerable_comfort_median_long_minutes", "tolerable_comfort_median_long", sets->get_tolerable_comfort_median_long_minutes(), 0, 1440*7, sets->get_tolerable_comfort_median_long(), 0, 255);
+		INIT_NUM_RANGE("long time", "tolerable_comfort_long_minutes", "tolerable_comfort_long", sets->get_tolerable_comfort_long_minutes(), 0, 1440*30, sets->get_tolerable_comfort_long(), 0, 255);
 
 		new_component_span<gui_divider_t>(3);
 
 		INIT_LB("comfort impact\nlimitations");
 		INIT_LB("differential");
 		INIT_LB("percent");
-		INIT_NUM_RANGE("max luxury bonus", sets->get_max_luxury_bonus_differential(), 0, 250, sets->get_max_luxury_bonus_percent(), 0, 1000);
-		INIT_NUM_RANGE("max discomfort penalty", sets->get_max_discomfort_penalty_differential(), 0, 250, sets->get_max_discomfort_penalty_percent(), 0, 1000);
+		INIT_NUM_RANGE("max luxury bonus", "max_luxury_bonus_differential", "max_luxury_bonus_percent", sets->get_max_luxury_bonus_differential(), 0, 250, sets->get_max_luxury_bonus_percent(), 0, 1000);
+		INIT_NUM_RANGE("max discomfort penalty", "max_discomfort_penalty_differential", "max_discomfort_penalty_percent", sets->get_max_discomfort_penalty_differential(), 0, 250, sets->get_max_discomfort_penalty_percent(), 0, 1000);
 
 		new_component_span<gui_divider_t>(3);
 
@@ -511,17 +571,21 @@ void settings_extended_revenue_stats_t::init( settings_t *sets )
 		INIT_LB("duration\nin minutes");
 		INIT_LB("max catering\nrevenue " MONEY_SYMBOL);
 
-		INIT_LB("min traveltime");
+		{
+			settings_tooltip_label_t *lb = new_component<settings_tooltip_label_t>();
+			lb->set_text("min traveltime");
+			set_config_parameter_tooltip(lb, "catering_min_minutes");
+		}
 		gui_numberinput_t *ni_mt = new_component<gui_numberinput_t>();
 		ni_mt->init(sets->get_catering_min_minutes(), 0, 14400);
 		numinp.append(ni_mt);
 		new_component<gui_empty_t>();
 
-		INIT_NUM_RANGE("catering level 1", sets->get_catering_level1_minutes(), 0, 14400, sets->get_catering_level1_max_revenue(), 0, 10000);
-		INIT_NUM_RANGE("catering level 2", sets->get_catering_level2_minutes(), 0, 14400, sets->get_catering_level2_max_revenue(), 0, 10000);
-		INIT_NUM_RANGE("catering level 3", sets->get_catering_level3_minutes(), 0, 14400, sets->get_catering_level3_max_revenue(), 0, 10000);
-		INIT_NUM_RANGE("catering level 4", sets->get_catering_level4_minutes(), 0, 14400, sets->get_catering_level4_max_revenue(), 0, 10000);
-		INIT_NUM_RANGE("catering level 5", sets->get_catering_level5_minutes(), 0, 14400, sets->get_catering_level5_max_revenue(), 0, 10000);
+		INIT_NUM_RANGE("catering level 1", "catering_level1_minutes", "catering_level1_max_revenue", sets->get_catering_level1_minutes(), 0, 14400, sets->get_catering_level1_max_revenue(), 0, 10000);
+		INIT_NUM_RANGE("catering level 2", "catering_level2_minutes", "catering_level2_max_revenue", sets->get_catering_level2_minutes(), 0, 14400, sets->get_catering_level2_max_revenue(), 0, 10000);
+		INIT_NUM_RANGE("catering level 3", "catering_level3_minutes", "catering_level3_max_revenue", sets->get_catering_level3_minutes(), 0, 14400, sets->get_catering_level3_max_revenue(), 0, 10000);
+		INIT_NUM_RANGE("catering level 4", "catering_level4_minutes", "catering_level4_max_revenue", sets->get_catering_level4_minutes(), 0, 14400, sets->get_catering_level4_max_revenue(), 0, 10000);
+		INIT_NUM_RANGE("catering level 5", "catering_level5_minutes", "catering_level5_max_revenue", sets->get_catering_level5_minutes(), 0, 14400, sets->get_catering_level5_max_revenue(), 0, 10000);
 	}
 	end_table();
 
@@ -1103,19 +1167,19 @@ void settings_climates_stats_t::init(settings_t* const sets)
 	if ( new_world ) {
 		SEPERATOR
 	}
-	INIT_NUM_NEW( "Water level", sets->get_groundwater(), -20*(ground_desc_t::double_grounds?2:1), 20, gui_numberinput_t::AUTOLINEAR, false );
-	INIT_NUM_NEW( "Mountain height", mountain_height_start, 0, min(1000,100*(11-mountain_roughness_start)), 10, false );
-	INIT_NUM_NEW( "Map roughness", mountain_roughness_start, 0, min(10, 11-((mountain_height_start+99)/100)), gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM_NEW( "groundwater", sets->get_groundwater(), -20*(ground_desc_t::double_grounds?2:1), 20, gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM_NEW( "max_mountain_height", mountain_height_start, 0, min(1000,100*(11-mountain_roughness_start)), 10, false );
+	INIT_NUM_NEW( "map_roughness", mountain_roughness_start, 0, min(10, 11-((mountain_height_start+99)/100)), gui_numberinput_t::AUTOLINEAR, false );
 	SEPERATOR
 	INIT_LB( "Summer snowline" );
 	new_component<gui_empty_t>();
 
-	INIT_NUM( "Winter snowline", sets->get_winter_snowline(), sets->get_groundwater(), 127, gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM( "winter_snowline", sets->get_winter_snowline(), sets->get_groundwater(), 127, gui_numberinput_t::AUTOLINEAR, false );
 	SEPERATOR
 	// other climate borders ...
 	sint16 arctic = 0;
 	for(  int i=desert_climate;  i!=arctic_climate;  i++  ) {
-		INIT_NUM( ground_desc_t::get_climate_name_from_bit((climate)i), sets->get_climate_borders()[i], sets->get_groundwater(), 127, gui_numberinput_t::AUTOLINEAR, false );
+		INIT_NUM_KEY( "climate_borders", ground_desc_t::get_climate_name_from_bit((climate)i), sets->get_climate_borders()[i], sets->get_groundwater(), 127, gui_numberinput_t::AUTOLINEAR, false );
 		if(sets->get_climate_borders()[i]>arctic) {
 			arctic = sets->get_climate_borders()[i];
 		}
@@ -1125,16 +1189,16 @@ void settings_climates_stats_t::init(settings_t* const sets)
 	buf.printf( "%s %i", translator::translate( "Summer snowline" ), arctic );
 	SEPERATOR
 	INIT_BOOL( "lake", sets->get_lake() );
-	INIT_NUM_NEW( "Number of rivers", sets->get_river_number(), 0, 4096, gui_numberinput_t::AUTOLINEAR, false );
-	INIT_NUM_NEW( "minimum length of rivers", sets->get_min_river_length(), 0, max(16,sets->get_max_river_length())-16, gui_numberinput_t::AUTOLINEAR, false );
-	INIT_NUM_NEW( "maximum length of rivers", sets->get_max_river_length(), sets->get_min_river_length()+16, 8196, gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM_NEW( "river_number", sets->get_river_number(), 0, 4096, gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM_NEW( "min_river_length", sets->get_min_river_length(), 0, max(16,sets->get_max_river_length())-16, gui_numberinput_t::AUTOLINEAR, false );
+	INIT_NUM_NEW( "max_river_length", sets->get_max_river_length(), sets->get_min_river_length()+16, 8196, gui_numberinput_t::AUTOLINEAR, false );
 	// add listener to all of them
 	for(gui_numberinput_t* const n : numinp) {
 		n->add_listener(this);
 	}
 	// the following are independent and thus need no listener
 	SEPERATOR
-	INIT_BOOL( "no tree", sets->get_no_trees() );
+	INIT_BOOL( "no_trees", sets->get_no_trees() );
 	INIT_NUM_NEW( "forest_base_size", sets->get_forest_base_size(), 10, 255, 1, false );
 	INIT_NUM_NEW( "forest_map_size_divisor", sets->get_forest_map_size_divisor(), 2, 255, 1, false );
 	INIT_NUM_NEW( "forest_count_divisor", sets->get_forest_count_divisor(), 2, 255, 1, false );
