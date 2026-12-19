@@ -94,7 +94,7 @@ pier_height_select_t::pier_height_select_t(player_t *player_,tool_build_pier_aut
 			max_height=mh;
 		}
 	}
-	height_inp.init(2,0,max_height);
+	height_inp.init(height,0,max_height);
 	add_component( &height_inp );
 
 	reset_min_windowsize();

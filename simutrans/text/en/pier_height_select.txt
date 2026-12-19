@@ -11,5 +11,5 @@ The number in the field is the number of levels between the ground at the first 
 </p>
 
 <p>
-A change to the number takes effect at once and stays in force until the number is changed again. The height appears as a yellow number on the support icon while the tool is selected, and SHIFT-clicking the icon switches the height between zero and two levels without opening this window.
+A change to the number takes effect at once and stays in force until the number is changed again. Each time the window opens, the field shows the height currently in force. The height appears as a yellow number on the support icon while the tool is selected, and SHIFT-clicking the icon switches the height between zero and two levels without opening this window.
 </p>
