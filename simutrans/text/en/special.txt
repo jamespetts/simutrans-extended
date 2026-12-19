@@ -1,58 +1,74 @@
-<title>Special Construction Tools Help</title>
+<title>Special Tools Help</title>
 
-<h1><strong>Special Construction Tools</strong></h1>
+<h1><strong>Special tools</strong></h1>
 
 <p>
-<strong>Special Construction Tools</strong> construct items that are not traffic related and also allow you to operate as another player in the game.
+The <strong>Special tools</strong> toolbar holds tools that serve more than one form of transport. The <a href="pakset.txt">pakset</a> decides which tools appear on it; they include station buildings for mail, goods and extra capacity, power transmission, markers, the founding of a town, and the replacement of a stop in the schedules that use it.
+</p>
+
+<p>
+Open the toolbar from the main menu bar. Hover the pointer over an icon to read its name, its construction cost and, where the tool creates a building, its monthly maintenance. Click an icon to select the tool. The shortcut for each tool, where the pakset gives one, is listed in <a href="keys.txt">Keyboard Help</a>.
 </p>
 <p>
-Click red-drop-in-yellow-circle-icon (crane-icon in pak128) at top of the main game window to open toolbar. <br>
-Hover the mouse cursor over a toolbar icon (after opening or clicking on toolbar) to see name and where appropriate: construction<a href="finances.txt">cost</a>.
+<h1><strong>Post offices and station buildings</strong></h1>
+
+A post office is a station building that lets a <a href="station.txt">stop</a> handle mail. Other station buildings increase the capacity of a stop, extend its catchment area or let it handle goods. Each is built next to an existing stop and becomes part of it, so a building placed away from a stop is refused. Select the building and click the tile next to the stop; CTRL-click its icon to choose the orientation.
+</p>
+
+<p>
+The tooltip gives the cost, the monthly maintenance, and the capacity that the building adds for passengers, mail and goods. A station building is removed with the <em>Destroy/remove</em> tool in the main menu.
 </p>
 <p>
-<strong>Special Construction Tools</strong>include, from left to right:
+<h1><strong>Change player</strong></h1>
+
+The <em>Change player</em> tool makes the next active company the one you control. If the map was set up to forbid changes of company, the game refuses the change and says so. The <a href="players.txt">Player List</a> shows the companies and allows a particular one to be selected.
 </p>
 <p>
-<em>Post Office:</em> tools build a post office that enable a <a href="station.txt">Stop</a> to handle mail. Post Offices increase the capacity and catchment area of the Stop and have a maintenance cost.<br>
-To build a post office: click on the tool icon to select, then click in the main game window by an existing Stop. The new Post Office is now considered to be part of the Stop.<br>
-<em>Tip:</em> Remove Post Offices and some obstructions with the destroy/remove tool.
+<h1><strong>Found a new city</strong></h1>
+
+The <em>Found a new city</em> tool places a new town on level ground above the water line. Select the tool and click the tile; the town hall is built at once and charged to your company. The new town starts with a small population, grows as any other town does, and belongs to the public service player, as every town does. Its cost is set for the map and appears in the tooltip.
+</p>
+
+<p>
+The <a href="citywindow.txt">City Information</a> window shows the new town's population and growth, and the <a href="edittools.txt">map editing tools</a> can enlarge it.
 </p>
 <p>
-<em>Station Extensions:</em> tools construct extensions and buildings for <a href="station.txt">Stops</a>. Extensions may increase capacity and catchment area for goods and passengers, and maintenance costs. In the corner of some tool options an icon (used in <a href="haltlist.txt">Station List</a> and Stop Information) shows which items the extension allows the Stop to handle.<br>
-To build an extension: click on the tool icon to select (changes cursor to extension), then click required position, beside an existing Stop, in the main game window. The new extension is now considered to be part of the Stop.<br>
-<em>Tip:</em> Remove extensions with the destroy/remove tool.
+<h1><strong>Plant trees</strong></h1>
+
+The <em>Plant random tree</em> tool plants a tree of the kind that suits the local climate. Click the tool, then click the ground, or drag to plant a row. Each tree is charged as it is planted, and the <em>Destroy/remove</em> tool removes one again.
 </p>
 <p>
-<em>P+ Change Player:</em> allows you to change the <a href="players.txt">player</a> that you control, if <a href="new_world.txt">allow player change</a> was selected at the start of the game. Extra <a href="edittools.txt">options</a> are available as the public service player.<br>
-click on the tool icon (or press <a href="keys.txt">[P]</a>) to cycle through the various players. A confirmation message appears that player has been changed: click on the X in top-left corner of message or use keyboard to close it.
+<h1><strong>Power lines and substations</strong></h1>
+
+Power reaches an industry or a town through a transmission network. Two tools build it: <em>Build Power Transmission Line</em>, which lays the cable, and <em>Build substation</em>, which connects a power station, an industry or a town to the network.
+</p>
+
+<p>
+A power line is built like a <a href="way_info.txt">way</a>: select the tool, then click the first and last tiles, or drag. It runs between pylons above the ground, and a power line bridge carries it over a river or a valley.
+</p>
+
+<p>
+A substation stands on flat, bare ground next to a power station or an industry, or anywhere inside a town. Select the tool and click the tile. Only one substation can be attached to an industry.
+</p>
+
+<p>
+<a href="electricity.txt">Electricity</a> describes how supply and demand work, what a connected industry or town gains, and how the revenue from transmission is reported in the <a href="finances.txt">Finance</a> window.
 </p>
 <p>
-<em>Found a new city:</em> tools establishes a new <a href="citywindow.txt">urban area</a>.<br>
-To build a new city: click on the tool icon or press [C] to select (changes cursor to town hall), then click required position, in the main game window. The new city costs 5 million credits and will be built without further confirmation.<br>
-<em>Tip:</em> Click on the town hall in the main game window with the destroy/remove tool to remove the new city buildings.
+<h1><strong>Markers</strong></h1>
+
+A marker is a label with your own text, placed on the map to name a place or to note something about it. Select the <em>Marker</em> tool and click the tile. A window opens with a text box, the position and the owner; type the text and press Enter to place the marker.
+</p>
+
+<p>
+Markers are listed by name and position in the <a href="labellist_filter.txt">Marker List</a>, where one can be selected to bring the main window to it. The <em>Hide labels</em> option in the <a href="display.txt">display settings</a> hides those names and the marker text. Use the <em>Destroy/remove</em> tool to remove a marker.
 </p>
 <p>
-<em>Plant trees:</em> tool places a tree in the main game window.<br>
-To plant a tree: click on the tool icon to select (changes cursor to tree), then click required position.<br>
-<em>Tip:</em> Remove trees with the destroy/remove tool.
+<h1><strong>Replace a stop</strong></h1>
+
+The <em>Replace a stop</em> tool moves every reference to one stop tile to another stop tile, in the <a href="schedule.txt">schedules</a> of all <a href="linemanagement.txt">lines</a> and <a href="convoiinfo.txt">consists</a> that use it. Select the tool, click the tile to be replaced, then click the tile that is to take its place.
 </p>
+
 <p>
-<em>Build Power Transmission Line:</em> tool builds powerlines that supply power between transformer stations at power plants and <a href="industry_info.txt">industry</a> (to increase productivity). The supply of power generates income. These powerlines cannot cross diagonal tracks and roads.<br>
-To build a high power transmission line: click on to tool or press [l] to select (changes cursor to power lines), then click on a transformer station placed next to a power station, and finally click on a transformer station at an industry to supply it with power to increase production.<br>
-<em>Tip:</em> Powerlines can be built in stages, click at required points in the main game window. Remove powerlines with the destroy/remove tool.
-</p>
-<p>
-<em>Substation</em> tool builds a substation at power stations, <a href="industry_info.txt">industries</a> or cities for connection to high voltage transmission lines to transmit <a href="electricity.txt">electricity</a>.<br>
-To build a substation: click on the tool icon or press <a href="keys.txt">[g]</a> to select (changes the cursor to a red drop in a yellow circle), then click required position beside an industry or power station, in the main game window.<br>
-Substations built at power plants must be connected to substations at industries or cities with powerlines to supply electricity.
-</p>
-<p>
-<em>Add a marker:</em> tool opens controls to place a sign with personalised text in the main game window and can be used as a way of landmarking a specific position in the game world. Click on the tool icon to select or press <a href="keys.txt">[M]</a> (the cursor changes to a text marker) then click on the required point in the main game window to open the marker controls. At the top of the window are the co-ordinates on the map of the selected position, and an empty box. Enter the required text in to box (click on the box, type the text and click <em>OK</em> or press [Enter] or [Return]) to place the marker. The new marker is shown in the main game window and listd in the marker window (with map co-ordinates) when the window is re-opened.<br>
-To move the main game window to a marker point: open the <a href="labellist_filter.txt">marker list</a> window and choose a marker from the list.<br>
-To remove a marker: click on the <em>Add a marker</em> tool or press <a href="keys.txt">[M]</a> to select. The cursor changes to a text marker. Then click on the ground underneath the marker in the main game window, and click <em>Remove</em> in the marker window that appears.<br>
-To close the marker window: click the X in top left-hand corner of the window, or click <em>Cancel</em>.<br>
-<em>Tip:</em> Map co-ordinates of the cursor can be seen on right of the bottom bar under the main game window. Use <a href="keys.txt">[!]</a> to toggle the visibility of the text of markers in the main game window.
-</p>
-<p>
-<em>Replace a stop:</em> This tool can be used to replace a stop in the schedules of all of the consists and lines that use it. It can also be used to change the scheduled tile within a stop (for example, to move all the lines to a different platform of a railway station). After selecting the tool, click on the stop (or part of a stop) that you wish to remove from the schedules and then on the stop (or part of a stop) that you wish to use in future. All the consists that previously used the first stop will now use the second stop. Depending on the setup of your schedules, there may be some disruption to consists travelling to the first stop at the moment of the change.<br>
+A consist that is on its way to the replaced stop at the moment of the change can find nothing there, so the change is best made while the affected line is quiet.
 </p>

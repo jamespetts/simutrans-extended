@@ -1,41 +1,46 @@
-<title>Lane use</title>
+<title>Lane Use</title>
 
 <h1><strong>Lane use</strong></h1>
 
 <p>
-<strong>Lane use</strong> sets how road vehicles and <a href="privatecar.txt">private cars</a> use lanes on roads, road bridges and road tunnels, and displays the road lane use overlay on the map while the dialogue stays open.
+<strong>Lane use</strong> sets how road vehicles and <a href="privatecar.txt">private cars</a> use lanes on roads, road bridges and road tunnels, and shows the road lane use overlay on the map while the window is open.
 </p>
 
 <p>
-The button on the <a href="roadtools.txt">Road Tools</a> toolbar, or its shortcut key shown in <a href="keys.txt">Keyboard Help</a>, opens <strong>Lane use</strong> and turns on the road lane use overlay on the map. Pressing the button or shortcut key again, or closing the dialogue, hides the map overlay.
+The <em>Lane use</em> button, which the <a href="pakset.txt">pakset</a> places on a toolbar, opens this window; <a href="keys.txt">Keyboard Help</a> lists the shortcut that the pakset gives it. Clicking the button again, or closing the window, hides the overlay.
 </p>
 
-<h1><strong>Map overlay</strong></h1>
+<p><strong>Map overlay</strong><br>
 
-<p>
-While the dialogue is open, the map highlights road tiles with non-default lane use and shows traffic direction arrows:
+While the window is open, the map outlines road tiles that have a lane restriction and draws direction arrows:
 <br>
-- <em>Blue outline with arrows</em>: <strong>One way</strong> roads, showing the permitted direction of travel.
+- a blue outline with arrows marks a <em>One way</em> road, with the arrows showing the permitted direction of travel;
 <br>
-- <em>Orange outline</em>: <strong>No overtaking</strong> roads.
+- an orange outline marks a <em>No overtaking</em> road;
 <br>
-- <em>Unmarked roads</em>: <strong>Two way</strong> roads.
-<br>
-Road signals and one-way road signs also display their direction arrows while the overlay is active.
+- a <em>Two way</em> road has no outline.
 </p>
-
-<h1><strong>Choosing a mode</strong></h1>
-
 <p>
-The selected mode applies when you build or upgrade a road, road bridge or road tunnel (where you are permitted to modify that way). When a road construction tool is selected on the toolbar, the corner of its icon shows a letter matching the active setting: <em>O</em> for One way, <em>T</em> for Two way, <em>P</em> for No overtaking, or no letter when keeping the mode of existing roads.
+Road signals and one-way road signs also show their direction arrows while the overlay is active. The <em>Map overlay:</em> row at the foot of the window gives the colours used for <em>One way</em> and <em>No overtaking</em>.
 </p>
 
 <p>
-- <em>One way</em>: Vehicles travel only in the direction in which you drag the tool. Faster vehicles may overtake slower traffic in the second lane in that same direction. Dragging along an existing one-way road updates its permitted direction to match the drag. One-way roads also allow <a href="station.txt">terminal</a> road stops to use parallel lanes.
+<strong>The four settings</strong><br>
+
+The selected setting applies to roads, bridges and tunnels that are built or upgraded while it is selected.
+</p>
+<p>
+- <em>One way</em>: vehicles travel only in the direction in which the tool is dragged. Dragging over an existing one-way road sets its permitted direction to match the drag.
 <br>
-- <em>Two way</em>: Vehicles travel in both directions. Faster vehicles may overtake slower traffic ahead when the opposing carriageway is clear on level tiles away from junctions, crossings and traffic lights. Newly built roads start in this mode by default.
+- <em>Two way</em>: vehicles travel in both directions.
 <br>
-- <em>No overtaking</em>: Vehicles travel in both directions and remain in their own lane behind slower traffic.
+- <em>No overtaking</em>: vehicles travel in both directions and stay in their lane behind slower traffic.
 <br>
-- <em>Keep mode for existing ways</em>: Existing roads, bridges and tunnels keep their current lane use when upgraded or extended. Brand-new road tiles created under this setting start in <strong>Two way</strong> mode.
+- <em>Keep mode for existing ways</em>: an existing road, bridge or tunnel keeps its lane use when it is upgraded or extended, and new road tiles start as <em>Two way</em>. This is the setting when the game starts.
+</p>
+<p>
+In <em>One way</em> and <em>Two way</em>, a faster vehicle may pass slower traffic travelling in the same direction when the other lane is clear and the next tile is not a junction or a level crossing.
+</p>
+<p>
+When a road building tool is selected, the preview under the pointer shows a letter for the active setting: <em>O</em> for <em>One way</em>, <em>T</em> for <em>Two way</em>, <em>P</em> for <em>No overtaking</em>, and <em>-</em> for <em>Keep mode for existing ways</em>.
 </p>

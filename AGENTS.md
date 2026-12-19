@@ -115,7 +115,8 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     and what it found. Invoke the `theory-of-mind` skill before writing or editing any
     documentation; the skill holds the full procedure, including the Title Case and
     definition convention for project terms. For in-game help files, also invoke the
-    `help-text-writing` skill; it holds the reader model and the help-specific rules.
+    `help-text-writing` skill; it holds the reader model, the help-writing requirements
+    and the page rules.
 16. Describe how the code works directly. Do not refer to design decisions by number or
     letter in documentation, and do not describe past code: documentation covers current
     behaviour and planned future behaviour, while Git records past code. If planned behaviour
@@ -134,6 +135,11 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     registry and the five enforcement mechanisms are in `ai/ex-15/single-source-of-truth.md`; the
     physics identity test is in `ai/ex-15/physics-identities.md`. No fuel, physics or economy change is
     complete until that test passes.
+19. When modifying or changing any user-facing feature, control or behaviour, update the
+    affected help documentation under `simutrans/text/en/` to reflect that change in the same
+    task. A user-facing change is complete only when the affected help pages describe the
+    current interface and behaviour. Load the `help-text-writing` skill before writing,
+    editing or reviewing any help page or help dialogue.
 
 
 ## GitHub issue comments

@@ -1,68 +1,49 @@
-<title>Tram/light rail tools Help</title>
+<title>Tramway Tools Help</title>
 
-<h1><strong>Tram/light rail tools</strong></h1>
+<h1><strong>Tramway tools</strong></h1>
 
 <p>
-<strong>Tram/light rail tools</strong> construct a tram transport network. The tools may build: tramtrack (and electrify or remove it), signals, a tram depot, and tram stops.
-If playing with <a href="new_world.txt">timeline</a>, then as time passes in Simutrans more tool options may appear.
+The <strong>Tramway tools</strong> toolbar holds the tools for building and maintaining a tramway: tram track, electrification, signals, depots, tram stops, road stops and station buildings.
+</p>
+
+<p>
+Open the toolbar with the tram icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking an icon opens a further window for signals and for station buildings; the sections below describe each window. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of track, depot, stop and signal become available as the years pass.
 </p>
 <p>
-Click tram-icon at top of the main game window to open toolbar.<br>
-Hover the mouse cursor over a toolbar icon (after opening or clicking on toolbar) to see name and where appropriate: construction <a href="finances.txt">cost</a>, and maximum speed limit.
+<h1><strong>Tram track</strong></h1>
+
+Tram track is laid along a road, and a length of tram track may run one tile beyond the last road tile so that it can reach a tram depot or join a railway. Select a track type, then click the first and last tiles, or drag; the proposed route and its cost estimate remain visible until the button is released. The tooltip gives the cost per kilometre, the forge cost, the monthly maintenance, the maximum speed, the maximum axle load, the durability and any restrictions on vehicles.
+</p>
+
+<p>
+CTRL keeps the route straight and replaces an existing <a href="way_info.txt">way</a> on the tiles it crosses with the chosen type. SHIFT records the chosen type as the renewal type of the existing way on each tile and lays no new track now. Without either key, an existing way is kept where it is faster, carries a greater axle load or has better restrictions than the chosen type. <a href="way_wear.txt">Way Wear and Upgrades</a> explains durability, renewal and mothballed track types.
 </p>
 <p>
-<strong>Tram/light rail tools</strong> include, from left to right:
+<h1><strong>Electrification</strong></h1>
+
+Electrification is equipment laid along tram track: an overhead line or another form that the <a href="pakset.txt">pakset</a> provides. Select the electrification type and click the first and last tiles, or drag. Electric trams can run only on track that carries the electrification they need, and a depot on electrified track offers them. Electrification is removed with its own tool, which leaves the track in place; the <a href="railtools.txt">Railway tools</a> page describes how electrification is laid, limited and removed.
 </p>
 <p>
-<em>Tram Track:</em> tools build Track, for rail vehicles between two points.<br>
-Tram Track can be built along roads and in urban areas, but not on areas occupied by other buildings. Tracks can only be built on slopes in the direction of the slope and not over rough terrain, water and obstructions. New Track built may use existing track in its path.<br>
-To build Track: click on the tool icon to select Track (changes cursor to track); then click on the main game window for start-point of Track (shows a bulldozer in the main game window and displays map co-ordinates on right of bottom-bar under the main game window); and finally click on the main game window for end-point for Track.<br>
-<em>Tip:</em>  Different types of tracks may connect (however not when built by some other <a href="players.txt">players</a>). Use <a href="railtools.txt">bridges</a> and tunnels to connect tracks across rough terrain or to avoid obstructions. Use the destroy/remove tool to remove individual pieces of Track and some obstructions. Use <a href="keys.txt">[Ctrl]</a> at same time for extra functions. Undo [z] does not refund constructions costs.
+<h1><strong>Signals</strong></h1>
+
+Signals and signs for tram track are placed, turned and spaced in the same way as those for railway track: select the type and click the track, click again to change its direction, and CTRL-click the icon to set the spacing of a row. See <a href="railtools.txt">Railway tools</a> for the controls and <a href="signals_overview.txt">Signals overview</a> for how signals control the movement of vehicles.
 </p>
 <p>
-<em>
-Electrify Track:</em> tools electrify Track, bridges or tunnels between two points in the main game window, for use by electric vehicles.<br>
-To electrify Track: click on the tool icon or press [e] (changes cursor to electric-track-icon) to select, then click on Track in the main game window for start-point of electrification (places a electric-track-icon in the main game window), and finally click on a second point on Track, to electrify portion of Track up to start-point.<br>
-<em>Tip:</em> Use the destroy/remove tool to change back to non-electric Tracks.
+<h1><strong>Depots</strong></h1>
+
+A tram depot is built on the end of tram track: the tile carries tram track in one direction only and is level, and any other tile is refused. It offers electric trams only when the track it stands on is electrified. <a href="depot.txt">Depot Controls</a> describes buying and managing trams there.
 </p>
 <p>
-<em>Remove Tracks:</em> tool removes Track and electric Track, when no vehicles are present, between two points in the main game window (station-platforms, road-stops, signals, tunnels and bridges in path are removed too). Use of tool incurs a <a href="finances.txt">construction cost</a>.<br>
-To remove Track: click on the tool icon (changes cursor to a red-cross); then click on track that is to be deleted (selects deletion-point shown by a red cross in the main game window); and finally click at a second-point on connected Track, to remove portion up to first deletion-point.<br>
-<em>Tip:</em> Operate as another player to remove their Tracks.
+<h1><strong>Tram stops</strong></h1>
+
+A tram stop is built on a flat stretch of tram track. Select the stop type and click the track. If no <a href="station.txt">stop</a> stands on or beside the tile, a new stop is created; otherwise the tram stop joins the stop that is already there. A tram stop on a street that also carries a road counts as a bus stop as well, and a bus stop on a street with tram track counts as a tram stop, so either kind can serve both vehicles.
+</p>
+
+<p>
+The tooltip of a tram stop gives its cost, its monthly maintenance and the number of passengers, mail or goods that it can hold. <a href="display.txt">Show station coverage</a> marks the catchment area of every stop. A tram loads and unloads only the vehicles that stand alongside the platform; a vehicle beyond its end stays shut.
 </p>
 <p>
-<em>Rail Signals:</em> tools build signals for rail vehicles on a Track in the main game window. Signals direct and regulate flow of vehicles on tracks and bridges, junctions and <a href="station.txt">Stops</a> (where vehicles pick up and drop off goods and passengers).<br>
-Two-way and one-way versions of signals can be built. To build a two-way signal on track: click on the tool icon to select signal (changes cursor to signals); then click on track. To build a one-way signal: click again at same point, with signals-cursor, to cycle through one-way signals, back to a two-way signal.<br>
-IMPORTANT: Take care not to place one-way signals that prevent vehicles reaching their destination, by default vehicles drive on the right (can be changed in simuconf.tab).<br>
-- <em>Signals:</em> vehicles proceed only if Track ahead up to next signal or destination in <a href="schedule.txt">Schedule</a> (a <a href="station.txt">Stop</a> or waypoint) is not occupied by another vehicle. In one-way mode vehicles pass in one direction only.<br>
-- <em>RailClose:</em> vehicles do not proceed beyond signal (available in one-way mode only).<br>
-- <em>PreSignals:</em> vehicles proceed if area of Track ahead (either between three consecutive signals or to next destination in <a href="schedule.txt">Schedule</a>) is not occupied by another vehicle. In one-way mode they let vehicles pass in one direction only.<br>
-- <em>ChooseSignals:</em> direct vehicles to an empty station-platform, at a multi-platform <a href="station.txt">Stop</a>: a vehicle passing this signal may use any empty platform at its next destination, and not just the one assigned in its <a href="schedule.txt">schedule</a>. If no empty platform or clear route to next destination is found, then vehicles wait at signal.<br>
-<em>Tip:</em>  Remove signals with the destroy/remove tool. Hold down [Ctrl] to place signals on bridges over lower Tracks.
-</p>
-<p>
-<em>Tram</em> <a href="depot.txt"><em>Depot:</em></a> tool builds a depot for purchasing and managing trams.<br>
-Depots have a maintenance cost and are built on the end of track in the main game window.<br>
-To build a tram depot: click on the tool icon (changes cursor to a depot), then click on end of Track.<br>
-<em>Tip:</em> Depots only show electric vehicles if they are on electric Track. Remove depots with the destroy/remove tool.
-</p>
-<p>
-<em>?Rail-stops:</em> tools build station-platforms, used by rail vehicles to pick up and drop off goods, passengers and mail.<br>
-A station-platform when not built adjacent to an existing <a href="station.txt">Stop</a> will create a new Stop.<br>
-Rail-stops have a maintenance cost and are built on Track (but not at bends and junctions in Track).<br>
-Rail-stops have a catchment area for goods, passengers and mail. Different station-platforms may have different capacities for passengers and mail. In the corner of some tool options an icon (used in <a href="haltlist.txt">Station List</a> and Stop Information) shows which items the station-platform allows a Stop to handle.<br>
-To build a a station-platform: click on the tool icon to select (changes cursor to a platform), then click on Track.<br>
-<em>Tip:</em> Remove Rail-stops with the destroy/remove tool. Extend station-platforms and build multi-platform Stops (by building more platform sections on adjacent Track) to accommodate longer and more vehicles, increase capacity and catchment area. Press <a href="keys.txt">[v]</a> to show/hide catchment area for goods and passengers in the main game window. Hold down [Ctrl] to build on bridges above lower Tracks.
-</p>
-<p>
-<em>Car Parking:</em> (available only in pak 128) tools construct extensions for <a href="station.txt">Stops</a> which increase capacity and catchment area for goods and passengers, and maintenance cost.<br>
-To build an extension: click on the tool icon to select extension (changes cursor to extension), then click required position on a road, beside an existing Stop in the main game window. The new extension is now considered to be part of the Stop.<br>
-<em>Tip:</em> Remove extensions with the the destroy/remove tool.
-</p>
-<p>
-<em>?Road-stops:</em> tools build places for trams and road vehicles to pick up and drop off goods, mail, and passengers.<br>
-A Road-stop when not built adjacent to an existing <a href="station.txt">Stop</a> will create a new Stop.
-Road-stops are built on<a href="roadtools.txt">road</a>and have a maintenance cost and a catchment area for goods, passengers and mail. In the corner of some tool options an icon (used in Station List and Stop Information) shows which items the Road-stop allows a Stop to handle. Different Road-stops may have different capacities for goods, passengers and mail.<br>
-To build a Road-stop: click on the tool icon to select (changes cursor to roadstop), then click required position on a road in the main game window.<br>
-<em>Tip:</em> Remove Road-stops with the the destroy/remove tool. Hold down [Ctrl] to build on bridges above lower roads.
+<h1><strong>Road stops and station buildings</strong></h1>
+
+The toolbar can also hold road stops and station buildings, where the <a href="pakset.txt">pakset</a> provides them. A road stop is built on a road tile and can be combined with a tram stop on the same street. Station buildings increase the capacity of a stop, extend its catchment area and allow it to handle mail or goods; they are built next to an existing stop and become part of it. CTRL-click the icon of a building to open the <a href="station_building_select.txt">Choose direction</a> window. The <a href="railtools.txt">Railway tools</a> page describes both kinds of structure in full.
 </p>

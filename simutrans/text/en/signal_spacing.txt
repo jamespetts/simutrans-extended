@@ -1,21 +1,32 @@
-<title>Signal spacing help</title>
+<title>Signal Spacing</title>
 
-<h1>General usage:</h1><br>
+<h1><strong>Signal spacing</strong></h1>
+
 <p>
--- Ctrl-click on signal icon brings up this gui.<br>
-
--- Click-and-drag on track brings preview of signals to be built, release the mouse button to build. Signals will be built allowing trains to pass only in the direction you dragged the mouse.<br>
-
--- In network games: first ctrl-click on the track and release mouse button. While you hold down mouse button and move the mouse, you see preview.  Release button again to build.<br>
+This window sets the interval between the <a href="signals_overview.txt">signals</a> of a run, and the way that the run treats the signals already on the line. A run is the set of signals that one drag places along a stretch of track. The window opens when you hold Ctrl while clicking a signal or sign type in the <a href="railtools.txt">railway tools</a>. Drag along the track, or click the first and last tiles of the stretch, to build the run.
 </p>
-<h1>Parameters in this window:</h1>
 <p>
--- <em>Signal spacing:</em> how many tiles apart consecutive signals should be placed (diagonal count as 1/2 tile).
-This value is shown on the icon if the signal is selected.<br>
+<h1>Controls</h1>
 
--- <em>Remove interm. signals:</em> if toggled, other signals on the way will be deleted.<br>
+<strong>signal spacing</strong> is the distance between one signal in the run and the next. The number is in metres and changes in steps of the length of one tile, from one tile to 128 tiles. The interval is measured along the track: a straight tile advances it by one tile and a diagonal tile by about seven tenths of a tile.
+</p>
+<p>
+<strong>Remove intermediate signals</strong> removes the signals and signs that stand between the new signals of the run, so that the run takes the place of the existing spacing on that stretch. Signals and signs of another company stay as they are.
+</p>
+<p>
+<strong>Replace existing signals</strong> removes a signal that already stands on a tile where the run would place a new one, including a signal of another type, so that the new run is built complete.
+</p>
+<p>
+<strong>Place signals backwards</strong> reverses the direction that the signals of the run govern. A run governs trains that travel from the end of the drag back towards its start; with this box ticked, it governs trains that travel in the direction of the drag instead. Ticking the box switches off <strong>Remove intermediate signals</strong> and <strong>Replace existing signals</strong>; clearing it switches both back on.
+</p>
+<p>
+The interval and the three settings apply to every signal type that you build, and stay in force until you change them.
+</p>
+<p>
+<h1>Building the run</h1>
 
--- <em>Replace other signals:</em> if toggled, other signal on tiles we would like to build our signals on will be deleted.<br>
-<br>
-These parameters can be set for all different signals independently.
+Hold the mouse button down on the first tile of the stretch and drag to the last tile. Every tile where a signal would be built is marked, and a tooltip headed <strong>Sign cost estimate</strong> gives the cost of the run. Releasing the mouse button builds the signals. Clicking the first tile and then the last tile builds the same run without the drag.
+</p>
+<p>
+The run follows the track between the two tiles, so it can turn corners. A signal is built on the first tile of the stretch, and further signals follow at the chosen interval. Where the stretch is shorter than the interval, the run consists of the first signal alone.
 </p>

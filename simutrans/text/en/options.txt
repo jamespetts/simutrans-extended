@@ -3,39 +3,68 @@
 <h1><strong>Game Options</strong></h1>
 
 <p>
-The <strong>Game Options</strong> window allows a number of general options to be set, and allows for loading and saving games, and quitting Simutrans. 
+The <strong>Game Options</strong> window gathers the settings for the whole game and the controls that end or change the game. Each button opens a window that holds a group of settings or carries out a command.
 </p>
 <p>
-Click on the diskette icon at top of the main game window to open the <strong>Game Options</strong> window.
+The title bar of the window reads <em>Change options</em>, which is also the tooltip of its button on the main toolbar. The window opens from the <em>Options</em> button on the main menu.
 </p>
+
 <p>
-The options available are:
+<strong>Language</strong><br>
+
+Opens the <a href="language.txt">Language</a> window, which is titled <em>Languages</em> and chooses the language of the interface.
 </p>
+
 <p>
-<em>Language:</em> sets the <a href="language.txt">language</a> used in the game.
+<strong>Players</strong><br>
+
+Opens the <a href="players.txt">Player List</a>, which shows every company in the game and the controls for activating companies, choosing their type, taking them over and protecting them with a <a href="password.txt">password</a>.
 </p>
+
 <p>
-<em>Player Colour:</em> sets the <a href="color.txt">colour</a> of the player's transport company.
+<strong>Load game</strong><br>
+
+Closes this window and opens the <a href="load.txt">Load</a> window, which lists the saved games. Loading a saved game ends the game that is being played.
 </p>
+
 <p>
-<em>Display:</em> sets a number of <a href="display.txt">display</a> options (opens a new window). 
+<strong>Player Colour</strong><br>
+
+Opens the <a href="color.txt">Player Colour</a> window for the active company, which sets that company's primary and secondary colours.
 </p>
+
 <p>
-<em>Sound:</em> settings for <a href="sound.txt">sound</a> and music in the game (opens a new window).
+<strong>Save</strong><br>
+
+Closes this window and opens the <a href="save.txt">Save</a> window, which saves the current game under a name that you choose.
 </p>
+
 <p>
-<em>Players:</em> sets a number of options relating to <a href="players.txt">Player</a> companies (opens a new window).
+<strong>Display settings</strong><br>
+
+Opens the <a href="display.txt">Display settings</a> window, which controls the appearance of the game and reports the performance of the computer.
 </p>
+
 <p>
-<em>Load:</em> <a href="load.txt">loads</a> a saved game (opens a new window).
+<strong>Sound</strong><br>
+
+Opens the <a href="sound.txt">Sound</a> window, titled <em>Sound settings</em>, which sets the volume of sound effects and music.
 </p>
+
 <p>
-<em>Save:</em> <a href="save.txt">saves</a> the current game (opens a new window).
+<strong>Scenario</strong><br>
+
+Opens the <a href="scenario.txt">scenario information</a> window, which shows the description, goals, rules and result of the scenario being played. The button is unavailable when the game is not a scenario.
 </p>
+
 <p>
-<em>New Map:</em> opens a new window with settings to start a <a href="new_world.txt">new game</a>. All other windows, other than the main game window, will close.
+<strong>Return to menu</strong><br>
+
+Closes the current game and shows the main menu, from which a game is started, loaded or joined. The game is not saved, so anything done since the last save is lost.
 </p>
+
 <p>
-<em>Quit:</em> exits Simutrans.<br>
-<em>Note:</em> You will not be prompted to save your game. Any changes since the last save will be lost. 
+<strong>Quit</strong><br>
+
+Ends the program. With the default setting, the world is saved to a file whose name begins <em>autosave-</em> as the program closes, and that file is loaded at the next start; the <em>reload_and_save_on_quit</em> setting in <em>simuconf.tab</em> turns this off. The program never asks whether to save.
 </p>

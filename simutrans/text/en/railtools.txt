@@ -1,257 +1,152 @@
 <title>Railway Tools Help</title>
 
-<h1><strong>Railway Tools</strong></h1>
+<h1><strong>Railway tools</strong></h1>
 
 <p>
-The "Railway Tools" -strip provides tools for the construction of a railway network.<br>
-To acces the toolbar, click on the <em>train icon</em> on the main menu.<br>
-<em>Hover</em> the mouse cursor over an icon to show the tooltip.<br>
-<em>Click</em> with the left mouse button to select a tool.<br>
-<em>CTRL-click</em> on an icon to select a tool and get an additional meny with further details.<br>
+The <strong>Railway tools</strong> toolbar holds the tools for building and maintaining a railway: track, elevated track, bridges, tunnels, electrification, signals and signs, depots, platforms, station buildings and signal boxes.
 </p>
 
+<p>
+Open the toolbar with the railway icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking an icon opens a further window for the signal tools and for station buildings; the sections below describe each window.
+</p>
 
-These are the tools handed to you:<br><br>
+<p>
+The <a href="pakset.txt">pakset</a> decides which tools the toolbar holds. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of track, bridge, tunnel, depot and signal become available as the years pass, and older types are withdrawn.
+</p>
+<p>
+<h1><strong>Track</strong></h1>
 
-Rail tracks;<br>
-Elevated tracks;<br>
-Bridges;<br>
-Tunnels;<br>
-Electrifications;<br>
-Signs and Signals (Some only visible when selecting a signalbox on the map);<br>
-Remover tools;<br>
-Depots;<br>
-Station platforms;<br>
-Station extensions (buildings);<br>
-Signal boxes;<br>
+Select a track type, then click the tile where the track is to begin and the tile where it is to end. The first tile is marked while the second is chosen. Track can also be built by holding the mouse button and dragging; the proposed route and its cost estimate remain visible until the button is released.
+</p>
+
+<p>
+The route follows the ground: it lays track on level ground and along the slopes that the ground already has, and it joins existing track of the same type where the two meet. The ground is not reshaped, so a line across a slope takes the slope as it stands. Where the ground is too steep, or a waterway lies in the way, a bridge or a tunnel built with its own tool carries the line across.
+</p>
+
+<p>
+These keys modify the route while it is being chosen:
 <br>
-
-If you are playing with the <a href="new_world.txt">timeline</a> on, then, as the years advance, the things that can be built change as technology progresses.
+- CTRL keeps the route straight and replaces any existing <a href="way_info.txt">way</a> on the tiles it crosses with the chosen type.
+<br>
+- SHIFT records the chosen type as the renewal type of the existing way on each tile of the route and lays no new track now, so the line renews to that type as it wears out; see <a href="way_wear.txt">Way Wear and Upgrades</a>.
+<br>
+Without either key, an existing way is kept where it is faster, carries a greater axle load or has better restrictions than the chosen type.
 </p>
 
 <p>
-<em>Rail Tracks:</em><br>
-These are the different kinds of tracks that are currently available to you.<br>
-To build a track between two points, select the desired track and then click first on the tile where the stretch of track should begin (a bulldozer is placed on that tile), and then on the end tile. If a legitimate path was found, the track will be imediatedly built.<br>
-Another way to build a track is to keep the mouse button pressed and 'drag' the way on the ground. The rail will remain visible and automatically correct for obstacles as long as the mousebutton is pressed and it can find a legitime path from the start tile. As soon as the mouse button is released, the rail will be built.<br>
-- <em>Tip:</em> Press CTRL while 'dragging' the rail to get a straight piece of track. Usefull when building double track!<br>
-Tracks will automatically join if the stretch of newly created track crosses existing tracks.<br><br>
+The tooltip of a track type lists the cost per kilometre, the forge cost of the track bed, the monthly maintenance, the maximum speed, the maximum axle load, the durability and any restrictions on the vehicles that may use it. Durability and renewal are explained in <a href="way_wear.txt">Way Wear and Upgrades</a>.
+</p>
 
-Some tracks that appear in the menu will be 'mothballed' types (shown in the tool tip). These tracks cannot be built as "new", only as a downgrade (CTRL+drag) of existing tracks.<br>
-Vehicles cannot use mothballed tracks, and they cost nothing to maintain.<br>
-Those are intended to represent a transport company mothballing infrastructure for possible use in the future (after being renewed with a non-mothballed track) without having to keep it in repair in the present.<br><br>
+<p>
+A track type can be mothballed. A mothballed type can be laid only over existing track of the same type: it represents track taken out of service and left in place. It costs nothing to lay or to maintain, and no vehicle can use it. Renewing it with a working type brings the line back into use.
+</p>
+<p>
+<h1><strong>Elevated track</strong></h1>
 
-Read more about that here: <a href="way_wear.txt">Way Wear</a><br><br>
+Elevated track is built in the same way as track, on a deck above the ground at the height that the map sets as the clearance for a way passing beneath (one or two levels). The deck passes over ordinary buildings, ways and water, and the ground beneath it remains free for other uses; the deck cannot be built over a large building, a town hall or an attraction. Bridges join elevated track to the ground and to other elevated structures. See <a href="bridges.txt">Bridges</a>.
+</p>
 
-<em>Note:</em> Rails cannot be built on 'odd' slopes. Also some rails may be restricted to only be built on single or double slope. Use the <a href="slopetools.txt">Landscape Tools</a> to change the terrain.<br><br>
+<p>
+The tooltip of an elevated track type lists the same values as that of ordinary track. CTRL keeps the route straight, as it does for track.
+</p>
+<p>
+<h1><strong>Bridges</strong></h1>
 
-- <em>Additional actions:</em><br>
-* CTRL+drag a track on the ground will force the track to be as straight as possible.<br>
-* CTRL+drag a track over existing tracks, will force the new track to be built.<br>
-* SHIFT+drag a track over existing tracks will change which the track is to be renewed with.<br><br>
+A bridge tool builds a bridge from one end of a way to the next suitable tile, within the span of the chosen type. Bridges cross a river, a valley or another line. The <a href="bridges.txt">Bridges</a> page describes where a bridge may begin and end, how its deck height is chosen and how it is removed.
+</p>
+<p>
+<h1><strong>Tunnels</strong></h1>
 
-- <em>Tooltips for tracks:</em><br>
-* Name;<br>
-* Construction cost per km;<br>
-* Monthly cost per km in (brackets);<br>
-* Maximum speed;<br>
-* Maximum axle load;<br>
-* Durability - Read more about that here: <a href="way_wear.txt">Way Wear</a>;<br>
-* Restrictions to which vehicles may pass in (brackets);
+A tunnel begins at a way tile on a slope that faces along the line of the tunnel. Select a tunnel type and click that slope: the game finds a suitable far end and builds the whole tunnel. Hold CTRL instead to build only the entrance portal, then lay the rest of the tunnel in <a href="underground.txt">underground view</a> with the ordinary track tool and build the far portal the same way.
+</p>
 
+<p>
+A tunnel that passes beneath water is limited by ventilation: its tooltip gives the greatest distance that it may run from the shore, and a longer tunnel is refused with the message that it is too long beneath water. A tunnel type can be marked as half height, which lets it pass beneath low structures, and as permitted below the groundwater or beneath the sea; the tooltip states which.
+</p>
 
-<br><br><br>
+<p>
+The tooltip of a tunnel type lists the cost and maintenance per kilometre, the maximum speed, the maximum axle load, the restrictions on vehicles, and the additional charges for depth, for a way built inside it and for passing beneath water or the sea.
+</p>
+<p>
+<h1><strong>Electrification</strong></h1>
 
-<em>Elevated rails:</em><br>
-Elevated rails are treated and built exactly like normal rails. The difference is that it is built one level up in the air, and can thus be built above existing buildings and infrastructure. One can even build elevated infrastructure on top of another elevated infrastructure!<br>
-Depending on the pakset, there is an "E" visible on the icon of an elevated rail.<br>
-- <em>Tip:</em> Use bridges to connect elevated infrastructure with the "ground level"!<br><br>
+Electrification is equipment laid along existing track: an overhead line or a third rail that the <a href="pakset.txt">pakset</a> provides. Select the electrification type, then click the first and last tiles of the length to electrify, or drag along it. The estimate shows the cost of the length and the tooltip gives the cost and maintenance per kilometre.
+</p>
 
-- <em>Additional actions:</em><br>
-* CTRL+drag an elevated track on the ground will force the stretch to be as straight as possible.<br><br>
+<p>
+An electric vehicle can run only on track that carries the electrification it needs. A depot on electrified track offers electric vehicles; see <a href="depot.txt">Depot Controls</a>. Diesel and steam vehicles use electrified track as well.
+</p>
 
-- <em>Tooltips for elevated tracks:</em><br>
-* Name;<br>
-* Construction cost per km;<br>
-* Monthly cost per km in (brackets);<br>
-* Maximum speed;<br>
-* Maximum total load on the entire span;<br>
-* Durability - Read more about that here: <a href="way_wear.txt">Way Wear</a>;<br>
-* Restrictions to which vehicles may pass in (brackets);
+<p>
+An overhead line has a speed limit of its own, and a tall installation cannot pass beneath a low bridge. Both appear in the tooltip. Electrification is removed with its own tool, which takes away the equipment and leaves the track in place.
+</p>
+<p>
+<h1><strong>Signals and signs</strong></h1>
 
-<br><br><br>
+<a href="signals_overview.txt">Signals</a> and <a href="signals_signs.txt">signs</a> are placed on track tiles. Select one and click the tile. A signal of a type that belongs to no group can be placed without a <a href="signals_overview.txt">signal box</a>; a signal whose type belongs to a group can be placed only while a signal box is selected, and the game refuses it otherwise (see Signal boxes below). A signal cannot be placed on a junction, and none can be placed on a runway.
+</p>
 
-<em>Bridges:</em><br>
-Bridges can only be built N-S or E-W (no diagonals!) and need both endtiles to be either flat grounds or "flat" slopes (use the <a href="slopetools.txt">Landscape Tools</a> to change the terrain).<br>
-Build a bridge using the same method as building normal rails and elevated rails (by clicking twice or dragging) and the bridge will be imediatedly built if possible.<br>
-- <em>Tip:</em> If vehicles are supposed to pass underneath a bridge, the bridge need a clearance level of two heights (one doubble height).<br>
-Use the terrain tools to create artificial slopes to gain additional height clearance below the bridge.
-<br><br>
-<em>Note:</em> Make sure both end tiles of a bridge are on tiles with no odd slopes. Allowed shapes are: Flat ground, single heigt "flat" slope, doubble height "flat" slope.<br><br>
+<p>
+Clicking a second time with the same signal tool changes the direction in which the signal applies. A signal type that supports two-way working cycles through the two directions and back to two-way operation, which costs twice as much as one direction. A type that cannot work in two directions alternates between them. A sign that applies in one direction reverses when clicked again. SHIFT-click replaces an existing signal of a different type with the chosen one.
+</p>
 
-- <em>Additional actions:</em><br>
-* CTRL+drag/click while building the bridge will force it to be two heights high if possible.<br><br>
+<p>
+The selected signal icon shows the spacing of a row of signals, in metres or in kilometres to one decimal place. CTRL-click the icon to open the <a href="signal_spacing.txt">Signal spacing</a> window, which sets the spacing and whether intermediate signals are removed, whether other signals are replaced and whether signals face backwards along the row.
+</p>
 
-- <em>Tooltips for bridges:</em><br>
-* Name;<br>
-* Construction cost per tile;<br>
-* Monthly cost per tile in (brackets);<br>
-* Maximum speed;<br>
-* Maximum total load on the entire span;<br>
-* Maximum lenth in tiles;<br>
-* Restrictions to which vehicles may pass in (brackets);
+<p>
+To build a row of signals, CTRL-click the first tile and then the last tile, or drag along the track. Signals face back towards the tile from which the row was started. The estimate shows the total cost of the row.
+</p>
 
-<br><br><br>
+<p>
+The tooltip of a signal gives its cost and maintenance, the fastest speed at which a train may pass it, the greatest distance at which it may be connected to its signal box and its <a href="signals_working_methods.txt">working method</a>. <a href="signals_overview.txt">Signals overview</a> explains aspects and blocks, <a href="signals_signs.txt">Signs</a> describes every sign that is not a signal, <a href="signals_help.txt">Signals FAQ</a> answers common questions and <a href="signals_tips.txt">Signals top tips</a> suggests signals for common layouts.
+</p>
+<p>
+<h1><strong>Removing track</strong></h1>
 
-<em>Tunnels</em><br>
-A tunnel needs to be two "heights" (a doubble height) below the ground surface.<br>
-Create a straight tunnel by making sure both end slopes are "flat" doubble height slopes and that there are no valleys, conflicting with the tunnel stretch. The two end slopes must be in a line, "facing" away from each other. Build the tunnel by clicking once at one of the flat doubble height slopes, and the entire tunnel will be created.<br><br>
+The way remover tool removes track, and everything that stands on it, between two clicked tiles or along a drag. Start at one end of the length to be removed and finish at the other. The proposed removal is shown before the button is released, so a drag can be abandoned by moving the pointer off the track. Removing track charges half of the track's construction cost, and the value of the land beneath it is credited back.
+</p>
 
-Another way to build a tunnel is to CTRL-click on an entry tile which builds only the tunnel entrance. Then switch to underground view (check the <a href="keys.txt">Keyboard Help</a>) and build the rest of the tunnel manually, using the same method as placing normal tracks. Build the tunnel exit the same way (CTRL-clicking) as the entrance.<br>
-Note that when switching to underground view, the "Railway Tools" menu will change to only show rails, signs/signals and buildings, buildable below the ground surface.<br>
-- <em>Tip:</em> Pay attention to any restrictions that the tunnel might have. If a tunnel has resrictions, only certain types of vehicles may use it.<br><br>
+<p>
+Hold SHIFT with the way remover to leave the track in place and cancel its automatic renewal instead. The track then wears out, degrades and is not replaced; see <a href="way_wear.txt">Way Wear and Upgrades</a>. A single tile is removed with the <a href="removal_tool.txt">Destroy/remove</a> tool in the toolstrip of the main game window.
+</p>
+<p>
+<h1><strong>Depots</strong></h1>
 
-- <em>Additional actions:</em><br>
-* CTRL+click on a slope will create only the tunnel entrance.<br><br>
+A railway depot is built on the end of a single track: the tile carries track in one direction only and is level, and any other tile is refused. Select the depot type and click that end tile. The depot belongs to the track it stands on, so a depot on electrified track offers electric vehicles.
+</p>
 
-- <em>Tooltips for tunnels:</em><br>
-* Name;<br>
-* Construction cost per km;<br>
-* Monthly cost per km in (brackets);<br>
-* Maximum speed;<br>
-* Maximum axle load;<br>
-* Restrictions to which vehicles may pass in (brackets);
+<p>
+Depots are described in <a href="depot.txt">Depot Controls</a>. The map settings may limit how many depots a company may build; the allowance rises with the level of the company headquarters. The depot tooltip gives the number that the company can still build, under the label <em>Can be built now</em>, and states that the company can build more only after it has built or upgraded its headquarters. A depot can be removed with the destroy/remove tool.
+</p>
+<p>
+<h1><strong>Station platforms</strong></h1>
 
-<br><br><br>
+A platform is built on a flat track tile. A through platform stands on track that runs straight through the tile, and a terminal platform on the end of a line; the game refuses a platform on any other track tile. Select a platform type and click the track. If no <a href="station.txt">stop</a> stands on or beside the tile, a new stop is created and named after the nearest town or industry; otherwise the platform joins the stop that is already there. Stops of different transport types can be combined in this way to make an interchange.
+</p>
 
-<em>Electrify Track:</em><br>
-The electrification tools allows you to electrify your network, allowing electric vehicles use the tracks. The electrification is applied on the tracks in the same way as normal tracks is built (clicking twice or dragging) and the electrification is imediatedly built if possible.<br>
-- <em>Tip:</em> Pay attention to which kind of electrification your vehicles need (check the "Must Use:" parameter of the vehicle in the depot), as there might exist several types of electrification.<br><br>
+<p>
+A train loads and unloads only the vehicles that stand alongside the platform; a vehicle beyond the end of the platform stays shut. Building further platforms on adjacent track increases the capacity of the stop and allows several trains to use it at once. A platform replaces a platform of another type on the same tile; replacing it with a smaller or lower-level platform is refused unless CTRL is held.
+</p>
 
-- <em>Tooltips for electrifications:</em><br>
-* Name;<br>
-* Construction cost per km;<br>
-* Monthly cost per km in (brackets);<br>
-* Maximum speed;<br>
-* Restrictions to which vehicles may pass in (brackets);
+<p>
+The tooltip of a platform gives its cost, its monthly maintenance, the staff that it employs and the number of passengers, mail or goods that it can hold. <a href="display.txt">Show station coverage</a> marks the catchment area of every stop.
+</p>
+<p>
+<h1><strong>Station buildings and extensions</strong></h1>
 
-<br><br><br>
+Station buildings and extensions increase the capacity of a stop, extend its catchment area, or allow it to handle mail or goods. They are built next to an existing stop and become part of it: an extension placed away from a stop is refused. Select the building and click the tile next to the stop. The building is turned to face the stop automatically; CTRL-click the icon to open the <a href="station_building_select.txt"><em>Choose direction</em></a> window, which offers each orientation the building has.
+</p>
 
+<p>
+The tooltip gives the cost, the maintenance and the capacity of the building, together with the traffic it handles and any traction types that it replenishes. Extensions are removed with the destroy/remove tool.
+</p>
+<p>
+<h1><strong>Signal boxes</strong></h1>
 
-<em>Signs and Signals:</em><br>
-Signs and Signals are placed on the tracks and are either directional (affecting only one direction) or bidirectional (affecting both directions). To place a signal (or a sign), press the icon and click on the desired tile on the tracks and it will be built directly. If the signal is bidirectional, change the direction of it by clicking on it again.<br>
-<em>Note:</em> Some signals will not be visible in the menu until a compatible signal box is been built (or selected on the map).<br><br>
+A signal box controls the signals of a group. Select a signal box type and click a free tile. Building the box selects it for the company and switches the pointer to the <a href="inspection_tool.txt">Inspection Tool</a>; select an existing box with the Inspection Tool to make it the selected box again.
+</p>
 
-If multiple of the same signs or signals are desired after each other in a stretch, pay attention to the number appearing when pressing the icon: It shows between how many tiles they will be built if dragged along the track. To change that number, CTRL-click on the icon and a new meny appears where the signalspacing can be altered along with some other settings.<br>
-To actually build an entire stretch of signs or signals, CTRL-click on the first tile where the signal is wanted, then on the last tile the signal is wanted, alternatively 'drag' the signals on the rail, much like dragging electrification on the rail.<br>
-The signals will be imediatedly built.<br>
-<em>Note:</em> Placing signals using the last method (CTRL-clicking twice or dragging) will make them face against the direction you dragged.<br>
-
-- <em>Tip:</em> Remove signs and signals with the destroy/remove tool from the main menu.<br><br>
-
-- <em>Additional actions:</em><br>
-* CTRL+click on icon will bring up extra menu.<br>
-* CTRL+click with signal on track will start a stretch of signals.<br>
-* 2xclick on a directional signal will make it shift direction.<br><br>
-
-- <em>Tooltips for signs and signals:</em><br>
-* Name;<br>
-* Max speed at which the signal can be read (sighting speed);<br>
-* Construction cost;<br>
-* Monthly cost in (brackets);<br>
-
-<br><br>
-Read more about the signs and signals and how to use them here:<br>
-<a href="signals_overview.txt">Signals: Overview</a><br>
-<a href="signals_usage.txt">Signals: Usage</a><br>
-<a href="signals_signs.txt">Signals: Signs</a><br>
-<a href="signals_working_methods.txt">Signals: Working methods</a><br><br><br>
-
-<em>Remove Tools:</em><br>
-Those tools allow you to remove a stretch of track or a stretch of electrification. If the "remove track" is used, it will remove everything on the track as well (platforms, signals, tunnels, bridges etc) so be carefull when using.<br>
-The tools are used in the same way as laying tracks (clicking twice or dragging) and the tracks or electrification are removed instantly. However, it is wise to use the dragging-method in order to examine the destruction before it is executed and therefore also abortable (move cursor away from any tracks).<br>
-- <em>Tip:</em> If only single tiles is wanted removed, it is better to use the "destroy/remove" tool, located at the main menu.<br><br>
-
-- <em>Additional actions:</em><br>
-* [SHIFT] -dragging the track remover tool over existing tracks will disable the autorenewal (track will become "mothballed" instead).
-
-<br><br><br>
-
-<em>Train depots:</em><br>
-These tools lets you build depots for purchasing and managing trains and carriages. Depots can only be built at dead end tracks, so in order to build one, you must place it on an END-tile of your track network.<br>
-Depots also may be restricted to certain tractiontypes, like only steam engines or only diesel. To see what tractiontypes a depot serves, check the name of the depot. However, nonpowered vehicles (like carriages) can be built in all depots.<br>
-<em>Note:</em> Depots show electric vehicles only if the track "underneath" the depot is electrified by any means.<br>
-- <em>Tip:</em> Remove depots with the destroy/remove tool from the main menu.<br><br>
-
-- <em>Tooltips for depots:</em><br>
-* Name;<br>
-* Tractiontype in (brackets);<br>
-* Construction cost;<br>
-* Monthly cost in (brackets);<br><br>
-
-Read more about depots here: <a href="depot.txt">Depot Controls</a>
-
-
-<br><br><br>
-
-<em>Station platforms:</em><br>
-Station platforms (also just called "stops") are used by rail vehicles to pick up and drop off passengers and mail and other goods.<br>
-They are built directly on top of the tracks and can only be built on straight N-S or E-W tracks that is not already on a slope.<br>
-To build a platform, select the desired platform and click on the tracks and the platform will be built imediatedly. If there are no existing platforms or other kinds of stops or extensions on any of the 8 adjescent tiles, a new station will be generated on your newly placed platform. Otherwise, the platform will join the existing station automatically.<br>
-<em>Note:</em> Trains will not load/unload the carriages that does not fit inside the platform length.<br>
-- <em>Tip:</em> Remove platforms with the destroy/remove tool from the main menu.<br>
-Extend the length of the station platforms and build multi-platform stations (by building more platform sections on adjacent track) to accommodate longer and more vehicles.<br><br>
-
-- <em>Tooltips for station platforms:</em><br>
-* Name;<br>
-* Construction cost per tile;<br>
-* Monthly cost per tile in (brackets);<br>
-* Quantitude and whether it holds passengers, mail or freight;<br><br>
-
-Read more about station platforms here: <a href="station.txt">Stop Information</a>
-
-
-<br><br><br>
-
-<em>Station extensions:</em><br>
-With this tool, you can build additional buildings which may increase number of good types and raize the capacity of a station.<br>
-Station extensions cannot be built standalone (creating its own station) but must be built adjecent to an existing station, becoming a part of that station.<br>
-To build an extension, click on the desired extension, then at the desired location next to an existing station and it will be built directly.<br>
-<em>Tip:</em> Remove extensions with the destroy/remove tool from the main menu.<br><br>
-
-
-- <em>Additional actions:</em><br>
-* CTRL+click on icon will let you choose which rotation to build the extension.<br><br>
-
-- <em>Tooltips for station extensions:</em><br>
-* Name;<br>
-* Construction cost;<br>
-* Monthly cost in (brackets);<br>
-* Quantitude and whether it holds passengers, mail or freight;<br><br>
-
-
-Read more about Station extensions here: <a href="station.txt">Stop Information</a>
-
-<br><br><br>
-
-<em>Signal boxes:</em><br>
-Signal boxes are used to control the signals. Some signals might not be buildable if there is not built a signalbox first, to which the signals can connect.<br>
-Signal boxes do not have to be next to the tracks, but can be put in any location which is best suited to reach all the planned signals.<br>
-To build a signal box, select the desired signalbox, then click on a location on the map and the signal box will be imediatedly built. Also, you will se that the "Railway tools" menu will change, showing all the signals which can be built with this signal box.<br><br>
-
-- <em>Tooltips for signal boxes:</em><br>
-* Name;<br>
-* Radius in km that signals can be connected;<br>
-* Maximum number of signals that can be connected;<br>
-* Construction cost;<br>
-* Monthly cost in (brackets);<br><br>
-
-Read more about signals and signal boxes and how to use them here:<br>
-<a href="signals_overview.txt">Signals: Overview</a><br>
-<a href="signals_usage.txt">Signals: Usage</a><br>
-<a href="signals_signs.txt">Signals: Signs</a><br>
-<a href="signals_working_methods.txt">Signals: Working methods</a><br>
-
-
-
-<br><br><br>
+<p>
+The tooltip of a signal box gives its cost, maintenance, the radius in metres within which its signals may stand and the greatest number of signals it can control. A signal cannot be connected beyond that radius, beyond the distance that the signal type allows, or beyond the capacity of the box. <a href="signals.txt">Railway signalling</a> describes how a signal box is built, how it is selected and how a signal is moved from one box to another.
+</p>

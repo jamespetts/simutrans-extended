@@ -1,0 +1,48 @@
+<title>Narrow Gauge Railway Tools Help</title>
+
+<h1><strong>Narrow gauge railway tools</strong></h1>
+
+<p>
+The <strong>Narrow gauge railway tools</strong> toolbar holds the tools for building and maintaining a narrow gauge railway: track, bridges, tunnels, electrification, signals and signs, depots, platforms and station buildings. A narrow gauge railway is built to a narrower track gauge than a standard gauge railway, and the <a href="pakset.txt">pakset</a> supplies its own track, platforms and trains for it.
+</p>
+
+<p>
+Open the toolbar with the narrow gauge icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking the icon of a signal opens the <a href="signal_spacing.txt">Signal spacing</a> window. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of track, bridge, tunnel, depot and signal become available as the years pass.
+</p>
+<p>
+<h1><strong>Track</strong></h1>
+
+Select a track type, then click the tile where the track is to begin and the tile where it is to end, or drag; the proposed route and its cost estimate remain visible until the button is released. The tooltip gives the cost per kilometre, the forge cost, the monthly maintenance, the maximum speed, the maximum axle load, the <a href="way_wear.txt">durability</a> and any restrictions on vehicles.
+</p>
+
+<p>
+CTRL keeps the route straight and replaces an existing <a href="way_info.txt">way</a> on the tiles it crosses with the chosen type. SHIFT records the chosen type as the renewal type of the existing way on each tile and lays no new track now. Without either key, an existing way is kept where it is faster, carries a greater axle load or has better restrictions than the chosen type. <a href="way_wear.txt">Way Wear and Upgrades</a> explains durability, renewal and mothballed track types.
+</p>
+
+<p>
+Narrow gauge trains run on narrow gauge track; the narrow gauge and standard gauge networks meet at a stop that holds a platform of each gauge, where passengers and goods change from one network to the other. Where the <a href="pakset.txt">pakset</a> provides a narrow gauge track type that runs on a deck above the ground, the deck stands at the height that the map sets as the clearance for a way passing beneath; <a href="railtools.txt">Railway tools</a> describes elevated track, and <a href="bridges.txt">Bridges</a> describes the bridges that join it to the ground.
+</p>
+<p>
+<h1><strong>Tunnels and electrification</strong></h1>
+
+Narrow gauge tunnels are built like railway tunnels: click a way tile on a slope that faces along the line of the tunnel, or hold CTRL to build only the portal and continue in <a href="underground.txt">underground view</a>. Electrification is laid along narrow gauge track in the same way as along railway track, and an electric narrow gauge train runs only on track that carries the electrification it needs. <a href="railtools.txt">Railway tools</a> describes tunnel building and electrification.
+</p>
+<p>
+<h1><strong>Signals</strong></h1>
+
+Signals and signs for narrow gauge track are placed, turned and spaced in the same way as those for railway track: select the type and click the track, click again to change its direction, and CTRL-click the icon to set the spacing of a row. See <a href="railtools.txt">Railway tools</a> for the controls and <a href="signals_overview.txt">Signals overview</a> for how signals control the movement of vehicles.
+</p>
+<p>
+<h1><strong>Depots</strong></h1>
+
+A narrow gauge depot is built on the end of narrow gauge track: the tile carries track in one direction only and is level, and any other tile is refused. The depot offers electric vehicles only when the track it stands on is electrified. <a href="depot.txt">Depot Controls</a> describes buying and managing vehicles there.
+</p>
+<p>
+<h1><strong>Platforms and station buildings</strong></h1>
+
+A narrow gauge platform is built on a flat stretch of narrow gauge track. Select the platform type and click the track. If no <a href="station.txt">stop</a> stands on or beside the tile, a new stop is created; otherwise the platform joins the stop that is already there. A narrow gauge platform built beside a standard gauge platform therefore lets passengers and goods change from one network to the other.
+</p>
+
+<p>
+The tooltip of a platform gives its cost, its monthly maintenance and the number of passengers, mail or goods that it can hold. Station buildings and extensions increase the capacity of a stop, extend its catchment area or allow it to handle mail or goods; they are built next to the stop and become part of it, and CTRL-clicking the icon of a building opens the <a href="station_building_select.txt">Choose direction</a> window. <a href="railtools.txt">Railway tools</a> describes platforms, station buildings and extensions in full.
+</p>

@@ -1,33 +1,33 @@
-<title>Signals working methods - One train staff</title>
+<title>Signals Working Methods - One Train Staff</title>
 
-<h1>Signals working methods - One train staff</h1><br><br>
+<h1><strong>One train staff</strong></h1>
 
-<em>One train staff</em><br>
-One train staff is a system in which there is one staff/stick and only the traindriver which physicaly posseses the staff may enter the track ahead. It is very simple in operation: When a train arrives at the one train staff cabinet, the driver opens the cabinet and checks wether the staff is there. If it is there, the driver grabs the staff and drives his train past the one train cabinet. If the staff is not there, the train will have to wait for whichever other train is in possesion of the staff to return to the location, in order to return the staff. This system must therefore have only one entry and exit point for all trains, or else the staff would be left in the wrong place. <br><br>
+<p>
+Under One train staff a cabinet beside the track holds a single staff. Only the driver who holds the staff may enter the line that the cabinet controls, so the <a href="signals_overview.txt">working method</a> gives one train sole use of a whole route.
+</p>
+<p>
+A train comes to a stand at the cabinet and takes the staff if it is there. The cabinet's <a href="signals_overview.txt">aspect</a> shows whether the staff is in it, so a second train that arrives while the staff is out waits at the cabinet.
+</p>
 
-<em>How it works</em><br>
-* When a train approaches the one train staff cabinet, it will come to a halt to check whether the staff is available inside the cabinet<br>
-* If the staff is in the cabinet, the train will grab it and reserve the entire route ahead of the train <br>
-* The train will now continue beyond the cabinet at full speed<br>
-* No signals whatsoever is needed beyond the cabinet. The train has clearance to go all the way to its turn around point and back again.<br>
-* If the train have stops at stations along the way, the reservation will be done through the stations until the turn around point.<br>
-* The entire reservation will be kept until the train arrives back at the same one train staff cabinet <br>
-* If two cabinets are placed next to each other on separate tracks they behave like one. That means that the train can pick up the staff from one of the cabinets and return to the other cabinet.<br>
-* When the train returns the staff to the cabinet, it will revert to the drive by sight working method by default.<br>
-<br>
+<p><strong>How it works</strong><br>
+- The train takes the staff and reserves its whole run ahead, through any stops along the way.<br>
+- The train keeps that reservation until it comes back to a cabinet less than three tiles from the one that issued the staff. Other signals along the run give it no orders and do not change its working method.<br>
+- At that cabinet the train hands the staff back, releases the reservation and continues in <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>.<br>
+- Two cabinets placed side by side, one beside each track of a passing loop, count as one pair: a train may take the staff from either cabinet and return it to the other.
+</p>
 
-<em>Best uses</em><br>
-* Completely isolated railways, where only one train operates the entire network. The One train staff cabinet should be placed directly when the train leaves the depot, but before the junction that connects the depot to the layout. The cabinet is only passed when the train is departing from, or arriving at the depot.<br>
-* Dead end track sections with only one entry/exit point and only one train operating the dead end at a time. Two cabinets can then be placed next to each other on a passing loop so a train can wait for the staff to be available without blocking the exit point for the train exiting the one train staff section.<br>
-<br>
+<p><strong>Using One train staff</strong><br>
+The working method suits a railway worked by a single train, and a dead end branch where one train at a time runs beyond the junction. Put the cabinet between the depot and the junction that connects it to the rest of the railway, so that a train takes the staff as it leaves the depot and gives it up as it returns.
+</p>
+<p>
+At a passing loop the two cabinets stand side by side, so that a train can wait on one track, holding no staff, while the train on the single line comes back and hands the staff in at the other cabinet.
+</p>
 
-<em>Pittfalls</em><br>
-The One train staff cabinet is very powerfull with its ability to grant permission for a large piece of track, but it is also very dangerous if the cabinet is placed wrongly. A train in possesion of the staff will ignore all other kinds of signals along the way.<br>
-It is not possible to create a "staff and ticket" system, where you have two cabinets on each side of a stretch of railwayline. You need <a href="signals_wm_token_block.txt"><em>Token block</em></a> or some of the other working methods for that.<br>
-<br>
+<p><strong>Failures to avoid</strong><br>
+A train that holds the staff has authority over a large stretch of railway, so a cabinet in the wrong place gives that authority over the wrong track. Two cabinets at opposite ends of a line each hold their own staff, so both staffs can be out at once and two trains can meet in the middle. A staff and ticket system, in which a train is given a written authority to follow the staff, has no equivalent in this working method; use <a href="signals_wm_token_block.txt">Token block</a> where each end of a line issues authority to enter it.
+</p>
 
-<em>Types of signals</em><br>
-This working method only uses one type of signal:<br>
-* <it>One train staff cabinet</it><br>
-
-<br><br>
+<p><strong>Related help</strong><br>
+<a href="signals_working_methods.txt">Signals Working Methods</a> compares this working method with the others.
+<br><a href="signals_wm_token_block.txt">Token block</a> controls a single line with a cabinet at each end.
+</p>

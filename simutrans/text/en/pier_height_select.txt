@@ -1,0 +1,15 @@
+<title>Set Pier Height Help</title>
+
+<h1><strong>Set pier height</strong></h1>
+
+<p>
+The <strong>Set pier height</strong> window sets the height at which the next run of <a href="piertools.txt">elevated way supports</a> is built. It opens when the support icon in the toolbar is CTRL-clicked, and it belongs to the support type whose icon was clicked. The window's field carries the label <em>Starting Height</em>.
+</p>
+
+<p>
+The number in the field is the number of levels between the ground at the first tile of the run and the deck that carries the <a href="way_info.txt">way</a>. A value of zero puts the deck on the ground, which is how a run descends to ground level and joins a structure that is already there. The field accepts values from zero up to the greatest height that the support type allows, or eight levels where the support type sets no maximum of its own.
+</p>
+
+<p>
+A change to the number takes effect at once and stays in force until the number is changed again. The height appears as a yellow number on the support icon while the tool is selected, and SHIFT-clicking the icon switches the height between zero and two levels without opening this window.
+</p>

@@ -1,13 +1,49 @@
-<title>Extended Settings Help</title>
+<title>Settings Help</title>
 
-<h1><strong>Extended settings</strong></h1>
-
-<p>
-<strong>Extended settings</strong> allows to modify nearly every parameter of the game engine in the same way editing the central configuration file <it>simuconf.tab</it>. Therefore all parameters have exactly the same name as their counterpart in <it>simuconf.tab</it>, where you can also find the documentation of these parameters.</p>
+<h1><strong>Settings</strong></h1>
 
 <p>
-If you modify an existing game, you may need to solve and reload to apply the settings. Some settings (like factory connections) will only affect newly created objects.</p>
+The <strong>Settings</strong> window changes the rules and values that govern a game world. It opens from the <em>Settings</em> button in the <a href="new_world.txt">Create a New Game</a> window and, during a game, from the Settings button on the main toolbar. In an online game only the <a href="server.txt">server</a> can open it.
+</p>
+<p>
+The window applies its values when it closes. The two buttons at the top act immediately: <em>Simuconf.tab</em> reloads the settings from the simuconf.tab files, and <em>Default.sve</em> restores the settings with which the last world was generated. Both buttons replace every value in the window.
+</p>
 
 <p>
-<em>Attention:</em><br>
-You can easily create an unplayable game or make you ruin game.</p>
+<strong>Tabs</strong><br>
+
+<em>General</em> holds, among other settings, the driving side, the side on which signals stand, the autosave interval, the fastest game speed, numbered stops, the time resolution, the <a href="new_world.txt">timeline</a> and starting date, random scenery and wildlife, the town hall and information window options, the compass, the height limits of the world, and the savegame format selectors.
+</p>
+<p>
+<em>Display</em> holds the frame rates, simple drawing, water animation, window and tooltip appearance, the cursor overlay and the finance display.
+</p>
+<p>
+<em>Economy</em> holds, among other settings, the removal of abandoned player companies, the starting balance, beginner mode and its price factor, the purchase of obsolete and used vehicles, tolls, the speed of computer players, just-in-time supply, factory connections and spacing, the target proportion of electricity demand met by power stations, city isolation, the passenger, mail and goods multipliers, town growth rates, pedestrians and city cars.
+</p>
+<p>
+<em>Routing</em> holds the separation of stop capacities, the avoidance of overcrowding, the limits on route searching, and the costs that routing assigns to straights, curves, slopes, tunnels and bridges.
+</p>
+<p>
+<em>Extended</em> has two sub-tabs. <em>General Ex.</em> holds, among other settings, city size thresholds, congestion, route processing limits, power and force factors, weight limits, way wear, sighting and signalling distances, maintenance periods, fuel reserves, trailing drag, shunting time, industry storage minima, and server options. <em>Passengers</em> holds the rates at which passengers and mail are generated, onward and commuting trips, destination choices, waiting tolerances, comfort expectations and penalties, catering revenue, comfort routing and simplified maintenance.
+</p>
+<p>
+<em>Costs</em> holds the construction and maintenance costs of buildings, stops, depots and land, the costs of altering land and climate, of founding a town or an industry, of removing trees and buildings, and of transformers.
+</p>
+<p>
+<em>Climate settings</em> holds the water level, mountain height, map roughness, snowlines, climate limits, trees, rivers, and the size and density of forests.
+</p>
+
+<p>
+<strong>Applying the settings</strong><br>
+
+A setting that governs the creation of an object, such as the minimum spacing of industries or the height clearance of a new way, applies to objects created after the window closes; objects that already exist keep their present form.
+</p>
+<p>
+The controls that define the generated world, including the starting year and month, the water level, the mountain height, the map roughness, the rivers and the forests, appear only when the window is opened from Create a New Game. During a game those controls are absent because the world already exists.
+</p>
+<p>
+The Extended tabs name their entries as they appear in simuconf.tab, where comments describe the entries.
+</p>
+<p>
+The window applies the values as entered; no check is made that the resulting world is playable.
+</p>

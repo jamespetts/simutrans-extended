@@ -1,20 +1,47 @@
-<title>Signals working methods</title>
+<title>Working Methods</title>
 
-<h1>Signals working methods</h1><br><br>
+<h1><strong>Working methods</strong></h1>
 
-<em>Since the dawn of railways,</em> the biggest problem has always been to ensure that two trains are not running into each other. This has resulted in the development of various safety systems, rules, technical safety instruments etc.<br>
-Signals in Simutrans Extended are working with so called "working methods", which are corresponding to specigic real life techniques of rail signalling. The working methods will determine how the signal behaves and which rules the train will follow when passing the signal. The working method is the most essential parameter of the signal, as all other functionallity will depend on it. Different working methods represents different real life rail systems, and there are different signals available to the various working methods.<br><br>
+<p>
+A working method is the set of rules that a train follows to keep it clear of the train in front. It decides how far ahead the train reserves the track, which signals it obeys, and how fast it may run. Each real railway developed its own methods as traffic grew, from a driver who could see that the line was clear to a control system that tracks every train continuously, and the methods available follow the same progression.
+</p>
+<p>
+Every signal type belongs to one working method. A train adopts the working method of each signal that it passes, so the method in force along a line is the method of the signals that you have built there. One train staff and Token block are the exceptions: each keeps a train in that method until the end of the run. A train that leaves a <a href="depot.txt">depot</a> or a <a href="station.txt">stop</a> with no signal to start it begins in <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>.
+</p>
+<p>
+The methods and signal types available depend on the <a href="pakset.txt">pakset</a> and on the year: a method becomes available when its signals are introduced in the <a href="new_world.txt">timeline</a>. A line signalled with an early method can be resignalled later by building signals of a more advanced one.
+</p>
+<p>
+<h1>The working methods</h1>
 
-The working methods available are these:<br><br>
-<a href="signals_wm_drive_by_sight.txt"><em>Drive by sight</em></a><br>
-<a href="signals_wm_one_train_staff.txt"><em>One train staff</em></a><br>
-<a href="signals_wm_time_interval.txt"><em>Time interval</em></a><br>
-<a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a><br>
-<a href="signals_wm_token_block.txt"><em>Token block</em></a><br>
-<a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a><br>
-<a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a><br>
-<a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a><br>
-<a href="signals_wm_moving_block.txt"><em>Moving block</em></a><br>
-<br><br>
+<a href="signals_wm_drive_by_sight.txt"><strong>Drive by sight</strong></a> is the simplest method: the driver proceeds only as far as can be seen to be clear, so the line needs no signals.
+</p>
+<p>
+<a href="signals_wm_one_train_staff.txt"><strong>One train staff</strong></a> gives one train sole use of a single track line. A cabinet beside the track holds a single staff, and only the train that holds the staff may enter the line that the cabinet controls.
+</p>
+<p>
+<a href="signals_wm_time_interval.txt"><strong>Time interval</strong></a> clears a signal a set time after the last train passed it, so that trains are kept apart by time rather than by the position of the train in front.
+</p>
+<p>
+<a href="signals_wm_time_interval_with_telegraph.txt"><strong>Time interval with telegraph</strong></a> adds a telegraph between the signal boxes to the time interval method, so that a train can reserve the line as far as the next signal before it enters it.
+</p>
+<p>
+<a href="signals_wm_token_block.txt"><strong>Token block</strong></a> releases one token at a time from a token block signal. The train that holds a token reserves the line to the next signal, and no other train can take a token until that one has been given up.
+</p>
+<p>
+<a href="signals_wm_absolute_block.txt"><strong>Absolute block</strong></a> requires a train to have the whole <a href="signals_overview.txt">block</a> up to the next stop signal reserved before it enters, so that two trains can never be in the same block.
+</p>
+<p>
+<a href="signals_wm_track_circuit_block.txt"><strong>Track circuit block</strong></a> works in blocks like absolute block, with track circuits reporting where the trains are, and its signals can show more than two aspects so that blocks can be short without slowing the trains.
+</p>
+<p>
+<a href="signals_wm_cab_signalling.txt"><strong>Cab signalling</strong></a> displays the state of the line inside the driver's cab, so that the <a href="signals_overview.txt">sighting distance</a> no longer limits the speed.
+</p>
+<p>
+<a href="signals_wm_moving_block.txt"><strong>Moving block</strong></a> reserves only the distance in which the train can stop ahead of itself, so the distance between trains follows their speed and a plain line carries more trains than under any fixed block method.
+</p>
+<p>
+<h1>Choosing a working method</h1>
 
-Dependent on the pakset there will be a different amount of working methods available at any given time, from the first inventions to the latest technology. Some of the working methods are more suited for double tracks than for single tracks, some are suited for dead end tracks, some are suited for high capacity lines. Click on each working method to learn more about how a particular working method is working and is best used.
+The working methods differ in what they cost to build and run, in how much track they need between trains, and in the layouts they suit. Terminus stations, junctions, single track lines and high-speed main lines each have methods that work well and methods that deadlock or waste capacity. <a href="signals_tips.txt">Signals top tips</a> describes which methods suit which layouts, and the page for each method explains how it behaves and where it is best used.
+</p>

@@ -1,22 +1,28 @@
 <title>Language Help</title>
 
-<h1><strong>Language</strong></h1>
+<h1><strong>Languages</strong></h1>
 
 <p>
-<strong>Language</strong> changes the language used in the game.
+The <strong>Languages</strong> window chooses the language in which Simutrans writes its windows, buttons, tooltips and help pages. It offers one button for each language that the installation provides, and the language in use is shown pressed.
 </p>
 <p>
-The <strong>Language</strong> window opens from <a href="options.txt">game options</a> and the <a href="new_world.txt">new game</a> window.
+The window opens from the <a href="options.txt">Game Options</a> window.
 </p>
 <p>
-Click on the button next to your preferred language to use that language. If the game is already running, the previous language will continue to be used for any windows already open until they are closed and re-opened.
+Click a language to use it. The interface changes at once, the open windows close, and the game loads the characters that the language uses. A language whose font file is missing from the installation is shown greyed out and cannot be selected.
+</p>
+
+<p>
+<strong>Names in the game</strong><br>
+
+The names of towns, stops, industries and lines come from the name language recorded in the game. A new game records the language that is selected when the game is created, and keeps it for as long as that game runs. Changing the language of a game that is already running changes the interface only.
+</p>
+
+<p>
+<strong>Translation</strong><br>
+
+Volunteers translate each language. Where the selected language has no translation for a text, the game shows the wording in which that text was written, which is English or German. A help page that has no translation opens in English.
 </p>
 <p>
-To get place names in your chosen language, change the language before starting a new game. Note that not all paksets support all place names.
-</p>
-<p>
-Not all languages are supported fully. If there are any texts for which no translations are available, they might appear in English whatever language is selected.
-</p>
-<p>
-Visit http://translator.simutrans.com to help with translating.
+The translations are prepared at <em>http://translator.simutrans.com</em>.
 </p>

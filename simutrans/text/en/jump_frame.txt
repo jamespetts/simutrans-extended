@@ -1,0 +1,19 @@
+<title>Jump to</title>
+
+<h1><strong>Jump to</strong></h1>
+
+<p>
+The <strong>Jump to</strong> window moves the main game window to a tile named by its map coordinates, which is quicker than scrolling across a large map.
+</p>
+<p>
+The text box has the focus when the window opens and holds the coordinates of the tile at the centre of the main game window, in the form x,y. Type the coordinates of the tile that you want and press [<em>Enter</em>], or click <em>Jump to</em>; the main game window centres on that tile and the <a href="mouse.txt">highlighted tile</a> moves to the ground of that tile.
+</p>
+<p>
+The map is a grid of tiles numbered along two axes: x counts to the east and y counts to the south. The <a href="window.txt">status bar</a> shows the coordinates of the tile under the pointer, so the numbers to type can be read from the main game window by pointing at the destination tile.
+</p>
+<p>
+If the coordinates lie outside the map, the window stays open and the view stays where it is.
+</p>
+<p>
+A click on the <a href="map.txt">Map</a> centres the main game window on the place clicked. The <a href="keys.txt">Keyboard Help</a> page gives the shortcut that opens this window in the <a href="pakset.txt">pakset</a> in use.
+</p>

@@ -1,22 +1,51 @@
-<title>Vehicle Comfort Help</title>
+<title>Comfort Help</title>
 
-<h1><strong>Vehicle Comfort</strong></h1>
+<h1><strong>Comfort</strong></h1>
 
 <p>
-Passenger vehicles all have a <strong>comfort</strong> rating of between 0 and 255. The average comfort rating of vehicles in a line or consist affects the revenue earned from passengers travelling using that line or consist. The average comfort of a line is shown in the <a href="linemanagement.txt">line management</a> window. The average comfort of a consist is shown in the <a href="convoiinfo.txt">consist info</a> window.
+<strong>Comfort</strong> is the quality of the accommodation that a passenger travels in. It is measured as time. Every passenger vehicle has, for each <a href="goods_filter.txt">passenger class</a>, a <strong>maximum comfortable journey time</strong>, up to which the accommodation is fully acceptable, and a <strong>maximum tolerable journey time</strong>, beyond which passengers refuse to travel in it. The vehicle's specification in a <a href="depot.txt">depot</a> or in the <a href="vehiclelist.txt">Vehicle catalogue</a> gives both times for each class.
 </p>
 <p>
-Passengers care about their comfort more the longer that their journey time is. For each journey time, there is a tolerable comfort level. This can be adjusted in the settings file called <strong>simuconf.tab</strong>, located in the /simutrans/config directory. If passengers travel on a consist or line whose average comfort is below the tolerable level for their journey, then they will pay significantly less revenue than they otherwise might (how much less depends on how much below the tolerable comfort level that the average is). If passengers travel on a consist or line whose average comfort is above the tolerable level, then they will pay a little more for the added luxury, but will not pay as much more for luxury as they will pay less for discomfort.
+The <a href="convoidetail.txt">Consist Details</a> window gives each passenger vehicle's mean comfortable and tolerable time in its <strong>Max. comfortable journey</strong> and <strong>Max. tolerable journey</strong> rows, with the consist's mean in the total column. The <a href="convoiinfo.txt">Consist Information</a> chart plots the consist's mean comfortable and tolerable times over the last twelve months as <strong>Max. comfortable journey</strong> and <strong>Max. tolerable journey</strong>, and the <a href="linemanagement.txt">Line Management</a> chart plots the mean comfortable time of the line as <strong>Comfort time</strong>. The consist's figure for a class is the average over its vehicles, weighted by the seats that each vehicle offers in that class.
 </p>
 <p>
-Two things other than a vehicle's inherent comfort rating affect a line's or consist's average comfort: <em>catering</em> and <em>overcrowding</em>. A consist with catering facilities will have a slightly higher comfort rating than a consist without catering facilities (this is separate from any additional revenue from <a href="catering.txt">catering</a>).
+Comfort affects which route passengers choose and which class they travel in. The fare depends on distance, class and <a href="catering.txt">catering</a>. Mail and goods have no comfort.
+</p>
+
+<p><strong>How comfort affects a journey</strong><br>
+
+Each leg of a journey is compared with the comfortable time of the accommodation used for it. A leg no longer than the comfortable time counts as its actual duration. A longer leg counts as progressively longer than it is: halfway between the comfortable and the tolerable times it counts as one and a half times its duration, and at the tolerable time it counts as twice. A leg longer than the tolerable time is not available to passengers at all. Passengers then choose the journey that takes the least time on this scale.
+</p>
+
+<p>
+<strong>Standing passengers</strong><br>
+
+A passenger who stands is treated as having a maximum comfortable journey time of five minutes, and the vehicle's comfortable time becomes the average over its passengers, weighted by how many sit and how many stand. Only the comfortable time changes, so overcrowding makes the penalty begin earlier.
+</p>
+
+<p>
+<strong>Catering</strong><br>
+
+<a href="catering.txt">Catering</a> lengthens both times: levels 1 to 5 add 5, 10, 16, 20 and 25 per cent. A vehicle that serves catering only to its own passengers raises its own times and leaves the rest of the consist unchanged.
+</p>
+
+<p>
+<strong>Class of accommodation</strong><br>
+
+Where a consist offers more than one class, comfort also decides which class a passenger travels in. By default a passenger demands a class whose comfortable time is at least the journey time and as much as five times it, the multiple being chosen at random when the passenger is created. A passenger whose class is more comfortable than the journey requires travels in the lowest class that still meets that demand and pays its lower fare, and waits for a later consist rather than take a higher class.
+</p>
+
+<p>
+<strong>Waiting and walking</strong><br>
+
+Comfort applies at stops and on foot as well as on vehicles. A stop has a comfortable and a tolerable waiting time, shown in the <a href="station.txt">Stop Information</a> window as <strong>Comfort: X comfortable, Y tolerable</strong>, followed by the number of waiting passengers that the building's comfort covers. A wait longer than the comfortable time counts as longer than it is, and a passenger will not wait beyond the tolerable time. When more passengers wait than the capacity shown beside it covers, the rest are treated as waiting at an overcrowded stop.
 </p>
 <p>
-If a vehicle is overcrowded, passengers have to stand. Standing passengers are very uncomfortable no matter how comfortable that seated passengers are: they are taken to have a comfort rating of no more than 10 (and less if the vehicle itself has a low comfort rating). If a lot of passengers have to stand, the comfort rating of a consist will decline rapidly, so make sure that passengers never have to stand on long-distance journies.
+By default, a passenger will walk for ten minutes without complaint, a longer walk counts as longer than it is, and a passenger will not walk for more than three and a half hours. Each passenger also has a personal walking limit, above which public transport or a private car is preferred even when walking would be quicker.
 </p>
+
 <p>
-<em>Tip</em>: You can see which of your vehicles are overcrowded by looking in the <a href="linemanagement.txt">line management</a> window. Vehicles whose name appear in <strong>purple</strong> are overcrowded.
-</p>
-<p>
-<em>Tip</em>: You can see the journey time for each leg of a journey by looking in the <a href="station_details.txt">stop details</a> window for each origin stop.
+<strong>Settings</strong><br>
+
+The strength of these penalties, the limits for waiting and walking, and the time given to a standing passenger are set in the <a href="settings.txt">Settings</a> window, on its <em>Passengers</em> page under the <em>Extended</em> tab.
 </p>

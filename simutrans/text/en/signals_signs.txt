@@ -1,30 +1,38 @@
-<title>Signals signs</title>
+<title>Signs</title>
 
-<h1>Signals signs</h1><br><br>
+<h1><strong>Signs</strong></h1>
 
-<em>Speed sign</em><br>
-The minimum speed that trains may pass this sign with. Used to ensure that no slow trains are traveling on high speed lines.<br>
-Sign is bidirectional.
-<br><br>
+<p>
+Signs stand on the track and give the driver instructions that apply at all times, rather than the changing aspect of a signal. They are built from the same <a href="railtools.txt">railway tools</a> menu as signals, and this page describes each of them. Signals themselves are described in <a href="signals_overview.txt">Signals overview</a>.
+</p>
+<p>
+<h1>One way sign</h1>
 
-<em>End of signalling sign</em><br>
-After this sign, a train will revert to the "drive by sight" working method. Any signals before this sign will reserve the path up until this sign.<br>
-Sign is unidirectional.
-<br><br>
+A one way sign restricts the track under it to trains that travel in one direction. The sign's window states its <strong>Permitted direction</strong>, and a click on the sign turns it round. One way signs make each track of a double line or a passing loop one-way, so that the trains of a single track line meet at the loops.
+</p>
+<p>
+A one way sign also ends a <a href="signals_overview.txt">directional reservation</a>. Placing one at the entrance to a passing loop therefore lets the next train take the loop in the other direction.
+</p>
+<p>
+<h1>End of choose sign</h1>
 
-<em>One way sign</em><br>
-This sign forces trains to only drive in one direction on this track. This is very usefull on doubble tracks and passing loops, when you want traffic to go in each direction on separate tracks. This is also the sign that will end an directional reservation. Place this sign at the beginning of the passing loop to fast resolve the directional reservation, so other trains can reverse the reservation.<br>
-Sign is unidirectional.
-<br><br>
+An end of choose sign marks the boundary of the area in which a <a href="signals_overview.txt">choose signal</a> may look for a free route. A train that meets an end of choose sign before it reaches its destination stop has its route chosen up to that sign; beyond it the train follows its scheduled route as usual.
+</p>
+<p>
+Place end of choose signs on the tracks that lead away from the station, outside every exit, so that a choose signal can find a way through the station and no further. A sign that stands on a platform does not end the search.
+</p>
+<p>
+<h1>Minimum speed sign</h1>
 
-<em>Private gate</em><br>
-This "sign" or gate is usefull in multiplayer games when you have granted permission for other companies to use your track. If you want some peaces of track still to be private, you can place this sign/gate and check or uncheck which companies to grant acces in the info window for the sign/gate.<br>
-Sign is bidirectional.
-<br><br>
+A minimum speed sign keeps slow trains off a stretch of line that is signalled or timetabled for fast running. A <a href="convoiinfo.txt">consist</a> may pass the sign only if its slowest vehicle can reach the speed shown as <strong>Min. speed</strong> in the sign's window. A consist with a slower vehicle treats the sign as a barrier and cannot use that track.
+</p>
+<p>
+<h1>Private way sign</h1>
 
-<em>End of choose sign</em><br>
-This sign serves two functions:<br>
-1 - It is used to reserve a platform from the choose signal so only trains with that specific platform in its schedule will use it.<br>
-2 - It is used to mark the end of a station when the choose signal is finding a path through a station. For this functionallity to work, this sign must be placed outside all exits of a station.<br>
-Sign is bidirectional.
-<br><br>
+A private way sign is a gate that admits only the companies that you tick in its window. The gate opens for each admitted company and shows closed to the others, and a vehicle of an excluded company cannot pass. It can be built on straight track that your company owns, and it is the means by which you lend part of your network to another company while keeping the rest closed. The window itself is described in <a href="privatesign_info.txt">Private Way Entrance Gate</a>.
+</p>
+<p>
+<h1>End of signalling</h1>
+
+A board that belongs to the <a href="signals_working_methods.txt">working method</a> of <a href="signals_wm_drive_by_sight.txt">Drive by sight</a> marks the end of signalling on a line: a train that passes it drives by sight from that point. The Drive by sight page describes the working method and how trains behave under it.
+</p>

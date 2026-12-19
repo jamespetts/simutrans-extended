@@ -1,0 +1,23 @@
+<title>One-Way Sign Help</title>
+
+<h1><strong>One-way Sign</strong></h1>
+
+<p>
+A <strong>one-way sign</strong> can prepare traffic for a junction on a <a href="overtaking_mode_frame.txt">one-way road</a>. When the sign stands on a one-way road with a junction further along it, clicking the sign with the <a href="inspection_tool.txt">Inspection Tool</a> opens this window. On any other road the sign opens the ordinary information window.
+</p>
+
+<p>
+The window has two buttons:
+<br>
+- <em>Left</em> keeps vehicles that turn left at the junction in the lane on the left of their direction of travel;
+<br>
+- <em>Right</em> keeps vehicles that turn right at the junction in the lane on the right.
+</p>
+
+<p>
+The buttons work independently: either, both or neither may be pressed, and each change applies immediately. With neither button pressed, vehicles choose their lane in the ordinary way.
+</p>
+
+<p>
+Keeping turning traffic in its own lane leaves the other lane clear for vehicles that continue straight on, so a queue for a turn does not hold up the traffic behind it.
+</p>

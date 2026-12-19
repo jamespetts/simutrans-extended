@@ -1,63 +1,49 @@
-<title>Signals working methods - Cab signalling</title>
+<title>Signals Working Methods - Cab Signalling</title>
 
-<h1>Signals working methods - Cab signalling</h1><br><br>
+<h1><strong>Cab signalling</strong></h1>
 
-<em>Cab signalling</em><br>
-Cab signalling technology is another big leap towards train safety, in that it does not relies on train drivers to spot the signals along the tracks, but the upcoming signals are presented to the driver directly inside the drivers cab. This has, among other things, the benefit of eliminating distant signals and multiple aspect signals altogether, as all that information is presented in the cab.<br>
-In Simutrans Extended, cab signalling works identically as to the <a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> working method, but without the distant signals and the multiple aspect signals. Instead, the train will always know the state of the upcoming signal.<br>
-In Simutrans Extended, the cab signalling working method are modelled based on the international ETCS level 2 system.<br>
-<br>
+<p>
+Cab signalling moves the signal into the driver's cab. The trackside equipment is a beacon rather than a signal with aspects, and the driver reads the state of the line ahead from a display in the cab. The <a href="signals_overview.txt">working method</a> represents the cab signalling used by modern railways, of which the European Train Control System level 2 is an example.
+</p>
+<p>
+Cab signalling works in the same way as <a href="signals_wm_track_circuit_block.txt">Track circuit block</a>, with two differences:
+<br>- a train knows the state of the next signal from any distance, so the <a href="signals_overview.txt">sighting distance</a> does not limit it and no <a href="signals_overview.txt">distant signal</a> is needed;
+<br>- the beacon carries no aspects, so no <a href="signals_overview.txt">multiple aspect signal</a> is needed. The beacon marks a <a href="signals_overview.txt">block</a> boundary, and its window gives its <strong>Max. speed</strong> and its <strong>Distance to stop signal</strong>.
+</p>
+<p>
+Because the sighting distance no longer slows the train, its speed is limited by the line speed and by the beacon's maximum speed. A beacon with a low maximum speed holds up every train that passes it.
+</p>
+<p>
+These signals can be built facing one direction or in both. Clicking the same tile again turns the signal round, and clicking once more makes it bidirectional.
+</p>
 
-<em>How it works</em><br>
-* Cab signalling signals reserves the entire path up to the next signal.<br>
-* Trains will unreserve the path behind them, thus letting another train cross the track.<br>
-* When a reservation goes through a bidirectional signal, it will create a directional reservation from that point.<br>
-* When a train attempt to depart from a signal followed by a bidirectional signal, the train will not be released until the bidirectional signal can create a directional reservation.<br>
-* A directional reservation only reserves the direction of the track. Multiple trains can traverse it in this direction.<br>
-<br>
-In general, the only difference between cab signalling signals and track circuit block signals are:<br>
-* There are no distant signals.<br>
-* There are no multiple aspect signals.<br>
-* Sighting distance is unlimited.<br>
-<br>
+<p><strong>How it works</strong><br>
+- A train reserves track as far as the next stop beacon, and releases the track behind it as it travels, as under Track circuit block.<br>
+- The signals behind the train restore themselves as the train clears them.<br>
+- A train that reserves as far as a bidirectional beacon sets a <a href="signals_overview.txt">directional reservation</a> from that point. A <a href="signals_overview.txt">longblock signal</a> sets the direction itself, and stays at danger until it can set the direction.<br>
+- A beacon at <a href="signals_help.txt">danger</a> stops the train in front of it, in the same way as any other stop signal.
+</p>
 
-<em>Bidirectional signals and directional reservations</em><br>
-Directional reservations are created in exactly the same way as in track circuit block:<br>
-* With any of the cab signalling signals, when building the signal, press multiple times with the mouse, and the signal will toggle between "one way", "the other way" and "bidirectional".<br>
-* Reservations made up to such a signal will trigger a directional reservation from that point.<br>
-* Alternatively, build a "longblock signal". Directional reservations will be made when departing from that signal.<br>
-<br>
+<p><strong>Signal types</strong><br>
+- <em>Cab signalling stop signal</em>, also called a stop board, marks a block boundary.<br>
+- <em>Cab signalling choose signal</em>, also called a choose board, searches ahead in the same way as any other <a href="signals_overview.txt">choose signal</a>.<br>
+- <em>Cab signalling <a href="signals_overview.txt">permissive signal</a></em> admits a train at a stand to the occupied block in <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>.<br>
+- <em>Cab signalling <a href="signals_overview.txt">double block signal</a></em> clears only when the train can reserve two blocks, which joins a line of this working method to a line of another.
+</p>
 
-<em>Best uses</em><br>
-In general, cab signalling can completely replace both absolute block and track circuit block signals:<br>
-* All signals are replaced with their cab signalling counterpart.<br>
-* All multiple aspects signals should be replaced with normal cab signalling stop signals.<br>
-* All distant signals can be removed.<br>
-* Place additional cab signals if density on the line should be increased.<br>
-<br>
+<p><strong>Using Cab signalling</strong><br>
+The working method can replace both Absolute block and Track circuit block across a whole network. Replace the lineside signals with stop beacons and remove the distant signals; the beacons carry the same blocks, with less equipment. Add beacons where the line needs more blocks.
+</p>
+<p>
+Keep a beacon at every platform end and holding point, and keep a bidirectional beacon or a longblock signal where trains enter a single track line.
+</p>
 
-<em>Types of signals</em><br>
-These are the different cab signalling signals:<br>
-<br>
+<p><strong>Failures to avoid</strong><br>
+A cab signalling train that passes a signal of an older working method takes that working method and the slower running that comes with it, so a single remaining lineside signal disrupts the line. A single track line whose entrance has no bidirectional or longblock beacon carries no directional reservation, and two trains can enter it from opposite ends.
+</p>
 
-- <it>Cab signalling stop signal</it><br>
-This is the standard stop signal and might also be called a "stop board".<br>
-<br>
-
-- <it>Cab signalling choose signal</it><br>
-Might also be called a "choose board".<br>
-This signal will let trains enter empty platforms, alternatively find free routes through a set of junctions.
-Read more about choose signals on the <a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> page.<br>
-<br>
-
-- <it>Cab signalling permissive signal</it><br>
-This signal allows multiple signals to enter the same block.<br>
-More details about permissive signals on the <a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> page.<br>
-<br>
-
-- <it>Cab signalling double block signal</it><br>
-This signal will only be clear if it can reserve two blocks.<br>
-More details about double block signals on the <a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> page.<br>
-<br>
-
-
+<p><strong>Related help</strong><br>
+<a href="signals_working_methods.txt">Signals Working Methods</a> compares this working method with the others.
+<br><a href="signals_wm_track_circuit_block.txt">Track circuit block</a> explains block reservations, directional reservations and the signal types in full.
+<br><a href="signals_wm_moving_block.txt">Moving block</a> removes the fixed blocks altogether.
+</p>

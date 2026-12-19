@@ -1,53 +1,51 @@
-<title>Airport Tools Help</title>
+<title>Air Transport Tools Help</title>
 
-<h1><strong>Airport Tools</strong></h1>
+<h1><strong>Air transport tools</strong></h1>
 
 <p>
-<strong>Airport Tools</strong> contain tools to construct an air transport network. Tools may build or remove: taxiways and runways for aircraft, air stops (used to pick up and drop off, cargo or passengers), aircraft hangars (to purchase and manage air transport vehicles) and and various airport buildings. If playing with the <a href="new_world.txt">timeline</a> on, then as time passes in Simutrans more tool options may appear.
+The <strong>Air transport tools</strong> toolbar holds the tools for building an airport: taxiways, runways, airstops, hangars and airport buildings.
+</p>
+
+<p>
+Open the toolbar with the aeroplane icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking the icon of an airport building opens a window that chooses its orientation. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of runway, taxiway and airport building become available as the years pass.
 </p>
 <p>
-Click on aircraft icon at the top of the main game window to open the toolbar.<br>
-Hover the mouse cursor over a tool option (after opening or clicking on toolbar) to see the name and, where appropriate: construction <a href="finances.txt">cost</a>, maintenance cost in brackets, and maximum speed and weight limits.
+<h1><strong>Taxiways and runways</strong></h1>
+
+Taxiways and runways are <a href="way_info.txt">ways</a> for aircraft, built on level ground. Select a type, then click the first and last tiles, or drag; the proposed route and its cost estimate remain visible until the button is released. Neither may be built on a slope or across water. The tooltip gives the cost per kilometre, the monthly maintenance, the maximum speed, the maximum axle load and any restrictions.
+</p>
+
+<p>
+A runway is used for landing and taking off. The two ends of a runway are left clear, because an aircraft uses the whole length of the runway and approaches from beyond its end. A taxiway connects the runway to the aircraft stands. It meets a runway at right angles. A runway may continue another runway in the same direction, or cross another at right angles; two parallel runways need a gap between them.
+</p>
+
+<p>
+The eight tiles around a runway stay clear: a building, stop, depot, signal box, bridge, elevated way or any other kind of way is refused there, both when the runway is built and when the other structure is. For the same reason an airstop or hangar cannot be placed beside a runway. Each aircraft type has a minimum runway length; an aircraft will not use a runway shorter than that, so the length of a proposed runway is worth checking against the aircraft that are to use it.
 </p>
 <p>
-<em>Tip</em>: One way to build a simple airport is:<br>
-i) construct and connect taxiway(s) and runway(s);<br>
-ii) place airstop(s) on end(s) of taxiway(s);<br>
-iii) add airport buildings as required.
+<h1><strong>Airstops</strong></h1>
+
+An airstop is a <a href="station.txt">stop</a> where aircraft load and unload. It is built on a flat taxiway tile. Select the stop type and click the tile. If no stop stands on or beside the tile, a new stop is created; otherwise the airstop joins the stop that is already there, which lets passengers and goods transfer between aircraft and other transport.
+</p>
+
+<p>
+An aircraft lands only if a stand at its destination is free, so a busy airport requires enough airstops and buildings to hold the aircraft that use it. The tooltip of an airstop gives its cost, monthly maintenance and the number of passengers, mail or goods it can hold.
+</p>
+
+<p>
+Where the map settings require a control tower, an airport needs one before aircraft will use it: the stop's status colour turns purple and an alert marks its entries in the <a href="schedule.txt">schedule</a>. A control tower is an airport building, placed like any other.
 </p>
 <p>
-Tools may include, from left to right:
+<h1><strong>Hangars</strong></h1>
+
+A hangar is a depot for aircraft. It is built at the end of a taxiway, on a level tile that carries taxiway in one direction only. A hangar on a runway is refused. <a href="depot.txt">Depot Controls</a> describes buying and managing aircraft there.
 </p>
 <p>
-<em>Taxiway:</em> tool builds ground movement areas for aircraft to go from an airstop to a runway. Taxiways are built on level ground in the main game window.<br>
-IMPORTANT: If Taxiways are connected to the end of runways aircraft may not take off or land.<br>
-To build a taxiway: click on the tool to select (changes cursor to taxiway), drag the tool where it is to be constructed. A preview of the taxiway will appear, along with an estimate of the building costs. To build the taxiway, just release the mouse button.<br>
-<em>Tip</em>: Use <strong>the destroy/remove tool</strong> to remove individual pieces of taxiway. Undo <a href="keys.txt">[z]</a> does not refund constructions costs.
+<h1><strong>Airport buildings</strong></h1>
+
+Airport buildings are station extensions: they increase the capacity of a stop, extend its catchment area, or allow it to handle mail or goods. They are built next to an existing stop and become part of it. Select the building and click the tile next to the stop; the building turns to face the stop automatically, and CTRL-clicking its icon opens the <em>Choose direction</em> window, which offers each orientation the building has.
 </p>
+
 <p>
-<em>Runway:</em> tools build an airstrip, used by aircraft to take-off and land. Runways are built on level ground in the main game window and may cross each other.<br>
-To build a Runway: click on the tool icon to select (changes cursor to way), drag the tool where it is to be constructed. A preview of the runway will appear, along with an estimate of the building costs. To build the taxiway, just release the mouse button.<br>
-<em>Tip:</em> Leave ends of runways unconnected otherwise aircraft may not take off or land. Use the destroy/remove tool to remove individual pieces of runway. Undo <a href="keys.txt">[z]</a> does not refund constructions costs.
-</p>
-<p>
-<em>Remove airstrips:</em> tool removes a segment of taxiway or runway, when no aircraft are present, between two points in the main game window. Use of the tool incurs a <a href="finances.txt">construction cost</a>.<br>
-To remove an airstrip: click on the tool icon (changes cursor to a red-cross); then click on strip that is to be deleted (selects deletion-point shown by a red-cross in the main game window); and finally click at another point on strip, to remove portion up to first deletion-point.
-<em>Tip:</em> Leave end of Runways unconnected otherwise planes may not take-off or land. Use the destroy/remove tool to remove individual pieces of airstrips.
-</p>
-<p>
-<em>Air <a href="depot.txt"><em>Depot:</em></a></em> tools build hangars for purchasing and managing aircraft. Hangars have a maintenance cost and are built on the end of a piece taxiway.<br>
-To build a hangar: click on the tool icon (changes cursor to a depot), then click on an end of a taxiway.<br>
-<em>Tip:</em> Remove depots with the destroy/remove tool.
-</p>
-<p>
-<em>Airstops</em> and <em>boarding bridge:</em> tools build stops in the main game window, for aircraft to pick up and drop off passengers or cargo.<br>
-An airstop when not built adjacent to an existing <a href="station.txt">stop</a> will create a new stop.<br>
-Airstops are built on the end of a piece taxiway; and have a maintenance cost and catchment area for goods, passengers and mail. An aircraft will only land at an airport if there is an free airstop available.<br>
-To build an airstop: click on the tool to select and then click on an end of a taxiway.<br>
-<em>Tip:</em> Remove Airstops with the destroy/remove tool. Press <a href="keys.txt">[v]</a> to show/hide the catchment area for goods and passengers in the main game window.
-</p>
-<p>
-<em>Airport buildings:</em> tools construct extensions for <a href="station.txt">Stops</a> which may increase maintenance costs and the capacity and catchment area for goods and passengers. In the corner of some tool options an icon (used in <a href="haltlist.txt">Station List</a> and Stop Information) shows which items the extension enables the Stop to handle.<br>
-To build an extension: click on the tool icon to select extension (changes cursor to extension), then click required position, next to an existing stop in the main game window. The new extension is now considered to be part of the stop.<br>
-<em>Tip:</em> Remove extensions with the the destroy/remove tool. Press <a href="keys.txt">[v]</a> to show/hide the catchment area for goods and passengers in the main game window.
+The tooltip of an airport building gives its cost, monthly maintenance, capacity and the traffic it handles. <a href="display.txt">Show station coverage</a> marks the catchment area of every stop. Use the <a href="inspection_tool.txt">Inspection Tool</a> on a stop to read its details in the <a href="station.txt">Stop Information</a> window.
 </p>

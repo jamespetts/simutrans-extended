@@ -3,45 +3,33 @@
 <h1><strong>Lists</strong></h1>
 
 <p>
-<strong>Lists</strong> has options to open controls for information about the current status of the game (and also a control to adjust relative income recieved from the transport of different <a href="goods_filter.txt">goods, passengers and mail</a>).
+<strong>Lists</strong> is the toolstrip that opens the windows which report the state of the game: one window for each kind of thing in the world. It opens from the Lists button at the top of the main game window.
 </p>
 <p>
-Information is available in lists about: <a href="station.txt">stops</a>; <a href="convoiinfo.txt">consists</a>; <a href="citywindow.txt">urban areas</a>; incomes received from different <a href="goods_filter.txt">goods</a>, passengers and mail; <a href="industry_info.txt">industries</a>; tourist attractions; and <a href="labellist_filter.txt">markers</a>.
+Each button of the toolstrip opens one list window. Pointing at a button shows the name of the window that it opens. A <a href="pakset.txt">pakset</a> decides which buttons the toolstrip carries, so the set of lists on offer can differ between paksets.
+</p>
+
+<p><strong>The list windows</strong><br>
+
+- The <a href="haltlist.txt">Stop List</a> lists the <a href="station.txt">stops</a> of your company and the traffic at each of them.
+<br>- The <a href="convoi.txt">Consist List</a> lists your <a href="convoiinfo.txt">consists</a>, with their loads, their positions and what each one is doing.
+<br>- The <a href="citylist_filter.txt">City List</a> lists the <a href="citywindow.txt">towns</a> of the world, with their sizes and their passenger and mail traffic.
+<br>- The <a href="goods_filter.txt">Goods List</a> gives the fare, category and weight of every kind of item that the game can carry.
+<br>- The <a href="factorylist_filter.txt">Industry List</a> lists the <a href="industry_info.txt">industries</a> of the world, with their production, their stock and their connections.
+<br>- The <a href="curiositylist_filter.txt">Attraction List</a> lists the tourist attractions, with the passengers and mail that they generate.
+<br>- The <a href="labellist_filter.txt">Marker List</a> lists the markers that you have placed on the map.
+<br>- The <a href="depotlist.txt">Depot list</a> lists your <a href="depot.txt">depots</a>, with the consists and vehicles stored in each of them.
+<br>- The <a href="vehiclelist.txt">Vehicle catalogue</a> lists the vehicles that are available for purchase, with their costs and capacities.
+<br>- The <a href="signalboxlist.txt">Signal box list</a> lists your signal boxes, with the number of signals that each one controls and its range.
 </p>
 <p>
-Click on list-icon at top of the main game window to open <strong>Lists</strong>.<br>
-Hover the mouse cursor, after opening or clicking on toolbar, over list-a toolbar icon to see name.
+Each list window has its own controls, described in the help page of that list.
 </p>
+
 <p>
-click on the tool icon-option to open controls for information, from left to right, about:
-</p>
-<p>
-<a href="haltlist.txt"><em>Station list:</em></a> <a href="station.txt">Stops</a>, where vehicles pick up and drop off goods and passengers (but not Stops just for water-transport-vehicles).
-</p>
-<p>
-<a href="convoi.txt"><em>Vehicle list:</em></a> road and rail <a href="convoiinfo.txt">vehicles</a>, aircraft and boats.
-</p>
-<p>
-<a href="citylist_filter.txt"><em>City list:</em></a> <a href="citywindow.txt">urban areas</a> (villages, towns and cities).
-</p>
-<p>
-<a href="goods_filter.txt"><em>Goods:</em></a> incomes received from different goods, passengers and mail (includes control to adjust relative income).
-</p>
-<p>
-<a href="factorylist_filter.txt"><em>Industry list:</em></a> <a href="industry_info.txt">industry</a> (consumers and suppliers of goods).
-</p>
-<p>
-<a href="curiositylist_filter.txt"><em>Attraction list:</em></a> tourist attractions.
-</p>
-<p>
-<a href="labellist_filter.txt"><em>Marker list:</em></a> markers.
-</p>
-<p>
-<a href="depotlist.txt"><em>Depot list:</em></a> depots.
-</p>
-<p>
-<a href="vehiclelist.txt"><em>Available vehicle list:</em></a> vehicles that are available for purchase.
-</p>
-<p>
-<a href="signalboxlist.txt"><em>Signal box list:</em></a> signal boxes
+<strong>Related help</strong><br>
+
+<a href="station.txt">Stop Information</a> explains the window that describes one stop.
+<br><a href="convoiinfo.txt">Consist Information</a> explains the window that describes one consist.
+<br><a href="window.txt">Game Interface</a> explains the buttons and strips around the main game window.
 </p>

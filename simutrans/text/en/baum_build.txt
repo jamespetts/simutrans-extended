@@ -1,16 +1,43 @@
-<title>Tree editor Help</title>
+<title>Tree Editor Help</title>
 
 <h1><strong>Tree editor</strong></h1>
 
 <p>
-The <strong>Tree editor</strong> window allows planting of individual trees. It is a map customisation option, rather than an element of the gameplay itself: players do not plant trees during the course of the game.
+The <strong>Tree editor</strong> plants individual trees of a chosen type. It is one of the <a href="edittools.txt">map editing tools</a>, which are held by the <a href="players.txt">public service company</a>. The window opens from its button on the map editing tools toolbar; the button carries the name <strong>Tree editor</strong>, and appears only if the <a href="pakset.txt">pakset</a> contains trees.
 </p>
 <p>
-At the left, there is a list of all of the trees that are available to be built. The two tabs, <strong>Translation</strong> and <strong>Object</strong> allow switching between the base name as defined in the pakset (object) and the user-friendly name displayed in the game (translation). Click on an item in the list to see more information about that particular tree. To place the tree, click in the main game window on the desired location after selecting it from the list.
+<h1><strong>Choosing and planting a tree</strong></h1>
+
+The list on the left holds the tree types of the pakset. Clicking a type selects it: the pointer takes the form of that tree, and clicking a tile in the game window plants a tree there. Dragging plants one tree on each tile along the route of the drag.
 </p>
 <p>
-On the right, there are a number of options:<br>
-<em>Ignore climate:</em> allow the building of trees in climatic regions where they would not normally be permitted.<br>
-<em>Random age:</em> normally, when trees are planted, they are saplings. They will grow to maturity and then die over the course of many years. If this option is selected, however, the trees will appear at a random age, some young and some mature.>br>
-<em>Rotation:</em> if multiple rotations of the tree graphic are available, select the orientation in which the tree is built. This can be made random by selecting "random" (select by pressing the left arrow when the number is already at zero).<br>
+A tree takes natural ground: planting on a tile that carries a building, a road, a railway or another way does nothing, as does planting on a tile that already holds as many trees as the game allows on one tile. Each tree planted costs the company the same sum as removing a tree.
+</p>
+<p>
+<em>Climate</em>: limits the list to the tree types that grow in the chosen climate. <em>All</em> lists every type.
+</p>
+<p>
+The sort box orders the list by <em>Translation</em>, the name shown in the game, or by <em>Object</em>, the name that the pakset gives the tree. The arrow beside the box reverses the order.
+</p>
+<p>
+<h1><strong>Tree details</strong></h1>
+
+The panel on the right shows the selected tree's picture and name, and then:
+<br>
+- <em>allowed climates</em>: the climates in which the tree grows;
+<br>
+- <em>Seasons</em>: the number of images that the tree has for the seasons of the year;
+<br>
+- <em>Author</em>: the name of the person who drew it.
+</p>
+<p>
+<h1><strong>Planting options</strong></h1>
+
+<em>Ignore climate</em>: plants the selected tree in every climate, including those in which it does not grow.
+</p>
+<p>
+<em>Random age</em>: ticked by default. A tree planted without it starts as a sapling and grows over the following decades. With it ticked, the game plants each tree at a random point in its life, so that some are young and some are mature.
+</p>
+<p>
+Trees live for about 59 years. In its forty-third year a tree seeds new trees on the tiles around it, so woodland spreads among the older trees, and later thins as the oldest trees die.
 </p>

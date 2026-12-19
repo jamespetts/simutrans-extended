@@ -1,0 +1,56 @@
+<title>Line Colour and Code Help</title>
+
+<h1><strong>Line Colour and Code</strong></h1>
+
+<p>
+<strong>Line Colour and Code</strong> sets the colour and the short code that identify a <a href="linemanagement.txt">line</a>. The colour fills the line's badge and the code is written on it. The badge appears in the line list, on stop departure boards and above the line's <a href="convoiinfo.txt">consists</a> in the <a href="window.txt">main game window</a>. The colour also marks the line on the <a href="map.txt">Map</a>. A line shows a badge only when it has a colour of its own.
+</p>
+
+<p>
+Open the window from the <em>Edit line colour/code</em> button in the <a href="linemanagement.txt">Line Management</a> window, after selecting a line in the list. Only the company that owns the line can change these settings.
+</p>
+
+<p><strong>Preview</strong><br>
+
+The top of the window shows the line's name and a preview of its badge with the settings as they will be applied.
+</p>
+
+<p>
+<strong>Colour</strong><br>
+
+<em>Use a unique line colour</em> gives the line a colour of its own. When it is ticked, a palette appears: click a colour to use it. When it is unticked, the line has no colour of its own and shows no badge.
+</p>
+
+<p>
+<strong>Code</strong><br>
+
+<em>Use line letter/number code</em> gives the line a short code. When it is ticked, two fields appear:
+<br>
+- <em>Letter code</em>: up to three characters;
+<br>
+- <em>Number</em>: up to three characters, forming the right-hand part of the code.
+</p>
+<p>
+Either field may be left empty. The two fields together form the code on the badge.
+</p>
+
+<p>
+<strong>Badge</strong><br>
+
+These settings shape the badge and appear with the code fields.
+</p>
+<p>
+<em>Base colour</em>: <em>Coloured</em> fills the badge with the line colour; <em>White</em> gives it a white background.
+</p>
+<p>
+<em>Coloured background</em>: the two small buttons beside this label give the left part and the right part of the code a contrasting background, so that the code stands out from the rest of the badge. The buttons are available when at least one code field is filled.
+</p>
+<p>
+<em>Square cornered shape</em> gives the badge square corners.
+</p>
+
+<p>
+<strong>Saving</strong><br>
+
+<em>Save</em> applies the settings and closes the window. <em>Reset</em> restores the line's current settings and discards changes that have not been saved. Both buttons are available only when a setting has been changed.
+</p>

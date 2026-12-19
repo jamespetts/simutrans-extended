@@ -3,33 +3,35 @@
 <h1><strong>Save</strong></h1>
 
 <p>
-<strong>Save</strong> stores the current game to a file (to continue play at a later time) and can be used to delete these files.
+The <strong>Save</strong> window writes the current game to a file in the <em>save</em> folder of the Simutrans user directory. It opens from <em>Save</em> in the <a href="options.txt">Game Options</a> window. The <a href="pakset.txt">pakset</a> can place a Save button on the main toolbar.
 </p>
 <p>
-<strong>Save</strong> opens from <a href="options.txt">Game Options</a> or by pressing <a href="keys.txt">[S]</a>; and list names, date and time of previous games.<br>
-If all games are not visible: use <a href="mouse.txt">the slider bar</a> on right-side of list to scroll names.
+The box at the top of the window holds the name under which the game was last saved, and is empty for a game that has not yet been saved. The list below shows the saved games, each with its name and, beside it, the pakset with which it was made, the save format version and the date and time at which the file was last written. Saves made with the running pakset are listed first.
+</p>
+
+<p>
+<strong>Writing a save</strong><br>
+
+<em>OK</em>, or the <a href="keys.txt">Enter</a> key, writes the game to the name in the box. If that file already exists, the new save replaces it. A new name in the box writes a new file; the name is typed without an extension, and the game adds <em>.sve</em>. The window closes once the game is written.
 </p>
 <p>
-The current game can be saved to a new file or over an existing game.<br>
-To save game to new file, enter new name into box at top of
- <strong>Save</strong>: click on box, type name and press [Enter] or [Return] or click on <em>OK</em>; the new filename is listd.<br>
-IMPORTANT: If a listd filename is used: old game is replaced, by current game, and lost.
+Click a name in the list to write the game to that file immediately. The game does not ask for confirmation before replacing an existing file.
 </p>
 <p>
-By default the current game appears in filename box, to save to this file: click <em>OK</em> (old data is lost and replaced with current data).<br>
-To save game to file over an old game: click on a name in list (old game is replaced by current game).
+Saving a game that runs as a <a href="server.txt">server</a> disconnects the players who are connected to it.
+</p>
+
+<p>
+<strong>Deleting a save</strong><br>
+
+The <em>X</em> button beside a save deletes that file. The game does not ask for confirmation. Where the operating system provides a trash bin, the file is moved there; holding Shift while clicking the button deletes it permanently. The entry disappears from the list and the window stays open.
 </p>
 <p>
-Filenames can be a combination of letters, numbers and symbols to a maximum length of 57 characters; after save, only 20 (approx.) characters are shown in <strong>Save</strong> and
-<a href="load.txt">Load</a>.
+<em>Cancel</em> closes the window without saving.
 </p>
+
 <p>
-WARNING: Click x-button by filename to DELETE game immediately and permanently, the filename is removed from list and <strong>Save</strong> closes. Use this function carefully.
-</p>
-<p>
-<em>Tip:</em> Re-start a saved game from Load.<br>
-Change autosave (automatic game save) in simuconf.tab.
-</p>
-<p>
-Click on <em>Cancel</em> to close <strong>Save</strong>; or x in top-left-corner; or use keyboard.
+<strong>Automatic saves</strong><br>
+
+The game can save automatically at a chosen interval. The <em>autosave</em> setting in the General tab of the <a href="settings.txt">Settings</a> window sets the number of months between automatic saves; zero turns them off. An automatic save is named <em>autosaveNN.sve</em>, where NN is the month number, so an automatic save replaces the one made in the same month of an earlier year. An online game is never saved automatically.
 </p>

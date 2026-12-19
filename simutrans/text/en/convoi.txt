@@ -1,56 +1,78 @@
-<title>Vehicle List Help</title>
+<title>Consist List Help</title>
 
-<h1><strong>Vehicle List</strong></h1>
+<h1><strong>Consist List</strong></h1>
 
 <p>
-<strong>Vehicle List</strong> shows information and has controls to filter and list different <a href="convoiinfo.txt">consists</a>.
+The <strong>Consist List</strong> window lists the <a href="convoiinfo.txt">consists</a> that your company owns, with a picture of each consist, the <a href="linemanagement.txt">line</a> that it serves and its load. Open the window with the Consist List button in the <a href="list.txt">Lists</a> toolbar, or with the shortcut that the <a href="pakset.txt">pakset</a> gives that button, which is listed in <a href="keys.txt">Keyboard Help</a>.
+</p>
+
+<p>
+<strong>Controls</strong><br>
+
+The top of the window holds these controls:
+<br>- the search box keeps every consist whose name contains the text entered, ignoring upper and lower case;
+<br>- <em>Settings</em> opens the <a href="convoi_filter.txt">Vehicle List Filter</a> window, which sets the criteria for the list; while that window is open the button stays pressed, and a second click closes it;
+<br>- <em>Sorted by:</em> chooses the criterion that orders the list, and the arrow beside it reverses the order;
+<br>- <em>Show:</em> chooses what the picture in each row shows.
 </p>
 <p>
-To open: click the vehicle list icon in the <a href="list.txt">kist management</a> window or press <a href="keys.txt">[V]</a>. The <strong>cehicle list</strong> window has four option buttons, two are used to order items in a list and two are used to apply options to select items to show in list.<br>
-Below the buttons is a list of <a href="convoiinfo.txt">consists</a> that match the criteria set for the filter options.<br>
-<em>Tip:</em> If no consists are listd, change the <em>filter</em> options. If items in list are only partially visible, then <a href="mouse.txt">re-size</a> the <strong>vehicle list</strong> window or scroll list using the slider bar.
+The tabs below the controls choose the type of transport. The first tab lists the consists of every type; each other tab lists the consists of one type. The list scrolls when it holds more consists than the window shows.
+</p>
+
+<p>
+<strong>The rows</strong><br>
+
+Each row shows the consist's name, the line that it serves (or the words <em>(in depot)</em> while it waits in a depot), a loading bar and a picture of its vehicles. An icon beside the name shows the state of the consist: waiting for the way ahead to clear, waiting for a trigger, waiting for a coupling partner, unable to find a route, or stuck, which means that it has waited two months for the way ahead to clear or four months to load. A second icon marks a consist that is set to be replaced, withdrawn or not to load.
 </p>
 <p>
-Click the option buttons to cycle through options (which changes name of the option button) or open one or more of the following filter settings controls:
+The colour of the name marks a consist that is in a depot, that has waited a month or more, that cannot find a route, that has carried nothing in the current or previous month, that is overcrowded or that has an obsolete vehicle. An arrow after the name shows that the consist runs its schedule in reverse.
 </p>
 <p>
-<em>Sorted by:</em> Two option buttons determine the order of <a href="convoiinfo.txt">consists</a> shown in the list.
+The loading bar fills as the consist loads. If the <a href="schedule.txt">schedule</a> sets a minimum load, a paler bar behind it marks that load. A thinner bar under the loading bar shows how long the consist has been waiting while it loads, reverses or waits for the way ahead to clear.
 </p>
 <p>
-- <em>Type</em> orders the consists by the type of transport (i.e., whether they are trains, aircraft, boats, etc.)<br>
-- <em>Name</em> orders the consists alphabetically by their assigned name, which, by default, is name of the first vehicle <a href="depot.txt">purchased</a> or assembled for the consist).<br>
-- <em>Income</em> orders the consists by their profit (revenue less fixed and variable operating costs).
-- <em>Internal ID</em> orders the consists by unique ID number of consist (assigned by default when consist is first purchased or assembled in a <a href=depot.txt">depot</a> and shown in titlebar of the <a href="convoiinfo.txt">consist information</a>) window.
+<em>Show:</em> changes the picture:
+<br>- <em>Overview</em> shows the vehicles as they appear in the game, each in the colours of its owner;
+<br>- <em>Payload</em> shows the load of the consist: one line for each class of passenger or mail and one for each other kind of load, each with the quantity carried against the capacity, and a line for the standing passenger load where the consist has standing capacity;
+<br>- <em>Formation</em> shows each vehicle in turn with its number in the consist, the shape of its two ends, a bar showing how full it is and the symbol of its load; a coloured bar under a vehicle marks its owner when the vehicles belong to more than one company.
+</p>
+
+<p>
+<strong>Sorting</strong><br>
+
+<em>Sorted by:</em> offers:
+<br>- <em>Name</em>: alphabetical by the consist's name;
+<br>- <em>Line</em>: groups the consists by line;
+<br>- <em>Home depot</em>: by each consist's home depot, that is, the depot that it last left or the depot in which it now stands;
+<br>- <em>Income</em>: by the profit that each consist has made in the current year;
+<br>- <em>Type</em>: by type of transport, then by the load that the consist is built to carry;
+<br>- <em>internal ID</em>: by the number that the game gives each consist when it is created, which appears in the title bar of the <a href="convoiinfo.txt">Consist Information</a> window;
+<br>- <em>Max. speed</em>: by the lowest maximum speed among the consist's vehicles, which is the fastest that the consist can travel;
+<br>- <em>Power</em>: by the combined power of the consist's vehicles;
+<br>- <em>Value</em>: by the current purchase cost of the consist's vehicles;
+<br>- <em>Average age</em>: by the average age of the consist's vehicles, in months;
+<br>- <em>Range</em>: by the shortest range among the consist's vehicles, which is the distance that they cover before they need replenishing;
+<br>- <em>L/F(passenger)</em>: by the share of passenger capacity in use, with the consists that carry no passengers grouped together.
 </p>
 <p>
-- <em>Ascending</em> / <em>Descending</em> reverses the order of list.
+The criterion also chooses the extra figure that each row shows under its loading bar: the next stop for Line, the home depot for Home depot, the year's profit for Income, the maximum speed for Max. speed, the power and tractive effort for Power, the value for Value, the average age for Average age, the range for Range and the passenger load factor for L/F(passenger). Name, Type and internal ID show no extra figure.
+</p>
+
+<p>
+<strong>Opening a consist</strong><br>
+
+Clicking a row opens the <a href="convoiinfo.txt">Consist Information</a> window for that consist. A consist that is in a depot opens the <a href="depot.txt">Depot Controls</a> window for that depot with the consist selected. Shift+click opens the <a href="convoidetail.txt">Consist Details</a> window. Right-clicking a row centres the main game window on the consist.
 </p>
 <p>
-<em>Filter:</em> Two option buttons, switch on or off the selection criteria for the list and access controls to change the criteria.
+The window saves its size, sort criterion, order, display mode and filter settings with the game.
 </p>
+
 <p>
-- <em>Enabled</em> / <em>Disabled</em> click to toggle the individual filter criteria for <a href="convoiinfo.txt">consists</a> in the list.
-</p>
-<p>
-- <a href="convoi_filter.txt"><em>Settings</em></a> opens controls to change the filter criteria.
-</p>
-<p>
-Click on a item listd to see more information about that <a href="convoiinfo.txt">Consist</a>.
-</p>
-<p>
-Items listd for each Consist include:
-</p>
-<em>Internal ID</em>: a unique ID number of consist (assigned by default when Consist is first purchased or assembled in a <a href=depot.txt">depot</a> and shown in titlebar of <a href="convoiinfo.txt">Consist Information</a>).
-</p>
-<p>
-<em>name</em> that has been assigned (by default this is make of first vehicle when Consist is purchased or assembled).
-</p>
-<p>
-<em>income</em> shows profit (income generated less operation costs when in transit).
-</p>
-<p>
-<em>Line:</em> shows assigned <a href="linemanagement.txt">Line</a> and indicates if the Consist is in a <a href="depot.txt">depot</a>.
-</p>
-<p>
-<em>graphics</em> show the compostion and the current load level .
+<strong>Related help</strong><br>
+
+<a href="convoi_filter.txt">Vehicle List Filter</a> sets the criteria for the list.
+<br><a href="convoiinfo.txt">Consist Information</a> describes one consist and its load.
+<br><a href="convoidetail.txt">Consist Details</a> shows the condition and history of the vehicles.
+<br><a href="depot.txt">Depot Controls</a> describes the purchase, assembly and management of vehicles.
+<br><a href="linemanagement.txt">Line Management</a> describes the lines that the list groups by.
 </p>

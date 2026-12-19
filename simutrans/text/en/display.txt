@@ -3,120 +3,170 @@
 <h1><strong>Display Settings</strong></h1>
 
 <p>
-<strong>Display Settings</strong>lets you control how the game appears, and provides information on computer performance.
+The <strong>Display settings</strong> window controls the appearance of the game and reports how well the computer keeps up with it. It opens from the <a href="options.txt">Game Options</a> window.
 </p>
 <p>
-Click on the display button in the <a href="options.txt">Game Options</a> menu to open the <strong>Display Settings</strong> window.
+The window has four tabs. <em>GUI settings</em> covers the interface itself, <em>Map view</em> covers the main game window, <em>Tooltips/overlays</em> covers the marks drawn over the map, and <em>Vehicle display settings</em> covers pedestrians, traffic and the camera. A square button is pressed while its option is on. A number box is changed with its arrow buttons or by typing in it. Headings inside a tab name the groups of related controls: <em>Grid</em>, <em>Brightness</em>, <em>Map scrolling</em>, <em>Date format</em> and <em>Transparency settings</em> in <em>Map view</em>, and <em>Stop/station display</em>, <em>Industry overlay</em> and <em>Convoy tooltips</em> in <em>Tooltips/overlays</em>.
+</p>
+
+<p>
+<strong>GUI settings</strong><br>
+
+<em>Inverse graphs:</em> mirrors the charts drawn in windows, so that the newest month or year appears at the left end instead of the right.
 </p>
 <p>
-Click on the square buttons to select options (the button is indented when the option is selected), or use the <a href="mouse.txt">arrow buttons</a> to adjust settings:
+<em>Select a theme:</em> opens the <em>Theme selector</em> window, which lists the themes installed with the game. A theme supplies the pictures used for buttons, window frames and other parts of the interface. Clicking a theme applies it at once; <em>OK</em> keeps it and <em>Cancel</em> restores the theme that was in use when the window opened.
 </p>
 <p>
-- <em>Show grid:</em> shows the lines between the individual tiles. This can be useful when terraforming.
+<em>Select a font:</em> opens the <a href="load_font.txt">Select a font</a> window, which sets the typeface and size of all text in the game.
 </p>
 <p>
-- <em>Underground view:</em> reveals beneath the ground to show tunnels and underground transport networks.
+<em>Screen scale:</em> sets the size of everything that the game draws, as a percentage of the standard size, from 25 to 400 in steps of 25. <em>Auto</em> chooses a scale from the size and the pixel density of the display.
 </p>
 <p>
-- <em>Day and night change:</em> if this is enabled, the game window will slowly cycle through dawn, day, dusk and night, giving graphical variety. If unselected, the game will be permantently set to a particular time of day, depending on the <strong>brightness</strong> setting.
+<em>Toolbar position:</em> moves the main toolbar to the left, top, right or bottom edge of the game window. The toolbar moves at once.
 </p>
 <p>
-- <em>Brightness:</em> affects the ambient light used in the main game window. The higher the number, the darker.
+<em>Reselect closes tools:</em> a second click on a tool that is already selected puts the <a href="inspection_tool.txt">inspection tool</a> back.
 </p>
 <p>
-- <em>Brightness:</em>sets how light/dark view of game appears; lower number to darken; too low or high values produce problems; use <a href="keys.txt">[+]</a> to increase value over 0.
+<em>Fullscreen (changed after restart):</em> plays the game over the whole screen; the change takes effect the next time the game starts. <em>Borderless (disabled on fullscreen):</em> plays the game in a borderless window that fills the screen, applies at once, and is unavailable while <em>Fullscreen</em> is set.
 </p>
 <p>
-- <em>Scroll Inverse:</em> reverses direction of scroll in the main game window in <a href="window.txt">Game Window</a>.
+<em>Information windows pop up control:</em> decides whether an information window opens when an object of each kind is clicked in the main game window. The rows are <em>Land</em> for bare ground and water, <em>Trees</em> for trees, ground objects and moving objects such as birds, <em>Private car</em> and <em>Pedestrian</em>. The left button of a pair opens the window for that kind of object, and the right button keeps it closed.
+</p>
+
+<p>
+<strong>Performance information</strong><br>
+
+<em>Frame time:</em> the interval in milliseconds that the game keeps between frames. The game lengthens the interval when the computer cannot draw quickly enough.
 </p>
 <p>
-- <em>Scroll Speed:</em> sets speed of scrolling in the main game window.
+<em>Idle:</em> the time in milliseconds that the game waits between simulation steps while it fast-forwards, so that the simulation advances at the speed that fast-forward provides. A value above zero shows spare capacity while fast-forwarding.
 </p>
 <p>
-- <em>Transparent instead of hidden:</em> objects that are selected as hidden will instead appear see-through.
+<em>FPS:</em> the number of frames drawn each second. <em>Sim:</em> the number of simulation steps completed each second.
 </p>
 <p>
-- <em>Hide trees:</em> all trees will either be made very small, or made transparent, depending on how the last option is set. 
+<em>FPS</em> is white while it is at least three quarters of the frame rate that the game aims for, yellow below that and red at half of it or less. <em>Sim</em> is white above 3, yellow above 2 up to 3, and red at 2 or less. A red figure means that the computer is too slow for the current settings; a smaller main game window, a smaller map or fewer towns reduce the load.
 </p>
 <p>
-- <em>Building settings:</em> determines which, if any, buildings are hidden from view. If <strong>no buildings hidden</strong> is selected, then all buildings are visible. If <strong>hide city buildings</strong> is selected, then only player-built buildings, town halls, industries and tourist attractions will be visible. If <strong>hide all buildings</strong> is selected, then all buildings apart from station/stop buildings will be hidden, but town halls will be highlighted in green, monuments will be highlighted in pink, tourist attractions in yellow, and industries in red.
+The readouts at the foot of the <em>GUI settings</em> tab report two tasks that the game spreads over successive simulation steps: the search for the routes that passengers, mail and goods take, and the checking of private car routes.
 </p>
 <p>
-- <em>Transparent station coverage:</em> shows the catchment area of stops/stations as transparent, rather than as a grid.
+<em>Rebuild connexions</em>, <em>Filter eligible halts</em>, <em>Fill path matrix</em>, <em>Explore paths</em> and <em>Re-route goods</em> give the amount of work that the game carries out per simulation step at each stage of the routing update. <em>Status</em> names the cargo, the class within it and the stage that the update is working on, or reads <em>stand-by</em> while no update is running.
 </p>
 <p>
-- <em>Show station coverage:</em> displays the catchment area for each station in the main game window. Use the <a href="keys.txt">[V]</a> key to toggle this display.
+<em>Private car routes reading index</em> shows which of the two sets of private car routes the game is reading, since it prepares the new routes while the old ones remain in use. <em>Cities awaiting private car route check</em> is the number of towns whose private car routes are queued for checking, and <em>Cities to process this step for private car routes</em> is the number of those towns that the current step handles.
+</p>
+
+<p>
+<strong>Map view</strong><br>
+
+<em>Show grid:</em> draws the border of every tile, which helps when building and terraforming. The same switch is available as a tool, with a keyboard shortcut listed in <a href="keys.txt">Keyboard Help</a>.
 </p>
 <p>
-- <em>Show station names:</em> toggle whether the name of each station is displayed in the main game window.
+<em>Underground view:</em> shows what lies beneath the ground, such as tunnels, underground railways and cellars, and hides the ground above it.
 </p>
 <p>
-- <em>Show waiting bars:</em> toggle whether the miniature bar graphs showing the proportion of waiting goods/passengers as against the station's total capacity is displayed in the main map window.
+<em>Sliced underground:</em> shows one underground layer at a time, and the number box beside it selects that layer. Negative values lie below the normal ground level.
 </p>
 <p>
-- <em>Pedestrians in towns:</em> toggles whether pedestrians that appear in <a href="citywindow.txt">urban areas</a> are displayed.
+<em>Cycle day and night:</em> darkens and lightens the map in step with the time of day, passing through dawn, daylight, dusk and night.
 </p>
 <p>
-- <em>Pedestrians at stops:</em> toggles whether pedestrians that appear when a vehicle arrives at a <a href="station.txt">stop</a> are displayed.
+<em>Brightness:</em> sets the light level from 0 to 9, each step darker than the one before. Without the day and night cycle the map stays at this level; with it, the level shifts the whole cycle.
 </p>
 <p>
-- <em>Traffic density:</em> sets volume of private car traffic displayed in the main game window in <a href="citywindow.txt">urban areas</a>. Note that this setting only alters the number of cars actually visible in the main game window: it does not alter the number of <a href="privatecar.txt">private car</a> trips generated, nor the level of congestion in urban areas, or any other aspect of the simulation itself. 
+<em>Numpad keys always move map:</em> scrolls the map with the number keys of the numeric keypad even while Num Lock is on, except while a text box has the focus. Without this option the number keys scroll the map only while Num Lock is off.
 </p>
 <p>
-- <em>Consist tooltips:</em> customises the amount of information displayed about consists in the main game window.
+<em>Retro scrolling:</em> reverses the direction in which the map moves when it is dragged with the mouse.
 </p>
 <p>
-<em>Tip</em>: More options and default values for when Simutrans starts can be changed in the simuconf.tab file, located in /simutrans/config/.
-</p>
-<br>
-<p>
-<strong>Display Information:</strong>
+<em>Infinite mouse scrolling:</em> returns the pointer to where the drag started, so that a drag can continue past the edge of the window.
 </p>
 <p>
-Below these settings, information is shown on computer performance when running Simutrans.<br>
-If numbers (usually white) are red or yellow you may need to change your settings.<br>
-Changes in rate that time passes in game, <a href="window.txt">T</a>, (using Fast Forward  >> icon at top of the main game window, or [,]/ [.]) may change number colour.
+<em>Scroll threshold:</em> the distance, from 1 to 64, that the pointer must travel while the left mouse button is held before the map begins to move under a tool that does not act on dragging, so that a small unsteady movement does not shift the view.
 </p>
 <p>
-<em>Frame Time:</em> The first number is intended time between frames; second number is actual time between frames.
+<em>Scroll Speed:</em> sets how far the map moves for a given movement of the mouse, from 1 to 9.
 </p>
 <p>
-<em>Idle:</em> When above 0, the computer has capacity to run other software without adversely impacting the performance of Simutrans.
+<em>Date format:</em> lists the available ways of writing a date and time, each entry showing the current date in that form. The choice applies wherever the game writes a date.
 </p>
 <p>
-<em>
-FPS:</em> Higher values mean vehicles appear to move more smoothly. If number remains red, the computer is too slow for current settings (try reducing the size of the main game window).
+<em>Hidden items appear transparent:</em> draws hidden objects as translucent outlines instead of removing them from the map, so that their positions remain visible.
 </p>
 <p>
-<em>Simloops:</em> If this number remains red, the computer is too slow for current settings - try a smaller map with fewer urban areas.
+<em>Hide trees:</em> makes trees small, or translucent while <em>Hidden items appear transparent</em> is ticked.
 </p>
 <p>
-<strong>Pathfinding information</strong>
+The list below <em>Hide trees</em> sets which buildings are hidden: <em>Do not hide any buildings</em> keeps all of them, <em>Hide city buildings</em> hides the buildings of towns, and <em>Hide all buildings</em> also hides industries, town halls, monuments and tourist attractions. A hidden building is replaced by a placeholder tile. While <em>Hidden items appear transparent</em> is ticked, the outline of the placeholder takes the colour of the building's kind: yellow for a tourist attraction, purple for a monument, red for an industry, green for a town hall and black for a town building. Stops, depots, station buildings and company headquarters remain visible at every setting.
 </p>
 <p>
-This section gives information on the status and settings of the pathfinding system in Simutrans. These settings are displayed here to give information about the performance of the system, as the pathfinding is one of the most challenging tasks for the computer.
+<em>Smart hide objects:</em> hides trees and buildings near the pointer, so that the ground beneath them can be seen. The number beside it is the radius in tiles, from 0 to 10, and a radius of 0 hides nothing.
+</p>
+
+<p>
+<strong>Tooltips/overlays</strong><br>
+
+<em>Show signalbox coverage:</em> draws the coverage radius of the signalbox that is selected on the map. A signalbox is a building that controls the signals within its radius, so the radius marks where further signals may be placed under its control.
 </p>
 <p>
-<em>Centralised path searching:</em> toggles between the distributed path searching system and the centralised path searching system (default).
+<em>Transparent station coverage:</em> draws the catchment area of a stop as translucent outlines in the colour of the company that owns it, instead of an opaque box on each covered tile.
 </p>
 <p>
-<em>Use performance counter:</em> indicates whether the performance counter is used, which is only customisable in simuconf.tab. This is an advanced system setting.
+<em>Show station coverage:</em> marks the area from which passengers and goods travel to each stop. The same switch is available as a tool, with a keyboard shortcut listed in <a href="keys.txt">Keyboard Help</a>.
 </p>
 <p>
-<em>Rebuild connexions:</em> (centralised path searching only) the number of lines or consists without lines that can be processed per step in the currently active phase.
+<em>Show waiting graphs:</em> draws a bar above each <a href="station.txt">stop</a> for each kind of cargo that waits there, its height showing how much of the stop's capacity for that cargo is in use. A white arrow above a bar marks a quantity that has reached the stop's capacity.
 </p>
 <p>
-<em>Find eligible halts:</em> (centralised path searching only) the number of stops that can be processed per step in the currently active phase.
+<em>Divided by class:</em> splits the passenger and mail bars into one bar per class, for each kind of cargo that the <a href="pakset.txt">pakset</a> divides into classes. The list with the goods icon sets how the freight bars are divided: <em>Unified</em> for a single bar, <em>Divided by category of goods</em> for one bar per category and <em>Divided by type of goods</em> for one bar per good. Both controls are unavailable while <em>Show waiting graphs</em> is off.
 </p>
 <p>
-<em>Fill path matrix:</em> (centralised path searching only) the number of stops that can be processed per step in the currently active phase.
+<em>Hide labels:</em> removes the names of stops, depots and other labelled objects from the map.
 </p>
 <p>
-<em>Explore paths:</em> (centralised path searching only) the number of search iterations that can be processed per millisecond in the currently active phase.
+<em>Change label style:</em> steps through the three styles in which those names are drawn, and the sample beside it shows the style that is selected.
 </p>
 <p>
-<em>Re-route goods:</em> (centralised path searching only) the number of halts that can have their goods re-routed per step in the currently active phase.
+<em>Show depot names:</em> adds the names of <a href="depot.txt">depots</a> to the map. <em>Hide labels</em> hides them as well.
 </p>
 <p>
-<em>Status:</em> (centralised path searching only) indicates whether a search is currently in progress.
+<em>Industry overlay:</em> draws the storage of an <a href="industry_info.txt">industry</a> as bars above it. The choices are <em>Never show</em>, <em>Show only when hovering the mouse</em>, <em>Within own network</em> for the industries connected to the current company's network, and <em>Always show all</em>.
+</p>
+<p>
+<em>Convoy tooltips</em> controls the marks drawn above a <a href="convoiinfo.txt">consist</a> in the main game window.
+</p>
+<p>
+<em>Names:</em> the nameplate above a consist, which shows the name of its <a href="linemanagement.txt">line</a>, or the name of the consist if it has no line. The choices are <em>Never show</em>, <em>Show only when hovering the mouse</em>, <em>Only show the current player's</em> and <em>Always show all</em>.
+</p>
+<p>
+The pair of buttons below <em>Names</em> chooses what the nameplate contains: <em>Line</em> for the line name and <em>Consist ID</em> for the number of the consist, which is drawn on a small board shaped like a vehicle.
+</p>
+<p>
+<em>Loading bar:</em> the bar that shows how full the consist is, a lighter stretch up to the load it is waiting for, and an amber gauge for the time it still expects to wait. It offers the same four choices as <em>Names</em>.
+</p>
+<p>
+<em>Tooltip:</em> the status message above a consist, such as the fact that it is loading, waiting for clearance or running empty. The choices are <em>Show only when hovering the mouse</em>, <em>Only show errors</em>, <em>Only show the current player's</em> and <em>Always show all</em>. Pointing at a consist always shows its message.
+</p>
+<p>
+<em>Revenue just earned:</em> the amount that a consist earns when it unloads. The choices are <em>Always show all</em>, <em>Only show the current player's</em> and <em>Never show</em>.
+</p>
+
+<p>
+<strong>Vehicle display settings</strong><br>
+
+<em>Pedestrians in towns:</em> lets pedestrians appear in the streets of towns. <em>Pedestrians at stops:</em> lets them appear at a stop when a passenger vehicle unloads there. Both are settings of the game itself, so they are saved with the game and, in a network game, only the public service company can change them.
+</p>
+<p>
+<em>Traffic density:</em> sets how much <a href="privatecar.txt">private car</a> traffic the towns generate, from 0 for none to 16 for the heaviest. More traffic also means more congestion on the roads. In a network game only the public service company can change it.
+</p>
+<p>
+<em>Vehicle following mode:</em> decides what the camera does when the consist being followed enters a tunnel: <em>Do nothing</em> keeps the view on the surface, <em>Underground view</em> follows the consist below ground and <em>Sliced underground</em> follows it one layer at a time.
+</p>
+<p>
+<em>Highlight schedule:</em> marks the stops of the schedule shown in the <a href="schedule.txt">schedule</a> window on the map.
 </p>

@@ -1,0 +1,48 @@
+<title>Maglev Tools Help</title>
+
+<h1><strong>Maglev tools</strong></h1>
+
+<p>
+The <strong>Maglev tools</strong> toolbar holds the tools for building and maintaining a maglev line: track, bridges, tunnels, electrification, signals, depots and stops. A maglev train floats above its track, held and driven by magnetic force.
+</p>
+
+<p>
+Open the toolbar with the maglev icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking the icon of a signal opens the <a href="signal_spacing.txt">Signal spacing</a> window. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of track, bridge, tunnel, depot and signal become available as the years pass.
+</p>
+<p>
+<h1><strong>Track</strong></h1>
+
+Maglev track is built in the same way as railway track: select a type, then click the first and last tiles, or drag. The proposed route and its cost estimate remain visible until the button is released. The tooltip gives the cost per kilometre, the forge cost, the monthly maintenance, the maximum speed, the maximum axle load, the <a href="way_wear.txt">durability</a> and any restrictions on vehicles.
+</p>
+
+<p>
+CTRL keeps the route straight and replaces an existing <a href="way_info.txt">way</a> on the tiles it crosses with the chosen type. SHIFT records the chosen type as the renewal type of the existing way on each tile and lays no new track now. Without either key, an existing way is kept where it is faster, carries a greater axle load or has better restrictions than the chosen type. <a href="way_wear.txt">Way Wear and Upgrades</a> explains durability, renewal and mothballed track types.
+</p>
+
+<p>
+Maglev track is a way of its own: only maglev trains run on it. Where the <a href="pakset.txt">pakset</a> provides maglev track that runs on a deck, the deck stands at the height that the map sets as the clearance for a way passing beneath. The deck crosses ordinary buildings, ways and water, and a large building, a town hall or an attraction blocks it. Bridges join lengths of track at different heights and connect a deck to the ground. See <a href="bridges.txt">Bridges</a>.
+</p>
+<p>
+<h1><strong>Tunnels and electrification</strong></h1>
+
+Where the <a href="pakset.txt">pakset</a> provides maglev tunnels, they are built like railway tunnels: click a way tile on a slope that faces along the line of the tunnel, or hold CTRL to build only the portal and continue in <a href="underground.txt">underground view</a>. Electrification is laid along maglev track in the same way as along railway track, and an electric maglev train runs only on track that carries the electrification it needs. <a href="railtools.txt">Railway tools</a> describes tunnel building and electrification.
+</p>
+<p>
+<h1><strong>Signals</strong></h1>
+
+Signals and signs for maglev track are placed, turned and spaced in the same way as those for railway track: select the type and click the track, click again to change its direction, and CTRL-click the icon to set the spacing of a row. The <a href="railtools.txt">Railway tools</a> page describes the controls, and <a href="signals_overview.txt">Signals overview</a> explains how signals control the movement of vehicles.
+</p>
+<p>
+<h1><strong>Depots</strong></h1>
+
+A maglev depot is built on the end of maglev track: the tile carries track in one direction only and is level, and any other tile is refused. The depot offers electric vehicles only when the track it stands on is electrified. <a href="depot.txt">Depot Controls</a> describes buying and managing vehicles there.
+</p>
+<p>
+<h1><strong>Stops</strong></h1>
+
+A maglev stop is built on a flat stretch of maglev track. Select the stop type and click the track. If no <a href="station.txt">stop</a> stands on or beside the tile, a new stop is created; otherwise the maglev stop joins the stop that is already there. The tooltip gives the cost, the monthly maintenance and the number of passengers, mail or goods the stop can hold.
+</p>
+
+<p>
+Station buildings and extensions, where the pakset provides them for maglev stops, are built beside a stop and become part of it; <a href="railtools.txt">Railway tools</a> describes them. <a href="display.txt">Show station coverage</a> marks the catchment area of every stop, and the <a href="inspection_tool.txt">Inspection Tool</a> opens the <a href="station.txt">Stop Information</a> window for a stop.
+</p>

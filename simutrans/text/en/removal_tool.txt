@@ -1,27 +1,81 @@
-<title>the destroy/remove tool Help</title>
+<title>Destroy/Remove Help</title>
 
-<h1><strong>Removal Tool</strong></h1>
+<h1><strong>Destroy/remove</strong></h1>
 
 <p>
-<strong>Removal Tool</strong> is used to destroy and remove unwanted items and obstructions to construction on a single ?game-square in <a href="window.txt">the main game window</a>.
+The <strong>Destroy/remove</strong> tool demolishes one object at a time on a single tile of the <a href="window.txt">main game window</a>.
 </p>
+
 <p>
-To Use: Click red-cross-icon (<it>bulldozer-icon</it> in pak128) at top of the main game window or press <a href="keys.txt">[a]</a> to open <strong>Removal Tool</strong> (changes cursor to a red-cross-over-dust-cloud).<br>
-Position cursor in game view, a yellow outline indicates position on which Tool will operate (map coordinates are indicated in bottom-bar). Then click on item in the main game window to remove.
+The tool stands in the toolstrip of the main game window, with the tooltip <em>Destroy/remove</em>. Select it, or use the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it. The pointer changes to the tool's cursor, which marks the tile beneath it. Click that tile to remove the first object on it.
 </p>
+
 <p>
-Cost incurred displayed in the main game window and appears as under <a href="finances.txt">Construction site</a>. The cost of removal is equivalent to cost of construction for player items.<br>
-The cost of destroying <a href="inspection_tool.txt">city buildings</a> is shown as its value in dialogue opened with <it>Inspection Tool</it>. ?The cost of destroying trees is 100 Hajo credits.
+<strong>What a click removes</strong><br>
+
+A tile can hold several objects. Each click removes the first object that the tool finds, in this order:
+<br>
+- a map marker;
+<br>
+- a <a href="privatecar.txt">private car</a>;
+<br>
+- a <a href="electricity.txt">power line</a> or substation;
+<br>
+- a <a href="signals_overview.txt">signal</a> or road sign;
+<br>
+- a <a href="station.txt">stop</a>;
+<br>
+- equipment attached to the <a href="way_info.txt">way</a>, such as an overhead electric line;
+<br>
+- a bridge;
+<br>
+- a pier;
+<br>
+- a tunnel;
+<br>
+- a farm field;
+<br>
+- a <a href="depot.txt">depot</a>;
+<br>
+- a <a href="signals_overview.txt">signal box</a>;
+<br>
+- a building;
+<br>
+- everything else on the tile, and then the way itself.
 </p>
+
 <p>
-<strong>Removal Tool</strong> can be used to remove individual pedestrians and private citycars.
+A stop that belongs to an <a href="industry_info.txt">industry</a> is removed with the industry building. Pedestrians are left in place. A company's own vehicles are not removed with this tool; sell them from <a href="convoidetail.txt">Consist Details</a>.
 </p>
+
 <p>
-Order items are removed from a single ?game-square: pedestrian or private citycar, signals, stop or station-platform, electrification of way, bridge or tunnel, way (track first if on roadway).
+<strong>Cost</strong><br>
+
+Each removal of infrastructure is charged, or any refund credited, under Construction costs in the <a href="finances.txt">Finances</a> window, and the amount appears briefly over the tile. Removing a way charges half of that way's construction cost, and the value of the land beneath it is credited back.
 </p>
-<em>Tip:</em> To remove a player vehicle, sell vehicle from <a href="convoidetail.txt">Consist Details</a>.<br>
-To remove Industry, Attractions and Town Hall switch to public service player first. <it>Please Note:</it> Use of <strong>Removal Tool</strong> on a  Town Hall removes all city buildings from urban area.<br>
-Use <a href="keys.txt">[Ctrl]</a> to use tool on upper level.<br>
-To the destroy/remove tool another players items select to play as other <a href="players.txt">player</a> first.<br>
-To remove segments of track or road use <a href="railtools.txt">Remove Tracks</a> (also found in <a href="tramtools.txt">Tram Tools</a>) or <a href="roadtools.txt">Remove roads</a>.
+
 <p>
+<strong>Restrictions</strong><br>
+
+A <a href="way_info.txt">public right of way</a> cannot be removed unless a route between its neighbouring tiles survives the removal. A road cannot be removed where that would leave a building in a <a href="citywindow.txt">town</a> without road access. A way cannot be removed from a tile while a vehicle stands on it.
+</p>
+
+<p>
+A company can remove its own property and objects that belong to no company. The <a href="players.txt">public service company</a> can remove property belonging to any company. Ways that belong to the public service company are open to removal by every company.
+</p>
+
+<p>
+Holding Ctrl while clicking a tunnel portal removes a tunnel that branches. Ctrl+click on a pier deck removes all of the piers that support it.
+</p>
+
+<p>
+<strong>Towns</strong><br>
+
+Demolishing a town hall deletes the entire town and every building in it.
+</p>
+
+<p>
+<strong>Removing lengths of way</strong><br>
+
+With no other object on the tile, a click removes the way on that tile. The way remover on the <a href="railtools.txt">Railway tools</a> or <a href="roadtools.txt">Road tools</a> toolbar removes a length of way between two clicks or along a drag.
+</p>

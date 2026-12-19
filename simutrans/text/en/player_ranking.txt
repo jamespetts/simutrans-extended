@@ -1,27 +1,47 @@
-<title>Company rankings help</title>
+<title>Company Rankings Help</title>
 
 <h1><strong>Company rankings</strong></h1>
 
 <p>
-The <strong>company rankings</strong> window provides an overview of the comparative performance of each company in the current game.
+The <strong>Company rankings</strong> window compares the companies in the game on one measure at a time. It shows a chart of the chosen measure over time and, beside the chart, the companies in order of their result.
 </p>
 
 <p>
-Click on the company rankings button in the upper button bar in the main game window, press <a href="keys.txt">[CTRL+R]</a>, click on the company ranking button in the <a href="players.txt">Players</a> or <a href="finances.txt">finances</a> window to open the <strong>company ranking</strong> window.
+Open it with the company rankings button on the main toolbar, with the <em>Company rankings</em> button in the <a href="players.txt">Player list</a> or the <a href="finances.txt">Finances</a> window, or with the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it.
+</p>
+<p>
+<h1><strong>Choosing the measure</strong></h1>
+
+The buttons at the bottom of the window choose the measure. The money measures come first, then the traffic and distance measures, then the measures that count what each company owns:
+<br>- <em>Account Balance</em>, <em>Net Wealth</em>, <em>Revenue</em>, <em>Operating Profit</em> and <em>Margin</em> compare the companies' money;
+<br>- <em>Passenger km</em>, <em>Mail tonne km</em> and <em>Freight tonne km</em> compare the traffic that each company carries;
+<br>- <em>Distance</em> and <em>Vehicle km</em> compare the distance that each company's vehicles travel;
+<br>- <em>Consists</em>, <em>Vehicles</em> and <em>Stops</em> count what each company owns;
+<br>- <em>Way kilometreage</em> compares the length of each company's ways.
 </p>
 
 <p>
-The graph on the left shows the statistics for each company for the past few years for the chosen measure, selected by the buttons on the lower part of the window.
+The <a href="finances.txt">Finances</a> window reports the money measures for one company, and its Statistics tab counts that company's consists, vehicles, stops and way kilometreage. <em>Margin</em> is operating profit as a percentage of revenue. <em>Distance</em> totals the distance run by each <a href="convoiinfo.txt">consist</a>, and <em>Vehicle km</em> totals the distance run by each individual vehicle.
+</p>
+<p>
+<h1><strong>Choosing the period</strong></h1>
+
+The <em>By month</em> and <em>By year</em> choices in the list under the chart set whether the chart and the ranking cover single months or whole years. The list above the companies chooses the point in time whose result is ranked: the years of the game in the yearly view, and the number of months back from the present in the monthly view. The chart marks the chosen point with a highlight.
 </p>
 
 <p>
-The buttons on the right hand side of the window show the ranks of each company at present for the chosen measure. Clicking on one of the company names highlights that company's line in the chart.
+Each measure except three counts one transport type at a time. The transport type list above the companies chooses the type; it is available for every measure except <em>Account Balance</em>, <em>Net Wealth</em> and <em>Stops</em>, which belong to the company as a whole.
+</p>
+<p>
+<h1><strong>Reading the ranking</strong></h1>
+
+The company buttons are in order from the highest result to the lowest. Each row shows the company's rank, its name in its colour and its figure for the chosen measure. Companies with the same figure share a rank. The figure carries its unit: money, a percentage, passenger kilometres, tonne kilometres, kilometres or a count. For the traffic measures and for way kilometreage, the company's share of the total across all companies appears in brackets after the figure.
 </p>
 
 <p>
-Above the company buttons on the right hand side is a transport type chooser. Use this to see company rankings for a specific type of transport (e.g. water, air or rail). 
+A company whose figure is zero throughout the chart's history is left out of the list. A company that did not yet exist at the chosen point shows a dash in place of a rank and a figure. The public service company appears only in the <em>Stops</em> ranking.
 </p>
 
 <p>
-For more details on the performance of individual companies, visit that company's <a href="finances.txt">finances</a> window.
+Clicking a company's button highlights that company's line in the chart, and clicking it again removes the highlight. Right-clicking a company's button opens that company's <a href="finances.txt">Finances</a> window.
 </p>

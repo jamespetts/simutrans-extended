@@ -3297,7 +3297,6 @@
     <Text Include="simutrans\text\en\citylist_filter.txt" />
     <Text Include="simutrans\text\en\citywindow.txt" />
     <Text Include="simutrans\text\en\climates.txt" />
-    <Text Include="simutrans\text\en\CodeParameters.txt" />
     <Text Include="simutrans\text\en\color.txt" />
     <Text Include="simutrans\text\en\comfort.txt" />
     <Text Include="simutrans\text\en\convoi.txt" />

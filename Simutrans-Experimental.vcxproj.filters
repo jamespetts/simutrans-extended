@@ -2405,9 +2405,6 @@
     <Text Include="simutrans\text\en\climates.txt">
       <Filter>Resource Files\Help texts</Filter>
     </Text>
-    <Text Include="simutrans\text\en\CodeParameters.txt">
-      <Filter>Resource Files\Help texts</Filter>
-    </Text>
     <Text Include="simutrans\text\en\color.txt">
       <Filter>Resource Files\Help texts</Filter>
     </Text>

@@ -3,60 +3,52 @@
 <h1><strong>Industry List</strong></h1>
 
 <p>
-<strong>Industry List</strong> shows information about all <a href="industry_info.txt">industries</a> (suppliers and consumers of goods) in the current game.
+The <strong>Industry List</strong> lists every <a href="industry_info.txt">industry</a> in the game, with its state and its traffic. It is the quickest way to find an industry that is short of materials, waiting for collection or without a connection to a stop.
 </p>
 <p>
-To open the <strong>Industry List</strong> window: click on the industry list icon in the <a href="list.txt">List Management</a> window.<br>
-<em>Tip:</em> If items in list are only partially visible, then <a href="mouse.txt">re-size</a> the <strong>Industry List</strong> window or scroll the list using the slider bar.
+<strong>Industry List</strong> opens from the industry list icon in the <a href="list.txt">Lists</a> window. The <em>City industries</em> button in the <a href="citywindow.txt">City Information</a> window opens the same list limited to the industries of one urban area. The list scrolls when it holds more industries than the window can show, and the window can be <a href="mouse.txt">re-sized</a>.
 </p>
 <p>
-<em>Sorted by:</em> has options to determine the order of the industries listd.<br>
-Click on the buttons to cycle through the options (changes name of the option button):
+<em>Sorted by:</em> offers these orders: <em>Industry name</em>, <em>Input</em> (the goods in store plus the goods on their way), <em>Output</em>, <em>Production</em>, <em>Status</em>, <em>Power</em> (the gain in production from the electricity supply), <em>Sector</em>, <em>Staffing</em>, <em>Operation rate</em> (last month) and <em>Region</em>. The arrow button beside the drop-down list reverses the order.
 </p>
 <p>
-- <em>Factory name</em> orders alphabetically by name.<br>
-- <em>Input</em> orders by input storage capacity.<br>
-- <em>Output</em> orders by output storage capacity.<br>
-- <em>Production</em> orders by production capacity.<br>
-- <em>Status</em> orders by status colour bar (see below).<br>
-- <em>Power</em> orders by electricity supplied.<br>
-- <em>Sector</em> orders by economic sectors.
+The search box beside <em>Sorted by:</em> filters the list to the industries whose name contains what is typed there. <em>Within own network</em> limits the list to the industries that a <a href="station.txt">stop</a> on the active company's network serves. The goods selector limits the list to the industries that consume or produce the chosen category of goods.
 </p>
 <p>
-- <em>ascending</em> / <em>descending</em> reverses the order of the list.
+Where the game's configuration defines regions, a region selector limits the list to one region. When the list shows the industries of one urban area, a label reading <em>City</em> followed by the name of that urban area appears beside <em>Reset</em>; <em>Reset</em> returns the list to the whole world.
 </p>
 <p>
-Click on an item listd in the <strong>Industry List</strong> window to see more <a href="industry_info.txt">information</a> about that industry. Click on the grey arrow next to each individual industry listd to be taken to the location of that industry in the main game window.
-<br>Items listd for each industry include:
+The counter below these controls gives the number of industries in the list and the number in the world.
 </p>
 <p>
-<em>Status colour bar:</em> colours indicate the status of the industry (also used in <a href="industry_info.txt">Industry Information</a>):<br>
-- <em>White:</em> does not produce and consume.<br>
-- <em>Green:</em> at optimum status.<br>
-- <em>Dark skyblue:</em> at optimum status of marine resources.<br>
-- <em>Cyan:</em> some of the lines are operating normally.<br>
-- <em>Dark blue:</em> sufficient marine resources are remaining.<br>
-- <em>Dark green:</em> sufficient materials are waiting for transportation.<br>
-- <em>Gray:</em> not connected by goods transport.<br>
-- <em>Dark brown:</em> production is stopped due to excessive inventory.<br>
-- <em>Dark yellow:</em> can not operate because some materials are missing.<br>
-- <em>Yellow:</em> can not operate/open because there is no material or goods at all.<br>
-- <em>Orange:</em> since some items are overstocked, it stopped receiving the goods.<br>
-- <em>Orange red:</em> since all items are overstocked, it stopped receiving.<br>
-- <em>Red:</em> since all the storage is full, arrival and operation are stopped.<br>
-<br>
-- <em>Purple frame:</em> the production rate is declining due to the staff shortage.
+<em>All</em> selects every kind of industry. The three buttons beside it select the kinds individually: <em>Producers</em> turn out goods without taking any in, <em>Manufacturers</em> turn goods into other goods, and <em>Consumers</em> take goods in without turning out any. With <em>All</em> released, only the kinds whose buttons are pressed are listed; with every kind released, the list is empty.
+</p>
+
+<p><strong>What a row shows</strong><br>
+
+Every row begins with an arrow button, which moves the main game window to the industry, and the colour bar of the industry's status. The meaning of each status colour is given in <a href="industry_info.txt">Industry Information</a>.
 </p>
 <p>
-A <em>Red lightning flash</em> is shown if the industry has an <a href="electricity.txt">electricity</a> supply.
+The drop-down list of display modes chooses what the rest of the row reports:
 </p>
 <p>
-<em>Factory name:</em> the name of the <a href="industry_info.txt">industry</a>.
+<em>Operation rate:</em> the rate of production this month, the rate last month, and the highest rate that the industry can reach with all of its boosts. An electricity symbol in full colour means that the industry is receiving power; a faded symbol means that it is not. A staffing bar shows the proportion of the industry's jobs that are filled.
 </p>
 <p>
-The three numbers in brackets represent:<br>
-<em>Current input:</em> the amount of goods stored ready to be processed.<br>
-<em>Current output:</em> the amount of goods that are ready for transportation.<br>
-<em>Total production:</em> the production rate of the factory.<br>
-A dash ("-") is shown instead of a zero in each case.
+<em>Storage:</em> the quantity of goods on their way to the industry, then, for the input and the output stores in turn, a state indicator and a storage bar, finishing with a third state indicator. The indicators report whether materials are arriving, whether the industry is producing and whether its products are being despatched: a triangle means that the process is running, two upright bars mean that it is paused, a filled block means that it has stopped, and no symbol means that the process does not apply to this industry. The colours run from green through yellow to red as the process deteriorates. The first bar shows the input stores, with the goods on their way in a separate colour, and the second bar shows the output stores.
+</p>
+<p>
+<em>Data (last month):</em> the quantity of goods that arrived and the quantity consumed, then the quantity produced and the quantity delivered, in tonnes.
+</p>
+<p>
+<em>Needed:</em> the categories and items of goods that the industry consumes.
+</p>
+<p>
+<em>Products:</em> the categories and items of goods that the industry produces.
+</p>
+<p>
+<em>Region:</em> the map co-ordinates of the industry, the symbol and name of its urban area and its region.
+</p>
+<p>
+A click on a row opens the <a href="industry_info.txt">Industry Information</a> window for that industry. A right click on a row moves the main game window to the industry.
 </p>

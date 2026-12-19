@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: master @ 84b8345a4; ex-15 @ 9f0c02daf0 (2026-11-27, consist terminology)
+verified: master @ 84b8345a4; ex-15 @ 9f0c02daf0 (2026-11-27, consist terminology); ex-15 @ 474998b59d (2026-12-19, help-page maintenance rule)
 ---
 # Translations & texts
 
@@ -49,6 +49,18 @@ Basic doc for the common task: adding, changing or debugging user-facing text. F
 - Savegames referencing removed/renamed pakset objects are repaired through the pakset's `compat.tab` (`translator::compatibility_name`). → [translator internals](translations/translator-internals.md)
 - Hard cap of 40 languages (`langs[40]`, dataobj/translator.cc); extra `.tab` files are skipped with a warning.
 - `simutrans/text/` content differs between branches like any source file; check the checked-out branch's state per task.
+
+## Help pages
+
+In-game help pages under `simutrans/text/<language>/<page>.txt` are the player-facing
+explanation of the game. The base help pages live under `simutrans/text/en/` and ship with
+Simutrans-Extended rather than any pakset. A help page is indexed in the `help_frame_t`
+constructor in `gui/help_frame.cc`, and a window opens its context help through
+`get_help_filename()`.
+
+When modifying or changing any user-facing feature, control or behaviour, update the affected
+help page in the same task so that it describes the current interface and behaviour. Load the
+`help-text-writing` skill before writing, editing or reviewing any help page or help dialogue.
 
 ## Consist terminology
 

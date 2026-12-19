@@ -1,0 +1,16 @@
+<title>Select a Soundfont Help</title>
+
+<h1><strong>Select soundfont</strong></h1>
+
+<p>
+The <strong>Select soundfont</strong> window chooses the soundfont that the game uses to play its music. A soundfont is a file of instrument samples; the game plays each piece of music through the instruments of the soundfont that is selected.
+</p>
+<p>
+The window opens from the <a href="sound.txt">Sound settings</a> window. Its list holds the soundfont files from the music folder of the installation and from the standard soundfont folders of the operating system.
+</p>
+<p>
+Each row names a soundfont file. The soundfont in use is shown pressed. Click a soundfont to use it; the music begins again with its instruments at the first track of the list, or at a random track while <em>Shuffle midis</em> is ticked, and music that was switched off is switched on. <em>OK</em> keeps the soundfont and <em>Cancel</em> restores the one that was in use when the window opened.
+</p>
+<p>
+Music cannot be played while the game has no usable soundfont, and <em>Playing:</em> in the <a href="sound.txt">Sound settings</a> window says so. Choosing a soundfont from this list makes the music available again.
+</p>

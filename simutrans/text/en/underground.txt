@@ -1,0 +1,41 @@
+<title>Underground View Help</title>
+
+<h1><strong>Underground view</strong></h1>
+
+<p>
+Underground view shows what the surface hides: tunnels, the track and stops inside them, and the parts of the company's network that lie below ground. This is the view in which an underground route is laid out and its stops and signal boxes are built.
+</p>
+<p>
+<h1><strong>Full underground view</strong></h1>
+
+Use the <em>Underground view</em> option in the <a href="display.txt">display settings</a>, or the underground mode button in the display toolbar (the toolbar of view controls in the main menu bar), to switch between the normal view and the full underground view. In the full underground view the surface is hidden and every underground level is shown at once, so the whole of an underground route is visible together. The same control returns to the view that was in use before.
+</p>
+<p>
+<h1><strong>Sliced view</strong></h1>
+
+The sliced view cuts the world at one height. The surface up to that height is shown, together with underground structures at that height, and everything above is hidden. The sliced view tools are in the display toolbar:
+<br>
+- <em>Sliced underground mode</em> switches the sliced view on or off. When it is switched on from the normal view, click the level on the map at which to cut.
+<br>
+- <em>Increase underground view level</em> and <em>Decrease underground view level</em> move the cut one level at a time while the sliced view is active.
+<br>
+The selected sliced view tool shows the current level as a yellow number.
+</p>
+<p>
+<h1><strong>Building underground</strong></h1>
+
+A tunnel is built from the surface: select a tunnel tool, then click the slope where the tunnel is to begin. <a href="railtools.txt">Railway tools</a> describes tunnel building in full, and the other construction toolbars work in the same way. Hold CTRL when clicking to build only the portal, then switch to underground view and lay the rest of the tunnel with the ordinary <a href="way_info.txt">way</a> tools, which work on the tunnel floor.
+</p>
+
+<p>
+Terrain cannot be raised, lowered or reshaped in underground view. In the full underground view the icons of elevated way types disappear, because an elevated way has no image in that view. Stops and station buildings appear in the toolbars only where the <a href="pakset.txt">pakset</a> allows that type to be built underground. A signal box can be built underground, one level below the surface, where the game houses it in a length of tunnel.
+</p>
+
+<p>
+A stop placed on a tunnel floor works as any other <a href="station.txt">stop</a> does.
+</p>
+<p>
+<h1><strong>Inspecting underground</strong></h1>
+
+The <a href="inspection_tool.txt">Inspection Tool</a> selects the tile at the level shown, so a tunnel tile opens the <a href="way_info.txt">Way Information</a> window for the tunnel and the way inside it. Consists inside a tunnel can be followed from the <a href="convoi.txt">Consist List</a> in the usual way.
+</p>

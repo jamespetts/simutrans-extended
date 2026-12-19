@@ -3,36 +3,49 @@
 <h1><strong>Stop List Filter</strong></h1>
 
 <p>
-The <strong>Stop list filter</strong> window has options to determine which <a href="station.txt">stops</a> are shown in the <a href="haltlist.txt">stop list</a> .
+The <strong>Stop List Filter</strong> window sets the criteria by which the <a href="haltlist.txt">Stop List</a> hides <a href="station.txt">stops</a>. It opens from the <strong>Settings</strong> button of that list.
 </p>
 <p>
-Click on <a href="haltlist.txt">settings</a> in the stop list window to open the <strong>stop list filter</strong> window.
+The <strong>Filter:</strong> button of the Stop List decides whether the criteria are applied at all. While it is off, the list shows every stop of the company, whatever the criteria.
+</p>
+
+<p>
+<strong>Groups of criteria</strong><br>
+
+The window has five groups. The button that heads each group has a highlighted background and switches the whole group on and off; the boxes below it choose the criteria within the group. A stop is shown only when it satisfies every group that is switched on.
 </p>
 <p>
-Stops can be filtered by a number of different criteria: click the buttons to select the criteria for which to filter. Categories of criteria can be enabled and disabled by checking or unchecking the button next to the <em>white</em> text. 
+<em>Filter names:</em> matches the text in the box beneath it against the name of each stop. The comparison ignores case and matches any part of the name, so the text <em>king</em> finds <em>Barking</em> as well as <em>Kingston</em>.
 </p>
 <p>
-Click on a button to select/deselect criteria for filter (button is indented when selected):
+<em>Filter types:</em> shows stops of the types whose boxes are ticked: <em>Loading bay</em>, <em>Bus stop</em>, <em>Railway station</em>, <em>Tram stop</em>, <em>Dock</em>, <em>Airports</em>, <em>Monorail stop</em>, <em>Maglev stop</em> and <em>N/gauge stop</em>. A stop that combines more than one type is shown when any of its types is ticked.
 </p>
 <p>
-<em>Filter names:</em> allows stops to be filtered by name. To use: click the button to enable the filter, enter the name or part of the name to find all stops with that name. Note that this is case sensitive.
+<em>Special filter:</em> has two criteria. <em>Over Capacity</em> shows the stops whose status colour reports overcrowding, that is, the stops at which at least one kind of item is beyond capacity. <em>No connexion</em> shows the stops that no line and no lineless consist serves, other than by a walking connexion.
+</p>
+
+<p>
+<strong>Goods needed and Production</strong><br>
+
+The two remaining groups contain one box for each kind of item in the game, with a colour square that matches the colour of the item in the <a href="goods_filter.txt">Goods List</a>. A stop is shown when any ticked item applies to it.
 </p>
 <p>
-<em>Filter types:</em> allows stops to be filtered by type. To use: enable the filter, then choose one or more types from the list of buttons below). 
-</p>
-<p><em>Special filter:</em><br>
-- <em>Over capacity</em> allows stops to be filtered by which ones have insufficient capacity to meet demand. This filter can be useful for finding problems in your network.<br>
-- <em>no connection</em> allows stops to be filtered by which ones have no lines or consists serving them. This filter is useful for finding redundant stops.
+<em>Goods needed:</em> an item applies when an <a href="industry_info.txt">industry</a> connected to the stop consumes it, that is, when the stop is a delivery point for that item.
 </p>
 <p>
-<em>Goods needed:</em> allows stops to be filtered by the type of items that there is a demand to be transported <em>to</em> those stops. Individual options include:<br>
-- <em>all</em> selects all items.<br>
-- <em>none</em> deselects all items.<br>
-- <em>inverse</em> inverses the current selection of items.
+<em>Production:</em> an item applies when an industry connected to the stop produces it, that is, when the stop despatches that item.
 </p>
 <p>
-<em>Production:</em> allows stops to be filtered by the type of items that there is a demand to be transported <em>from</em> those stops. Individual options include:<br>
-- <em>all</em> selects all items.<br>
-- <em>none</em> deselects all items.<br>
-- <em>inverse</em> inverses the current selection of items.
+For passengers and mail, both columns use the same test: the stop handles that kind of item.
+</p>
+<p>
+The buttons above each column select the boxes in bulk: <em>all</em> ticks every box, <em>none</em> clears them, and <em>inverse</em> swaps the ticked and unticked boxes.
+</p>
+
+<p>
+<strong>Related help</strong><br>
+
+<a href="haltlist.txt">Stop List</a> explains the list that these criteria apply to.
+<br><a href="station.txt">Stop Information</a> explains the stop status colours and the capacity of a stop.
+<br><a href="goods_filter.txt">Goods List</a> explains the colours of the items.
 </p>

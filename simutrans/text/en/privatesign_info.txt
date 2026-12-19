@@ -1,10 +1,23 @@
-<title>Private Way Entrace Gate Help</title>
+<title>Private Way Sign Help</title>
 
-<h1><strong>Private Way Entrance Gate</strong></h1>
+<h1><strong>Private Way Sign</strong></h1>
 
 <p>
-With this dialogue you can exclude all unchecked players from entering your way with their vehicles through this gate. (The public player setting will affect the city cars.) The player, which is allowed to pass, will see an open gate or barrier, and the excluded player will see a closed gate or barrier.
+A <strong>private way sign</strong> controls which companies may take their vehicles past it. Click the sign with the <a href="inspection_tool.txt">Inspection Tool</a> to open this window.
 </p>
+
 <p>
-This sign is built from one of the way building tool bars (like <a href="railtools.txt">railroad tools</a> or <a href="roadtools.txt">road tools</a>).
+The window lists every company in the game with a checkbox beside its name. Only a ticked company may pass the sign. Each change applies immediately.
+</p>
+
+<p>
+The checkboxes record permission for the company that owns the vehicle, so the restriction holds whichever company the player is viewing the map as. <a href="privatecar.txt">Private cars</a> pass only when the <a href="players.txt">public service company</a> is ticked.
+</p>
+
+<p>
+The checkboxes respond only while the active company owns the sign; on a sign owned by another company they show the owner's permissions. Where the <a href="pakset.txt">pakset</a> names the author of the sign, the window gives an Author line beneath the checkboxes.
+</p>
+
+<p>
+The sign is built with the sign tools on a way construction toolbar, such as the <a href="railtools.txt">rail tools</a> or <a href="roadtools.txt">road tools</a>. The gate or barrier is drawn open while the active company may pass and closed while it may not.
 </p>

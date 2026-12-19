@@ -1,0 +1,15 @@
+<title>Choose Direction Help</title>
+
+<h1><strong>Choose direction</strong></h1>
+
+<p>
+The <strong>Choose direction</strong> window turns an <a href="pierblocks.txt">elevated way support block</a> to the orientation in which it is to stand. It opens when the icon of a block type is CTRL-clicked in the toolbar, and it belongs to the block type whose icon was clicked.
+</p>
+
+<p>
+The window shows the block in each of its four orientations. Beneath each picture is a button named for the orientation: <em>south</em>, <em>east</em>, <em>north</em> and <em>west</em>. The picture shows the block as it stands in that orientation, including the direction of the deck that carries the <a href="way_info.txt">way</a> and the openings that let a way pass beneath it.
+</p>
+
+<p>
+Clicking a button turns the tool to that orientation and closes the window. The next click places the block in that orientation, and the tool keeps it until another orientation is chosen. A block placed after that one follows the line of the run, so the orientation chosen here fixes the line along which the run continues.
+</p>

@@ -3,69 +3,51 @@
 <h1><strong>Inspection Tool</strong></h1>
 
 <p>
-The <strong>Inspection Tool</strong> allows you to get more information about things in the main game window by clicking on them. 
+The <strong>Inspection Tool</strong> opens an information window for an object in the <a href="window.txt">main game window</a>. The window describes the object and, where it belongs to a company, names the owner.
 </p>
+
 <p>
-Click the magnifying glass icon in the toolstrip at the top of the main game window, or press <a href="keys.txt">[a]</a> to switch to the <strong>inspection tool</strong>. The cursor will change to a picture of a magnifying glass.
+The tool stands in the toolstrip of the main game window, with the tooltip <em>Inspection Tool</em>. Select it, or use the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it. The pointer changes to the tool's cursor.
 </p>
+
 <p>
-To use tnspection tool: move the cursor over the item (building, transport network, vehicle, etc.) about which you want more information, and left click. If there is more than one thing under the cursor, you will need to click the requisite number of times to see information on all of those things.
-<em>Tip:</em> Option to open one dialogue or all dialoguess for a given cursor position available in simuconf.tab
+<strong>Working through a tile</strong><br>
+
+Click a tile. If the tile holds more than one object, each further click opens the window for the next object. A window that is already open does not stop the sequence, so repeated clicks work through the objects on the tile in turn. Holding Ctrl reverses the order.
 </p>
+
 <p>
-Almost everything in the main game window will give more information when clicked on with the <strong>inspection tool</strong>. Some particularly important things are accessed with the tool, however. Click on the following types of items for:
+The <em>only_single_info</em> setting in simuconf.tab, the game's configuration file, controls this. A value of 1 opens one window per click; a value of 0 opens every window for the tile at once.
 </p>
+
 <p>
-<em>Depots</em> - click on a <a href="depot.txt">depot</a> to open a window that allows you to buy new vehicles and manage your existing vehicle fleets.
+<strong>What each click opens</strong><br>
+
+<em>Stops</em>: a <a href="station.txt">stop</a> opens the Stop Information window. Holding Shift while clicking opens <a href="station_details.txt">Stop Details</a> instead.
+<br>
+<em>Consists</em>: a vehicle opens the <a href="convoiinfo.txt">Consist Information</a> window for its consist. That window gives access to the consist's details, its <a href="schedule.txt">schedule</a> and the controls for sending it to a <a href="depot.txt">depot</a>.
+<br>
+<em>Depots</em>: a depot of the company opens the depot window, where vehicles are bought and the vehicles in the depot are managed.
+<br>
+<em>Town halls</em>: a town hall opens the <a href="citywindow.txt">City Information</a> window.
+<br>
+<em>Industries</em>: an industry opens the <a href="industry_info.txt">Industry Information</a> window.
+<br>
+<em>Buildings and attractions</em>: a city building, an <a href="curiositylist_filter.txt">attraction</a> or a monument opens the <a href="building_info.txt">Building Information</a> window. A <a href="signals_overview.txt">signalbox</a> opens the same window with an additional tab for the signals that it controls.
+<br>
+<em>Headquarters</em>: a company headquarters opens a window for the company that owns it, with a button to upgrade the headquarters.
+<br>
+<em>Ways</em>: a <a href="way_info.txt">way</a> tile opens the Way Information window.
+<br>
+<em>Electricity infrastructure</em>: a <a href="electricity.txt">power line or substation</a> opens a window with the grid's <em>Net ID</em>, <em>Capacity</em>, <em>Demand</em>, <em>Generation</em>, <em>Act. load</em> and <em>Usage</em>.
+<br>
+<em>Trees and ground objects</em>: these open a small window with the object's name and, for a tree, its age.
+<br>
+<em>Ground and water</em>: bare land opens a land information window and water opens a water information window.
+<br>
+<em>Private cars and pedestrians</em>: a private car opens a window with its type, speed, origin and destination. A pedestrian opens a window with its name, if the game is set to show pedestrian information windows.
 </p>
+
 <p>
-<em>Stops</em> - click on a <a href="station.txt">stop</a> to see what is waiting at that stop, where it is going and where it has come from.
-</p>
-<p>
-<em>Vehicles</em> - click on a <a href="convoiinfo.txt">vehicle</a> to see what is on board that vehicle, to get further information about it, and for further options regarding that vehicle (including replacing it with another vehicle, changing its schedule, or sending it to a depot). 
-</p>
-<p>
-<em>Town halls</em> - click on a town hall to see more information about the <a href="citywindow.txt">city</a> that it serves.
-</p>
-<p>
-<em>Industries</em> - click on an <a href="industry_info.txt">industry</a> to get more information about that industry.
-</p>
-<p>
-<em>City Buildings</em> click on an ordinary building in a city to get information about that building:<br>
-- <em>Description</em> some information about the building;<br>
-- <em>City of</em>: indicates the urban area in which the building is located;<br>
-- <em>Passenger level:</em> indicates the relative popularity of the building as a destination for passengers;<br>
-- <em>Mail level:</em> indicates the relative popularity of the building as a destination for mail;<br>
-- <em>Appears from</em>: indicates the year in which the building first appears if playing with the <a href="new_world.txt">timeline</a> enabled;<br>
-- <em>Value:</em>: indicates the cost of <a href="window.txt">demolishing</a> the building; and<br>
-- <em>Painted by</em>: indicates the name of the person who made the building for Simutrans.
-</p>
-<p>
-<em>Attractions</em> click on an <a href="curiositylist_filter.txt">attraction</a> or monument to get information about that attraction:<br>
-- <em>Description</em> some information about the attraction;<br>
-- <em>Passenger level:</em> indicates the relative popularity of the building as a destination for passengers;<br>
-- <em>Mail level:</em> indicates the relative popularity of the building as a destination for mail;<br>
-- <em>Appears from</em>: indicates the year in which the building first appears if playing with the <a href="new_world.txt">timeline</a> enabled; and<br>
-- <em>Painted by</em>: indicates the name of the person who made the building for Simutrans.
-</p>
-<p>
-<em>Ways</em> click on a <em>way</em> (ways include roads, railways, canals, runways and the like) to see information about that way:<br>
-- <em>Max. speed</em>: the maximum speed at which vehicles may travel on the way;<br>
-- <em>Max. weight</em>: the heaviest vehicle (including load, if any) that may travel on the way;<br>
-- <em>Has a sign or signal</em> if there is a road sign or railway signal on the particular tile;<br>
-- <em>Electrified</em>/<em>Not electrified</em> indicates whether the way is electrified;<br>
-- <em>Consists passing in the last month</em> indicates the number of <a href="convoiinfo.txt">consists</a> that have used the way in the most recent month;<br>
-- <em>Reserved by</em> indicates that a consist (named) has reserved the current block section. This applies to rail type ways only; and<br>
-In the case of tram tracks constructed on a road, the information is shown twice, first for the road and then for the tram track.
-</p>
-<p>
-<em>Electricity infrastructure</em> click on a power line or electricity substation to see information about <a href="electricity.txt">electricity</a> supply and demand in that network:<br>
-- <em>Power:</em> the capacity of the current network in megawatts;<br>
-- <em>Available:</em>: the proportion of the network's capacity still available (this is only shown at substations);<br>
-- <em>Network ID:</em> a unique identification number for a single connected power grid. Everything connected to infrastructure with one network number will be connected to everything else on that same network. Note that this number is likely to change whenever a game is saved and reloaded.
-</p>
-<p>
-<em>Trees</em> click on trees to see more information about them:<br>
-- <em>Name</em> the species of the tree; and<br>
-- <em>Age</em> the age of tree in months. Note that a tree's size will depend on its maturity, and trees will eventually die.
+The <em>Information windows pop up control</em> in <a href="display.txt">Display Settings</a> decides whether these windows open. Its rows are <em>Land</em> for bare ground and water, <em>Trees</em> for trees, ground objects and moving objects, <em>Private car</em> and <em>Pedestrian</em>.
 </p>

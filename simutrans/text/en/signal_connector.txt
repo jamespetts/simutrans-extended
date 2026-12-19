@@ -1,0 +1,41 @@
+<title>Signal Connector Help</title>
+
+<h1><strong>Signal Connector</strong></h1>
+
+<p>
+<strong>Signal Connector</strong> moves one <a href="signals_overview.txt">signal</a> from one <a href="signals_overview.txt">signal box</a> to another. The window's title bar reads <strong>Signal connector</strong>.
+</p>
+<p>
+The <strong>Change signalbox</strong> button in the signal window opens it. That button appears for a signal that your company owns and that already belongs to a signal box, so the window moves a signal from one box to another.
+</p>
+<p>
+<h1><strong>The signal</strong></h1>
+
+The top of the window names the signal and gives its position as (x,y,z). The window closes when the signal is removed. The words <strong>Connect to:</strong> stand above the list of signal boxes.
+</p>
+<p>
+<h1><strong>The list of signal boxes</strong></h1>
+
+Each row of the list is one signal box, and gives:
+<br>- a position button that centres the <a href="window.txt">main game window</a> on the box and moves the cursor there; its tooltip reads <strong>Go to signalbox</strong>;
+<br>- a button named after the box, which is shown pressed while the box controls the signal;
+<br>- the position of the box as (x,y,z);
+<br>- the number of signals that the box controls and the number that it can control, as in 3/12; the figure turns orange when the box is full.
+</p>
+<p>
+Pressing the button named after a box moves the signal to that box, and the button then shows pressed. Pressing the button of the box that already controls the signal leaves the signal where it is.
+</p>
+<p>
+A box that has reached its capacity is listed, and its count is shown in orange, but pressing its button leaves the signal where it is until a signal leaves that box. Where the list holds no box, it shows the single word <strong>none</strong>.
+</p>
+<p>
+A box appears in the list only if three conditions hold: it belongs to your company, the signal lies within the radius of the box, and the type of the box can operate the type of the signal. The radius of a box and its capacity are described in <a href="signals_overview.txt">Signals</a>.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="signals_overview.txt">Signals</a> explains the signal window, signal boxes, their radius and their capacity.
+<br><a href="signals.txt">Railway signalling</a> explains how signals and signal boxes are built.
+<br><a href="signals_help.txt">Signals FAQ</a> answers common questions, including how to move a signal between boxes.
+<br><a href="signalboxlist.txt">Signal box list</a> lists the signal boxes of your company.
+</p>

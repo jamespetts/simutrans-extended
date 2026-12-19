@@ -3,61 +3,85 @@
 <h1><strong>Stop List</strong></h1>
 
 <p>
-The <strong>Stop List</strong> window lists and gives information about the individual <a href="station.txt">stops</a> in the game world.
+The <strong>Stop List</strong> lists the <a href="station.txt">stops</a> of one company and summarises the traffic at each of them. It opens from the Stop List button of the <a href="list.txt">Lists</a> toolstrip. The <strong>City stops</strong> button of a <a href="citywindow.txt">City Information</a> window opens the same list, restricted to the stops in that town.
 </p>
 <p>
-To open: click on the stop list icon in the <a href="list.txt">List Management</a> toolstrip.</p>
+The list belongs to the company that opened it: opened from the Lists toolstrip, that is the company that you are playing.
+</p>
 
-<p> The <strong>stop list</strong> window has four option buttons: two are used to sort the list, and two are used to filter the list, to show only items matching certain criteria. Below the buttons is a list of the <a href="station.txt">stops</a> owned by the current player.<br>
-<em>Tip:</em> If no stops are listed, change the <em>filter</em> options, or disable the filter. If not all items in the list are visible, then <a href="mouse.txt">re-size</a> the window, or scroll the list with the slider bar.
+<p>
+<strong>Rows</strong><br>
+
+Each row shows:
+<br>- the symbols for the kinds of item that the stop can handle (passengers, mail and goods); a symbol is drawn pale when no line or consist carries that kind of item away from the stop;
+<br>- a bar for each of those kinds, showing how the stop is coping: green while the capacity of the stop for that kind covers what is waiting and being transferred, red while that amount exceeds the capacity, and yellow, for goods only, while nothing of that kind has been handled or is waiting this month;
+<br>- the name of the stop, in the colour of the company that owns it; and
+<br>- the information chosen with the display selector.
 </p>
 <p>
-Click the buttons to cycle through the options (the button text changes to reflect the currently selected option) or, in the case of the filter settings button, open a <a href="haltlist_filter.txt">new window</a> with controls for the filter):
+A left click with <em>Ctrl</em> held opens the <a href="station.txt">Stop Information</a> window of the stop, and a left click with <em>Shift</em> held opens its <a href="station_details.txt">Stop Details</a> window. A right click centres the main game window on the stop.
+</p>
+
+<p>
+<strong>Sorted by:</strong><br>
+
+The <strong>Sorted by:</strong> selector sets the order of the rows and the arrow button beside it reverses that order. The choices are:
+<br>- <em>Name</em>: stop name, alphabetically;
+<br>- <em>waiting passengers</em>, <em>waiting mail</em>, <em>waiting goods</em>: the amount of that kind of item waiting;
+<br>- <em>Type</em>: the transport type of the stop;
+<br>- <em>ground size</em>: the number of tiles that the stop occupies, with stops of equal size ordered by monthly maintenance cost;
+<br>- <em>capacity</em>: the combined capacity for passengers, mail and goods;
+<br>- <em>relative overcrowding</em>: the amount waiting as a proportion of capacity, averaged over the kinds of item that the stop handles;
+<br>- <em>potential passengers</em>: the number of passengers who tried to use the stop last month, whether they travelled or not;
+<br>- <em>potential mail</em>: the mail delivered last month plus the mail that found no route;
+<br>- <em>passengers last month</em>: the passengers who boarded at the stop last month;
+<br>- <em>Passengers handled last month</em>: the visitors and commuters served last month;
+<br>- <em>mail last month</em>: the mail delivered from the stop last month;
+<br>- <em>Mail handled last month</em> and <em>Goods handled last month</em>: the mail and goods handled last month;
+<br>- <em>arrivals last month</em>: the number of times that a consist called at the stop last month;
+<br>- <em>Region</em>: the region of the stop, and then the position of the urban area in which the stop stands;
+<br>- <em>local population</em>, <em>local mail demand</em>, <em>local visitor demand</em>, <em>local jobs</em>: the demand in the <a href="station.txt">catchment area</a> of the stop.
 </p>
 <p>
-<em>Sorted by:</em> two option buttons determine the order in which the items in the list are shown:
+Passengers are counted as visitors when their destination is not a place of work, and as commuters when they travel to work.
+</p>
+
+<p>
+<strong>Display</strong><br>
+
+The display selector chooses the information shown to the right of each stop name:
+<br>- <em>Currently waiting</em>: the amount of each kind of item waiting, with its mass;
+<br>- <em>Facility details</em>: the capacity for passengers, mail and goods, the transport type symbols, the number of tiles and the monthly maintenance cost;
+<br>- <em>Serve lines</em>: the number of consists that called last month, and the lines and lineless consists that serve the stop, counted by transport type and by company;
+<br>- <em>Location</em>: map co-ordinates, the town and the region;
+<br>- <em>Passengers waiting</em>, <em>Mail waiting</em>, <em>Goods waiting</em>: a bar and a number for that kind of item against the capacity of the stop;
+<br>- <em>Actual vs. potential passengers</em>: the passengers who tried to use the stop last month, divided into those who travelled, those turned away, those who gave up waiting, those for whom the journey was too slow and those with no route;
+<br>- <em>Actual vs. potential mail</em>: the mail delivered last month and the mail with no route;
+<br>- <em>Passengers handled last month</em>: the visitors and commuters served last month, with a bar;
+<br>- <em>Mail handled last month</em>: the mail handled last month, with a bar;
+<br>- <em>Goods inwards demand</em> and <em>Goods outwards demand</em>: the goods that the <a href="industry_info.txt">industries</a> connected to the stop consume and produce, with the goods handled last month in tonnes;
+<br>- <em>Local population</em>, <em>Local mail demand</em>, <em>Local visitor demand</em>, <em>Local employment</em>: the demand in the catchment area, with a bar and a number; local employment also shows the proportion of the local jobs that passengers arriving at the stop fill.
+</p>
+
+<p>
+<strong>Filter</strong><br>
+
+The <strong>Filter:</strong> button switches the <a href="haltlist_filter.txt">Stop List Filter</a> on and off for the list. The <strong>Settings</strong> button opens that window, in which the criteria are chosen, and stays pressed for as long as the window is open.
 </p>
 <p>
-- <em>Unsorted</em> no particular order<br>
-- <em>Type</em> ordered by type of stop (e.g., railway station, 'bus stop, etc.)<br>
-- <em>Name</em> ordered alphabetically by the name of the stop.<br>
-- <em>Waiting</em> ordered by the amount of passengers, mail or goods present in proportion to the stop's capacity.
+The <strong>Include other companies' stops</strong> button adds the stops of other companies at which your own lines or lineless consists call.
 </p>
+
 <p>
-- <em>ascending</em> / <em>descending</em> reverses the order of the list.
+<strong>The city restriction</strong><br>
+
+A list opened from a City Information window belongs to the public service company and covers the stops of every company in that town, whatever their owner. A label at the top names the town, and the <strong>Reset</strong> button removes the restriction, after which the list shows only the stops that the public service company owns. A list opened from the Lists toolstrip shows the stops of your own company.
 </p>
+
 <p>
-<em>Filter:</em> two option buttons apply and set options for the filter.
-</p>
-<p>
-- <em>Enabled</em> / <em>Disabled</em> sets whether the filter is applied to the list.
-</p>
-<p>
-- <em>Settings</em> opens a <a href="haltlist_filter.txt">new window</a> with settings for the filter.
-</p>
-<p>
-Click on a item listd in the <strong>stop list</strong> window to see more <a href="station.txt">information</a> about that stop.<br>
-Items listd for each stop include:
-</p>
-<p>
-<em>Status colour bar:</em> different colours show how well that a stop is coping with the level of traffic. The status colour bar is also used in the stop information and line management windows, and is the same colour displayed in the colour bar above a stop in the main game window. The colours are:<br>
-- <em>Yellow:</em> there is currently no service to this stop<br>
-- <em>Green:</em> the stop has good service<br>
-- <em>Orange:</em> the stop has poor service<br>
-- <em>Red:</em> the stop has critically poor service<br>
-<em>Tip:</em> Use [!] to toggle the colour bar above stop in the main game window.
-</p>
-<p>
-<em>Name:</em> the name of the stop. This name can be changed in the <a href="station.txt">stop information</a> window.
-</p>
-<p>
-<em>Vehicle icons</em> indicate which types of vehicle can use <a href="station.txt">Stop</a> (also used in the stop information and line management windows).<br>
-Icons include: 'bus (for road passenger vehicles), truck (for road goods vehicles), train, narrow gauge train, monorail, maglev, boat and aircraft. Trams are a special case, since they can use either 'bus stops or railway stations, and do not have their own icon.
-</p>
-<p>
-<em>Freight icons</em> indicate which types of items (passengers, goods and/or mail) that the <a href="station.txt">stop</a> accepts.<br>
-<em>Tip:</em> adding extensions can enable a stop to handle new types of items.
-</p>
-<p>
-<em>Waiting</em> details of different mail, goods and passengers waiting at the <a href="station.txt">stops</a> listd.
+<strong>Related help</strong><br>
+
+<a href="station.txt">Stop Information</a> explains the window that describes one stop.
+<br><a href="haltlist_filter.txt">Stop List Filter</a> explains the criteria that the list filter applies.
+<br><a href="list.txt">Lists</a> explains the toolstrip that opens every list window.
 </p>

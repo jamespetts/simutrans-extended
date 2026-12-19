@@ -1,0 +1,19 @@
+<title>Choose Direction for Station Buildings and Quays Help</title>
+
+<h1><strong>Choose direction</strong></h1>
+
+<p>
+The <strong>Choose direction</strong> window sets the orientation in which a station building, a station extension or a quay is built. It opens when the icon of a building that has more than one orientation is CTRL-clicked in the toolbar of its transport type, and it belongs to the building whose icon was clicked. <a href="railtools.txt">Railway tools</a> describes station buildings and extensions, and <a href="shiptools.txt">Water transport tools</a> describes quays.
+</p>
+
+<p>
+The line at the top of the window gives the width and the height of the building, in tiles, for the <em>South</em> orientation. Beneath it the window shows the building in each orientation that its type provides, up to four: <em>South</em>, <em>East</em>, <em>North</em> and <em>West</em>. Each picture stands above a button named for its orientation.
+</p>
+
+<p>
+A click on a picture or on its button chooses that orientation, selects the building tool in that orientation and closes the window. The next click places the building in that orientation, and every further click places another building in the same orientation until another tool is selected. Selecting the icon of the building again leaves the choice of orientation to the game. Closing the window leaves the selected tool as it was.
+</p>
+
+<p>
+The orientation decides which tiles the building covers, and with them the stop that it can join: a station building or extension joins a <a href="station.txt">stop</a> that stands on or beside its tiles and belongs to the company or to the <a href="players.txt">public service company</a>, and the click is refused where there is none. A quay reaches out over the water in the chosen direction, and the click is refused where no water lies in that direction.
+</p>

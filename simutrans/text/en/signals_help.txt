@@ -1,91 +1,69 @@
 <title>Signals FAQ</title>
 
-<h1>Signals FAQ</h1><br><br><br>
+<h1><strong>Signals FAQ</strong></h1>
 
-<em>How to build a signal?</em><br>
-Many signals need to be connected to a signalbox. Therefore you have to build a signalbox first in order to see what signals you can build with that signalbox. The signals will stay hidden in the menu until "their" signalbox has been built and selected on the map.<br>
-* To build a signal, first choose the appropriate signalbox in the menu and build it somewhere near the track<br>
-* Alternatively, open the info window for an existing signalbox on the map.<br>
-* When the signalbox is built or selected, it will automatically be set to the "default" signalbox from which to build new signals<br>
-* The menu should automatically update with the signals that can be built with this signalbox<br>
-* Now build the signal you want. Take into account the max distance both for the signalbox and the signal as well as the signalcount in the signalbox<br>
-<br>
-NOTE: It is currently not possible in game to identify which signals a signalbox can build, without first building the signalbox!<br>
-<br><br>
+<p><strong>How do I build a signal?</strong><br>
+A signal type that needs a <a href="signals_overview.txt">signal box</a> can be built only while a suitable box is selected, so build the box first. The box that is built, or the box that you click with the <a href="inspection_tool.txt">inspection tool</a>, becomes the box for new signals, and the signal menu then offers the signal types that this box can control. Select a type and click the track tile where the signal is to stand. The signal types that need no signal box are always offered. <a href="signals.txt">Railway signalling</a> describes the process in full, and <a href="railtools.txt">Railway tools</a> describes the menu itself.
+</p>
 
-<em>How to reassign existing signals to a different signalbox?</em><br>
-* Open the "Special Construction Tools" dialog<br>
-* Click the "Reassign Signal" tool<br>
-* Click on the signal you want to reassign to a new signalbox<br>
-* Click on the signalbox you want the signal to reassign to<br><br>
-Alternatively, you can reassign all signals from one signalbox to another:<br>
-* Open the "Special Construction Tools" dialog and click the "Reassign Signal" tool<br>
-* Click on the signalbox from which you want to move all signals from<br>
-* Click on the signalbox you want all of the signals to be moved to<br>
-* A message will show up if any of the transfers did not succeed<br>
-<br><br>
+<p><strong>Why is the signal type I want missing from the menu?</strong><br>
+A signal type is missing from the menu in four cases. No signal box is selected: every type that needs one is hidden, so select a box or build one. The selected box is of a type that cannot control the signal: select a box of another type. The type is not yet available in the current year, or has been withdrawn. The type can be built only above ground, or only below it: change the underground view before opening the menu.
+</p>
 
-<em>How to create a directional reservation (BLUE reservation)</em><br>
-It is only certain signals or combinations of signals that will create a directional reservation.<br>
-These kinds of signals will create the directional reservation directly:<br>
-* <it>Longblock signals</it><br>
-* <it>Station signals</it> using <it>Time interval with telegraph</it> working method<br><br>
+<p><strong>What do the aspects mean?</strong><br>
+An <a href="signals_overview.txt">aspect</a> is the state that a signal shows at a given moment. The aspects mean the following:<br>
+<strong>Danger</strong>: the train stops at the signal.
+<br><strong>Clear</strong>: the train may proceed. A signal with more than two aspects also tells the driver that the <a href="signals_overview.txt">blocks</a> ahead are clear: a three aspect signal covers two blocks, a four aspect signal three blocks, and a five aspect signal four blocks.
+<br><strong>Caution</strong>: the train may proceed, and the next stop signal is at danger.
+<br><strong>Preliminary Caution</strong>: the train may proceed, and the second stop signal ahead is at danger.
+<br><strong>Advanced Caution</strong>: the train may proceed, and the third stop signal ahead is at danger.
+<br><strong>Clear (main route)</strong>: a choose signal has cleared the train by its booked route through the station.
+<br><strong>Clear (alternative route)</strong>: a choose signal has found the train another route, because the booked one is occupied.
+<br><strong>Call on</strong>: the train may enter a block that is occupied, under the rules of <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>.
+</p>
+<p>
+A <a href="signals_wm_time_interval.txt">Time interval</a> or <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a> signal uses Caution and Clear for a different purpose: Caution means that less than the set time has passed since the last train, so the train proceeds at half speed, and Clear means that the full time has passed, so the train may run at line speed. The Time interval page gives the timings.
+</p>
 
-These combinations of signals will also create a directional reservation:<br>
-* <it>Track circuit</it> signal followed by a bidirectional <it>Track circuit</it> signal<br>
-* <it>Cab signalling</it> signal followed by a bidirectional <it>Cab signalling</it> signal<br>
-* <it>Moving block</it> signal followed by a bidirectional <it>Moving block</it> signal<br><br>
+<p><strong>How do I move a signal to another signal box?</strong><br>
+Open the signal's window and click <strong>Change signalbox</strong>, then click the name of the box that is to control the signal. The <a href="signal_connector.txt">Signal connector</a> window lists the boxes that can take the signal, reports the load and capacity of each, and shows which box already controls it.
+</p>
+<p>
+To move a signal, or every signal of one box, while you are looking at the track, use the <strong>Reassign signals</strong> tool from the <a href="special.txt">Special Construction Tools</a> toolbar. Click the signal and then the destination signal box, or click the source box and then the destination box to move all of its signals. A move that takes a signal out of range of the box, into a box that is full, or into a box that cannot control it is refused.
+</p>
 
-Directional reservations will end at:<br>
-* Oneway signs<br>
-* Choose signals<br>
-* Signals with a working method different than the four mentioned above<br>
-<br><br>
+<p><strong>How do I create a directional reservation?</strong><br>
+A <a href="signals_overview.txt">directional reservation</a> reserves the direction of a piece of track rather than the track itself. These signals create one:
+<br>- a <strong>longblock signal</strong>, whenever a train leaves it;
+<br>- a signal built for <strong>both directions</strong>, when a reservation reaches it, under <a href="signals_wm_track_circuit_block.txt">Track circuit block</a>, <a href="signals_wm_cab_signalling.txt">Cab signalling</a> and <a href="signals_wm_moving_block.txt">Moving block</a>;
+<br>- a <strong>station signal</strong> under <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a>, when it departs a train.
+</p>
+<p>
+A directional reservation ends at a <a href="signals_signs.txt">one way sign</a> and at a <a href="signals_overview.txt">choose signal</a>. A <a href="signals_wm_token_block.txt">Token block</a> signal ends one as well: the train stops to take the token, and the token claims the track itself as far as the next signal. <a href="signals_wm_absolute_block.txt">Absolute block</a> signals likewise claim whole blocks.
+</p>
 
+<p><strong>What is a passing loop, and how is it signalled?</strong><br>
+A passing loop is a short second track beside a single line, long enough for one train to wait in while another passes. Make the two tracks of the loop one-way with <a href="signals_signs.txt">one way signs</a>, so that each train keeps to its own side.
+</p>
+<p>
+A stop signal at the exit of each loop track keeps a train from leaving the loop onto the single line while an approaching train holds that line. The layout also needs a clear run from one loop to the next: where a signal releases a train from a loop without letting it reserve the line as far as the next loop, two trains meet between them. Token block and One train staff each need an arrangement of their own inside the loop, described on the <a href="signals_wm_token_block.txt">Token block</a> and <a href="signals_wm_one_train_staff.txt">One train staff</a> pages.
+</p>
 
-<em>What does the aspects mean?</em><br>
-The meaning of some aspects will change slightly dependent on the working method, however for most signals:<br>
-1 - <it>DANGER</it>: Stop in front of signal<br>
-2 - <it>CLEAR</it>: Proceed. If signal is a multiple aspect signal, also expect all next signal(s) to be at clear (according to how many blocks it can foresee)<br>
-3 - <it>CAUTION</it>: Proceed, but next signal will be at danger<br>
-4 - <it>PRELIMINARY CAUTION</it>: Proceed, but second next signal will be at danger<br>
-5 - <it>ADVANCED CAUTION</it>: Proceed, buth third next signal will be at danger<br><br>
+<p><strong>Why is a train waiting at a signal when the line ahead looks clear?</strong><br>
+The train is held by a reservation, not by the appearance of the line. Somewhere beyond the signal, the track is still reserved by another train: the block may be long, and the train that holds it may be far away or standing at a platform around a bend. Select the <strong>Show/clear block reservations</strong> tool to draw the reservations on the map; the colour of each reserved tile gives its type. Click a reserved tile with the ordinary <a href="inspection_tool.txt">inspection tool</a> to open the track window, which names the train that holds the tile and its <a href="signals_working_methods.txt">working method</a>.
+</p>
+<p>
+A reservation that outlives the train that made it is a fault: with the <strong>Show/clear block reservations</strong> tool selected, clicking the tile clears the reservation of the train that holds it, and the waiting train can then proceed. A train that was under way when its reservation was cleared takes <a href="signals_wm_drive_by_sight.txt">Drive by sight</a> until it passes a signal. Clearing a reservation that a train still needs can put two trains in the same block, so check the track window before you clear one.
+</p>
 
-For Time interval signals and Time interval with telegraph signals the meaning will change slightly:<br>
-1 - <it>DANGER</it>: Less than 5 minutes since last train: Stop<br>
-2 - <it>CAUTION</it>: More than 5 minutes since last train: Proceed at half line speed or half the signal's sighting speed, whichever highest<br>
-3 - <it>CLEAR</it>: More than 10 minutes since last train: Proceed at full speed<br><br>
+<p><strong>What does Call on mean?</strong><br>
+<strong>Call on</strong> admits a train to a block that is already occupied. A <a href="signals_overview.txt">permissive signal</a> offers it after the train has come to a stand at the signal, and a choose signal offers it to a train whose schedule couples it to a <a href="convoiinfo.txt">consist</a> on an occupied platform. In both cases the train proceeds under the rules of <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>, so it stops short of the obstruction.
+</p>
 
-Choose signals will have a combination of the above aspects and some specific choose signals aspects:<br>
-1 - <it>(main route)</it>: Proceed to the scheduled platform / Proceed via the main route through the station<br>
-2 - <it>(subsidiarey route)</it>: Scheduled platform occupied, proceed to an alternate platform / Main route through station occupied, proceed via an alternate route<br><br>
+<p><strong>Where should a station signal stand?</strong><br>
+A station signal governs every platform of the <a href="station.txt">stop</a> at which it stands, in both directions, so it can stand on any platform track of the station and still work for all of them. One station signal therefore takes the place of a starting signal at the end of each platform. A <a href="signals_overview.txt">choose signal</a> is still needed to choose a platform for an arriving train.
+</p>
 
-Permissive signals will have this specific aspect in addition to the above:<br>
-1 - <it>CALL ON</it>: Track ahead is occupied, proceed with "Drive by sight" working method<br><br>
-
-Distant signals have no danger aspect. Instead they have these two aspects:<br>
-1 - <it>CAUTION</it>: Expect next signal to be at danger<br>
-2 - <it>CLEAR</it>: Expect next signal to be at clear. For <a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> signals, it means that all signals connected to the same signalbox ahead are clear<br>
-<br><br>
-
-<em>What is a "Vane" signal?</em><br>
-A Vane signal is another name for a stop signal that uses either the <a href="signals_wm_time_interval.txt"><em>Time interval</em></a> or the <a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a> working method.<br>
-<br><br>
-
-<em>How to see what features a signal has?</em><br>
-The most important features of a signal are listed when you hover with the mouse over the signal icon. To see all features of a signal, open the signals info window when it is built.<br>
-<br><br>
-
-<em>Where to place a Station signal?</em><br>
-Station signals are designed to completely eliminate the need of any other signal at the platform ends of a station. Therefore, it can be placed anywhere on any platform and it will still work for all platforms in all directions.<br>
-For time interval (with/without telegraph) the station signal will combine the time since departure along all tracks for a given direction.<br>
-Note that the station signal does not remove the potential need for a choose signal.<br>
-<br><br>
-
-<em>What is a passing loop?</em><br>
-A passing loop is a term for a small loop of track where trains can pass each other. They are typically used at strategic locations on single track lines, where trains are anticipated to meet, and therefore need to pass each other.<br>
-Typically, each side of the passing loop is unidirectional, and a signal of appropriate working method is placed at each end of the passing loop, preventing the train to enter the line, blocking the oncoming train.<br>
-A good signal layout does not send a train away from one passing loop unless it can also reserve (part of) the following passing loop.<br>
-
-
-<br><br><br><br>
+<p><strong>How do I see what a signal can do?</strong><br>
+Point at the signal type in the menu to see its tooltip, which gives its working method, its maximum speed, its <strong>Max. distance to signalbox</strong> (shown as 0 m where the type sets no limit), and its cost and maintenance. Click a built signal to open its window, which states its working method, every role that its type gives it, its aspects and its current aspect; <a href="signals_overview.txt">Signals overview</a> describes each field.
+</p>

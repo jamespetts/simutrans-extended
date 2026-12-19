@@ -3,87 +3,112 @@
 <h1><strong>Schedule</strong></h1>
 
 <p>
-The <strong>Schedule</strong> window sets the schedule for a <a href="convoiinfo.txt">consist</a> or a <a href="linemanagement.txt">line</a>.
-It lists <a href="station.txt">stops</a>, where consists pick up and drop off goods and passengers, and waypoints, which can be used to determine the route that consists use, with their respective map co-ordinates.
+A <strong>schedule</strong> is an ordered list of the places that a <a href="convoiinfo.txt">consist</a> visits. Each entry is either a <a href="station.txt">stop</a>, where the vehicles load and unload, or a waypoint, which the consist passes through without stopping. A consist follows its own schedule, or the schedule of the <a href="linemanagement.txt">line</a> that it runs.
 </p>
 <p>
-The <strong>Schedule</strong> window for a particular consist can be accessed by pressing the "schedule" button in the <a href="convoiinfo.txt">Consist Information</a> window or  the <a href="depot.txt">Depot</a> window.
-To open the <strong>Schedule</strong> window for a line, select "New line" or "Update line" in the <a href="linemanagement.txt">Line Management</a> or <a href="depot.txt">Depot</a> windows.
+The <strong>Schedule</strong> window edits one schedule. The title bar reads <em>Schedule</em> followed by the name of the consist or line. The window opens in these ways:
+<br>- the <em>Schedule</em> button in the <a href="convoiinfo.txt">Consist Information</a> window, which edits the schedule of that consist;
+<br>- the <em>Schedule</em> button in the <a href="depot.txt">Depot</a> window, which edits the schedule of the selected consist, or of its line when the consist runs one;
+<br>- <em>New Line</em> or <em>Update Line</em> in <a href="linemanagement.txt">Line Management</a>, which edits the schedule of a line.
 </p>
 <p>
-When the <strong>Schedule</strong> window is opened from the Consist Information window, the assigned Line (if there is one) is shown at the top of the window.
+Changes take effect when the window closes. A change to a line's schedule reaches every consist on that line at that point.
 </p>
 <p>
-<em>Serves</em> <a href="linemanagement.txt"><em>line:</em></a> This shows the line currently served by the current consist. To change the line served by this consist, click on the left/right-arrow buttons to cycle through the lines, or click on the name box to open a drop-down-list of the lines, then click one to select it.
-Click on the name box and type new name to change the name of the line.
+<h1><strong>Serves line</strong></h1>
+
+When the window was opened from a consist, the top row shows <strong>Serves line:</strong>. The selector lists <em>&lt;no line&gt;</em> and the company's lines for the consist's transport type. Choosing a line copies that line's schedule into the window and, on closing, assigns the consist to the line. Choosing <em>&lt;no line&gt;</em> detaches the consist from its line, and the schedule that remains belongs to the consist alone.
 </p>
 <p>
-<em>Minimum load:</em> This is the minimum quantity of passengers or goods that must be loaded at the selected stop before the consist will leave the stop for its next destination.
-The percentage figure refers to the total capacity of the consist and not an indiviual type of item carried.<br>
-To use this feature, click on a stop in the list to select it, then use arrow buttons to cycle through the percentages, or type in a precise percentage in the text box.<br>
-</p>
-<em>Max. wait for load:</em> This is the maximum amount of time that a consist will wait at a stop for the load level specified in "Minimum load". If this is set to "off", the consist will wait as long as it takes to get the loading level stipulated. The remaining settings are proportions of game months: at 1/1, the consist will wait up to one game month before departing the stop whether it has reached the specified loading level or not. At 1/512, the consist will wait 1/512th of a month before moving off even if it does not have the specified level of load.<br>
-<em>Tip:</em> Use this feature on lines carrying passengers, mail or other time-sensitive loads to make sure that the journey times are not too long if the "minimum load" feature is set.
-</p>
-</p>
-<em>Spacing cnv/month</em>: This option only works if the "Minimum load" option is set. If this option is set in a schedule with a minimum load, the consist will wait until either the minimum load specified or the stipulated departure time is reached. The "spacing" value represents the number of departures from each stop in the schedule stop per game month, and a departure time for each vehicle calling at the stop is automatically calculated based on an even distribution of these times.<br>
-<em>Note:</em> This feature is only available for the schedules of lines, not individual consists. The "spacing" setting will not be visible when editing an individual consist's schedule.<br>
-<em>Tip:</em> Use this feature to cause consists to spaced evenly throughout a line, reducing waiting times.
+The three buttons beside the selector limit the list to lines that carry passengers, mail or freight. <em>Promote to line</em> makes a new line from the schedule in the window and assigns the consist to it.
 </p>
 <p>
-<em>Conditional skip:</em> If this is set, the stop is skipped when there is nothing to do there: a depot visit is skipped unless maintenance is needed, and a station stop is skipped when the consist is empty. This option has no effect at waypoints or at a station stop where the consist reverses (such as a mirrored schedule end).
+<h1><strong>The list of entries</strong></h1>
+
+The left side of the window lists the entries in the order in which the consist visits them. Each row shows the entry number, the name and map co-ordinates of the stop or waypoint, the distance to the next stop, the speed limit where one is set, and icons for the options set on the entry. A row where the consist reverses carries <em>[&lt;&lt;]</em>. A stop that an aircraft cannot use because it lacks a control tower carries a warning icon.
 </p>
 <p>
-<em>Speed limit:</em> If enabled, the consist may not exceed the given speed in km/h on its way to this stop.
+Each row also carries a short coloured bar for the leg that begins at that entry. The bar keeps the line's colour while the consist can run the leg. An amber edge marks a leg on which a weight limit forces reduced speed, and a break across the bar marks a leg that the consist cannot route at all, whether through a weight limit, missing electrification, a way restriction or the absence of a route. Pointing at the bar names the cause.
 </p>
 <p>
-<em>Pick up only / set down only / discharge payload:</em> These restrict loading at the selected stop: load but do not unload, unload but do not load, or fully unload everything on board.
+An entry that another line or consist names as a <a href="couple_divide.txt">couple or divide target</a> carries a small badge; its tooltip names the referring schedules and the entry from which each refers.
 </p>
 <p>
-<em>Force range stop:</em> This marks the stop as a range stop for replenishment. (Automatic replenishment visits are not yet implemented.)
+Clicking a row selects it; the right side of the window then edits that entry. The red cross at the start of a row removes the entry.
 </p>
 <p>
-<em>Lay over:</em> If this is set, the consist is fully unloaded and parked in layover at this stop, and no crew salaries are charged for the layover period. This requires a station building that permits layover, and is only available where one exists.
+<em>Add Stop</em> appends a new entry at the end of the schedule. <em>Ins Stop</em> inserts one before the selected entry. Either button turns the pointer into a stop marker; the next click in the main game window places the entry. A click takes effect on a tile that the transport type can use: a road, a track, a water tile at a dock, or an airport. A tile outside a station or depot becomes a waypoint, and a tile that the transport type cannot use receives no entry.
 </p>
 <p>
-<em>Ignore choose on arrival:</em> If this is set, choose signals are ignored while the consist is heading to this destination.
+<em>Move up</em> and <em>Move down</em> move the selected entry one place in the list. An electricity symbol beside them appears while the consist or line has only electric traction, and therefore needs an electrified route.
 </p>
 <p>
-<em>Wait for trigger (Before / After wait):</em> If either is set, the consist waits at this stop until the selected condition number (0-15) has been broadcast by another consist: either before carrying out the scheduled waiting and loading time, or after it.
+The row above the list holds two schedule-wide switches:
+<br>- <em>Mirror schedule</em> makes the consist travel the list forwards and then backwards, so the schedule A, B, C runs A, B, C, B, A, B and so on.
+<br>- <em>Alternate directions</em> starts each consist that joins the line at the opposite end of the schedule from the one before it, which spreads the consists along the route.
 </p>
 <p>
-<em>Send trigger on arrival:</em> If this is set, the consist broadcasts its condition number to the selected line or consist when arriving at this stop. <em>Clear stored triggers on departure:</em> If this is set, all stored triggers are discarded when the consist departs; otherwise only the triggers waited for here are discarded. <em>Trigger one consist only:</em> If this is set, only the earliest-arriving waiting consist on the target line is released.
+Where the consist has a <a href="vehicle_detail.txt">range</a> limit, the window shows <em>Range</em> with the distance that the consist can travel before it must replenish. The entries at which the consist will replenish carry a replenishment row under the stop name. The game chooses them from the distance between replenishment points and the consist's remaining range, and the row states the wait. A stop is a replenishment point when it is a depot or has a building that restores the consist's transport type; at a depot the row reads <em>Replenish in depot</em>, because the visit restores the range without a separate wait. A line with no consist shows no automatic replenishment rows, and a line whose consists have different ranges uses the most restrictive range. A stop marked <em>Force range stop</em> always replenishes, as the Details tab describes.
 </p>
 <p>
-The next three controls work together. They are described in full in <a href="consist_recombination.txt">Consist Recombination</a>.
+<h1><strong>Details tab</strong></h1>
+
+<em>Minimum load:</em> is the percentage of the consist's capacity, standing places included, that loads at this stop before the consist leaves it. The arrows step through the percentages and the number box accepts an exact figure.
 </p>
 <p>
-<em>Couple at this stop:</em> This consist takes vehicles from the selected <a href="linemanagement.txt">line</a> or <a href="convoiinfo.txt">consist</a> at this stop. The <a href="consist_order.txt">consist order</a> for this entry describes the train after the transfer. The transfer happens when the other consist is at this stop and loading; if it exists but has not arrived, this consist waits for it without a time limit. See <a href="couple_divide.txt">Couple and Divide at This Stop</a>.
+<em>Maximum wait time</em> caps the time that the consist spends at the stop waiting for its minimum load or its departure time. <em>off</em> removes the cap, so the consist waits for as long as the load or its place in the interval takes. The other settings are fractions of a game month: at 1/1 the consist leaves after at most one month, and at 1/512 after at most one five-hundred-and-twelfth of a month. The clock beside the setting shows the wait as a time of day.
 </p>
 <p>
-<em>Divide at this stop:</em> This consist gives vehicles to the selected line or consist at this stop. The consist order for this entry describes the part that stays on this schedule; the selected entry's order describes the part that joins the selected line or consist. The split-off part departs only if its order can be completed into a powered consist (a consist with at least one powered vehicle); otherwise the displaced vehicles are left at the stop as <a href="loose_vehicles.txt">loose vehicles</a>. If no target is selected, the displaced vehicles are also left at the stop as loose vehicles. See <a href="couple_divide.txt">Couple and Divide at This Stop</a>.
+<em>Wait for time</em> is available when a line's schedule is edited. The consist then waits at the stop until its scheduled departure time instead of leaving as soon as it has loaded. A consist that reaches the stop after its slot has passed departs as soon as its loading and any replenishment are complete. A stop cannot have both a minimum load and a waiting time: setting <em>Wait for time</em> clears the minimum load.
 </p>
 <p>
-<em>Modify consist at this stop</em>: This defines the consist that should exist after the selected schedule entry. On arrival, vehicles are added, removed or substituted during a shunting pause (the pause in which the game changes the vehicles in the consist) to match the specified order. Each slot accepts specific vehicles or rule-based alternatives (for example, any vehicle within power and capacity limits), edited with the Add rule buttons. Available in line and consist schedules. See <a href="consist_order.txt">Modify Consist at This Stop</a>.
+<em>Spacing (departures/month)</em> is available when a line's schedule is edited. It sets the number of departures from the stop in a game month, and the game spaces them evenly; the clock beside it shows the interval between departures. <em>Time offset</em> shifts a stop's departure within that interval. <em>Use same shift for all stops</em> applies one offset to every stop in the schedule.
 </p>
 <p>
-<em>Mirror schedule:</em> If this option is selected, the consists using this schedule will reverse the direction in which they follow the schedule when they get to the end of it. So, for example, if a line has the schedule A>B>C, if this button is not selected, the consist will go A>B>C>A>B>C, etc. If this is selected, the consist will instead travel A>B>C>B>A>B, etc.<br>
-<em>Tip:</em> If this option is used with trains on double-track railways, the game will automatically work out which direction platform should be used, but this does mean that the exact platform cannot always be specified when this option is enabled.
+These switches restrict what happens at the stop:
+<br>- <em>Pickup only:</em> the vehicles load at the stop and do not unload.
+<br>- <em>Set down only:</em> the vehicles unload at the stop and do not load.
+<br>- <em>Discharge payload:</em> every passenger, item of mail and item of goods leaves the vehicles at the stop.
+<br>- <em>Conditional skip:</em> the consist passes the stop when there is nothing to do there. A depot visit is skipped unless maintenance is needed or the consist would otherwise run out of range before the next replenishment point, and a station stop is skipped while the consist is empty. A stop where the consist reverses is always served.
 </p>
 <p>
-<em>Alternate directions:</em> If this option is selected, each consist assigned to this line will start in the opposite end of the schedule to the last consist assigned to this line. This is useful for making sure that consists are evenly spaced on a line.
+<em>Force range stop</em> makes the consist replenish at this stop on every visit, whatever its remaining range; the replenishment row under the stop then states that the stop is forced. Where the stop has no building that replenishes the consist's transport type, the row reads <em>No replenishment here</em> and turns red.
 </p>
 <p>
-<em>Add</em> <a href="station.txt"><em>Stop:</em></a> This places a stop used by vehicles to pick up or drop off goods and passengers (water transport vehicles may use any square of water in the catchment area of a dock) or waypoint on the route.
-To add a stop or waypoint: click on the option to select (which changes the cursor to a "stop" arrow), then click the required point in the main game window for the stop or waypoint. It must be a point on road, track or water as appropriate for type of vehicle. A stop placed outside a station will automatically create a waypoint.<br>
-<em>Tip:</em> Vehicles do not pick up or drop off goods and passengers at waypoints.
+<em>Ignore choose signal on arrival</em> makes the consist disregard <a href="signals_overview.txt">choose signals</a> while it travels to this entry.
 </p>
 <p>
-<em>Insert:</em> This inserts a stop or waypoint into a schedule immediately before the currently selected stop or waypoint. To insert a stop or waypoint, click on an existing stop or waypoint in list to select it, then click on the insert button (which changes the cursor to a "stop" arrow), then click the required point in the main game window.
+<em>Enable speed limit</em> with a figure in km/h caps the consist's speed on the way to this entry. A lower limit saves fuel and evens out the service.
 </p>
 <p>
-<em>Remove:</em> option deletes a stop or waypoint from the schedule. Click on the "remove", then click on a stop or waypoint in the schedule to remove it.
+<h1><strong>Modify consist tab</strong></h1>
+
+<em>Modify consist at this stop</em> opens the <a href="consist_order.txt">consist order</a> window, which lists the vehicles that the consist is to have after it leaves the stop. A stop entry with an order is carried out during a <a href="consist_recombination.txt">shunting pause</a>.
 </p>
 <p>
-<em>Promote to</em> <a href="linemanagement.txt"><em>Line:</em></a> (only available when the <strong>Schedule</strong> window is opened from the <a href="convoiinfo.txt">Consist Information</a> window) creates a new line using the current schedule.
+<em>Lay over</em> makes the consist unload completely and stand at the stop. The stop needs a building that provides layover facilities; the button is unavailable where none stands. Layover time is not active service, so it does not count towards the running time that determines the length of the vehicle's maintenance.
+</p>
+<p>
+<em>Couple at this stop</em> takes vehicles from another line or consist at this stop. <em>Divide at this stop</em> gives vehicles to another line or consist. Both controls choose their target with the <em>Line</em> and <em>Consist</em> buttons and the selector beneath them. <em>Use this target schedule from...</em> chooses the target's schedule entry at which the exchanged vehicles are travelling, and <em>Target schedule is reversed</em> states that the target runs its schedule in the opposite direction from that entry. The <a href="couple_divide.txt">Couple and Divide at This Stop</a> page describes the exchange, and <a href="consist_recombination.txt">Consist Recombination</a> describes how the vehicles are rearranged.
+</p>
+<p>
+A depot entry replaces the three tabs with a single <em>Departure consist</em> tab. It holds <em>Modify consist at this depot entry</em>, which opens the order window for the consist that leaves the depot, and a label that states whether the entry has an order. A blank order leaves the consist together as it stands. An order re-forms the consist from the vehicles in the depot once the order can be satisfied.
+</p>
+<p>
+A waypoint has only the <em>Details</em> tab, because the switches for loading, waiting and vehicle exchange act on stops.
+</p>
+<p>
+<h1><strong>Triggers tab</strong></h1>
+
+Two consists can coordinate their departures with condition numbers from 0 to 15. One consist waits for a number and another broadcasts it. Each half is armed on its own: a wait needs <em>Before wait</em> or <em>After wait</em>, and a broadcast needs <em>Send trigger on arrival</em>. The controls for the number and the target stay unavailable until the matching switch is set.
+</p>
+<p>
+<em>Before wait</em> and <em>After wait</em> place the wait before or after the stop's loading and waiting time. <em>Wait for trigger</em> then holds the consist at the stop until the chosen number reaches it. <em>Clear stored triggers on departure</em> discards every stored trigger when the consist leaves the stop; without it, only the triggers that this entry waited for are discarded.
+</p>
+<p>
+<em>Send trigger on arrival</em> makes the consist broadcast a number when it arrives. <em>Broadcast trigger on arrival</em> chooses the number, and the <em>Line</em> and <em>Consist</em> buttons with the selector beneath them choose the line or consist that receives it. <em>Trigger one consist only</em> releases the earliest-arrived waiting consist on the target line and leaves the others waiting.
+</p>
+
+<p>
+Vehicles that an order leaves behind at a stop become <a href="loose_vehicles.txt">loose vehicles</a>. The <a href="depot.txt">Depot</a> page describes how a schedule is assigned to a consist, and <a href="linemanagement.txt">Line Management</a> describes the statistics that a line gathers from its schedule.
 </p>

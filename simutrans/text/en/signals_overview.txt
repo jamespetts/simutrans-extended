@@ -1,86 +1,118 @@
-<title>Signals overview</title>
+<title>Signals Overview</title>
 
-<h1>Signals overview and concepts:</h1><br>
+<h1><strong>Signals</strong></h1>
+
 <p>
+A signal stands beside the track and gives the driver of an approaching train an instruction: stop, or proceed and expect a particular state of the line ahead. The state that it shows at any moment is its <strong>aspect</strong>. A signal divides a railway into blocks, and the aspects of consecutive signals tell the driver how far the line is clear. A train may not pass a stop signal while it shows danger.
+</p>
+<p>
+Every signal belongs to a <strong>working method</strong>: the set of rules that a train follows to keep clear of the train in front. The method decides how far ahead of itself a train reserves track, which signals it obeys and how fast it may run. The working method of the signal that a train last passed is the method that the train follows, so the signals that you build along a line set the way that the line is worked. <a href="signals_working_methods.txt">Working methods</a> describes each system.
+</p>
+<p>
+A <strong>signal box</strong> is a building from which signals are controlled. A signal box controls the signals within its radius and up to its capacity, and the signal types that a box can operate depend on its type. <a href="signals.txt">Railway signalling</a> explains how to build signals and signal boxes, and how to move a signal from one box to another.
+</p>
+<p>
+<h1><strong>Blocks and reservations</strong></h1>
 
-<em>Signals in Simutrans Extended</em><br>
-Signals in Simutrans Extended are a very complex subject. The signals have evolved from Simutrans Standard and have become quite different, both in functionality and appearance. A signal can be many things dependent on how the signal has been designed for the pakset and, in some cases, a signal variant that exists in one pakset does not exist in another. This signal help section will aim to describe all of the possible variants and how they would work in the game, even though a particular signal may not be in the pakset that you are playing now.<br>
-A signal in Simutrans Extended has some fundamental parameters which will be described shortly on this page. You can follow the links under the subjects to get a more detailed description.
-<br><br><br>
+A <strong>block</strong> is the length of track from one stop signal to the next. Before a train enters a block, it reserves the track ahead for itself. The reservation is invisible in normal play; it is the claim that stops a second train from entering track that the first train is using.
+</p>
+<p>
+Where a working method reserves whole blocks, a signal clears when the block beyond it can be reserved for the approaching train, and stays at danger while any part of the block is held by another train. The reservation is released as the train travels, so a following train can be admitted once the first train has left the last tile of the block. The pages on each working method describe how far ahead the train reserves under that method.
+</p>
+<p>
+A <strong>directional reservation</strong> claims only one direction of travel on a piece of track. Other trains may still enter the track, provided that they travel the same way. A directional reservation makes single track working possible: a train is given the line in one direction, and other trains follow it through.
+</p>
+<p>
+The <strong>Show/clear block reservations</strong> tool draws every reservation on the map in its own colour: red for an ordinary reservation, which claims the track for one train, and blue for a directional reservation. The tool is on a toolbar or bound to a key according to the menu of the <a href="pakset.txt">pakset</a>. With the tool selected, clicking a reserved tile clears the reservation of the train that holds it, provided that the tile or the train belongs to your company, which frees track left held by a train that has gone. Clearing the reservation of a train that is under way puts that train into <a href="signals_wm_drive_by_sight.txt">Drive by sight</a> until it takes the working method of the next signal that it passes.
+</p>
+<p>
+Clicking a reserved track tile with the ordinary <a href="inspection_tool.txt">inspection tool</a> opens the track window, which names the train that holds the tile, its working method, the speed and direction in which that train is travelling, and its distance from the tile.
+</p>
+<p>
+<h1><strong>Direction</strong></h1>
 
-<em>Working methods</em><br>
-Since the dawn of railways, the biggest problem has always been to ensure that two trains do not crash into each other. This has resulted in the development of various safety systems, rules, technical safety instruments, etc.<br>
-Each signal in Simutrans Extended is part of a "working method", which will determine how the signal behaves and which rules and "safety systems" the train will follow after passing the signal. The working method is the most essential parameter of the signal, as all other functionality will depend on it. Different working methods represents different real life rail systems, and there are different signals available to the various working methods. Depending on the pakset, signals may be used on tram and narrow-gauge track as well as "heavy" railways. In Simutrans, drivers always obey signals, even if this could leave their trains stuck or in a dangerous position.<br>
-Whenever a train leaves a depot or platform with no signals, it will default to the <a href="signals_wm_drive_by_sight.txt">Drive by Sight</a> working method (with <a href="signals_wm_drive_by_sight.txt">some exceptions</a>).<br>
-Read more about working methods here: <a href="signals_working_methods.txt">signals working methods</a>
-<br><br>
+A signal governs trains that travel in one direction; its window reports that direction as <strong>Direction</strong>. A train that travels the other way passes the signal without taking any notice of it, so one signal serves the trains of one track of a double line.
+</p>
+<p>
+Clicking the same signal type on the same tile again turns the signal to govern the other direction. Signal types that support two-way working go on to show aspects for both directions, so that one post serves both; a <a href="signals_wm_track_circuit_block.txt">Track circuit block</a>, <a href="signals_wm_cab_signalling.txt">Cab signalling</a> or <a href="signals_wm_moving_block.txt">Moving block</a> signal can be built in this way. A two-way signal costs twice as much to build and to maintain as a signal for one direction.
+</p>
+<p>
+<h1><strong>Aspects</strong></h1>
 
-<em>Signal boxes</em><br>
-A signal can't just be built as a stand-alone signal: it needs a signal box to be built. In the real world, a signal box is the shelf or the building from which the signals are controlled. Newer techniques allow for more efficient signal systems with greater numbers and more remote-controlled signals. In Simutrans, different signal boxes allow for different signals, simulating the different eras and techniques.<br>
-To build and connect signals to signal boxes, start by placing a signal box next to the track. Once the signal box is built, some signals will become visible in the rail toolbar and they will now automatically be connected to your newly-built signal box when built. If you want to connect new signals to another signal box on your map, click on that signal box and new signals will automatically be connected to that one.
-<br><br>
+A signal shows one aspect at a time. The aspects that signals can show are Danger, Clear, Caution, Preliminary Caution and Advanced Caution. A choose signal adds Clear (main route) and Clear (alternative route), and a signal that allows permissive working adds Call on. <a href="signals_help.txt">Signals FAQ</a> gives the meaning of each aspect.
+</p>
+<p>
+A signal with a single aspect shows a fixed board. A signal with two aspects can show danger and clear, and one with three, four or five aspects can also warn of the signals beyond the next one. The greater the number of aspects, the shorter the blocks can be before the sighting distance limits the speed of a train. The <a href="signals_wm_track_circuit_block.txt">Track circuit block</a> page explains how many blocks each number of aspects covers.
+</p>
+<p>
+<h1><strong>Speed and sighting distance</strong></h1>
 
-<em>Uni- and bidirectional signals</em><br>
-By default, signals are unidirectional: they only interact with trains they are facing, meaning that trains passing in the opposite direction will ignore the signal completely.<br>
-Some working methods, however, allow signals to become bidirectional signals, controlling traffic from both directions. To create a bidirectional signal, click multiple times with the signal building tool on the signal's tile, and the signal will cycle between being unidirectional in one way, the other way and eventually bidirectional. However, the "station signal" can only be built as a bidirectional signal.<br>
-<br><br>
+The <strong>sighting distance</strong> is the distance over which a driver can see the line ahead, set by <em>sighting_distance_meters</em> in simuconf.tab. A train that does not know the state of the next signal approaches it slowly enough to stop within that distance, which limits the speed of a train on a line whose blocks are longer than that distance.
+</p>
+<p>
+Each signal also has a <strong>Max. speed</strong>, the greatest speed at which a train may pass it. A train reduces speed to that figure as it approaches the signal, and the signal's window shows the track speed alongside it for comparison. A signal type with a low maximum speed therefore imposes a permanent speed restriction at the place where it stands. Under <a href="signals_wm_cab_signalling.txt">Cab signalling</a> and <a href="signals_wm_moving_block.txt">Moving block</a> the state of the line is displayed in the driver's cab, so the sighting distance does not limit the speed.
+</p>
+<p>
+<h1><strong>Kinds of signal</strong></h1>
 
-<em>Normal reservations and Directional reservations</em><br>
-Signals normally reserve track for a particular train or tram. As well as a normal reservation, it is also possible for a signal to create a directional reservation. A directional reservation reserves only the direction of the track, not the track itself. Therefore other trains can still enter the directionally reserved track, but they can only travel in the same direction as the track is reserved. When the block reservation tool, the directional reservation has the color BLUE, and normal reservation has the color RED. To see what direction the reservation is active, open the track info window.<br>
-To create a directional reservation you need to build either a bidirectional signal, or a long-block signal.<br>
-Read more about how to create directional reservations here: <a href="signals_help.txt">signals help page</a>
-<br><br>
+A signal type can carry any of the following roles, which its window lists by name:
+</p>
+<p>
+<strong>Distant signal</strong> (also called a pre-signal): a signal that shows only caution and clear, and forecasts the state of the next stop signal. A train does not stop at a distant signal, so a distant signal placed as far before its stop signal as the distance in which the fastest train can stop lets that train approach the stop signal without slowing for it.
+</p>
+<p>
+<strong>Combined signal</strong>: a stop signal that also carries the arm of a distant signal, so that one post forecasts the signals ahead as well as controlling its own block. The <a href="signals_wm_absolute_block.txt">Absolute block</a> page explains how its distant aspect behaves.
+</p>
+<p>
+<strong>Intermediate signal</strong>: a distant signal that adds a section inside a long absolute block section. It divides the section between two signal boxes without the need for a second box, and two intermediate signals cannot stand in succession.
+</p>
+<p>
+<strong>Choose signal</strong>: a signal that can send a train by another route when the scheduled route is not available. Where the scheduled route cannot be reserved, for example because the platform track is occupied, the choose signal looks for a free route to the <a href="station.txt">stop</a> that the train is heading for, or to an <a href="signals_signs.txt">end of choose sign</a> on the way, whichever comes first, and reserves it for the train. The signal then shows <strong>Clear (alternative route)</strong> rather than <strong>Clear (main route)</strong>. Two choose signals in a row do not both choose: the first passes the decision to the second. A <a href="schedule.txt">schedule</a> entry can be set to <strong>Ignore choose signal on arrival</strong>, which keeps the train on its scheduled route.
+</p>
+<p>
+<strong>Station signal</strong>: a signal that governs departures from every platform of the stop at which it stands, in both directions, so that one station signal takes the place of a starting signal on each platform. Under <a href="signals_wm_time_interval.txt">Time interval</a> and <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a> it measures the time since the last departure from the whole stop in that direction. A station signal also creates a directional reservation when it departs a train under Time interval with telegraph.
+</p>
+<p>
+<strong>Longblock signal</strong>: a signal that reserves the line ahead in one direction for the train that passes it. The <a href="signals_wm_track_circuit_block.txt">Track circuit block</a> page explains where that is useful.
+</p>
+<p>
+<strong>Double block signal</strong>: a signal that clears only when the next signal on the route can also clear, so a train is not admitted to a block that it could not leave. A double block signal joins a line of one working method to a line of another.
+</p>
+<p>
+<strong>Permissive signal</strong>: a signal that allows a train to pass it at danger after the train has come to a stand, which lets trains follow one another into a block that is still occupied. The train then runs under <a href="signals_wm_drive_by_sight.txt">Drive by sight</a> as far as the obstruction, and the signal shows <strong>Call on</strong>. A permissive signal works in this way only where the section ahead contains no junction; where it does contain one, the signal acts as an ordinary stop signal. Permissive working is available under <a href="signals_wm_absolute_block.txt">Absolute block</a>, Track circuit block and Cab signalling.
+</p>
+<p>
+<h1><strong>The signal window</strong></h1>
 
-<em>Sighting distance</em><br>
-The train driver can only see a certain distance in front of the train. When a train is in the "drive by sight" working method, the sighting distance is the only safety feature in existence and the train is therefore required to drive slow enough to stop within the sighting distance.<br>
-The sighting distance is also used to determine the speed of a train approaching a signal. Since the train does not know the state of the next signal (except in the "cab signal" and "moving block" working methods), it must drive slowly enough to stop if the signal is at danger. To avoid this problem, pre-signals are used, which tell the driver at a much earlier point the state of an upcoming signal.<br>
-To see the sighting distance of a train, let it run in the <a href="signals_wm_drive_by_sight.txt"><em>drive by sight</em></a> working method. The red reservation in front of the train will correspond to its sighting distance.
-<br><br>
+Clicking a signal opens its window. The upper part names the signal box that controls the signal, under the heading <strong>Controlled from</strong>, with the position of the box and its distance from the signal in metres or kilometres. Where the signal type has a maximum distance from a signal box, the distance is followed by that limit, or by <strong>Infinite range</strong> where the type sets no limit; a Moving block signal reports the same limit at the foot of the window instead, as <strong>Max dist. between beacons</strong>. The window states <strong>none</strong> where the signal belongs to no box.
+</p>
+<p>
+The position button beside the name moves the view to the signal box; <strong>Details</strong> opens the window of the box, and, for a signal of your own company, makes that box the one that new signals will connect to. <strong>Change signalbox</strong> opens the <a href="signal_connector.txt">Signal connector</a> window, which moves the signal to another box, and <strong>Remove signal</strong> deletes the signal. Change signalbox is offered for a signal of your own company that already belongs to a box; Remove signal is offered for any signal of your own company. The foot of the window names the person who made the signal.
+</p>
+<p>
+The lower part of the window describes the signal itself:
+</p>
+<p>
+The signal's name, then its working method.
+<br>The roles that the <a href="pakset.txt">pakset</a> gives it, from the list above: choose signal, double block signal, station signal or longblock signal, combined signal, distant signal, intermediate signal and permissive signal.
+<br><strong>Underground signal</strong>, where the signal stands below ground level.
+<br><strong>Max. speed</strong>: the greatest speed at which a train may pass, with the track speed in brackets. A signal that works by Drive by sight shows the drive by sight speed limit instead, where that limit is set.
+<br><strong>Maintenance</strong>: the monthly cost of the signal, or <strong>No maintenance costs</strong>.
+<br><strong>Direction</strong>: the direction of travel that the signal governs, or, for a station signal, the pair of opposing directions that it serves.
+<br>A signal with more than one aspect, and every choose signal, adds <strong>Aspects</strong>: the number of aspects that the signal can show, followed by <strong>+ call on</strong> or <strong>+ alt. route and call on</strong> where the signal has those aspects.
+<br><strong>Current state</strong>: the aspect that the signal is showing, by the names that <a href="signals_help.txt">Signals FAQ</a> lists.
+<br><strong>Distance to stop signal</strong>: the distance from the signal to the next stop signal that faces the same way, with <strong>(block 2)</strong>, <strong>(block 3)</strong> and so on where the signal can see past the first one. This line is replaced by <strong>Distance to buffers</strong> where the line ends first, by <strong>Distance to junction</strong> where a junction comes first, and by <strong>This signal protects a junction</strong> under the time interval methods. It is left out for a station signal and for a signal of the One train staff or Drive by sight working method. A distant signal with no signal before the buffers reports <strong>No signal before buffers</strong>, because it has nothing to forecast.
+<br>A statement that the signal creates directional reservations, where its type and working method do so.
+<br>A statement that the signal will not clear until the next signal is clear, for a double block signal.
+<br><strong>Time since a train last passed</strong>: the elapsed time since the last train passed the signal, or, where the signal stands at a stop that has station signals, the time since the last departure from the stop in each of the four directions.
+<br><strong>Max dist. between beacons</strong>, for a Moving block signal: the greatest distance beyond the beacon at which the next beacon may stand for a train to remain under moving block working.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
 
-<em>Signals max speed</em><br>
-At higher speeds, signs and signals get more difficult to read. Each signal has a maximum sighting speed (displayed in its window as "Max. speed") which is the maximum speed at which the train driver's human eye can read the signal. In effect, this means that a train will not pass a signal at a higher speed than the signal's maximum speed. With modern technology, cab signalling allows the signal states to be shown inside the cab of the trains, thus allowing for a much higher sighting speed.
-<br><br>
-
-<em>Choose signals</em><br>
-Choose signals serve two functions: they will guide the train to an empty platform at the station, and they will guide a train through a station, even if the scheduled or shortest route is occupied.<br>
-To make use of this second function, you need to place an <it>end of choose</it> sign outside all the exits of the station. When a train approaches the choose signal, it will be given a route all the way until its destination or the "end of choose" sign, whichever is encountered first.<br>
-Read more about how choose signals work on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> page.
-<br><br>
-
-<em>Distant signals</em><br>
-Distant signals, pre-signals, and repeater signals are all used only to forecast the state of the next signal. In essence, they extend the sighting distance of the following signal. These kinds of signals are not "stop signals", as most other types of signals are, therefore trains will never stop at them.<br>
-Trains might change working method when passing a distant signal though, thus reservations might still end at the distant signal. This happens mostly when the working method of the distant signal is different from the working method of the previous signal.<br>
-Read more about how to use them on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> and <a href="signals_wm_track_circuit_block.txt"><em>track circuit block</em></a> pages.
-<br><br>
-
-<em>Multiple aspect signals</em><br>
-A signal may have up to five aspects, each giving a different instruction to the train driver. In addition to that, permissive signals and choose signals have specific aspects related to their functions. Different paksets reflect specific countries or signalling systems, and so certain combinations might not be available for a specific pakset.<br>
-The core function of multiple aspect signals is to combine a forecast aspect with a stop signal, thus increasing the density of the tracks. The more aspects a signal has, the smaller the blocks that can be created without compromising with lower top speeds, thus creating room for more trains on the tracks. Therefore, multi aspect signals are most useful on lines with high traffic demand.<br>
-Read more about how to use them on the <a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> page.
-<br><br>
-
-<em>Combined signals</em><br>
-A combined signal is a specific absolute block signal and is an early type of multiple aspect. It has three aspects and the forecasting aspect can forecast either for the signals coupled to its own signal box, or for the following signal box, if that particular signal box is within range.<br>
-The forecasting aspect will only show clear if all signals connected to the relevant signal box are clear in the given direction.<br>
-Read more about how to use them on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> page.
-<br><br>
-
-<em>Permissive signals</em><br>
-Permissive signals are used to increase line capacity. When a train is brought to a stand at a permissive signal at danger, it may proceed beyond the signal using "drive by sight". This is only possible where the signal controls a section of straight, unidirectional track. If there are junctions, the permissive functionality is disabled and the signal functions as an ordinary signal.<br>
-Read more about how to use them on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> page.
-<br><br>
-
-<em>Double block signals</em><br>
-Double block signals will not clear until the next signal in line can clear. This is typically used when lines are branching out to two (or more) different working methods. The signal creates an absolute block type of reservation in the first block, followed by another reservation appropriate to the second block.<br>
-Read more about how to use them on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> page.
-<br><br>
-
-<em>Long-block signals</em><br>
-A long-block signal will always try to enforce a directional reservation.<br>
-Read more about how to use them on the <a href="signals_wm_track_circuit_block.txt"><em>track circuit block</em></a> page.
-<br><br>
-
-<em>Intermediate signals</em><br>
-This type of signal is a specific absolute block signal which allows an extra section to be inserted into an absolute block section between two signal boxes using semi-automatic signals without replacing the signal boxes or existing mechanical signals.<br>
-Read more about how to use them on the <a href="signals_wm_absolute_block.txt"><em>absolute block</em></a> page.
-<br><br><br><br>
+<a href="signals.txt">Railway signalling</a> covers building signals and signal boxes.
+<br><a href="signals_working_methods.txt">Working methods</a> lists the signalling systems.
+<br><a href="signals_help.txt">Signals FAQ</a> answers common questions.
+<br><a href="signals_signs.txt">Signs</a> describes the signs that stand on the track.
+<br><a href="signal_spacing.txt">Signal spacing</a> sets the interval of a run of signals.
+</p>

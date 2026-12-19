@@ -3,47 +3,61 @@
 <h1><strong>Message Centre</strong></h1>
 
 <p>
-The <strong>message centre</strong> is a listing of all dialoguess and messages (including messages on the ticker, at the bottom of the screen) from the game.
+The <strong>Message Centre</strong> lists the messages that the game has reported: news of towns, industries and other companies, warnings about your vehicles and notices of your own actions. Every message that is reported is added to the list, whether it also appeared on the ticker at the bottom of the main window or in a dialogue box.
+</p>
+
+<p>
+Open it with the mailbox icon on the main toolbar, or with the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it.
+</p>
+
+<p>
+The list runs from the oldest message at the top to the newest at the bottom. Each entry shows the date in brackets and the text of the message. An entry that refers to a place on the map has a button that moves the main view to that place, and a right-click anywhere in the entry does the same. A left click opens the message in its own window.
+</p>
+
+<p>
+The tabs above the list filter it by subject, in this order: <em>All</em>; a <em>Chat</em> tab in a network game; a tab for the scenario's messages in a game that runs a <a href="scenario.txt">scenario</a>; then <em>Problems</em>, <em>Warnings</em>, <em>Stations</em>, <em>Towns</em>, <em>Other players</em> and <em>General</em>. Each tab shows the messages of its subjects:
+<br>- <em>Problems</em> reports actions that could not be carried out, including borrowing that the bank refused;
+<br>- <em>Warnings</em> reports trouble with your vehicles and <a href="consist_order.txt">consist orders</a>, such as a stop that is too short for a vehicle or an overhaul that the company cannot afford, together with road vehicles held up by traffic;
+<br>- <em>Stations</em> reports <a href="station.txt">stops</a> whose storage is full;
+<br>- <em>Towns</em> reports news of <a href="citywindow.txt">urban areas</a> and <a href="industry_info.txt">industries</a>, including the building of a larger town hall and the opening or closing of an industry;
+<br>- <em>Other players</em> reports what other companies do, including their foundation, their building, their takeover offers and takeovers;
+<br>- <em>General</em> reports general news, including new vehicles becoming available, vehicles becoming obsolete and the start of each year;
+<br>- <em>Chat</em> carries the messages that players type to each other in a network game;
+<br>- the scenario tab carries the messages of the game's scenario.
+</p>
+
+<p>
+The <em>Options</em> button opens the <strong>Message Centre Options</strong> window. The <em>Copy to clipboard</em> button copies the messages of the open tab into the computer's clipboard, one per line, beginning with the oldest.
+</p>
+
+<p>
+In a network game the window also has a line for typing a chat message, which is sent when you press Enter, and a <em>transparent background</em> button that makes the window transparent so that the map stays visible behind it. The button is present while the game's theme sets the chat window to less than full opacity.
 </p>
 <p>
-Click on the mailbox icon in the toolstrip at top of the main game window, or press <a href="keys.txt">[B]</a> to open the <strong>message centre</strong> window. Clicking on individual messages will, in appropriate cases, move the main game window to the location associated with that message.
+<h1><strong>Message Centre Options</strong></h1>
+
+The <strong>Message Centre Options</strong> window decides how each type of message is reported. The first box in each row decides whether the game reports that type of message at all. While the box is clear, messages of that type are discarded: they reach neither the ticker, a dialogue nor the list. While it is ticked, the other three boxes in the row choose where those messages appear.
 </p>
+
 <p>
-Click on the <em>Options</em> button to open the <strong>message centre options</strong> window. The message centre options window has settings about which messages are displayed, and how they are displayed.
+The other three columns are the ticker at the bottom of the main window, a dialogue box that closes by itself, and a dialogue box that stays open until you close it. Any combination of the three can be ticked, so one type of message can appear on the ticker and in a dialogue box at the same time.
 </p>
+
 <p>
-The <strong>message centre options</strong> window has three columns of check boxes which select how messages are displayed.
+The rows are:
+<br>- <em>General</em>: general news, including the start of each year;
+<br>- <em>AI news</em>: other companies' activity, including their foundation, their building, their takeover offers and takeovers;
+<br>- <em>City news</em>: news of urban areas;
+<br>- <em>Problems</em>: actions that could not be carried out;
+<br>- <em>Industry news</em>: industries opening, changing and closing;
+<br>- <em>Chat</em>: messages from other players in a network game;
+<br>- <em>New vehicles</em>: vehicles becoming available or obsolete;
+<br>- <em>Stop(s) full</em>: stops whose storage is full;
+<br>- <em>Warnings</em>: warnings about vehicles and consist orders;
+<br>- <em>Traffic congestion</em>: road vehicles held up by traffic;
+<br>- <em>Scenario</em>: the messages of the game's scenario.
 </p>
+
 <p>
-The different columns give options as to how the messages are displayed. The leftmost column indicates that the messages are displayed on the ticker (scrolling at the bottom of the main window). The middle cloumn indicates that the messages are displayed in a transient dialogue box that disappears after a few seconds. The rightmost column indicates that the messages are displayed in a dialogue box that will remain on the screen until it is closed manually.
-</p>
-<p>
-The rows give options as to the type of messages are displayed. From top to bottom, the options are:
-</p>
-<p>
-<em>New Year:</em> indicates that new year has started.
-</p>
-<p>
-<em>AI News:</em> indicates when an <a href="players.txt">AI player</a> has opened a new line.
-</p>
-<p>
-<em>City News:</em> indicates when an <a href="citywindow.txt">urban area</a> builds a larger town hall (commensurate with population growth). 
-</p>
-<p>
-<em>No Route:</em> indicates when one of your consists can not find a route to the next destination in its <a href="schedule.txt">schedule</a>.
-</p>
-<p>
-<em>New Industries:</em> indicates when new <a href="industryinfo.txt">industry</a> chains are built. New industries appear consequent on the growth of towns and cities.
-</p>
-<p>
-<em>Tourist:</em> indicates when <a href="curiositylist_filter.txt">attractions</a> or monuments are built.
-</p>
-<p>
-<em>New Vehicles:</em> indicates when new vehicles become available, or existing vehicles become obsolete. This applies only if the <a href="new_world.txt">timeline</a> is enabled.
-</p>
-<p>
-<em>Station full:</em> indicates when any <a href="station.txt">stop</a> is overcrowded.
-</p>
-<p>
-<em>Problems:</em> shows messages about miscellaneous problems, including problems related to debt and finance.
+The choices take effect as each box is clicked. They belong to the running game and are not saved with it: a new or loaded game starts from the default choices. By default every type of message appears on the ticker except <em>Stop(s) full</em>, which opens a dialogue box that closes by itself. <em>Problems</em> and <em>Warnings</em> open a dialogue box that stays open, and <em>Traffic congestion</em> opens one that closes by itself.
 </p>

@@ -1,42 +1,67 @@
 <title>Mouse Help</title>
 
 <h1><strong>Mouse Help</strong></h1>
+
 <p>
-<strong>Mouse help</strong> provides information about mouse commands in the game.
+The mouse operates the tools in the main game window and the buttons, lists and other controls in windows and toolbars.
+</p>
+
+<p>
+<strong>The pointer in the main game window</strong><br>
+
+Over the main game window the pointer shows two things: the <em>tool symbol</em>, which is a picture of the selected tool, and a <em>highlighted tile</em>, which is the tile that the tool would act on. The game highlights the highest tile under the pointer that is visible in the current view: on a bridge it highlights the deck, and in the sliced underground view it highlights the tile at the level of the slice.
+</p>
+
+<p>
+<strong>Left button</strong><br>
+
+A left click applies the selected tool to the highlighted tile.
 </p>
 <p>
-To scroll the main game window, right-click the mouse and drag it. An option can be set in the <a href="display.txt">display</a> settings to change the orientation of this behaviour. Scrolling with the mouse also works in the mini-map.
+Tools that build ways, wayside equipment, tunnels, bridges and other structures are used by dragging: press the left button on the first tile and release it on the last, and the game builds the structure over the tiles between the two. The same tools also work with two separate clicks, one to set the first point and one to build to it. While the pointer moves, the game previews the tiles that would be built and shows a tooltip giving the length of the run and an estimate of the cost. Dragging back to the first tile cancels the construction.
 </p>
 <p>
-Use the mouse's scroll wheel to <em>zoom</em> the map in and out. Scroll up to zoom in, and scroll down to zoom out.
+The tools that raise and lower land act on each tile as the pointer passes over it while the left button is held.
 </p>
 <p>
-In the main game window, the mouse cursor has two parts: (1) a <em>shaded box</em>; and (2) a <em>tool icon</em>. The shaded box shows the currently selected <em>tile</em>. The game world is divided into square tiles, and every building, road, railway, etc., occupies at least one of these tiles. Any action performed by the currently selected <em>tool</em> will occur (or start) in the currently selected tile. The shaded box moves in three dimensions. This feature is used, for example, when building a stop on top of a bridge that crosses another way of the same type: the shaded box can be moved between the upper and lower way when placing the stop. It is also useful in <em>underground mode</em> when there are different levels of tunnels that could be selected at once.
+A left drag with a tool that does not use dragging, such as the <a href="inspection_tool.txt">Inspection Tool</a>, scrolls the main game window. The map starts to move once the pointer has travelled further than the scroll threshold set in the <a href="display.txt">Display Settings</a> window.
+</p>
+
+<p>
+<strong>Right button</strong><br>
+
+Right-clicking and dragging scrolls the main game window without applying a tool. The pointer is hidden while the map is dragged in this way.
+</p>
+
+<p>
+<strong>Scroll wheel</strong><br>
+
+The scroll wheel zooms the main game window: rolling forward zooms in and rolling back zooms out. The tile under the pointer stays in the same place on the screen while the view zooms.
+</p>
+
+<p>
+<strong>Modifier keys</strong><br>
+
+[<em>CTRL</em>] held while dragging a way makes the game build the straightest route between the two tiles; released, the game follows the shape of the land and of existing ways. The same key makes the new way replace an existing way of the same kind even where the existing way is at least as fast and allows at least as heavy an axle load. Released, the new way replaces an existing way only where it is at least as fast and allows at least as heavy an axle load. A way built over an existing way of the same kind replaces it where it stands and charges the cost of the new way in place of the cost of land and ground preparation.
 </p>
 <p>
-The <em>tool icon</em> shows the currently selected tool. For example, if you are building a road, the tool icon will show a picutre of a road; if you are demolishing things using the <em>remove tool</em>, a big red cross will be shown.
+[<em>SHIFT</em>] held while dragging a way over existing ways records the dragged type as the type to which those ways are renewed when they wear out, and builds nothing at that moment. Without [<em>CTRL</em>], a way that is at least as fast and allows at least as heavy an axle load as the dragged type keeps its present renewal type; with [<em>CTRL</em>], the dragged type is recorded for it as well. <a href="way_wear.txt">Way wear and upgrades</a> explains renewal.
 </p>
 <p>
-Certain tools are used by clicking and dragging. Ways (roads, railways, canals, etc.) and way objects (overhead electrification and the like) are built by clicking and dragging: just click the left mouse button where you want the way (etc.) to start, drag it to where you want it to finish, and release the mouse button. While dragging, you will be shown a preview of where the way will go, and also an estimate of the cost of building it. Press [<em>ESC</em>] to cancel building before it is committed.
-</p>
-<p> 
-Using the [<em>CTRL</em>] key while using a click and drag tool will force the way (etc.) built with the tool to be as straight as possible. 
+[<em>SHIFT</em>] held while dragging the way remover tool over a way removes the renewal type of that way, which then degrades as it wears.
 </p>
 <p>
-To upgrade a way with another way of the same type (e.g., a road with another road), drag the new way over the old way. The cost will be the cost of renewing the way rather than the higher cost of building a new way on virgin ground (the difference being the "forge cost"). 
+[<em>SHIFT</em>] held while hovering over an industry on the <a href="map.txt">Map</a>, with the Industries button of the Map pressed, shows the links from that industry's suppliers in place of the links to its customers.
 </p>
+
 <p>
-To downgrade a way with another way of the same type (e.g., a road with another road), drag the new way over the old way whilst holding down the [<em>CTRL</em>] key. Without holding down the [<em>CTRL</em>] key, Simutrans will assume that you only want to upgrade ways.
+<strong>Tooltips</strong><br>
+
+A button, list entry or tool with a tooltip shows it when the pointer rests on it; the delay is the tooltip delay in the Display tab of the <a href="settings.txt">Settings</a> window. The tooltip of a way tool gives the cost, maintenance, speed limit, axle load limit, durability and restrictions of the way.
 </p>
+
 <p>
-To set a way to be renewed automatically to a different type of way when it wears out, drag the new type of way over the existing way while holding down the [<em>SHIFT</em>] key. This will only set a way to be renewed automatically to a better or equal type of way unless the [<em>CTRL</em>] key is also held down. 
-</p>
-<p>
-To set a way to be not renewed (and therefore to degrade and become unusable) when it wears out, drag the way remover tool over the way whilst holding down the [<em>SHIFT</em>] key. 
-</p>
-<p>
-When using tools and dialogue boxes, many of the buttons and options have <em>tooltips</em> providing more information on what they do. To see the tooltips, hover the mouse cursor over the option for a few seconds. Note that not all controls have tooltips.
-</p>
-<p>
-To <em>re-size</em> a window, click the hatched triangle in the lower right hand corner of that window, and drag it until the window is the desired size. Windows without the hatched triangle cannot be resized.
+<strong>Windows</strong><br>
+
+A window is moved by dragging its title bar and resized by dragging the handle in its lower right corner. The <a href="window.txt">Game Interface</a> page describes the buttons on the title bar.
 </p>

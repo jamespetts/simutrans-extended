@@ -1,26 +1,43 @@
 <title>Sound Settings Help</title>
 
-<h1><strong>Sound Settings</strong></h1>
+<h1><strong>Sound settings</strong></h1>
 
 <p>
-<strong>Sound Settings</strong> has controls for sound effects and music.
+The <strong>Sound settings</strong> window sets the volume of the game's sound effects and music. It opens from the <a href="options.txt">Game Options</a> window.
+</p>
+
+<p>
+<strong>Sound effects</strong><br>
+
+<em>Mute sound:</em> silences every sound effect while it is ticked. The volumes below keep their values, so the effects return at the same volumes when the box is cleared.
 </p>
 <p>
-<strong>Sound Settings</strong> opens from <a href="options.txt">Game Options.</a>
+<em>Sound volume:</em> sets the overall volume of sound effects, from silence at the left end of the slider to full volume at the right end.
 </p>
 <p>
-Use arrow buttons to adjust settings or <a href="mouse.txt">slider bars</a> to decrease/increase volume:
-</p>
-<p><em>Sound volume:</em> sets volume of sound effects in game.
+<em>Sound range:</em> sets how far from the pointer in the main game window a source of sound remains audible, and how loud a distant sound is, from 1 to 32. Higher values carry sound farther. A sound whose source lies 96 tiles or more from the pointer is not played.
 </p>
 <p>
-<em>Music volume:</em> sets volume of music. If no music is available then controls will not function.
+The six sliders below set the volume of each group of sounds: <em>Interaction sounds</em> for clicks and other interface sounds, <em>Vehicle sounds</em>, <em>Ambient sounds</em>, <em>Industry sounds</em>, <em>Level crossing sounds</em> and <em>Revenue sounds</em>. Each group is scaled by its own slider on top of <em>Sound volume</em>, so a group whose slider is at the left end is silent.
+</p>
+
+<p>
+<strong>Music</strong><br>
+
+<em>Disable midi:</em> stops the music while it is ticked and starts it again when cleared. The track arrows are unavailable while the music is disabled.
 </p>
 <p>
-<em>Currently playing:</em>
- changes music; arrow buttons cycle through available music.
+<em>Music volume:</em> sets the volume of the music, independently of the sound effects.
 </p>
 <p>
-Please note: music is not supplied with Simutrans.<br>
-Help to add music available online at http://wiki.simutrans.com
+<em>Playing:</em> shows the number and title of the current track. The arrow buttons on either side of the name stop the current track and play the previous or the next track. The track list is the <em>music.tab</em> file in the music folder of the installation, so further tracks are added by listing them in that file.
+</p>
+<p>
+<em>Shuffle midis:</em> plays the tracks in random order instead of the order of the list.
+</p>
+<p>
+<em>Select soundfont:</em> opens the <a href="load_soundfont.txt">Select soundfont</a> window, which chooses the instrument set used to play the music. This button appears in installations that play music through a soundfont.
+</p>
+<p>
+Where the installation provides no music, <em>Playing:</em> says so and the track arrows are unavailable.
 </p>

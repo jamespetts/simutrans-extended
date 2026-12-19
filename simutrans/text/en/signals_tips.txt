@@ -1,65 +1,46 @@
 <title>Signals Top Tips</title>
 
-<h1>Signals Top Tips</h1><br><br>
+<h1><strong>Signals top tips</strong></h1>
 
-<em>Working method upgrade paths</em><br>
-Some of the working methods have their single nieche of operation within the signalling systems for their given time, but most of the working methods can benefit from being upgraded to a more advanced working method. In general, stations and junction areas benefits from hard block type reservations whereas lines benefits from as small and fluid blocks as possible.<br>
-This guide briefly touches upon the upgrade paths of certain working methods. Note that it is a very rough generalization and, especially with the earlier woring methods, dependent on the exact layouts. Also, most working methods can in fact be used in most situations, although less ideal. These upgrade paths are merely a recommendation:<br>
-<br>
+<p>
+The advice on this page is guidance: each <a href="signals_working_methods.txt">working method</a> is described in full on its own page, and a method that suits a layout carries more traffic on it at less cost.
+</p>
+<p>
+<h1>Choosing a working method</h1>
 
-Stations and sidings:<br>
-<a href="signals_wm_time_interval.txt"><em>Time interval</em></a> -><br>
-<a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a> -><br>
-<a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> -><br>
-<a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> -><br>
-<a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> -*<br>
-<br>
+Stations and junctions work best with reservations that claim whole <a href="signals_overview.txt">blocks</a>, because the platform tracks and the junction tiles must be free of other trains before a train can use them. Plain line works best with the shortest blocks that the available signals allow, because short blocks let trains follow one another closely.
+</p>
+<p>
+Each working method was developed to carry more traffic than the one before it, so a line can move on to the next method as the traffic grows:
+</p>
+<p>
+Stations and sidings: <a href="signals_wm_time_interval.txt">Time interval</a>, then <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a>, then <a href="signals_wm_absolute_block.txt">Absolute block</a>, then <a href="signals_wm_track_circuit_block.txt">Track circuit block</a>, then <a href="signals_wm_cab_signalling.txt">Cab signalling</a>.
+<br>Double track lines: <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>, then Time interval, then Absolute block, then Track circuit block, then Cab signalling, then <a href="signals_wm_moving_block.txt">Moving block</a>.
+<br>Single track lines: Time interval with telegraph, then Track circuit block, then Cab signalling, then Moving block.
+<br>Single track lines with stops but no <a href="signals_help.txt">passing loops</a>: Time interval with telegraph, then <a href="signals_wm_token_block.txt">Token block</a>, then Track circuit block, then Cab signalling, then Moving block.
+<br>Dead ends and layouts worked by a single train: Drive by sight, then <a href="signals_wm_one_train_staff.txt">One train staff</a>.
+</p>
+<p>
+<h1>Signal boxes</h1>
 
-Lines, double track:<br>
-<a href="signals_wm_drive_by_sight.txt"><em>Drive by sight</em></a> -><br>
-<a href="signals_wm_time_interval.txt"><em>Time interval</em></a> -><br>
-<a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> -><br>
-<a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> -><br>
-<a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> -><br>
-<a href="signals_wm_moving_block.txt"><em>Moving block</em></a> -*<br>
-<br>
+Deleting a <a href="signals_overview.txt">signal box</a> deletes every signal connected to it. When a box is to be replaced, connect its signals to the new box first, with <strong>Change signalbox</strong> or the <strong>Reassign signals</strong> tool, and delete the old box afterwards.
+</p>
+<p>
+<h1>Signal spacing</h1>
 
-Lines, single track:<br>
-<a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a> -><br>
-<a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> -><br>
-<a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> -><br>
-<a href="signals_wm_moving_block.txt"><em>Moving block</em></a> -*<br>
-<br>
+Build runs of signals with the <a href="signal_spacing.txt">Signal spacing</a> window rather than placing them one at a time, so that the blocks of a line are of even length. Even spacing keeps the capacity of the line predictable and stops one long block from holding up every train behind it.
+</p>
+<p>
+A Moving block beacon keeps a train in moving block working only while the train stays within the distance that the beacon's window reports as <strong>Max dist. between beacons</strong>; the <a href="signals_wm_moving_block.txt">Moving block</a> page gives the full rule. Set the interval of a run of beacons within that distance.
+</p>
+<p>
+<h1>Station throughput</h1>
 
-Lines, single track (stops with no passing loops along the way):<br>
-<a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a> -><br>
-<a href="signals_wm_token_block.txt"><em>Token block</em></a> -><br>
-<a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a> -><br>
-<a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> -><br>
-<a href="signals_wm_moving_block.txt"><em>Moving block</em></a> -*<br>
-<br>
-
-Dead ends (with or without stops along the way)<br>
-<a href="signals_wm_drive_by_sight.txt"><em>Drive by sight</em></a> -><br>
-<a href="signals_wm_one_train_staff.txt"><em>One train staff</em></a> -*<br>
-<br>
-
-Single train layouts (complex or simple)<br>
-<a href="signals_wm_drive_by_sight.txt"><em>Drive by sight</em></a> -><br>
-<a href="signals_wm_one_train_staff.txt"><em>One train staff</em></a> -*<br>
-<br><br>
-
-<em>Easy signal spacing</em><br>
-To ensure a consistent spacing between signals, the <a href="signal_spacing.txt"><em>Signal spacing tool</em></a> should be considered. This is usefull for later era signalling systems, and especially usefull for moving block beacons where a to big gap between two signals will result in trains reverting to "drive by sight".<br>
-This tool is reached by holding down CTRL while clicking on the desired signal in the menu.<br>
-<br><br>
-
-<em>More efficient station throughoutput</em><br>
-For all stations with lines on both sides of the station, put "end of choose" signs on all outgoing lines as well as choose signals on all ingoing lines. This ensures that trains passing through the station (without stopping) can find a free path from the choose signal to the "end of choose" sign, thus not needing to wait for the default path to become clear.<br>
-<br><br>
-
-<em>Advanced station sidings</em><br>
-For stations with complex siding layouts, put a choose signal at each siding and each platform as well as "end of choose" signs at the start of each outgoing lines.<br>
-This will make trains find their way to empty platforms from sidings and vice versa, as well as allowing trains to find routes through siding layouts to the outgoing lines.<br>
-
-<br><br><br><br>
+At a station with lines on both sides, place a <a href="signals_overview.txt">choose signal</a> on each line that leads into the station and an <a href="signals_signs.txt">end of choose sign</a> on each line that leads out of it. A train that runs through the station without stopping can then be given a free route from the choose signal to the end of choose sign, instead of waiting for its booked platform track to clear.
+</p>
+<p>
+At a terminus with several platform tracks, a choose signal on the approach sends each arriving train to a platform that is free. An end of choose sign is needed only where a line runs on beyond the station, because the choice of route must stop somewhere.
+</p>
+<p>
+A second choose signal between the first and the station makes the decision in place of the first, so one choose signal placed where the choice is made is enough.
+</p>

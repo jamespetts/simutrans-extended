@@ -3,95 +3,93 @@
 <h1><strong>Consist Information</strong></h1>
 
 <p>
-<strong>Consist Information</strong> provides information about consists in the game. <em>Consists</em> are the individual units of transport that move around the map following schedules and transporting goods and passengers. A consist can be a single vehicle (such as a 'bus, an aircraft or a ship) or several coupled vehicles (such as a railway train consisting of a locomotive and carriages, a lorry with a trailer, a tug with barges or a horse and carriage). In order to move around the map, consists need at least one powered vehicle, but may also have one or more unpowered vehicles.
+<strong>Consist Information</strong> describes one consist: the vehicles that it is made of, the load that it carries and the route that it is following. A <em>consist</em> is a unit of transport that moves around the map, serving a <a href="schedule.txt">schedule</a> and carrying goods, mail and passengers. A consist is either a single vehicle, such as a 'bus, an aircraft or a ship, or several coupled vehicles, such as a locomotive with carriages, a lorry with a trailer or a tug with barges. A consist that runs a schedule needs at least one <a href="consist_recombination.txt">powered vehicle</a>; the other vehicles may be unpowered, and a group of vehicles left at a stop may have no power at all.
 </p>
 <p>
-Older versions of Simutrans called a consist a convoy or convoi. The terms refer to the same object.
+Consists are assembled and bought in <a href="depot.txt">depots</a>, and their vehicles can also be changed at stops by <a href="consist_recombination.txt">consist recombination</a>. Older versions of Simutrans called a consist a convoy or convoi; the words mean the same thing.
 </p>
 <p>
-The consist information window lists the items (goods, passengers or mail) carried by a consist and also has controls to access further details, to and sell upgrade and the consist; to follow the Consist in the main game window; to change the name and <a href="schedule.txt">Schedule</a> of the consist; and to <a href="replace.txt">replace</a> it and like consists with different vehicles.
+Open the window by clicking a consist in the main game window with the <a href="inspection_tool.txt">inspection tool</a>, or by clicking a row in the <a href="convoi.txt">Consist List</a>; a consist that is in a depot opens the <a href="depot.txt">Depot</a> window for that depot with the consist selected. The title bar shows the consist's number in brackets, followed by its name. <a href="mouse.txt">Re-size</a> the window or use its scroll bars when a long load list does not fit.
+</p>
+
+<p><strong>Top of the window</strong><br>
+
+The box at the top left holds the consist's name. The default name is the type name of the front vehicle. Click the box, change the text and press Enter to rename the consist.
 </p>
 <p>
-Consists are assembled and purchased from <a href="depot.txt">depots</a>, or by <a href="replace.txt">replacing</a> existing consists.
+The line beside the name shows what the consist is doing. A running consist shows its speed in kilometres per hour and, in brackets, the highest speed that it can reach with its current load; where an empty consist could run faster, that speed follows. A green bar shows the current speed against that maximum. A standing consist shows the reason instead: loading, <a href="consist_recombination.txt">shunting</a>, reversing, waiting for the way ahead to clear, waiting for a <a href="consist_recombination.txt">coupling partner</a>, waiting for a <a href="schedule.txt">departure trigger</a>, replenishing (restoring <a href="vehicle_detail.txt">range</a>), under maintenance or overhaul, or <a href="schedule.txt">laid over</a>. The line also reports a consist that has no route or is out of range. Amber text marks a wait and red text marks a problem that stops the consist. When the consist waits for another consist or line, the message names it.
 </p>
 <p>
-Click on a consist in the main game window with the <a href="inspection_tool.txt">inspection tool</a> or click on a consist listd in the <a href="convoi.txt">cehicle list</a> or the <a href="linemanagement.txt">line management</a> window to open the <strong>consist information</strong> window.<br>
-The title bar of the <strong>consist information</strong> window shows a unique ID number (in brackets) and the name of the consist (by default, this is the name of the type of the first vehicle added to the consist, but this can be changed).
+The weight line shows the total weight of the vehicles and their load in tonnes, with the weight of the load in brackets. The bar beside it shows how full the consist is: the green part is the proportion of its capacity in use. When the schedule sets a <a href="schedule.txt">minimum load</a>, the part of the bar up to that load is yellow, so the yellow shows the level at which the consist may leave. A thin bar beneath shows the time left of the current loading or waiting period; it turns red when the consist has no route or is out of range.
 </p>
 <p>
-The <strong>consist information</strong> window contains a name box; a mini-view; information about the consist; option buttons; and a list of all mail, passengers or goods currently carried (if all items are not visible <a href="mouse.txt">re-size</a> the <strong>consist information</strong> window or use slider bars to scroll the items).
+The profit line shows the consist's profit in the current game year and, in brackets, its standing costs: distance-based maintenance per kilometre and fixed maintenance per month. Fuel and staff costs are not part of that figure; they appear in Operating costs on the Chart tab, and access charges appear as Access charges.
 </p>
 <p>
-Information shown at the top of the <strong>consist information</strong> window includes:
+<em>Serves line:</em> names the <a href="linemanagement.txt">line</a> that the consist serves, in the line's colour. The grey arrow at the start of the row opens that line in the Line Management window. An arrow beside the line marks a consist that is running its schedule in reverse.
 </p>
 <p>
-<em>Internal ID</em>: a unique ID number for the consist, assigned by default when the consist is first purchased or assembled.
+<em>Destination:</em> shows the number of the next entry in the schedule and the name of that <a href="station.txt">stop</a> or <a href="schedule.txt">waypoint</a>, the distance left to it, and a bar with a marker showing how far along that leg the consist has travelled. The number is the entry's position in the schedule; a stop that is an interchange with other lines, and any depot entry, is marked.
 </p>
 <p>
-- <em>Name</em>: shows the name assigned to the consist. By default, the name is the name of the type of the first the vehicle added to the consist. To change the name, cick on the name box and enter a new name.
+On a railway, the line beneath shows the consist's current working method, the signalling method under which it is running (see <a href="signals_working_methods.txt">Signals Working Methods</a>). The suffix (Call on) marks a train that has been admitted past a signal at danger, as described in <a href="signals_wm_absolute_block.txt">Absolute Block</a>. For an aircraft, the same place shows the minimum runway length that its type needs.
 </p>
 <p>
-- <em>Speed</em>: the current speed in kilometres per hour. The consist's maximum speed is shown in brackets. A consist's maximum speed is the maximum speed of the slowest vehicle in the consist. Note that the maximum speed of the consist might be greater than the maximum speed of the way, in which case, the consist will not exceed the way's limit. A green progress bar indicates the current speed relative to the consist's maximum speed.
+The small view shows the consist on the map. Click it to centre the main game window on the consist.
+</p>
+
+<p>
+<strong>Buttons</strong><br>
+
+<em>Schedule</em> opens the <a href="schedule.txt">Schedule</a> window for this consist. Changing the schedule of a consist that serves a line changes that consist alone and removes it from the line; the schedule of the line itself is edited in the <a href="linemanagement.txt">Line Management</a> window.
 </p>
 <p>
-- <em>Revenue:</em> the profit made by the consist in the current game calendar year. In brackets after that is the distance-based maintenance cost of the whole consist per tile. Note that there might also be fixed maintenance per month that is not shown in this display.
+<em>Go to depot</em> sends the consist to the depot that it last left, or to the nearest depot of a suitable type when that depot cannot be reached, and adds a depot entry to its schedule. The consist keeps its line and the rest of its schedule, and waits in the depot until it is sent out again. The button is unavailable while the consist is already at a depot entry.
 </p>
 <p>
-- <em>Weight:</em> current combined weight of the vehicles in the consist and items carried, in metric tonnes. In brackets is the current weight of items (goods, passengers or mail) carried. A green progress bar indicates the proportion of the consist's carrying capacity currently in use. If the bar is yellow instead of green, this indicates that the consist is <a href="schedule.txt">waiting</a> for a set minimum load. <br>
-<em>Tip:</em> To set or change wait levels for all consists in a line, use the update line option button in the <a href="linemanagement.txt">line management</a> window. To set or change the wait level for individual consists, use the <em>Schedule</em> button in the <strong>Consist Information</strong> or <strong>depot</strong> windows.
+Each consist has a home depot, the depot where the company bases it. A consist bought or assembled in a depot takes that depot as its home depot, and vehicles left at a stop take the nearest suitable depot. Sending the consist to a depot to wait there, rather than for maintenance, moves its home depot to that depot. The Least-busy depot maintenance policy in <a href="fleet_management.txt">Fleet Management</a> can change it as well.
 </p>
 <p>
-- <em>Destination:</em> the next <a href="station.txt">stop</a> or waypoint in the consist's <a href="schedule.txt">schedule</a>. A green progress bar indicates the progress of the consist towards the next destination.
+<em>Follow me</em> makes the main game window track the consist. Press the button again, or drag the map, to stop following.
 </p>
 <p>
-The status line can show <em>Waiting for a coupling partner</em> when the consist is waiting at a stop for another consist, and <em>Shunting</em> during the pause in which the game rearranges the vehicles in the consist. Both belong to <a href="consist_recombination.txt">consist recombination</a>.
+<em>Replace</em> opens the <a href="replace.txt">Replace</a> window with this consist already chosen, so that its vehicles can be replaced by other types.
 </p>
 <p>
-- <em>Serves line:</em> indicates any <a href="linemanagement.txt">line</a> assigned to the consist. Click the grey arrow next to the name of the line to open the line in the <a href="linemanagement.txt">line management</a> window.
+<em>Details</em> opens <a href="convoidetail.txt">Consist Details</a>, which shows the condition and specification of the vehicles and offers controls for selling, withdrawing and retiring the consist.
 </p>
 <p>
-- <em>Mini-view</em> shows the consist moving around in the game world. Click on the mini-view to centre the main game window on the consist.
+<em>Reverse route</em> sets the direction in which the consist follows its schedule. With the button clear, the consist calls at the entries from the first to the last; with the button pressed, it calls at them from the last to the first. When the schedule has <a href="schedule.txt">Mirror schedule</a> set, the button reads <em>Return trip</em> and sets whether this consist is on the return leg of the mirrored run.
 </p>
 <p>
-Click on the following buttons in to open controls or select options:
+<em>No load</em> stops the consist taking on goods, mail and passengers. It still keeps its scheduled waits and then departs. The setting is switched on automatically while the consist is <a href="convoidetail.txt">withdrawn or retired</a>.
+</p>
+
+<p>
+<strong>Tabs</strong><br>
+
+The lower part of the window has four tabs.
 </p>
 <p>
-<a href="schedule.txt"><em>Schedule:</em></a> opens a window with controls to change the route and other scheduling options for the consist. <em>Note</em>: changing a schedule on a consist assigned to a line will change the behaviour of only that consist, not other consists in the line, and will also de-assign the consist from the line. To change the schedule of the whole line, use the <a href="linemanagement.txt">line management</a> window instead.
+<em>Payload</em> lists what the consist is carrying. <em>Sort passengers/freight by</em> orders the list by <em>Amount</em>, <em>via (detail)</em>, <em>Origin</em> or <em>category</em>; the arrow beside it reverses the order. <em>Detail (origin)</em> adds the stop at which each item was loaded, or its true origin. <em>Detail (destination)</em> adds the stop at which each item next changes vehicle, the stop at which it leaves the network, or its final destination. When both detail selectors are at <em>-</em>, the tab shows a single summary of the load against capacity and the other load controls are unavailable. <em>Divide by accommodation class</em> separates the load by passenger or mail class, and <em>Divide by wealth and type</em> separates it by the wealth of the passengers and the category of the goods. An overcrowded vehicle carries more than its capacity, so its figures can exceed its capacity.
 </p>
 <p>
-<em>Go to depot:</em> sends the consist to the nearest appropriate <a href="depot.txt">depot</a>. Any items being conveyed are lost. In the depot, the consist keeps its <a href="schedule.txt">schedule</a> and any assigned <a href="linemanagement.txt">line</a>.
+<em>Chart</em> graphs the consist's figures for the last twelve months. Each button below the graph adds or removes one line: <em>Seat-km</em> (seats offered), <em>Passenger km</em>, <em>Mail tonne km</em>, <em>Freight tonne km</em>, <em>Distance</em>, <em>Average speed</em>, <em>Max. comfortable journey</em> and <em>Max. tolerable journey</em> (the longest journeys for which the consist keeps its passengers comfortable and willing to travel), <em>Revenue</em>, <em>Operating costs</em> (maintenance, fuel and staff), <em>Refunds</em> (money returned to passengers who cannot continue), <em>Access charges</em> and <em>Profit</em>. The colour of a button is the colour of its line on the graph.
 </p>
 <p>
-<em>Follow me:</em> when selected, this causes the main game window to track the movements of the consist. To turn off consist following, click on the button again or left click anywhere in the on <a href="map.txt">main game window</a>.
+<em>Timing data</em> lists the entries of the schedule with the time taken over the most recent trips and the average for each, in the direction in which the consist follows the schedule.
 </p>
 <p>
-<em>Replace:</em> opens the <a href="replace.txt">replace</a> window, which allows the consist, either individually, or along with all other like consists in the line, or all other like consists owned by the same player, to be replaced automatically.
+<em>Network diagram</em> draws the schedule as a column of numbered stops joined by the line's colour, and lists the lines and consists that call at each interchange with their service frequency. The button beside an interchange opens its network on the map. <em>Show only own network</em> hides other companies' services, and the goods selector restricts the diagram to a category that the consist carries.
 </p>
+
 <p>
-<em>Reverse route:</em> determines the order in which this consist follows its schedule. If this is not selected, the consist will follow its schedule from the first item in the list to the last item in the list. If this button is selected, will follow its schedule from the last item in the list to the first item in the list. For information on how to set up consists and lines to alternate between forward and reverse running automatically, see the information about the <a href="schedule.txt">schedule</a> window.
-</p>
-<p>
-<em>Chart:</em> click on the "chart" button to toggle graphs showing statistics relating to the consist over the last twelve months. Click one or more of the coloured buttons to select which statistics are displayed (colours on the graph correspond to colours of the buttons pressed):<br>
-- <em>Free Capacity</em> the proportion of the consist that is running empty. This might be negative if the consist is regularly overcrowded;<br>
-- <em>Transported</em> the quantity of goods, passengers or mail transported;<br>
-- <em>Average speed</em> the average speed of the consist;<br>
-- <em>Comfort</em> the average comfort of vehicles in the consist, adjusted for overcrowding and any catering present in the consist;<br>
-- <em>Revenue</em> the gross income received from this consist's transport activities;<br>
-- <em>Operating costs</em> the cost of operating this consist, being a total of distance-based maintenance, fixed monthly maintenance, fuel and staff;<br>
-- <em>Profit</em> the net profit earned by this consist (total revenue less total costs).<br>
-- <em>Distance</em> the total distance (in kilometres) that this consist has travelled.
-</p>
-<p>
-<em>Details</em> shows additional <a href="convoidetail.txt">details</a> about the consist and its vehicles, including some additional options.
-</p>
-<p>
-<em>Sort Passengers/freight by:</em> lists the items currently carried by the consist.<br>
-Information shown includes the quantity carried and capacity of the consist, the type of item carried, the final destination and next interchange <a href="station.txt">stop</a>. Note that, if the vehicle is overcrowded, the number currently being conveyed might be higher than the capacity.<br>
-Use the button (which changes its text depending on what option is selected) to sort items in order of:<br>
- - <em>destination:</em> sorted alphabetically by the ultimate destination of the goods, passengers or mail carried;<br>
- - <em>via (detail):</em> sorted alphabetically by the next interchange of the goods, passengers or mail carried, also showing information about final destination;<br>
- - <em>via (amount):</em> sorted alphabetically by the next interchange of the goods, passengers or mail carried, with no other information;<br>
- - <em>amount:</em> sorted in numerical (descending) order of the number of each item carried by destination;<br>
- - <em>origin (detail):</em> sorted alphabetically by the ultimate destination of the goods, passengers or mail carried, also showing infromation on the origins of those items; and<br>
- - <em>origin (amount):</em> sorted in numerical (descending) order of the number of each item carried by origin.
+<strong>Related help</strong><br>
+
+<a href="schedule.txt">Schedule</a> explains the route and the waiting and loading rules.
+<br><a href="linemanagement.txt">Line Management</a> explains lines, which share one schedule between several consists.
+<br><a href="depot.txt">Depot Controls</a> explains buying vehicles and assembling consists.
+<br><a href="convoidetail.txt">Consist Details</a> explains the condition and specification of the vehicles.
+<br><a href="consist_recombination.txt">Consist Recombination</a> explains changes to the vehicles at stops.
+<br><a href="convoi.txt">Consist List</a> explains the list of all of the company's consists.
 </p>

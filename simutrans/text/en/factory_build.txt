@@ -1,20 +1,78 @@
-<title>Industry builder Help</title>
+<title>Build Industries Help</title>
 
-<h1><strong>Industry builder</strong></h1>
+<h1><strong>Build industries</strong></h1>
 
 <p>
-The <strong>Industry builder</strong> window allows construction of individual industries. It is a map customisation option, rather than an element of the gameplay itself: players do not buy industries during the course of the game.
+The <strong>Build industries</strong> window places <a href="industry_info.txt">industries</a>: one industry on its own, or a complete chain of industries in a single action. It is one of the <a href="edittools.txt">map editing tools</a>, which are held by the <a href="players.txt">public service company</a>. The window opens from its button on the map editing tools toolbar; the button carries the name <strong>Build industries</strong>.
 </p>
 <p>
-At the left, there is a list of all of the industries that are available to be built. The two tabs, <strong>Translation</strong> and <strong>Object</strong> allow switching between the base name as defined in the pakset (object) and the user-friendly name displayed in the game (translation). Click on an item in the list to see more information about that particular industry. To place the industry, click in the main game window on the desired location after selecting it from the list.
+An industry placed on its own has no suppliers and no consumers. A consumer does nothing until the <em>Link industries</em> tool of the map editing tools connects it to an industry that supplies its input, and the output of a producer goes nowhere until the tool connects it to a consumer. A game that is set to connect industries automatically connects each new industry to the industries that can supply it as soon as it is built. Each industry is charged to the company as it is built.
 </p>
 <p>
-On the right, there are a number of options:<br>
-<em>Ignore climate:</em> allow the building of industries in climatic regions where they would not normally be permitted.<br>
-<em>Use timeline:</em> show only those industries available in the current year and month.<br>
-<em>Show obsolete:</em> show industries that were available in the past.<br>
-<em>Only city chains:</em> show only industries that are built only in cities.<br>
-<em>Only land chains:</em> show only industries that are built only outside cities.<br>
-<em>Rotation:</em> if multiple rotations of the industry graphic are available, select the orientation in which the industry is built. This can be made random by selecting "random" (select by pressing the left arrow when the number is already at zero).<br>
-<em>Production:</em> edit the number of units produced/consumed by the industry. The default value is displayed initially.
+<h1><strong>Choosing an industry</strong></h1>
+
+The list on the left holds the industries of the <a href="pakset.txt">pakset</a>. Clicking one selects it: the pointer takes the form of its building, and clicking a tile in the game window builds it there if the site is free. An industry that the pakset places in water is built on a water tile; every other industry is built on land, in a climate that the pakset allows for it.
+</p>
+<p>
+<em>Climate</em>: limits the list to the industries that the pakset allows in the chosen climate. <em>All</em> lists every industry, and <em>Water</em> lists the industries that stand in water.
+</p>
+<p>
+The sort box orders the list by name (<em>Translation</em> for the name shown in the game, <em>Object</em> for the name that the pakset gives the industry), by <em>Visitor demand</em>, by <em>Jobs</em>, by <em>Mail demand/output</em>, by <em>Intro. date</em>, by <em>Retire date</em>, by <em>Size (area)</em> or by <em>Goods</em>, the number of kinds of <a href="goods_filter.txt">goods</a> that the industry makes. The arrow beside the box reverses the order. Each entry is coloured to show whether the industry only consumes goods, only produces them, or does both.
+</p>
+<p>
+<h1><strong>Dates and filters</strong></h1>
+
+<em>Timeline enabled</em>: limits the list to the industries that exist at the current date. The button starts pressed when the game uses a <a href="new_world.txt">timeline</a>; it changes the list and leaves the game's timeline setting as it is.
+</p>
+<p>
+<em>Available at custom date</em>: limits the list to the industries that exist at the date in the <em>Month</em> and <em>Year</em> boxes. Pressing this button releases <em>Timeline enabled</em>, and pressing <em>Timeline enabled</em> releases this button. With neither button pressed, the list holds every industry of the pakset, whatever its dates.
+</p>
+<p>
+<em>Show obsolete</em>: adds the industries that have been withdrawn by the date in use. A dated list leaves out an industry that was withdrawn before that date unless this option is ticked.
+</p>
+<p>
+<h1><strong>Placing a whole chain</strong></h1>
+
+Industries work in chains: a consumer takes the goods of its suppliers, which in turn can take the goods of further suppliers. The two chain filters place such a chain in one action:
+<br>
+- <em>Build a city chain of industries</em>: a click places a chain in the urban area nearest to that tile.
+<br>
+- <em>Build a rural chain of industries</em>: a click places a chain at that tile, in open country.
+<br>
+Pressing either filter releases the other, and while a filter is pressed the list holds only the industries that consume goods without producing any, because the game selects the rest of the chain itself. A chain places the chosen industry together with the suppliers that feed it: an industry already on the map is connected where it can supply the chain, and a new industry is built where none is. The company is charged for each industry that the chain adds.
+</p>
+<p>
+<h1><strong>Placing options</strong></h1>
+
+<em>Rotation</em>: the direction in which the industry faces. <em>auto</em> turns it to face the nearest road, choosing the layout that best suits the roads around the tile; <em>random</em> leaves the choice to the game; the numbered entries give a fixed facing, beginning with <em>[0] south-facing</em>, <em>[1] east-facing</em>, <em>[2] north-facing</em> and <em>[3] west-facing</em>, followed by the corners of the tile. Only the facings that the pakset has drawn for the building appear in the box.
+</p>
+<p>
+<em>Production</em>: the quantity of output per month at which the industry starts. The box fills with a figure drawn from the industry's range of production; a figure entered in the box sets the starting production of the industry that is placed, and the largest figure that can be entered is 9999.
+</p>
+<p>
+<em>Ignore climate</em>: builds the selected industry in any climate, including climates that the pakset does not allow for it.
+</p>
+<p>
+<em>Ignore regions</em>: builds the selected industry in any region of the map. Where a game divides its map into named regions, each industry is allowed in a subset of them; this option lifts that restriction for the industry being placed.
+</p>
+<p>
+<h1><strong>Industry details</strong></h1>
+
+The panel on the right gives the picture of the industry and the following information:
+<br>
+- <em>Production</em>: the kinds of goods that the industry makes, with the goods category of each.
+<br>
+- <em>Consumption</em>: the kinds of goods that the industry takes in, with the goods category of each.
+<br>
+- <em>Electricity producer</em>: shown for an industry that generates <a href="electricity.txt">electricity</a>.
+<br>
+- <em>Allowed regions</em>: for a game that divides its map into regions, the regions in which the industry is allowed.
+<br>
+- <em>allowed climates</em>: the climates that the pakset allows for the industry.
+<br>
+- <em>Visitor demand</em>, <em>Jobs</em> and <em>Mail demand/output</em>: the visiting passengers that the industry attracts, the citizens who work there, and the mail that it sends and receives.
+<br>
+- <em>Appears from</em>: the year in which the industry becomes available; <em>until</em>: the year in which it is withdrawn, where the pakset sets one.
+<br>
+- <em>Author</em>: the name of the person who drew the building.
 </p>

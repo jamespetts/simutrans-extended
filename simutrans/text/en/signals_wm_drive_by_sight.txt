@@ -1,37 +1,41 @@
-<title>Signals working methods - Drive by sight</title>
+<title>Signals Working Methods - Drive by Sight</title>
 
-<h1>Signals working methods - Drive by sight</h1><br><br>
+<h1><strong>Drive by sight</strong></h1>
 
-<em>Drive by sight</em><br>
-Drive by sight is the most basic and simple working method in the game. The train driver looks out of the window and secures that the track is free for the train to drive.<br>
-Operating trains in this working method is perhaps cheap, but requires a fail proof schedule or a fail proof layout, otherwise deadlocks are prone to happen.
-<br><br>
+<p>
+Drive by sight is the simplest <a href="signals_overview.txt">working method</a>. No signal governs the line ahead: the driver takes the train forward only as far as can be seen and stopped within.
+</p>
+<p>
+In drive by sight a train reserves the track ahead up to its <a href="signals_overview.txt">sighting distance</a>, or up to the distance in which it can stop, whichever is shorter. It travels no faster than the drive by sight speed limit, which simuconf.tab sets; in the shipped configuration the limit is 35 km/h for rail vehicles and 50 km/h for trams. Setting <em>max_speed_drive_by_sight_kmh</em> or <em>max_speed_drive_by_sight_tram_kmh</em> to 0 removes the limit. The window of an <a href="signals_signs.txt">End of signalling sign</a> shows the limit that applies to a train passing it.
+</p>
+<p>
+The <a href="signals_overview.txt">Show/clear block reservations</a> tool draws the track that each train has reserved, so the length drawn in front of a train running in drive by sight is the distance that its driver can see, or the distance in which the train can stop, whichever is shorter.
+</p>
+<p>
+A train in drive by sight brakes behind a slower train ahead and follows it at that distance. Where two trains meet head on, one is turned back: the one nearer to the stop it last left. Both then continue in drive by sight.
+</p>
 
-<em>How it works</em><br>
-Trains will automatically go into drive by sight when the train:<br>
-* Leaves the depot<br>
-* Departs from a platform with no signal (exceptions read about: <a href="signals_wm_one_train_staff.txt"><em>One train staff</em></a> and <a href="signals_wm_token_block.txt"><em>Token block</em></a>)<br>
-* Returns the staff to a one train staff cabinett<br>
-* Have performed an emergency stop in <a href="signals_wm_time_interval.txt"><em>Time interval</em></a> or <a href="signals_wm_time_interval_with_telegraph.txt"><em>Time interval with telegraph</em></a><br>
-* Passes a <it>drive by sight sign</it>.<br>
-* The player opens up the schedule of the train<br>
-* Trains running in drive by sight have max speed which is set in simuconf.tab<br>
-You can see the sighting distance of the train by using the block reserver tool. The red reservation in front of the train is the sighting distance. 
-<br><br>
+<p><strong>How a train enters drive by sight</strong><br>
+A train runs in drive by sight when it:
+<br>- leaves a <a href="depot.txt">depot</a>;
+<br>- leaves a stop where no signal governs the departure;
+<br>- passes an <a href="signals_signs.txt">End of signalling sign</a>;
+<br>- hands back the staff at a <a href="signals_wm_one_train_staff.txt">One train staff</a> cabinet, or a <a href="signals_wm_token_block.txt">Token block</a> token at a signal of another working method;
+<br>- is brought to a stand after catching up with the train ahead while in <a href="signals_wm_time_interval.txt">Time interval</a> or <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a> working;
+<br>- travels beyond the range of its last <a href="signals_wm_moving_block.txt">Moving block</a> beacon;
+<br>- starts from a stand where the signal ahead has been removed, leaving no reservation.
+</p>
 
-<em>Best uses</em><br>
-* Tramway network in cities where trams drive close around in a big loop and speed doesnt need to be high.<br>
-* Train network where there is only ever one engine operating (see also <a href="signals_wm_one_train_staff.txt"><em>One train staff</em></a>)
-<br><br>
+<p><strong>Using drive by sight</strong><br>
+Drive by sight suits a tramway in a town, where trams run at low speed through the streets, and a railway worked by a single train. It also carries a train from a depot to the first signal.
+</p>
 
-<em>Pittfalls</em><br>
-This working method is very prone to deadlocks if not used right. Make sure that you dont use this working method if the layout includes multiple engines and single tracked lines.
-<br><br>
+<p><strong>Failures to avoid</strong><br>
+Two trains on the same single track will meet, and one of them will be turned back, which delays both. The line also carries few trains, because each train holds the whole sighting distance in front of it. A fast train waits behind a slow one.
+</p>
 
-<em>Types of signals</em><br>
-Since this working method is so very simple, there only exists one type of signal:<br>
-* <it>Drive by sight sign</it>, might also be called the <it>End of signalling</it> sign
-<br><br>
-
-
-<br><br>
+<p><strong>Related help</strong><br>
+<a href="signals_working_methods.txt">Signals Working Methods</a> compares this working method with the others.
+<br><a href="signals_wm_one_train_staff.txt">One train staff</a> gives a single train sole use of a whole railway.
+<br><a href="signals_wm_time_interval.txt">Time interval</a> separates trains running in the same direction on a double track line.
+</p>

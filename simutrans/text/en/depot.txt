@@ -3,112 +3,131 @@
 <h1><strong>Depot Controls</strong></h1>
 
 <p>
-Depots are used to purchase and manage vehicles and consists. Different types of transport have their own depot. Electric vehicles may only be purchased from a depot that is on an electrified way, which is indicated by a red lightning flash in the top right hand corner. If playing with the <a href="new_world.txt">timeline</a> turned on, then, as time passes, in Simutrans more vehicles may become available.
+A <strong>depot</strong> is where a transport company buys, assembles, stores, maintains and disposes of its vehicles. Each transport type uses its own kind of depot: railway depots hold trains, road garages hold road vehicles, shipyards hold ships and aircraft hangars hold aircraft.
 </p>
 <p>
-Tools for the construction of different depots are available from the construction toolbar for the respective type of transport: <a href="railtools.txt">railway depots</a>; <a href="railtools.txt">narrow gauge railway depots</a>, <a href="monorailtools.txt">monorail depots</a>; <a href="monorailtools.txt">maglev depots</a>;  <a href="tramtools.txt">tram depots</a>; <a href="roadtools.txt">road garages</a>; <a href="shiptools.txt">shipyards</a>; and <a href="airtools.txt">aircraft hangars</a>.
+A vehicle that draws electric power can be bought only in a depot that stands on an electrified way. Such a depot shows an electricity symbol in its header. The header also names the depot's <a href="vehicle_detail.txt">traction types</a> and shows a fuel symbol. A depot that supplies every traction type reads <em>All traction types</em>; a depot that supplies no powered vehicle reads <em>Unpowered vehicles only</em>. With the <a href="new_world.txt">timeline</a> in use, vehicle types join the list of what can be bought as their introduction dates arrive.
 </p>
 <p>
-Click on a depot in the main game window with the <a href="inspection_tool.txt">inspection tool</a> to open the <strong>depot controls</strong> window. The <strong>depot controls</strong> window provides information about and allows the purchase, sale, upgrading and management of <a href="convoiinfo.txt">consists</a>. The title bar of the <strong>depot controls</strong> window indicates which type of vehicle transport that the depot serves.
+Depot construction tools sit on the construction toolbar for each transport type: <a href="railtools.txt">railway depots</a>, <a href="railtools.txt">narrow gauge railway depots</a>, <a href="monorailtools.txt">monorail depots</a>, <a href="monorailtools.txt">maglev depots</a>, <a href="tramtools.txt">tram depots</a>, <a href="roadtools.txt">road garages</a>, <a href="shiptools.txt">shipyards</a> and <a href="airtools.txt">aircraft hangars</a>.
 </p>
 <p>
-<strong>Depot Controls</strong> can be <a href="mouse.txt">re-sized</a> (click on down-arrow on titlebar of controls to return to original size).<br>
-Click on left/right-arrows on titlebar to cycle through depots of the same transport type (centres the main game window on depot).
+Click a depot in the main game window with the <a href="inspection_tool.txt">inspection tool</a> to open the depot window. The title bar carries the depot's name, and the first line of the window names the depot type.
 </p>
 <p>
-At the top of <strong>Depot Controls</strong> the number of <a href="convoiinfo.txt">Consists</a> in depot, Consist name and <a href="linemanagement.txt">Line</a> is shown.
+<h1><strong>The depot header</strong></h1>
+
+The name box at the top of the window renames the depot. A new name takes effect when Enter is pressed, or when another window is brought to the front.
 </p>
 <p>
-<a href="convoiinfo.txt"><em>Consist</em></a> <em>Name:</em> Click on left/right-arrow buttons by Consist Name to cycle through Consists in depot.<br>
-To change Consist Name: click on consist-name box and type new name (by default this is make of first the vehicle purchased or assembled for a new Consist).
+The <strong>No consists</strong> or <strong>Consist 2 of 3</strong> label and the selector beside it run through the <a href="convoiinfo.txt">consists</a> standing in the depot. The selector lists <em>New consist</em> followed by each consist. Choosing <em>New consist</em> clears the composition strip, and the next vehicle bought there forms a new consist. The label at the end of the row counts the vehicles in the depot that belong to no consist; the window calls these <a href="loose_vehicles.txt">loose vehicles</a>.
 </p>
 <p>
-<a href="linemanagement.txt"><em>Line</em></a> <em>Name:</em> Click on left/right-arrow buttons by name to select Lines for transport type of depot or click on line-name box to open a drop-down-list of Lines (click on Line in drop-down-list to select).<br>
-To change Line Name: click on line-name box and type new name. (by default this is assigned number when Line is created).
+The <strong>Serves line:</strong> selector shows which <a href="linemanagement.txt">line</a> the selected consist runs, and assigns a line to it. Its first two entries describe the consist's <a href="schedule.txt">schedule</a> and line:
+<br>- The first entry states the consist's present position: <em>&lt;no schedule set&gt;</em> when it has no schedule, <em>&lt;individual schedule&gt;</em> when it has a schedule of its own, and <em>&lt;clear schedule&gt;</em> when it runs a line. Choosing <em>&lt;clear schedule&gt;</em> detaches the consist from its line and empties its schedule.
+<br>- The second entry creates a new line, assigns the consist to it, and opens the line's schedule window, which already holds a depot entry. It reads <em>&lt;create new line&gt;</em> when the consist has no schedule or runs a line, and <em>&lt;promote to line&gt;</em> when the schedule is the consist's own.
+<br>- The line the consist ran most recently, then its current line.
+<br>- A separator, then every line of the depot's transport type.
 </p>
 <p>
-<em>Current consist (graphic)</em> Below the consist and line name boxes, a picture of the selected (if any) consist is shown. Move the mouse over a the picture of the vehicle in the selected consist to see details about that vehicle (shown at bottom of the <strong>depot controls</strong> window). Click on a the vehicle in the picture of the consist to remove it from the selected consist and store it in the depot.
+Choosing a line makes the consist follow that line's schedule. The button with the window symbol beside the selector opens the <a href="linemanagement.txt">Line Management</a> window on the selected line. The three small buttons at the right of the selector limit the line list to lines that carry passengers, mail or freight respectively; each button is a filter that can be switched on and off independently.
 </p>
 <p>
-Below the graphic, the number of vehicles in the selected consist, the length of the Consist, and any assigned lLine are shown. The length is important because, if a consist is too long for a stop, the vehicles at the back will be left out of the stop and will not be able to load/unload there.
+<h1><strong>Actions on the selected consist</strong></h1>
+
+The row of buttons under the header acts on the consist shown in the composition strip:
 </p>
 <p>
-Option buttons (click to use) include:
+<em>Start:</em> sends the consist out of the depot on its schedule. Ctrl+click sends every consist in the depot out at once.
 </p>
 <p>
-<em>Start:</em> sends the selected <a href="convoiinfo.txt">consist</a> out of the depot if a route can be found.
+<a href="schedule.txt"><em>Schedule:</em></a> opens the schedule window for the consist, or for its line when the consist is assigned to one. When <em>&lt;create new line&gt;</em> is selected in the <strong>Serves line:</strong> box, the button creates a new line instead.
 </p>
 <p>
-<a href="schedule.txt"><em>Schedule:</em></a> opens controls to change the route and quantity of items that a <a href="convoiinfo.txt">consist</a> will wait for at a <a href="station.txt">Stop</a>.
+<em>Copy consist:</em> buys another consist with the same composition, schedule or line and livery as the selected consist.
 </p>
 <p>
-<em>Disassemble:</em> puts the vehicle unit(s) in selected <a href="convoiinfo.txt">consist</a> into storage in the depot.
+<em>Scrap:</em> sells the selected consist and books its scrap value. The button reads <em>Refund</em> while any vehicle in the consist can still be returned for a refund, and the amount is shown in its tooltip.
 </p>
 <p>
-<em>Sell:</em> sells the current <a href="convoiinfo.txt">consist</a>, realising the <em>resale value</em>.
+<em>Details:</em> opens the <a href="convoidetail.txt">Consist Details</a> window for the selected consist.
 </p>
 <p>
-<a href="linemanagement.txt"><em>New Line:</em></a> opens controls to define a <a href="schedule.txt">Schedule</a>, which may be used for multiple <a href="convoiinfo.txt">Consists</a>.
+<em>Depot stock:</em> opens the separate <strong>Depot stock</strong> window described below. The button is available while the depot holds loose vehicles, depot jobs, consists or vehicles offered for sale; its tooltip states when the depot has none of these.
 </p>
 <p>
-<em>Apply Line:</em> assigns the <a href="linemanagement.txt">Line</a> displayed in line name box at the top of the <strong>Depot Controls</strong> window to the selected <a href="convoiinfo.txt">Consist</a>.
+<h1><strong>Assembling a consist</strong></h1>
+
+The strip below the header shows the selected consist. The line above it states the number of vehicles, the length in station tiles, and the consist's cost, maintenance, maximum speed, weight, power, maximum axle load, maximum brake force, way wear factor, rolling resistance, braking distance, <a href="vehicle_detail.txt">range</a> and replenishment time. The tile length matters because a consist longer than a <a href="station.txt">stop</a> leaves its rear vehicles outside the stop, where they cannot load or unload. <em>Change prices</em> opens the <a href="vehicle_class_manager.txt">Change Prices</a> window, which sets the fare class at which each passenger or mail compartment of the consist is sold.
 </p>
 <p>
-<a href="linemanagement.txt"><em>Update Line:</em></a> opens controls to modify the <a href="schedule.txt">Schedule</a> of the selected line.
+Pointing at a vehicle in the strip shows its details at the bottom of the window. Clicking a vehicle takes it out of the consist and stores it in the depot, together with every vehicle that is permanently coupled to it, such as a steam locomotive and its tender.
 </p>
 <p>
-<em>Copy</em> <a href="convoiinfo.txt"><em>consist:</em></a> purchases and assembles another consist with an identical compostion, <a href="schedule.txt">schedule</a> and <a href="linemanagement.txt">line</a> to the selected consist.
+The <strong>Livery scheme:</strong> selector below the vehicle list chooses the paint scheme that the purchase list shows and that the vehicles bought for the consist receive.
 </p>
 <p>
-<em>The vehicles:</em> are split into categories, which can be viewed by clicking on the appropriate tabs. The tabs divide the vehicles into the following groups: vehicles for passengers and mail, other powered (motorised) vehicles, and unpowered trailers/carriages. If the depot is electrified (shown by a red lightning flash in the top-right hand corner), there will also be a separate tab for powered electric units (called "trolleybuses" if the depot is a road depot). A white number over the picture of the vehicle indicates the quantity of that type of vehicle stored at the depot. Stored vehicles can be sold or are used when a new consist is assembled.
+<h1><strong>Buying and selling vehicles</strong></h1>
+
+The vehicle list fills the middle of the window. It groups the vehicles into tabs by kind: passenger vehicles, railcars for rail, electric units (trolleybuses in a road garage), powered vehicles such as locomotives, trucks, ships and aircraft, and unpowered vehicles such as carriages, freight wagons, trailers and barges. A tab appears when the list holds a vehicle of that group.
 </p>
 <p>
-Move the mouse over a the pictures of the vehiclea to see information about those vehicles:<br>
-<em>Name:</em> and in brackets type of power used for motorised vehicles;<br>
-<em>Cost:</em> the purchase price and in brackets operation cost per kilometre and per month;<br>
-<em>Power:</em> tje engine power and maximum speed for motorised vehicles;<br>
-<em>Capacity:</em> the quantity and <a href="goods_filter.txt">category</a> of items that can be carried by the vehicle. If the vehicle has an overcrowded (standing) capacity, this will be shown in brackets;<br>
-<em>Loading time:</em> how long that it takes the vehicle to load and unload at stops;</br>
-<em>Comfort:</em> how <a href="comfort.txt">comfortable</a> that the vehicle is for passengers to use (0 - 255);<br>
-<em>Weight:</em> in metric tonnes;<br>
-<em>Top speed:</em> the fastest speed at which the vehicle can travel;<br>
-<em>Intro. date:</em> the date on which the vehicle becomes available if the <a href="new_world.txt">timeline</a> is turned on;<br>
-<em>Retire date:</em> the date on which the vehicle becomes obsolete if the <a href="new_world.txt">timeline</a> is turned on;<br>
-<em>Constructed by:</em> the name of the person who created the vehicle for Simutrans;<br>
-<em>Gear:</em> the factor by which the power is multiplied in the game;<br>
-<em>Resale Value:</em> the amount of money that can be realised by selling the vehicle now;<br>
-<em>Tilting vehicles:</em> whether the vehicle can tilt in order to take corners at higher speed; and<br>
-<em>Catering level:</em> if this vehicle provides <a href="catering.txt">catering</a> facilities for passengers, the level at which it does so.
+Each entry is one vehicle type. A white number over a type's picture counts the vehicles of that type standing loose in the depot. Clicking an entry takes the action chosen in the <strong>Vehicles:</strong> selector:
+<br>- <em>Append</em> adds the vehicle at the rear of the consist, or starts a new consist when none is selected.
+<br>- <em>Insert</em> adds the vehicle at the front of the consist.
+<br>- <em>Sell</em> sells one loose vehicle of that type from the depot.
+<br>- <em>Upgrade</em> replaces a vehicle already in the consist with the type that the vehicle names as its upgrade.
 </p>
 <p>
-Click on a vehicle graphic to purchase, upgrade to or sell it depending on settings described below at the bottom left of the <strong>depot controls</strong> window. There are two drop-down menus underneath the word <strong>Vehicles:</strong>. To cycle through either of them, either press the left or right arrows, or click the text to see all the options at once.
+An entry that matches loose stock in the depot uses that stock; otherwise the vehicle is bought new. The list also holds second-hand vehicles that other companies offer for sale; such an entry carries a <em>2nd</em> badge in its top left corner, and clicking it buys the vehicle from its owner.
 </p>
 <p>
-The first vehicle operations menu has three options:<br>
-<em>Append:</em> purchases a vehicle and adds it to the selected consist, or, if no consist is selected, creates a new consist, and adds it to that.<br>
-<em>Put in front:</em> purchases a vehicle and adds it to front of selected consist, or, if no consist is selected, creates a new consist, and adds it to that.<br>
-<em>Sell Now:</em> sells a stored vehicle of the type selected.<br>
+A vehicle whose type comes with obligatory companions, such as a locomotive with its tender, is bought and added as the whole group.
 </p>
 <p>
-The second vehicle operations menu has two options:<br>
-<em>Buy/sell</em>: This is the default mode. Vehicles are either purchased or sold outright.<br>
-<em>Upgrade</em>: In this mode, existing vehicles are upgraded to other vehicles. When this is selected, the cost shown will be the cost of upgrading any existing vehicles to the selected vehicle, not the cost of buying it new. Unless <strong>show all</strong> is selected, only vehicles to which the current vehicle can be upgraded will be shown.</br>
-<p>
-<em>Color bars</em>: under the each vehicle graphic, there are coloured bars, which indicate whether the vehicles can be purchased, upgraded, or used in particular combinations in a <a href="convoiinfo.txt">consist</a>. Colour bars may change with different settings in the vehicles operations menus.<br>
-Colours indicate:<br>
-- <em>Green:</em> the vehicle can be purchased (or upgraded), and can be used in the present position in the selected consist.<br>
-- <em>Red:</em> the vehicle cannot be added to the consist in the present position.<br>
-- <em>Yellow</em> another vehicle must be placed in front or behind to make an operational consist.<br>
-- <em>Orange</em> there is not enough money to purchase the vehicle.</br>
-- <em>Blue:</em> the vehicle can be used but is obsolete.<br>
-- <em>Lilac:</em> the vehicle cannot be bought new, only upgraded from an existing vehicle.<br>
-- <em>Purple:</em> the current vehicle cannot be upgraded to this vehicle.<br>
+The coloured bars under each picture state whether the type can be used at this point in the consist:
+<br>- <em>Green:</em> the type can be bought or upgraded, and fits the position.
+<br>- <em>Yellow:</em> the type fits only when another vehicle is added at one end of it.
+<br>- <em>Red:</em> the type cannot be coupled at this position.
+<br>- <em>Orange:</em> the company cannot afford the vehicle.
+<br>- <em>Grey:</em> the vehicle's axle load exceeds the limit of the way in this depot.
+<br>- <em>Lilac:</em> the type is available only as an upgrade of an existing vehicle.
+<br>- <em>Dark purple:</em> the selected vehicle cannot be upgraded to this type.
 </p>
 <p>
-A consist that can be used shows green bars for all the vehicles in it. If any yellow bars are visible, then another vehicle is required next to the one with the yellow bar to make the consist useable.
+A consist that can run shows green bars throughout. A type that is out of production, or that the <a href="new_world.txt">timeline</a> has made obsolete, shows the colour that the bar legend gives that state.
 </p>
 <p>
-<em>Show all:</em> by default, only vehicles that can be used and purchased/upgraded are shown. Selecting this option displays all vehicles, whether they can be used or not.
+The checkboxes under the vehicle list choose which types are listed:
+<br>- <em>Show all</em> adds the types that the current action cannot use.
+<br>- <em>New</em> shows or hides new vehicles.
+<br>- <em>Secondhand</em> shows or hides the vehicles that other companies offer for sale.
+<br>- <em>Show out of production</em> adds the types that are no longer built. It appears while the <a href="new_world.txt">timeline</a> is in use and the settings allow such vehicles to be bought.
+<br>- <em>Show obsolete</em> adds the types whose maintenance costs have risen through obsolescence. It appears under the same conditions.
+</p>
 <p>
-<em>Show obsolete:</em> if playing with a <a href="new_world.txt">timeline</a>, selecting this option displays obsolete vehicles in addition to current vehicles.
+The <strong>Sorted by:</strong> selector and the arrow button beside it order the list; a second click on the arrow reverses the order. The search box filters the list by name, and the goods selector filters it by the cargo that a vehicle can carry. The specification pane under the list describes the vehicle under the pointer; its two buttons switch between the technical specification and the vehicle's selectable livery schemes. The <a href="vehicle_detail.txt">Vehicle Details</a> window, which opens from the <a href="vehiclelist.txt">Vehicle catalogue</a>, gives a type's specifications and running costs in full.
+</p>
+<p>
+<h1><strong>Depot stock</strong></h1>
+
+The <strong>Depot stock</strong> window lists the loose vehicles of the depot and the vehicles and consists that wait for maintenance there. A depot job is either routine maintenance, the periodic work that keeps a vehicle in condition, or an overhaul, the heavier work that restores a vehicle's condition and resets its overhaul counters.
+</p>
+<p>
+The <strong>Loose vehicles</strong> table has a row for each loose vehicle and for each vehicle that the company offers for sale from this depot. Its columns are <em>Vehicle</em>, <em>Availability</em>, <em>Since overhaul</em>, <em>State</em>, <em>Mothball</em>, <em>For sale</em> and <em>Price</em>.
+<br>- <em>Availability</em> states the vehicle's condition as a percentage; <a href="convoidetail.txt">Consist Details</a> explains the figure.
+<br>- <em>Since overhaul</em> shows the overhaul counter that is closest to its limit: distance, months or flight cycles. The value turns red when the vehicle is due for an overhaul.
+<br>- <em>State</em> is a coloured box whose tooltip names the vehicle's state: available, waiting for a maintenance place, maintenance in progress, maintenance complete, mothballed, replenishing range or for sale.
+<br>- <em>Mothball</em> takes the vehicle out of service, or returns it to service. Each change books one month of fixed maintenance, which the figure beside the box states. A vehicle in a consist, in works or offered for sale cannot be mothballed until it is free of those states.
+<br>- <em>For sale</em> offers the vehicle, with any vehicles that must run with it, to other companies at the price shown, or withdraws an existing offer.
+<br>- <em>Price</em> is the asking price. A listed vehicle can be re-priced with the arrows or by typing a figure; <em>Reset</em> restores the suggested price, which is the vehicle's current second-hand value.
+</p>
+<p>
+The <strong>Maintenance queue</strong> table lists each consist and each loose vehicle with a depot job. Its columns are <em>Job</em>, <em>State</em>, <em>Order</em>, <em>Remaining</em> and <em>Priority</em>. <em>Order</em> is the position in the queue, <em>Remaining</em> the time until the job is released, and the arrows move a consist to the front or the back of the queue. The figure beside the heading counts the maintenance places in use against the total that the depot provides; a maintenance place is one vehicle's job that the depot can work on at once.
+</p>
+<p>
+<strong>Simplified maintenance</strong> is a game setting that removes routine maintenance, overhauls and range replenishment, and restores range at every stop. The window then states that availability, overhaul counters and the maintenance queue are disabled, and the queue holds no jobs.
+</p>
+<p>
+Vehicles that a <a href="consist_order.txt">consist order</a> leaves at a stop are described in <a href="loose_vehicles.txt">Loose Vehicles</a>.
 </p>

@@ -3,131 +3,85 @@
 <h1><strong>Line Management</strong></h1>
 
 <p>
-The <strong>line management</strong> window provides information and controls to manage <em>lines</em>. Lines are used to assign identical <a href="schedule.txt">schedules</a> to multiple consists, and view aggregate statistics about the overall performance of all consists in that line.
+A <strong>line</strong> is a named <a href="schedule.txt">schedule</a> that <a href="convoiinfo.txt">consists</a> can share, together with the statistics that those consists gather. Consists assigned to a line follow its route, and the line's income, costs, loading and punctuality are reported together.
 </p>
 <p>
-Lines consist of an ordered list of <a href="station.txt">stops</a>, where vehicles pick up and drop off goods and passengers, and waypoints. Water transport vehicles may use any square of water in the catchment area of a dock as the stop.
+Open the <strong>Line Management</strong> window with the Line Management button on the main toolbar, or with the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it. The window is <a href="mouse.txt">re-sizable</a>, and the down-arrow in its title bar restores the original size.
 </p>
 <p>
-Click on the line management icon in the toolstrip at top of the main window, or press <a href="keys.txt">[w]</a> to open the <strong>line management</strong> window, which can be <a href="mouse.txt">re-sized</a> (click on the down-arrow in titlebar to return to the original size).
+<h1><strong>The list of lines</strong></h1>
+
+The left side of the window lists the company's lines. The tabs above the list filter it by transport type: <em>All</em>, <em>Train</em>, <em>Narrowgauge</em>, <em>Monorail</em>, <em>Maglev</em>, <em>Tram</em>, <em>Truck</em>, <em>Ship</em> and <em>Air</em>. A tab appears when the <a href="pakset.txt">pakset</a> provides that transport type. The <em>Line Filter</em> box narrows the list to lines whose names contain the typed text, and the passenger, mail and freight buttons beside it narrow the list to lines that carry those loads.
 </p>
 <p>
-The left hand side of the <strong>Line Management</strong> window lists existing lines. To scroll the list, use the slider bar on right. The lines can be filtered by transport type: to do so, click on a index-tab above list to select:<br>
-<em>All</em>: lists lines for all vehicles.<br>
-<em>Train</em>: lists Lines for all standard gauge railway vehicles.<br>
-<em>Narrow gauge</em>: lists Lines for all narrow gauge railway vehicles.<br>
-<em>Monorail</em>: lists lines for all monrail vehicles.<br>
-<em>Maglev</em>: lists lines for all magnetic levitation vehicles.<br>
-<em>Tram</em>: lists lines for all trams.<br>
-<em>Truck</em>: lists lines for all road vehicles.<br>
-<em>Ship</em>: lists lines for all water transport vehicles.<br>
-<em>Air</em>: lists lines for all aircraft.
+Each line's name is drawn in a colour that states its condition:
+<br>- the normal text colour: none of the conditions in this list applies;
+<br>- white or pale: no consist is assigned to the line;
+<br>- yellow: nothing on the line has moved;
+<br>- red: the line lost money in each of its last two months;
+<br>- turquoise: the line ran fewer departures than its schedule calls for;
+<br>- the game's colours for obsolete or upgradeable vehicles when its consists contain them;
+<br>- purple: the line is overcrowded.
 </p>
 <p>
-<em>Note</em>: Depending on the pak set installed, not all of the above transportation types might be visible.
+A symbol after the name repeats the condition where the theme provides one: a stuck consist, no movement, no consists, overcrowding, missed departures or vehicles that can be upgraded.
 </p>
 <p>
-The names of the lines appear in different colours depending on their status:<br>
-<it>White</it> - no consists assigned to the line<br>
-<it>Yellow</it> - not operational, not generating profit or loss<br>
-<it>Black</it> - normal: generating some profit<br>
-<it>Blue</it> - some vehicles in the line are obsolete<br>
-<it>Red</it> - the line is making a loss<br>
-<it>Purple</it> - overcrowded<br>
-<p>
-Under the list of existing lines are option buttons for managing lines.<br>
-Click on a line in the list to select (highlights name) and see information about <a href="station.txt">stops</a>, income, and <a href="convoiinfo.txt">consists</a> on selected line.<br>
-If details about Stops or Consists are only partially visible then re-size <strong>Line Management</strong> or use slider bars to scroll information.
+The buttons under the list manage lines:
+<br>- <em>New Line</em> creates an empty line of the transport type of the selected tab, so the button is available on a transport type tab and not on <em>All</em>. The new line carries a default name of the form (3) Line and no schedule; its schedule window opens for the route to be set.
+<br>- <em>Update Line</em> opens the schedule of the selected line. Changes reach every consist on the line when the schedule window closes.
+<br>- <em>Delete Line</em> deletes the selected line. The button is unavailable while the line has consists.
 </p>
 <p>
-The Option buttons, on the left, include (click to select):
+A line's schedule can hold <a href="consist_recombination.txt">couple, divide and modify consist</a> orders, which change the vehicles in a consist at a stop.
 </p>
 <p>
-<em>New Line:</em>option opens controls to define a <a href="schedule.txt">Schedule</a> for a new line.<br>
-Add as many <a href="station.txt">Stops</a> or waypoints required, set Wait For levels as required, then close Schedule Controls to create new Line (click <strong>x</strong> in the top-left hand corner of controls or use keyboard). The new line will be assigned a number and listd in the <strong>Line Management</strong> window.
-<p>
-<em>Tip</em>: Select transport type using the appropriate tab before creating a new line. Vehicles do not pick up or drop off goods or passengers at waypoints.
+<h1><strong>The selected line</strong></h1>
+
+Clicking a line selects it and fills the right side of the window. The name box at the top of the right side renames the line; the new name takes effect when Enter is pressed or another window is brought to the front.
 </p>
 <p>
-<em>Update Line:</em> opens controls to alter and manage the existing <a href="schedule.txt">Schedule</a> (route and minimum quantity of goods and passengers required by a <a href="convoiinfo.txt">Consist</a> to proceed) of a Line. Changes will affect vehicles on line, once Schedule Controls have been closed (click x in top-left-hand corner).<br>
-Click on a Line name in list to select (highlights name) then click on option button to open Schedule Controls.
+Beside the name box stand the line's transport type symbol and a preview of its colour code, followed by two buttons and a livery selector:
+<br>- <em>Edit line colour/code</em> opens the <a href="line_color_edit.txt">Line Colour and Code</a> window, which sets the line's colour and the letter or number code that identifies it.
+<br>- <em>Show route on map</em> opens the map with the line's route drawn on it.
+<br>- the livery selector chooses the paint scheme that the line's vehicles receive, or <em>No livery</em>.
 </p>
 <p>
-A line's schedule can also contain Couple, Divide and Modify consist instructions. These change the vehicles in a consist at a stop; see <a href="consist_recombination.txt">Consist Recombination</a>.
+The panel above the tabs summarises the line: its first and last stops, with an interchange symbol where other lines or consists call, the distance travelled, the <em>Service frequency</em> (the interval between departures, shown as a clock time), the number of consists and vehicles, the capacity for each load category, the passenger load factor for last month and the current year, the <em>Monthly transportation density</em>, and the profit. A warning symbol or text below the profit names any condition that the line's colour reports.
 </p>
 <p>
-<em>Delete Line:</em> deletes the selected line.<br>
-Click on line name in list to select (highlights name), then click on option button to remove. No further confirmation will be required.
+When the line has consists, two buttons in this panel act on all of them. <em>Withdraw All</em> sends every consist on the line empty to the next depot on its schedule and holds it there. <em>Replace vehicles</em> opens the <a href="replace.txt">replacement</a> window with every consist of the line in scope.
 </p>
 <p>
-When a line is selected, the <a href="station.txt">stops</a> are shown on bottom-left of the <strong>Line Management</strong> window. Click on a stop listd to open its stop Information.<br>
-Items listd for each stop include:<br>
-<em>Status colour bar:</em> colours indicate how overcrowded that <a href="station.txt">stops</a> are. The colour bar is also used in the <a href="haltlist.txt">stop list</a> and stop information  windows, and is the same colour displayed in the colour bar above a stop in the main game window:<br>
-- <em>Yellow:</em> not in service.<br>
-- <em>Green:</em> served, not overcrowded.<br>
-- <em>Orange:</em> slightly overcrowded.<br>
-- <em>Red:</em> very overcrowded.
+<h1><strong>Tabs</strong></h1>
+
+The tabs below the summary hold the line's detailed information.
 </p>
 <p>
-<em>Tip</em>: Use <strong>[!]</strong> to toggle colour-bar above stop in the main game window.
+<em>Consists</em> lists the consists assigned to the line. The selector at the top orders the list by name, next stop, income, loading level, maximum speed, power, value, average age, <a href="vehicle_detail.txt">range</a> or passenger load factor, and the arrow beside it reverses the order. The button beside the selector cycles the way each consist is drawn: <em>Overview</em>, <em>Payload</em> or <em>Formation</em>. Each row shows the consist's name and line, icons for a wait, a problem or a special order such as withdrawal, replacement or no loading, the figure that the sort selector chooses, and a picture of the vehicles in the chosen mode.
 </p>
 <p>
-<em>Name</em> that has been assigned to Stop.<br>
-<em>Number</em> of Stop (Stops are numbered if option is selected in simuconf.tab).<br>
-<em>Vehicle icon(s)</em> indicate which types of vehicles can use Stop (also used in Stop Information and Station List). Icons include: bus (for road passenger vehicles), truck (for road goods vehicles), train, boat and airplane. Trams can be indicated by a bus-icon or a train-icon depending on type of station.<br>
-<em>Freight icon(s)</em> indicate which items (passengers, goods and mail) a Stop can handle (also used in Stop Information and Station List).
+<em>Fleet</em> manages how many consists the line runs and how they are maintained. <em>Target consists</em> with <em>Apply</em> records the number of consists that the line is to run. <em>Automatically adjust consists to match demand</em> lets the game add or remove one consist when the higher of the passenger and goods load factors stays above or below the thresholds in the panel for the chosen number of months, within the minimum and maximum that the panel sets. <em>Apply automatic adjustment</em> stores those settings. The <em>Spacing (departures/month)</em> control with <em>Apply spacing</em> sets the interval between departures on the line, and <em>Schedule frequency sets the number of consists</em> derives the number of consists from that interval and the measured round-trip time. <em>Use the same shift at every stop</em> gives every stop one <a href="schedule.txt">time offset</a>. <em>Depot maintenance places per line</em> with <em>Apply</em> caps how many of the line's consists may hold a <a href="depot.txt">maintenance place</a> at one depot at once. <em>Overhaul grouping percentage</em> lets a vehicle that is not yet due for an <a href="depot.txt">overhaul</a> join an overhaul visit that another vehicle in its consist causes, once it has covered that percentage of its own overhaul interval; 0 turns the rule off. The panel also lists the vehicles of the line that are due for an overhaul.
 </p>
 <p>
-<em>Tip</em>: adding appropriate extensions can change the type of items (goods/passengers) that a stop can handle. <a href="special.txt">Post offices</a> can be added to stops to enable handling of mail.
+<em>Depots</em> lists the depots on the line's schedule with their maintenance queues and the consists that wait there, and holds the same overhaul grouping control. A depot that the schedule serves without a departure order carries a note saying so.
 </p>
 <p>
-<em>Waiting</em> details of different goods and passengers.
+<em>Chart</em> plots the line's history month by month. The buttons below the chart switch each series on and off: seat-kilometres, passenger-kilometres, mail-kilometres, freight tonne-kilometres, freight capacity, distance, average speed, <a href="comfort.txt">comfort</a> time, revenue, operating costs, refunds, road toll, profit, consists, departures and scheduled departures.
 </p>
 <p>
-On the right of the <strong>Line Management</strong> window, there is a graph, a name box and a <a href="convoiinfo.txt">consist</a> for the selected line.
+<em>Timing data</em> lists the stops of the line with the distance to the next stop and the three most recent journey times between them, together with the average.
 </p>
 <p>
-Click on the line name in the list to select (highlights name). Click on option buttons to toggle information about the selected line and the vehicles assigned to it, on the graph (the x-axis is time in months):
+<em>Stops</em> lists the line's stops with the cargo waiting at each. <em>Filter by line</em> limits the list to cargo waiting for this line, <em>Show station names</em> adds the stop names, and <em>Divided by class</em> separates the waiting cargo by <a href="goods_filter.txt">passenger and mail class</a>.
 </p>
 <p>
-- <em>Free Capacity</em> - the amount of spare space in vehicle(s) for goods and passengers.
+<em>Network diagram</em> draws the line's route as a schematic diagram, with the stops in order and the connections to other lines. <em>Show only own network</em> limits the diagram to the company's own lines, and the freight selector shows the connections that carry the chosen kind of freight.
 </p>
 <p>
-- <em>Transported</em> - the quantity of mail, goods and/or passengers that have used the line.
+<em>Change prices</em> sets the fare class at which each passenger or mail compartment on the line is sold, with one button that restores the passenger classes and one that restores the mail classes to the classes the compartments were built to. The <a href="vehicle_class_manager.txt">Change Prices</a> page explains fare classes and compartments.
 </p>
+
 <p>
-- <em>Average speed</em> - the average of the average speeds of all consists on the line.
-</p>
-<p>
-- <em>Comfort</em> - the average <a href="comfort.txt">comfort</a> of the line.
-</p>
-<p>
-- <em>Revenue</em> - the amount of revenue generated by vehicles.
-</p>
-<p>
-- <em>Operating costs</em> - the cost of operating the line's vehicles: distance-based maintenance, fixed monthly maintenance, fuel and staff.
-</p>
-<p>
-- <em>Profit</em> - the <a href="finances.txt">revenue</a> generated less costs incurred (revenue less operating costs).
-</p>
-<p>
-- <em>Consists</em> - the number of <a href="convoiinfo.txt">consists</a> assigned to the line.
-</p>
-<p>
-To <em>rename</em> a line, click on the line name in the list to select it (highlights name), then click on the name box (under the graph options, above the list of consists) and type the new name.
-</p>
-<p>
-When a line is selected (click on the line name in list to highlight it), the <a href="convoiinfo.txt">consists</a> assigned to that line are listd below the graph.
-</p>
-<p>
-At the top of the list of vehicles, the total number of consists assigned to line, profit (proceeds less operating costs), capacity, and current quantity of goods and passengers carried (% of full capacity in brackets) of all consists on line is shown. If the percentage is greater than 100%, the line is overcrowded.
-</p>
-<p>
-Click on an item listd to see more information about that consist (use slider bar to scroll the list). Items listd for each consist include:
-</p>
-<p>	
-<em>Name</em> that has been assigned (by default this is make of first vehicle unit <a href="depot.txt">purchased</a> or assembled for Consist).<br>
-<em>Income</em> shows the line's profit (income generated less operation costs).<br>
-<em>Line:</em> shows the name of line assigned to the consist and indicates if it is in a <a href="depot.txt">depot</a>.<br>
-<em>Graphics</em> show the compostion and the current level of items on board.
+The <a href="schedule.txt">Schedule</a> page describes the route that a line follows, and <a href="fleet_management.txt">Fleet Management</a> describes the company-wide view of the vehicles that run on it.
 </p>

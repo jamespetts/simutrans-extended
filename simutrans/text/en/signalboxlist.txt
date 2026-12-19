@@ -1,0 +1,34 @@
+<title>Signal Box List</title>
+
+<h1><strong>Signal box list</strong></h1>
+
+<p>
+The <strong>Signal box list</strong> window lists every <a href="signals_overview.txt">signal box</a> that your company owns. It shows how many signals each box controls and how many it can still take, so that a box with room for a new signal is easy to find.
+</p>
+<p>
+The <strong>Signal box list</strong> icon in the <a href="list.txt">Lists</a> toolstrip opens the window. The list keeps itself up to date as boxes are built and removed.
+</p>
+
+<p><strong>The list</strong><br>
+Each row begins with a position button that moves the main game window to the box, followed by the type of signal box and then:
+<br>- the number of signals that the box controls and the number that it can control, as in <em>3/12</em>;
+<br>- the radius within which the box can control a signal, shown as <em>Infinite range</em> where the box has no limit;
+<br>- the region, where the game has regions, and the map co-ordinate of the box.
+</p>
+<p>
+Click a row to open the information window for that signal box. Its <em>Signalbox info.</em> tab lists each signal that the box controls, with the distance from the box, the co-ordinate and the type of signal.
+</p>
+
+<p><strong>Sorting and filtering</strong><br>
+The drop-down list selects the order of the list:
+<br>- <em>Type</em>, by the name of the signal box type;
+<br>- <em>Map co-ordinate</em>;
+<br>- <em>Signals in use</em>;
+<br>- <em>Max. signals</em>, the number of signals that the box can control;
+<br>- <em>Radius</em>;
+<br>- <em>Region</em>;
+<br>- <em>Built in</em>, in the order in which the boxes were built.
+</p>
+<p>
+The arrow button beside the drop-down list reverses the order. <em>Vacant slot(s)</em> hides every box that can control no further signal, which is the quickest way to find a box that has room for a new signal.
+</p>

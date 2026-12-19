@@ -1,0 +1,77 @@
+<title>Building Information Help</title>
+
+<h1><strong>Building Information</strong></h1>
+
+<p>
+<strong>Building Information</strong> describes a building in the game world: what it houses, how many passengers and how much mail it generates each month, and how well your company serves them. The title bar carries the building's name.
+</p>
+<p>
+Click a house, shop, office, attraction, monument or <a href="signals_overview.txt">signal box</a> with the <a href="inspection_tool.txt">Inspection Tool</a> to open the window. A town hall opens <a href="citywindow.txt">City Information</a>, a company headquarters opens the headquarters window, and an industry opens <a href="industry_info.txt">Industry Information</a>.
+</p>
+<p>
+The text above the tabs describes the building: its owner where it has one, its name, the town it belongs to, and the following monthly figures where they apply:
+<br>- <strong>Population</strong>: for a house, the residents it holds, which is also the number of passenger journeys the house generates each month.
+<br>- <strong>Visitor demand</strong>: the visiting passengers the building attracts each month; for a house, a twentieth of its population.
+<br>- <strong>Jobs (available)</strong>: the posts the building provides, and in brackets the posts that are currently on offer to commuters. A post that a commuter fills comes back on offer gradually; by default a building offers all of its posts again over the course of a month.
+<br>- <strong>Mail demand/output</strong>: the items of mail the building sends and receives each month.
+<br>- <strong>Value</strong>, for a building with no owner: the value of the building and the land beneath it, shown as a negative amount.
+</p>
+<p>
+The picture at the top right shows the building. Click the picture to centre the <a href="window.txt">main game window</a> on the building. The window can be <a href="mouse.txt">re-sized</a>, and each tab scrolls when its contents do not fit.
+</p>
+<p>
+<h1><strong>Statistics</strong></h1>
+
+The <strong>Statistics</strong> tab opens first and shows the following sections.
+</p>
+<p>
+<strong>Wealth.</strong> A house headed <strong>Residents' wealth</strong> divides its residents by passenger class, the wealth group to which each passenger belongs, with a bar for each class showing its share of the population. Any other building headed <strong>Wealth of visitors / commuters demanded</strong>, <strong>Wealth of visitors demanded</strong> or <strong>Wealth of commuters demanded</strong> divides the visitor demand, the commuter demand or both by passenger class in the same way. A building with neither visitor demand nor jobs has no wealth section.
+</p>
+<p>
+<strong>Trip data</strong> has a column for this year and a column for last year. It lists:
+<br>- <strong>Visitor arrivals</strong>: visiting passengers who reached the building, for any building other than a house;
+<br>- <strong>Commuter arrivals</strong>: workers who reached the building, for any building other than a house;
+<br>- <strong>Items of mail posted</strong>: items of mail that the building posted and that reached their destination, for a building with mail demand.
+A house shows this section only when it has mail demand, and then only the items of mail posted.
+</p>
+<p>
+<strong>Success rate</strong> gives the share that was completed, as a percentage, for this year and last year. A house shows <strong>Visiting trips</strong> and <strong>Commuting trips</strong>, being the visiting and the commuting journeys that the house generated. A building with mail demand shows <strong>Items of mail posted</strong>, being the share of the items it posted that reached their destination. A dash appears where there is no figure for the period, for example before the building has generated a journey of that kind.
+</p>
+<p>
+<strong>Staff</strong>, for a building that employs staff, lists each staff type with the number of staff of that type and their monthly wages, then a total. A figure with a decimal part counts part of a post, so 1.50 is one full post and one half post.
+</p>
+<p>
+The foot of the tab gives <strong>Built in</strong>, the month and year in which the building was built; <strong>Appears from</strong>, the first year in which the <a href="pakset.txt">pakset</a> offers the building, and <strong>until</strong>, where the pakset sets an end year, the year in which it withdraws the building; and <strong>Author:</strong>, the person who made the building's graphics.
+</p>
+<p>
+<h1><strong>Stops potentially within walking distance</strong></h1>
+
+This tab lists the <a href="station.txt">stops</a> whose catchment area includes the building's tile, nearest first. Freight-only stops are omitted. Each row gives:
+<br>- the distance from the building to the nearest tile of the stop;
+<br>- a colour box for passengers and one for mail, in the status colours that the stop itself uses: grey where the stop carries no traffic of that kind, green where it does, and a warning colour where it is overcrowded;
+<br>- the name of the stop in the colour of the company that owns it;
+<br>- the walking time from the building to the stop.
+</p>
+<p>
+An alert icon and the words <strong>No passenger service</strong> or <strong>No mail service</strong> appear when none of the listed stops carries that kind of traffic. A stop near the building carries a passenger only if a <a href="linemanagement.txt">line</a> that calls there also serves the passenger's destination, which is why the tab lists every stop that is close enough to walk to.
+</p>
+<p>
+<h1><strong>Signalbox info.</strong></h1>
+
+A signal box has a third tab, <strong>Signalbox info.</strong>, which the window selects when it opens. It gives:
+<br>- <strong>Fixed maintenance per month</strong>, for a box that belongs to your company;
+<br>- <strong>Radius</strong>: the greatest distance at which the box can control a signal, or <strong>Infinite range</strong> where the box type sets no limit;
+<br>- <strong>Signals</strong>: the number of signals that the box controls, and the number that it can control;
+<br>- a row for each controlled signal, giving its distance from the box, its position as (x,y,z) and its type.
+</p>
+<p>
+A box controls signals of its own company, of the signal types that its own type operates, within its radius, and up to its capacity. <a href="signals_overview.txt">Signals</a> explains signal boxes, their working methods and how to connect a signal to a box.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="citywindow.txt">City Information</a> shows the town that contains the building.
+<br><a href="industry_info.txt">Industry Information</a> shows the figures for an industry.
+<br><a href="station.txt">Stop</a> explains the stops that the building's passengers walk to.
+<br><a href="signals_overview.txt">Signals</a> explains signal boxes and working methods.
+</p>

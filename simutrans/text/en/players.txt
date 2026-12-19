@@ -3,40 +3,72 @@
 <h1><strong>Player List</strong></h1>
 
 <p>
-The <strong>Player List</strong> window provides information and has settings for different player companies.
+The <strong>Player list</strong> window lists the companies in the game and controls who runs each one. Open it with the <em>Players</em> button in the <a href="options.txt">Game Options</a> window, or with the shortcut that <a href="keys.txt">Keyboard Help</a> lists for it.
+</p>
+
+<p>
+The window has fifteen rows, one for each company slot. The first row is the human company that the game created when the map started. The second is the public service company, which owns property that belongs to no transport company and carries the <a href="edittools.txt">map editing tools</a>. The remaining thirteen rows start empty.
 </p>
 <p>
-Click on the "Players" button in the <a href="options.txt">Game Options</a> menu, or press <a href="keys.txt">[k]</a> to open the <strong>Player List</strong>.
+<h1><strong>Companies</strong></h1>
+
+A row for a company shows, from left to right:
+<br>- a square button, present only for a computer-run company, which stops and restarts that company's building;
+<br>- an arrow button, which makes that company the one you control;
+<br>- a button in the company's colour with its name, which opens the company's <a href="finances.txt">Finances</a> window and carries a warning icon while the company is for sale, in administration or in liquidation;
+<br>- a lock button, which opens the <a href="password.txt">name and password</a> window for the company;
+<br>- the two <em>Access</em> controls described below;
+<br>- the company's account balance, or <em>In administration</em> or <em>In liquidation</em> while the company is <a href="insolvency.txt">insolvent</a>;
+<br>- the month and year in which the company was founded.
+</p>
+
+<p>
+The arrow buttons are hidden when the game does not allow a change of company.
+</p>
+
+<p>
+A company with no password shows a plain lock button. Entering a password in the <a href="password.txt">name and password</a> window protects the company: while it is locked, an action that would change the game opens the password window in place of the action, and that action is carried out when it is issued again after the password has been entered. An empty password removes the lock. Where the game's interface theme provides padlock icons, the button shows an open padlock for a company with a password that is unlocked and a closed one while the company is locked; otherwise it is green while the company is unlocked, red while it is locked and yellow while the server is confirming an unlock in a network game.
+</p>
+
+<p>
+The two <em>Access</em> controls set who may use whose property, and they appear in every row except the row of the company that you control. The square button in another company's row allows that company to use your company's <a href="way_info.txt">ways</a> and <a href="station.txt">stops</a>, and withdraws that permission when it is pressed again. The coloured square beside it shows whether that company allows your company to use its ways and stops: green means that it does and red means that it does not. A company pays access charges when it runs on another company's ways; the charges appear on the <em>Access charges</em> line of the <a href="finances.txt">Finances</a> window.
+</p>
+
+<p>
+The public service company allows every company to use the property that it owns. Select it like any other company to reach its <a href="edittools.txt">map editing tools</a>, which build and remove industries, attractions, city buildings, trees, rivers and city roads.
 </p>
 <p>
-There are fifteen player slots: one slot reserved for the default player (when the game starts, this player will always be active) one reserved for the <em>public service player</em>, and thirteen optional slots.
+<h1><strong>Empty slots and computer companies</strong></h1>
+
+An empty slot offers a list with four choices: <em>slot empty</em>, <em>Manual (Human)</em>, <em>Goods AI</em> and <em>Passenger AI</em>. Choosing <em>Manual (Human)</em> marks the slot for a company that you or another person play by hand, and choosing <em>Goods AI</em> or <em>Passenger AI</em> marks it for a company that the computer builds and runs. The square button that then appears to the left of the arrow button founds the company in that slot with the chosen type. A company keeps its type for the rest of the game, and the list of types is unavailable while the slot is occupied. A company that is taken over or fully liquidated leaves its slot empty.
+</p>
+
+<p>
+A computer-run company builds routes and buys vehicles by itself. Pressing its square button stops that building and pressing the button again restarts it; the company's existing services keep running while it is stopped. Selecting the company with the arrow button also gives you direct control of it, so you can build alongside the computer; stopping its building is the way to make the company grow only as you direct.
 </p>
 <p>
-Each slot occupied by an activated player shows: <br>
-- the name of that player;<br>
-- the primary colour of that player; and<br>
-- the <a href="finances.txt">account balance</a> of that player. Click the player's name to see detailed financial information about that player.
+<h1><strong>Takeovers</strong></h1>
+
+The <em>Companies available for takeover</em> table below the list shows each company that is for sale or insolvent, with its price and a <em>Take over</em> button. A takeover purchases the whole company: its ways, stops, depots, vehicles and <a href="linemanagement.txt">lines</a>, together with its bank loans and bonds, pass to your company, and the purchased company leaves the game.
+</p>
+
+<p>
+The price is the value of the company's infrastructure at book value plus its vehicles at sale value, less its cash and its outstanding bank loans and bonds, plus an amount equal to the starting capital that it received when it was founded. Buying a company in liquidation costs the value of its remaining assets less any cash in hand: its bank loans and bonds are written off and no starting capital is charged.
+</p>
+
+<p>
+The <em>Take over</em> button is enabled only while your own company can afford the price and is itself neither for sale nor insolvent. The <em>Allow takeover of this company</em> button at the bottom of the window puts your own company up for sale. While it is for sale, your company's own row offers <em>Cancel</em> in place of <em>Take over</em>, which withdraws the offer. A company in administration or in liquidation is always available for takeover, whether or not it was put up for sale.
 </p>
 <p>
-Each empty slot has allows a selection between human or AI players (and different types of AI players). AI players are those controlled by the computer: they will build transport networks in competition with yours automatically. By switching to an AI player, you can take over the running of an AI transport network. Note that the AI has not been adapted for Simutrans-Extended and it is not recommended to use this.
+<h1><strong>Freeplay and rankings</strong></h1>
+
+The <em>Freeplay mode</em> button switches off the financial limits of the game: no company is held to its credit limit and no company becomes <a href="insolvency.txt">insolvent</a>. The button is available while the public service company is unlocked and the game allows a change of company.
 </p>
+
 <p>
-Human players work in the same way as the AI players, except they do not build anything automatically. Selecting multiple human players is useful for playing as multiple transport companies at once in a single player game, or in multiplayer games, whether online over the internet or by using the hotseat or play by e-mail methods of old.
+The <em>Company rankings</em> button opens the <a href="player_ranking.txt">company rankings</a> window, which compares the companies of the game on one measure at a time.
 </p>
+
 <p>
-If switching between players was not disabled when the game was started, or subsequently locked, clicking on the arrows next to each player's name will activate that particular player. Players can also be changed by pressing <a href="keyboard.txt">SHIFT+[P]</a>, or by the "+P" button in the <a href="special.txt">special construction tools</a> menu.
-</p>
-<p>
-To activate an inactive slot, first select a type of player (human or one of the different types of AI), then click the activation button that appears to the left. Once a player is activated, it cannot be deactivated again, or changed in type (for example, from human to AI), so make sure that the type selected is correct before activating the player.
-</p>
-<p>
-The <em>Public Service</em> player is a special type of player: it can remove items from the world (such as insutries and other players' netowrks) that ordinary players cannot, and also has access to special <a href="edittools.txt">editing tools</a> for changing basic settings on the map (such as adding new industries or city buildings individually).</p>
-<p>
-Transport infrastructure owned by the public service player can be used by any players (individual players can make their stops public, which is a useful way of connecting two companies' transport networks together). The public service player has an account balance, but it does not become unable to purchase more or become insolvent however much that it goes into debt. The public service player is activated by default, and can never be controlled by the AI.
-</p>
-<p>
-Beneath the list of players is a button to toggle <em>Freeplay mode</em>. Freeplay mode is for playing Simutrans without any financial challenge - in freeplay mode, there is no credit limit and players will never become <a href="insolvency.txt">insolvent</a>.
-</p>
-<p>
-At the bottom of the window there are controls allowing players to take over other players' companies. <a href="takeover.txt">See here</a> for more information on takeovers, both solvent and insolvent.
+For the money that each company has and spends, see <a href="finances.txt">Finances</a>. For borrowing and outside capital, see <a href="financing.txt">Financing</a>. For the rules on debt, see <a href="insolvency.txt">Debt and Insolvency</a>.
 </p>

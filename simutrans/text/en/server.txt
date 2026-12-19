@@ -1,15 +1,49 @@
-<title>Game informations / Server Help</title>
+<title>Play Online Help</title>
 
-<h1><strong>Game informations / Server</strong></h1>
-
-<p>
-<strong>Game informations / Server</strong> will show you the current state of the game running, telling you about date, amp size, number of companies, towns, factories, vehicles running, and so on.</p>
+<h1><strong>Play online</strong></h1>
 
 <p>
-If your current game is not already an online game, it will show you a dropdown list with other servers to connect. If this list is empty, there are no servers for you pak version or program version. You can then use the <em>show all</em> button to see all existing servers.</p>
+The <strong>Play online</strong> window joins a shared online game, or reports the state of the online game in which you are already playing. It opens from <em>Play online</em> on the main menu and from the Play online button on the main toolbar.
+</p>
+<p>
+An online game runs on a <strong>server</strong>, a computer that holds the game world and to which every player connects. The server sends each player's commands to the others, so all players see the same world.
+</p>
 
 <p>
-Upon selection of a server you will see a game information overview of the state of the server. (If the server is down, it may take a while to confirm this.) It will also display the pak set and program version of the server. If both are black, then pak set and program version match and you can join the server by pressing <em>Play online</em>.</p>
+<strong>Choosing a server</strong><br>
+
+While you are not in an online game, the top of the window lists the servers published on the server list. Each entry gives the server's name and its address in brackets.
+</p>
+<p>
+A click on a server that is online queries it and reports its details. The lower part of the window then shows its map, size and date, the number of players and connected clients, and the number of towns, population, industries, <a href="convoiinfo.txt">consists</a> and stops. A client is one player's copy of the game connected to the server. The window shows the <strong>revision</strong>, which identifies the exact build of the game program that the server runs, and the name of its <a href="pakset.txt">pakset</a>.
+</p>
+<p>
+<em>Play online</em> becomes available when the server's revision and pakset match yours; clicking it connects to that server and loads its world. Where either differs, the value is shown in a warning colour and the button stays unavailable.
+</p>
+<p>
+<em>Show mismatched</em> adds servers whose revision or pakset differs from yours to the list. A mismatched server can be inspected but cannot be joined. <em>Show offline</em> adds servers that are offline; selecting one reports that it cannot be reached.
+</p>
 
 <p>
-If there is a mismatch of the pak set, the entry will be red. You can then use the button <em>Compare your pak</em> to get a report on missing, different, or extra paks. (This may take a while.)</p>
+<strong>Entering an address</strong><br>
+
+A server that is not on the list can be reached by typing its address in the box under <em>Or enter a server manually:</em> and clicking <em>Query server</em>. The window queries the address and shows the server's information in the same way as for a listed server. If the server does not reply, the window reports the failure.
+</p>
+
+<p>
+<strong>Comparing paksets</strong><br>
+
+<em>Find mismatch</em> compares the pak files installed on your computer with those on the selected server, and opens a report that lists the files that differ and the files that are missing from your installation. The button is available while the pakset differs from the server's.
+</p>
+
+<p>
+<strong>Nickname</strong><br>
+
+The <em>Nickname:</em> box holds the name by which the other players see you. In an online game, a change of nickname is sent to the server. Outside an online game, the name is stored for the next connection.
+</p>
+
+<p>
+<strong>During an online game</strong><br>
+
+Once you are connected, the window shows the current game's map, size, date and statistics, together with your nickname. The server list and the address box are absent because the connection is already in use.
+</p>

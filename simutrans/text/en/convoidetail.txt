@@ -3,43 +3,110 @@
 <h1><strong>Consist Details</strong></h1>
 
 <p>
-<strong>Consist details</strong> provides more information about a <a href="convoiinfo.txt">consist</a> and can be used to sell the consist immediately, or withdraw it.
+<strong>Consist Details</strong> shows the vehicles of one <a href="convoiinfo.txt">consist</a> in detail: their condition, their specification, how the consist performs and what it carries. It also holds the controls for selling the consist, for withdrawing it from service and for retiring it.
 </p>
 <p>
+Open the window with the <em>Details</em> button in the <a href="convoiinfo.txt">Consist Information</a> window, by Shift+clicking a row of the <a href="convoi.txt">Consist List</a>, or with the <em>Details</em> button for the selected consist in the <a href="depot.txt">Depot</a> window. <a href="mouse.txt">Re-size</a> the window or use its scroll bars when the contents do not fit.
+</p>
 
-<strong>Consist details</strong> can be accessed from the <a href="convoiinfo.txt">Details</a> button in the <strong>consist information</strong> window.
-<br>
-If not all items are visible, <a href="mouse.txt">re-size</a> the <strong>consist details</strong> window or use the slider bars to scroll.
+<p><strong>Top of the window</strong><br>
+
+The first line gives the number of vehicles and, for land and air transport, the number of station tiles that the consist occupies.
 </p>
 <p>
-At the top of the <strong>consist details</strong> window, information shown includes:
+<em>Change prices</em> opens a window that sets the <a href="vehicle_class_manager.txt">accommodation classes</a> and the fares of the consist's vehicles, either vehicle by vehicle on the <em>By vehicle</em> tab or by class on the <em>By accommodation</em> tab. The window shows the income per kilometre when the consist is full, the maintenance cost per kilometre, the monthly maintenance cost and the monthly staff cost. <em>Reset all prices</em> restores every class assignment to its default.
 </p>
 <p>
-<em>Power:</em> of the consist (combined power of all motorised vehicles in the consist).
+The selector beneath <em>Change prices</em> chooses how the strip of vehicles below it is drawn: <em>Overview</em> shows the vehicles as they appear in the game, in their owner's colours; <em>Payload</em> shows, for each kind of load that the consist carries, the quantity against the capacity, including a line for each class of passenger or mail and the standing passenger load; <em>Formation</em> shows each vehicle in turn with its number in the consist, the shape of its two ends, a bar showing how full it is and the symbol of its load. A coloured bar under a vehicle marks its owner when the vehicles belong to more than one company.
 </p>
 <p>
-<em>Odometer:</em> the distance that the consist has travelled in its lifetime.
+A click on a vehicle in the strip opens the <a href="convoiinfo.txt">Consist Information</a> window for the consist; a right click centres the main game window on the consist.
+</p>
+
+<p>
+<strong>Maintenance tab</strong><br>
+
+The first lines give the resale value of the whole consist and its odometer reading. The line beginning <em>Next maintenance:</em> states whether the consist can skip its next depot visit, needs maintenance, or needs it urgently, and whether an <a href="depot.txt">overhaul</a> is due to be carried out.
 </p>
 <p>
-<em>Station tiles:</em> the number of tiles that the consist will occupy in a station.
+The three buttons at the top right act on the whole consist:
+<br>- <em>Retire</em> stops the consist loading. When it is empty, it goes to the next depot in its <a href="schedule.txt">schedule</a>, or to its <a href="convoiinfo.txt">home depot</a> or the nearest suitable depot when the schedule names none, and is kept there. Pressing the button again cancels the retirement.
+<br>- <em>Sell now</em> sells the consist at once, wherever it is, and its load is lost.
+<br>- <em>Withdraw</em> stops the consist loading and sends it to the next depot in its schedule, with the same fallback, where it is held until it is started again. A consist that is already empty leaves at once. Pressing the button again cancels the withdrawal.
 </p>
 <p>
-<em>Resale value:</em> the amount of money that would be realised if the consist was sold now (the older each vehicle in a consist, the less that it is worth).
+Below the buttons, each vehicle has its own panel. Each panel shows the vehicle's <em>Availability</em> as a percentage and a bar, the month and year of manufacture with its age in months, the month and count of its last overhaul, its next overhaul as a counter against the limit with a bar, and its overhaul cost, including any increase over the initial cost. The livery scheme that the vehicle is in is named where one applies.
 </p>
 <p>
-<h1>Buttons:</h1><br>
-- <em>Withdraw</em>: The consist will continue in service until all of the goods or passengers on board have reached their destination.  No new goods or passengers will be loaded. Once the vehicle is empty, it will be sold without returning to a depot. If the vehicle is already empty, it will be sold immediately.<br>
-- <em>Sell now</em>: The consist will be sold straight away, without returning to a depot. All of the goods or passengers on board will be lost.<br>
-- <em>Retire</em>: The consist will continue in service until all of the goods or passengers on board have reached their destination. No new goods or passengers will be loaded. Once the vehicle is empty, it will go to the nearest depot, but will be stored, not sold.
+Availability is the share of a vehicle's working life that it spends fit for service; the remainder is time spent in routine maintenance, so a lower figure means longer maintenance.
 </p>
 <p>
-Beneath the buttons, every vehicle in the consist is listd individually, with details about that vehicle.<br>
-Information listd for the vehicles includes:<br>
-- <em>Graphic</em> a picture of the vehicle (also used in <a href="depot.txt">depots</a>).<br>
-- <em>Manufactured:</em> month and year of manufacture, and the introduction date if playing with a <a href="new_world.txt">timeline</a>.<br>
-- <em>Resale Value:</em> amount that would be realised if the vehicle was to be sold now.<br>
-- <em>Power:</em> power available from any motorised vehicles.<br>
-- <em>Current friction:</em> the vehicle's current friction level.<br>
-- <em>Max. income:</em> the income of the vehicle by type of item transported in the consist.<br>
-- <em>Items on board</em> amount/number and destination of the goods/pasengers currently carried by the vehicle.
+The overhaul limit counts kilometres, months or flight cycles, whichever limit the vehicle reaches first; a vehicle with no overhaul limit reads <em>no overhauls required</em>. <em>Do not overhaul</em> excludes the vehicle from overhauls while it remains ticked.
+</p>
+<p>
+<em>Auto upgrade to</em> names the type that the vehicle becomes at its next depot visit, and <em>Do not auto upgrade</em> keeps the vehicle at its present type.
+</p>
+<p>
+The remaining lines give the costs of the vehicle: maintenance cost per kilometre, with any increase caused by wear; fuel or electricity cost per kilometre at the design speed; the part of that cost that is fuel duty; auxiliary fuel cost per hour for idling and standing loads; regenerative braking as a percentage; fixed maintenance per month; and the vehicle's resale value.
+</p>
+
+<p>
+<strong>Payload tab</strong><br>
+
+The tab gives the loading time of the whole consist as a range from the shortest to the longest possible loading time.
+</p>
+<p>
+<em>Display loaded detail</em> chooses how much detail the vehicle list shows about each load: <em>Hide loaded detail</em>, <em>Unload halt</em> (the stop at which the load next leaves the vehicle), <em>Destination stop</em> or <em>Final destination</em>.
+</p>
+<p>
+Where the consist has a catering level or a travelling post office, the tab states it; both are described in <a href="catering.txt">Catering</a>.
+</p>
+<p>
+The rest of the tab lists each vehicle with its number, picture, name and load, at the level of detail chosen above.
+</p>
+
+<p>
+<strong>Performance tab</strong><br>
+
+<em>Traction mode</em> chooses the traction mode whose theoretical figures are shown, where the consist's vehicles offer more than one.
+</p>
+<p>
+<em>Starting acceleration</em> gives the acceleration at rest, as the actual value and as the range between a full load and an empty consist. <em>Time to accelerate to top speed</em> gives the time needed to reach the highest speed that the consist can reach, as a range over the same loads, and <em>Acceleration distance</em> gives the distance travelled while doing so. <em>Unreachable</em> marks a combination of load and power that cannot reach that speed.
+</p>
+<p>
+<em>Speed/time chart</em> plots speed against time and <em>Force/speed chart</em> plots force against speed. The buttons beneath each chart add or remove a curve: <em>Acceleration (actual)</em>, <em>Acceleration (full load)</em> and <em>Acceleration (empty)</em> on the first, and <em>Max. tractive effort</em> and <em>Running resistance</em> on the second. The actual acceleration is shown for a consist in service; a consist in a depot shows the full load and empty curves instead. A reference line marks the highest speed at which the consist may run.
+</p>
+
+<p>
+<strong>Details tab</strong><br>
+
+The selector above the table chooses the group of figures: <em>Main</em>, <em>Payload</em>, <em>Maintenance</em> or <em>Infrastructure</em>. <em>Show images</em> adds a side view of each vehicle to the table.
+</p>
+<p>
+The table has one column for each vehicle, in order from the front of the consist, with a <em>Consist total</em> column that sums the figures which can be summed; the total column appears when the consist has more than one vehicle.
+</p>
+<p>
+<em>Main</em> gives the vehicle number in the consist with a bar that shows how it couples to its neighbours, its load symbol, traction type, range, time to replenish, power, maximum tractive effort, fuel per kilometre, auxiliary fuel cost per hour, regenerative braking, rated speed, maximum speed, tare weight, maximum gross weight, axle load and maximum brake force.
+</p>
+<p>
+<em>Payload</em> gives, for each class and category that the consist carries, the capacity of each vehicle and of the whole consist, together with the number of standing passengers that each vehicle can take. It also gives the prohibition on mixed loads, the catering level, whether the vehicle is a travelling post office, the shortest and longest loading times, and the longest journeys for which each class of accommodation keeps passengers comfortable and willing to travel.
+</p>
+<p>
+<em>Maintenance</em> gives the age of each vehicle in months, whether an upgrade is available, the maintenance cost per kilometre, the fixed maintenance per month, the fuel or electricity cost per kilometre, the fuel duty within it, the maintenance interval, the overhaul interval and cost, the staff cost and the resale value.
+</p>
+<p>
+<em>Infrastructure</em> marks a vehicle that is too tall for low bridges and a vehicle that tilts in curves.
+</p>
+
+<p>
+<strong>Related help</strong><br>
+
+<a href="convoiinfo.txt">Consist Information</a> shows the consist's load, route and controls.
+<br><a href="convoi.txt">Consist List</a> lists every consist of the company.
+<br><a href="schedule.txt">Schedule</a> explains the route that the consist follows.
+<br><a href="depot.txt">Depot Controls</a> explains buying, maintaining and storing vehicles.
+<br><a href="vehiclelist.txt">Vehicle catalogue</a> lists every vehicle type with its specification.
+<br><a href="replace.txt">Replacement</a> explains replacing the vehicles with other types.
+<br><a href="catering.txt">Catering</a> explains catering and travelling post offices.
+<br><a href="comfort.txt">Vehicle Comfort</a> explains how comfort affects the revenue that passengers pay.
 </p>

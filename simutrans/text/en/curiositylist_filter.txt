@@ -3,48 +3,48 @@
 <h1><strong>Attraction List</strong></h1>
 
 <p>
-<strong>Attraction List</strong> has information about all tourist attractions in the game. Tourist attractions act as both a destination and an origin for passengers and mail.
+An attraction is a building that visiting passengers travel to, such as a monument, a park, a museum or a sports ground. Each attraction demands a number of visitors, who generate journeys from the places where they live. The <strong>Attraction List</strong> lists the attractions in the game and shows how well your transport serves them.
 </p>
 <p>
-To open the <strong>attraction list</strong> window, click on the attraction list icon in the <a href="list.txt">list management</a> toolstrip.<br>
-<em>Tip:</em> If items in list are only partially visible, then <a href="mouse.txt">re-size</a> the <strong>attraction list</strong> window, or scroll the list using the slider bars.
+<strong>Attraction List</strong> opens from the attraction list icon in the <a href="list.txt">Lists</a> window. The <em>City attractions</em> button in the <a href="citywindow.txt">City Information</a> window opens the same list limited to the attractions of one urban area. The list scrolls when it holds more attractions than the window can show, and the window can be <a href="mouse.txt">re-sized</a>.
 </p>
 <p>
-<em>Sorted by:</em> has options to determine the order of tourist attractions shown.<br>
-Click on buttons to cycle through options (changes name of the option button):
+<em>Sorted by:</em> offers four orders. <em>Name</em> orders the list by the name of the attraction. <em>Passenger level</em> orders it by the number of visitors that each attraction demands. <em>Passengers arrived</em> orders it by the number of passengers who reached the attraction this year. <em>Region</em> groups the list by region, the named areas of the map that the game's configuration defines. The arrow button beside the drop-down list reverses the order.
 </p>
 <p>
-- <em>Name</em> orders the list alphabetically by name.<br>
-- <em>Passenger level</em> orders the list by relative popularity of the attraction as a destination for passengers and mail.
+The search box beside <em>Sorted by:</em> filters the list to the attractions whose name contains what is typed there. Where the game's configuration defines regions, a region selector beside the search box limits the list to one region. <em>Within own network</em> limits the list to the attractions that a <a href="station.txt">stop</a> on the active company's passenger network serves.
 </p>
 <p>
-- <em>ascending</em> / <em>descending</em> reverses the order of the list.
+When the <strong>Attraction List</strong> shows the attractions of one urban area, a label reading <em>City</em> followed by the name of that urban area appears beside <em>Reset</em>; <em>Reset</em> returns the list to the whole world.
+</p>
+
+<p><strong>The list</strong><br>
+
+Each row begins with an arrow button that moves the main game window to the attraction, followed by a passenger symbol and a mail symbol, which show how the attraction is served:
 </p>
 <p>
-Click on an item listd in the <strong>attraction list</strong> window to see more information about that tourist attraction.<br>
-<em>Tip:</em> click on the picture of a tourist attraction in the <strong>more information</strong> window to move the main game window to that attraction.
+- a symbol in full colour means that every stop of that kind in range is served by your company's lines or consists;<br>
+- a faded symbol means that a stop of that kind in range carries that traffic but no line or consist of yours calls there;<br>
+- no symbol means that no stop of that kind is in range of the attraction.
 </p>
 <p>
-Items listd for each tourist attraction include:
+An overcrowding symbol follows when more than forty passengers waiting at a stop in range have been waiting too long; it is drawn faded when that stop is outside your company's network.
 </p>
 <p>
-<em>Status colour bar</em> colours indicate the rating of the attraction:<br>
-- <em>yellow:</em>does not fall in the catchment area of any <a href="station.txt">stop</a>;<br>
-- <em>green:</em> has associated stop(s) for passengers;<br>
-- <em>blue:</em> has associated stop(s) for mail;<br>
-- <em>turquoise:</em> has associated stop(s) for both passengers and mail;<br>
-- <em>orange:</em> an associated stop is overcrowded;<br>
-- <em>red:</em> all associated stops are overcrowded;
+The two numbers in brackets are the number of passengers who reached the attraction this year and the number of visitors that it demands each month.
 </p>
 <p>
-<em>Building-graphic</em> indicates if it is a <a href="citywindow.txt">city</a> attraction.
+A town symbol marks an attraction that a town builds only once its population passes a minimum. The name of the urban area, and the region when the world has regions, completes the row.
 </p>
 <p>
-<em>Name</em> of the tourist attraction.
+A click on a row opens the <a href="building_info.txt">information window</a> for the attraction building.
 </p>
 <p>
-<em>Passenger level</em> in brackets is a value that indicates the relative popularity as a destination for passengers and mail.
+Attractions with no visitor demand are left out of the list.
 </p>
+
 <p>
-<em>Tip:</em> For the provision of an optimum service, the whole tourist attraction must fall within the catchment area of one or more stops.
+<strong>Serving an attraction</strong><br>
+
+Passengers travelling to an attraction use the stops whose catchment areas cover it, so a stop placed beside the attraction is enough to collect them. A stop with room for every visitor that the attraction draws collects them without turning any away.
 </p>

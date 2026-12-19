@@ -3,101 +3,95 @@
 <h1><strong>Industry Information</strong></h1>
 
 <p>
-<strong>Industry Information</strong> shows details about a selected industry, and allows the main game window to be centered on the industry.
+An industry takes in <a href="goods_filter.txt">goods</a>, or produces goods, or both. Industries are linked into chains: a mine supplies ore to a steel mill, the steel mill supplies steel to a factory, and the factory supplies finished goods to a shop. Each industry deals with particular partners in its chain, so a mill takes its ore from the mines that supply it, rather than from any mine of the same kind. Passengers travel to industries to work in them and, in the case of shops, to buy from them.
 </p>
 <p>
-An <em>industry</em> produces or consumes commodities, such as goods, oil, coal, etc., that can be transported. Many industries rely on other industries in order to operate: for example, a steel mill cannot produce steel unless it has a supply of iron ore from which to make the steel and coal to power its furnaces. In this way, a number of industries can be linked together to form a <em>chain</em>. For example, a steel mill may be linked to an iron ore mine and a coal mine, and then link to a car factory, which would in turn link to a car dealership. Each industry has a specific contract with specific other industries in the chain: it cannot be linked to just any industry of the right type. See <em>consumers</em> and <em>suppliers</em> for a list of connected industries.
+The <strong>Industry Information</strong> window reports the state of one industry, its stores, its partners and its history.
 </p>
 <p>
-An industry cannot produce anything unless it has enough of a supply of the commodities that it demands. Each industry has an <em>input store</em>: whenever commodities are dropped off at the industry, they go into the input store. The input store has a finite capacity. When the input store has commodities in it of all the required types, the industry will produce its output commodity until the stores are depleted.  When the input stores are full, the industry that supplies the input commodity will also stop producing until there is some space in the input store, unless playing in <a href="new_world.txt">beginner mode</a>.
+<strong>Industry Information</strong> opens when the <a href="inspection_tool.txt">Inspection Tool</a> is used on an industry, when the industry is chosen in the <a href="factorylist_filter.txt">Industry List</a>, or when a partner is chosen in the <strong>Connections</strong> tab of another industry. The window can be <a href="mouse.txt">re-sized</a>, and the tabs that hold long lists scroll when their contents do not fit.
+</p>
+
+<p><strong>The top of the window</strong><br>
+
+The name of the industry is the title of the window and stands in an editable box. The <a href="players.txt">public service company</a> can rename the industry by replacing the text and confirming it.
 </p>
 <p>
-When an industry produces commodities, it stores them in its <em>output stores</em>. When these get full, the industry stops producing. Commodities for transport away from the industry are taken from the output stores.
+The picture shows the buildings of the industry. A click on the picture moves the main game window to the industry.
 </p>
 <p>
-Industries need workers in order to operate, and end consumer industries (industries other than power stations that consume but do not produce, such as shops) also need customers. Passengers bound for an industry may either be commuting there to work in it, or visiting it as customers (in the case of an end consumer industry) or in some other capacity (in other cases). Producing industries will reduce their production and eventually stop producing entirely if they are short of staff. End consumer industries will close to customers if they do not have enough staff to keep going. End consumer industries will also only consume goods when customers arrive and buy the goods. 
+The bar beneath the picture shows how many of the industry's jobs are filled. It is yellow up to the level of staffing that full production requires, and the staffing that the industry actually has fills it from the left: purple where it falls short of that level and a second colour where it exceeds it. A shortage of staff also adds the words <em>Staff shortage</em> beneath the bar and a purple frame around the status bar.
 </p>
 <p>
-To connect a <a href="station.txt">stop</a> to an industry, simply place the stop so that any part of the industry is within the stop's catchment area. Note that the catchment area for goods is much smaller than the catchment area for passengers, as passengers can walk. More than one stop can serve the same industry. The <a href="station.txt">stop details window</a> shows which industries are connected to any given stop.<br>
-<em>Note</em>: Offshore industries have thier own, built-in stops. These are not listed in the list of stops, but function as a stop in every other way.
+The status bar and the words beside it report what the industry is doing. A warning symbol appears beside the bar when the industry has a problem:
 </p>
 <p>
-When starting the game, the intial number of industries can be set in <a href="new_world.txt">Create New World</a>.
-As <a href="citywindow.txt">urban areas</a> grow, more industries may appear. <br>
-<em>Tip</em>: Build and link industries manually by using the <strong>build industries</strong> tool in the <a href="edittools.txt">map editing</a> toolstrip. You must be the <a href="players.txt">public player</a> to do this. Change when new industries are generated in the <strong>cityrules.tab</strong> file: industry_increase_every = 0 generates no new industries.
+<em>Green:</em> the industry is working normally.<br>
+<em>White:</em> there is no status to report.<br>
+<em>Light turquoise:</em> one of the stores is full, or a shop has run out of one of the goods that it uses.<br>
+<em>Dark green (Storage full):</em> the output stores are nearly full, so collection is falling behind.<br>
+<em>Grey (Inactive):</em> no freight <a href="station.txt">stop</a> serves the industry.<br>
+<em>Dark brown (Shipment stuck):</em> every output store is full, so nothing can be produced.<br>
+<em>Dark yellow (Material shortage):</em> one of the materials that the industry needs has run out.<br>
+<em>Yellow (No material):</em> every input store is empty.<br>
+<em>Orange (Some goods out of stock):</em> a shop or power station lacks one of the goods that it uses.<br>
+<em>Orange red (Fully stocked):</em> every input store is full, so the industry takes no further deliveries.<br>
+<em>Red:</em> every store, in and out, is full, so the industry has stopped.<br>
+<em>Black or dark blue (Missing connexions to other industries):</em> no partner industry can take the output.<br>
+<em>Dark red (Raw materials unavailable):</em> no supplier can provide any of the inputs.<br>
+<em>Blue:</em> a marine resource, such as a fishing ground, with room in its stores; the shade darkens when every store is at least three quarters full.
 </p>
 <p>
-Click on an industry in the main game window with the <a href="inspection_tool.txt">Inspection Tool</a> or an industry listed in the <a href="factorylist_filter.txt">Industry List</a> to open the <strong>Industry Information</strong> window.<br>
-Use the <a href="mouse.txt">slider bar</a> to scroll items if all are not visible at once.
+<em>Productivity</em> is the rate at which the industry is working as a percentage of its base rate, including any reduction from a staff shortage; the figure in brackets is the highest rate that it can reach with all of its boosts. <em>Operation rate</em> is the share of its base production that the industry has produced or consumed this month, with last month's figure in brackets; a figure above 100 per cent is output gained from the boosts. An industry can produce faster when it receives <a href="electricity.txt">electricity</a>, when visitors call at it, and when it receives mail; a symbol beside the productivity figure shows each of these boosts that the industry accepts, in full colour while the boost is being received and faded while it is not.
 </p>
 <p>
-The name of selected industry is shown in the titlebar ofthe  <strong>Industry Information</strong> window.<br>
-Other information about selected industry and options include:
+The remaining lines give the electrical output of a power station or the electrical demand of any other industry; the urban area that contains the industry; the number of visitors that it demands each month; its jobs, with the number of unfilled places in brackets; and any mail that it demands or outputs. Where the game uses supply contracts, the window also reports how many months the industry has been unproductive and how many months it has gone without contracts.
+</p>
+
+<p>
+<strong>Stores</strong><br>
+
+Beneath the text, the <em>Consumption</em> section lists the goods that the industry takes in and the <em>Production</em> section the goods that it makes. For each item the window gives its colour and name, the symbol of its category, the quantity in store against the capacity of the store, the quantity on its way to the industry, and the rate at which the industry uses or produces the item each month.
 </p>
 <p>
-<em>Productivity</em>: the maximum rate of goods that the industry will supply (if a supplier) or consume (if it is a consumer) in units per month/day (depending on the date settings). Supplying <a href="electricity.txt">electricity</a> to the industry increases the rate both of production and consumption, thereby giving the opportunity to transport more commodities to/from that industry.
+An industry produces only while every input is in store and there is room in the output store. When an input store is full, the industry accepts no more of that item; when an output store is full, production stops.
+</p>
+
+<p>
+<strong>Connections tab</strong><br>
+
+<em>Suppliers</em> lists the industries that deliver to this one, and <em>Consumer</em> lists the industries that take its output. Each line gives the status colour of the partner, its name and map co-ordinates, the goods that pass between the two industries, the distance, the time that the goods take to arrive, and the quantity on its way. A click on a line opens that industry, and a click on the arrow at its left moves the main game window to it.
 </p>
 <p>
-The <em>Status colour bar</em> under the picture shows how and whether the industry is operating (also used in the <a href="factorylist_filter.txt">Industry List</a>):<br>
-- <em>White:</em> does not produce and consume.<br>
-- <em>Green:</em> at optimum status.<br>
-- <em>Dark skyblue:</em> at optimum status of marine resources.<br>
-- <em>Cyan:</em> some of the lines are operating normally.<br>
-- <em>Dark blue:</em> sufficient marine resources are remaining.<br>
-- <em>Dark green:</em> sufficient materials are waiting for transportation.<br>
-- <em>Gray:</em> not connected by goods transport.<br>
-- <em>Dark brown:</em> production is stopped due to excessive inventory.<br>
-- <em>Dark yellow:</em> can not operate because some materials are missing.<br>
-- <em>Yellow:</em> can not operate/open because there is no material or goods at all.<br>
-- <em>Orange:</em> since some items are overstocked, it stopped receiving the goods.<br>
-- <em>Orange red:</em> since all items are overstocked, it stopped receiving.<br>
-- <em>Red:</em> since all the storage is full, arrival and operation are stopped.<br>
-<br>
-- <em>Purple frame:</em> the production rate is declining due to the staff shortage.
+<em>Connected stops (freight)</em> lists the stops whose <a href="station.txt">catchment areas</a> reach the industry. Each line gives the freight status colour of the stop, its name in the colour of the owning company, the goods waiting there against the capacity of the stop, and the categories of goods that the stop connects. A click on a line opens the stop, and a click on the colour bar at the left moves the main game window to it. The <a href="station_details.txt">Stop Details</a> window lists the same industries from the point of view of the stop.
 </p>
 <p>
-<em>Industry picture</em> shows a view of the industry building. Click on  thepicture to centre the main game window on the industry.
+An industry sends its goods to the stops that serve it: a stop placed so that its catchment area covers part of the industry can collect them. More than one stop can serve the same industry.
+</p>
+
+<p>
+<strong>Goods chart tab</strong><br>
+
+The goods chart plots the last twelve months of each item that the industry uses or produces: the quantity in store, the quantity that arrived or was delivered, the quantity consumed or produced, and, for the goods that the industry uses, the quantity on its way to it. The buttons beneath the chart choose which of these series to draw.
+</p>
+
+<p>
+<strong>Production chart tab</strong><br>
+
+The production chart plots the last twelve months of the industry's working: its operation rate, its power use or output, the boosts that it receives from electricity, passengers and mail, its staff and, for a shop, its customers. Reference lines mark the highest boosts that the industry can receive and the electricity, passenger and mail demands that it places on the world.
+</p>
+
+<p>
+<strong>Building info. tab</strong><br>
+
+The last tab describes the main building of the industry in the form described in <a href="building_info.txt">Building Information</a>.
 </p>
 <p>
-<em>Staffing level bar:</em> The gauge under the industry picture represents staff fulfillment level.<br>
-When the staffing level falls below a certain percentage, productivity declines according to the proportion of staff shortage. <em>Light purple</em> or <em>dark purple</em> bar indicates the current staffing level. When it became a staff shortage, the color of the gauge changes to <em>dark purple </em>.<br>
-The <em>yellow</em> bar displayed when it is staff shortage represents the staffing level required for normal operation. The required staffing level depends on the type of industry.<br>
-<em>Tip:</em> The minimum required staffing percentage for each industry type can be set in simuconf.tab.
+The left and right arrow keys move between the tabs. The down arrow key opens the selected tab to its full height, and the up arrow key returns the window to its smallest height.
 </p>
+
 <p>
-<em>Consumer:</em> lists the destinations in the industry supply chain for goods produced by the selected industry. <br>
-Destination industries and their map co-ordinates are listed by an arrow button. Click on the arrow button to centre the main game window on the destination industry.
-</p>
-<p>
-<em>Suppliers:</em> shows origin of goods in industry supply chain required by the selected industry.<br>
-Supplier industries and their map co-ordinates are listed by an arrow button. Click on the arrow button to centre the main game window on the supplier industry.
-</p>
-<p>
-<em>City:</em> shows the town or city, if any, in which the industry is located. If the industry is located in a town, and that town is supplied with <a href="electricity.txt">electricity</a>, the industry will receive a supply of electricity from the town without being separately connected.
-</p>
-<p>
-<em>Electrical demand:</em> shows how much <a href="electricity.txt">electricity</a> that this industry demands . Industries that demand electricity can work without it, but they will be more productive if supplied with electricity.
-</p>
-<p>
-<em>Visitor demand:</em> shows the number of visiting passengers that this industry demands in a month. For end consumer industries, these are customers, and the industry will not sell its stock without these visitors arriving.
-</p>
-<p>
-<em>Visitors this year:</em> shows the number of visiting passengers that have arrived at this industry so far this year.
-</p>
-<p>
-<em>Jobs (available):</em> shows the number of people that this industry employs. The number in brackets shows the number of workers that this industry needs but who are not currently at work. If this number gets too high in proportion to the number of jobs, the industry might reduce production or close to customers. 
-</p>
-<p>
-<em>Production:</em> gives details on output of the industry.<br>
-Information shown includes: the name of the item; the quantity currently stored; the maximum storage capacity for that type of item; the <a href="goods_filter.txt">goods category</a>; and the percentage level of output compared to input.
-</p>
-<p>
-<em>Consumption:</em> gives details on inputs to the industry.<br>
-Information shown includes: the name of the item; the quantity currently stored; the number of those items currently in transit towards the industry; (in brackets) the maximum number of those items that will be in transit to that industry before no further items will be put in transit; the maximum storage capacity for that type of item; the <a href="goods_filter.txt">goods category</a>; and the percentage level of input compared to output.
-</p>
-<p>
-<a href="station.txt"><em>Stops</em></a> which serve the Industry are listed at the bottom of the <strong>Industry Information</strong> window.
-</p>
-<p>
-The <em>Chart</em> shows more detailed historical statistics regarding the industry.
+<strong>The Details button</strong><br>
+
+Where the <a href="pakset.txt">pakset</a> provides a description of the kind of industry, the <em>Details</em> button opens it in a help window.
 </p>

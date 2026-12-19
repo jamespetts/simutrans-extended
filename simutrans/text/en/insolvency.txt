@@ -1,27 +1,43 @@
 <title>Insolvency Help</title>
 
 <h1><strong>Debt and Insolvency</strong></h1>
+
 <p>
-Every player has a <em>credit limit</em>. As your net wealth and profit increases, so does your credit limit.
+A company spends from its <strong>account balance</strong>. While the balance is negative the company is borrowing. Two figures in the <a href="finances.txt">Finances</a> window govern how far the borrowing may go: the <strong>Overdraft limit</strong> and the <strong>Overdraft solvency limit</strong>. Both are recalculated at the end of each month from the company's assets and from its operating profit, and the more generous of the two results sets the solvency limit. The Overdraft limit is half the Overdraft solvency limit.
 </p>
 <p>
-You can spend money on transport infrastructure, buildings, earthworks, vehicles, etc., even if you have no cash to spare, provided that you remain wihtin your credit limit. You cannot spend money on anything that would mean going into debt beyond your credit limit (the one exception is the <a href="removal_tool.txt">remove tool</a>, which can be used all the time to take away costly infrastructure, even if using it would exceed your credit limit). 
+The <strong>Overdraft limit</strong> is the deepest overdraft that the banks allow for new spending. While the balance is at or below it, the company can no longer buy vehicles, build infrastructure or upgrade anything, but it can still run the services that it has. The <strong>Overdraft solvency limit</strong> is further out: the company becomes insolvent when its balance falls below it. The removal tools remain available at the limit, because removing infrastructure refunds part of its value.
+</p>
+
+<p>
+<strong>Interest</strong><br>
+
+Interest is charged at the end of each month on a negative balance, at one twelfth of an annual rate: the base rate for the year, plus two percentage points, plus an addition for the company's credit rating. <a href="prices.txt">Prices and Rates</a> reports the base and overdraft rates, and <a href="financing.txt">Financing</a> reports the credit rating and its spread. Unpaid interest is added to the balance, so the debt compounds.
+</p>
+
+<p>
+<strong>Administration</strong><br>
+
+A company whose balance falls below the overdraft solvency limit is <strong>in administration</strong>. The Finances window shows <strong>In administration</strong> and the company is warned at the end of each month. It keeps trading under your control, but it may take no new bank loan or bond, pay no dividend, and issue or buy back no outside capital. Another company may <a href="players.txt">take it over</a> at any time. Bringing the balance back above the solvency limit ends the administration.
+</p>
+
+<p>
+<strong>Liquidation</strong><br>
+
+A company that has been in administration for twelve months is placed <strong>in liquidation</strong>, which the Finances window reports as <strong>In liquidation</strong>. The company is locked, so you can no longer act as it, and that lock is permanent. All of its <a href="convoiinfo.txt">consists</a> are sent to its depots, and its vehicles are offered for sale on the second-hand market, where other companies may buy them individually; <a href="depot.txt">Depot</a> describes the market.
 </p>
 <p>
-Whilst you are in debt, you have to pay interest. The default amount is 10% per month, but this can be adjusted in <strong>simuconf.tab</strong>. Interest in Simutrans-Extended is compound interest: that means that you pay interest on the total amount that you owe, and any new interest payments are added to the sum of the debt.
+The company remains available for takeover until twenty-four months after it first became insolvent, which leaves twelve months of liquidation in which another company may buy it whole. At the end of that period the company is liquidated completely: its <a href="station.txt">stops</a>, depots and buildings are removed, its roads and canals pass to no owner, its other <a href="way_info.txt">ways</a> are taken out of service and any vehicle still unsold is scrapped. The company stays in the game with no assets until another company takes it over.
 </p>
+
 <p>
-If you are in debt for more than three consecutive months, your credit limit is slowly adversely affected: banks only want to lend money to people who will pay it back on time. Once you have cleared your debt, your credit limit will slowly recover - if you stay in the black.
+<strong>Takeover</strong><br>
+
+A company is bought whole through the <a href="players.txt">Player List</a> window, which describes the price and the controls. A company in liquidation is bought free of its debts; a company in administration brings its borrowing with it.
 </p>
+
 <p>
-If your debt exceeds your <em>solvency limit</em>, then you become <em>insolvent</em>. Insolvency in Simutrans-Extended takes two forms: <em>administration</em> and <em>liquidation</em>.
-</p>
-<p>
-When you first become insolvent, you go into <em>administration</em>. This is your final chance to save your company. You can continue to operate your company as normal in this period (subject to the credit limit), but you will be warned that you are in administration at the beginning of every month. Additionally, in a multi-player game, you can be <a href="takeover.txt">taken over</a> involuntarily by another company if you are in administration. You can leave administration by improving your credit balance so that it exceeds your solvency limit. 
-</p>
-<p>
-If you have been in administration for more than 12 months, you go into <em>liquidation</em>. For you, this is the end of the game. All of your vehicles will be sent back to their depots and you will permanently lose the ability to control your company. In a multi-player game, your company's assets remain available for a further 12 months to be purcahsed as a whole by way of a <a href="takeover.txt">takeover</a>, failing which they will all be scrapped and the liquidation of your company will be complete.
-</p>
-<p>
-Some of the behaviour defined here can be affected by settings in the <strong>simuconf.tab</strong> file located in the /simutrans/config/ directory. This text explains the default settings: the comments in <strong>simuconf.tab</strong> explain all the permutations.
+<strong>Settings</strong><br>
+
+The rules above are the defaults. A game can be set up with insolvency switched off, in which case no company becomes insolvent, and it can allow spending beyond the overdraft limit. In Freeplay mode a company never becomes insolvent. These settings are in <strong>simuconf.tab</strong>, the game's configuration file.
 </p>

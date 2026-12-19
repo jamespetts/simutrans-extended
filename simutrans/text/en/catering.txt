@@ -3,18 +3,40 @@
 <h1><strong>Catering</strong></h1>
 
 <p>
-Passenger vehicles can have a <em>catering</em> level of between 0 and 5. All passenger vehicles with a catering level other than 0 are deemed to have catering facilities. The catering level of a consist is the catering level of the vehicle in the consist with the highest catering level.
+<strong>Catering</strong> is the food and drink service on a passenger vehicle. Each passenger and mail vehicle has a catering level from 1 to 5, or 0 for no service, set by the <a href="pakset.txt">pakset</a>. Catering applies to passengers and to mail; goods earn the ordinary fare.
 </p>
 <p>
-Catering affects revenue in two ways. Firstly, it brings in its own revenue by virtue of the profit made on the food and drink sold. This revenue is strongly dependant on the distance: passengers will buy more food and drink on a longer journey than a shorter one. For journies of less than an hour or so, catering of any sort will raise little or no revenue. For journies of less than two hours, only the lowest levels of catering will make any difference: higher levels of catering will not produce higher profits than the lower levels. Only for very long journies will the higher levels of catering make any difference.
+The passenger catering level of a <a href="convoiinfo.txt">consist</a> is the highest level among the vehicles that serve the whole consist. A vehicle that serves catering only to the passengers in that vehicle raises their comfort and leaves the rest of the consist unchanged. In the <a href="convoidetail.txt">Consist Details</a> window the <strong>Catering level</strong> row gives each vehicle's level in a column per vehicle and the consist's level in the total column; a level without an underline belongs to a vehicle that serves only its own passengers. The vehicle's specification in a <a href="depot.txt">depot</a> or the <a href="vehiclelist.txt">Vehicle catalogue</a> reports <strong>Catering level: N</strong>.
+</p>
+
+<p><strong>Payment for catering</strong><br>
+
+Passengers pay for food and drink on top of the fare. The payment rises with the time that a passenger spends aboard, so a long, slow journey sells more than a short, fast one over the same distance.
 </p>
 <p>
-The second way in which catering affects revenue is that it gives a small boost to the <a href="comfort.txt>comfort</a> of the consist to which it is attached: passengers prefer to travel where they can obtain food and drink if they want. The importance of comfort is also dependant on the journey time.
+With the default settings, no level earns anything on a journey of an hour or less. Each level then reaches its full payment at its own journey time: level 1 at 1 hour 30 minutes, level 2 at 2 hours, level 3 at 2 hours 30 minutes, level 4 at 4 hours and level 5 at 5 hours. A level never pays less than a lower one; it adds to the lower level's payment only on a journey longer than that lower level's own time. Level 2 therefore pays the same as level 1 up to 1 hour 30 minutes and more beyond it, level 3 pays the same as level 2 up to 2 hours, and so on; a level that the journey is too short for adds nothing.
 </p>
+<p>
+A passenger pays for catering only up to one level above his or her <a href="goods_filter.txt">class</a>: the lowest class pays for level 1, the next class for level 2, and so on. Catering above that limit earns nothing from those passengers, so a high level pays only where the vehicles carry high-class passengers.
+</p>
+<p>
+The <a href="goods_filter.txt">Goods List</a> window has a fare calculator with a <em>Catering level</em> input beside <em>distance</em>, <em>Average speed</em> and <em>Class</em>, which gives the fare for a chosen journey at that level.
+</p>
+
+<p>
+<strong>Comfort</strong><br>
+
+Catering also lengthens the journey that passengers will accept in the vehicle. Levels 1 to 5 raise the vehicle's maximum comfortable and maximum tolerable journey times by 5, 10, 16, 20 and 25 per cent. This effect is separate from the payment; <a href="comfort.txt">Comfort</a> explains the two journey times.
+</p>
+
 <p>
 <strong>Travelling post offices</strong><br>
-Mail vehicles can be travelling post offices: vehicles in which mail is sorted on the move. This works for mail in the same way as catering works for passengers, except that there is no comfort rating for mail, and there are not different levels of travelling post offices. Mail journeys should be at least two hours to benefit from a travelling post office.
+
+A mail vehicle with a catering level is a <strong>travelling post office</strong>, in which mail is sorted on the move. A consist that includes one earns a fixed payment for each mail item on a journey of at least two hours; a shorter journey earns nothing. The payment is the same at every level, so a travelling post office earns as much at the lowest level as at the highest. The Consist Details window marks each travelling post office with <strong>YES</strong> in its <strong>travelling post office</strong> row, and the vehicle's specification reports <strong>This is a travelling post office</strong>.
 </p>
+
 <p>
-<em>Tip</em>: If you <a href="replace.txt">replace</a> older consists with newer, faster ones, before you fit the newer ones with catering facilities, make sure that the journey time has not dropped so much that the passengers only need a lower level of catering, or no catering at all.
-</p> 
+<strong>Choosing a level</strong><br>
+
+A faster replacement shortens the journey time, so a level that paid well on the old timetable earns less afterwards; the payment times above show where each extra level begins to pay. The <a href="replace.txt">Replace</a> window changes the vehicles that a consist or a line runs.
+</p>

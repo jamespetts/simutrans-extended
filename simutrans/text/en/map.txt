@@ -3,157 +3,110 @@
 <h1><strong>Map</strong></h1>
 
 <p>
-The <strong>Map</strong> provides a map of the current game world, giving information on terrain, important locations and transport networks. It also provides a way to move the main game window around the world.
+The <strong>Map</strong> shows the whole game world at a small scale, with the lie of the land, the towns, the <a href="industry_info.txt">industries</a> and the transport networks. It reports at a glance what is happening across the map, and it moves the main game window from place to place.
 </p>
 <p>
-Click on the map icon at top of the main game window or press <a href="keys.txt">[m]</a> to open the <strong>Map</strong>, which can be <a href="mouse.txt">re-sized</a> or minimised. The left/right-arrows on the titlebar, close/open in stages: map options, a coloured scale for some of the options, and a key to the colours of <a href="industry_info.txt">industries</a> seen on the map.
+<strong>Map</strong> opens from the map tool on the main toolbar; <a href="keys.txt">Keyboard Help</a> lists the shortcut that the <a href="pakset.txt">pakset</a> gives it. The window can be <a href="mouse.txt">re-sized</a> and minimised like any other window, and its scroll bars move the map within the window.
+</p>
+
+<p><strong>The controls</strong><br>
+
+The upper row begins with the <em>zoom</em> controls: two arrows that change the scale and the scale itself as a ratio. 4:1 draws four pixels for each square of the map, and 1:4 draws one pixel for four squares. The scale runs from 16:1 to 1:16, so a small district can fill the window at one end of the range and a large part of the world can be seen at the other.
 </p>
 <p>
-The map can be zoomed in and out using the "zoom" control: the scale goes from 4:1 to 1:4. If the whole map is not visible then change the map scale, re-size the <strong>Map</strong> window, or move the map to see required portion. To move around the map, you can click and drag it (using the right mouse button), or use the slider bars.
-<p>
-</p>
-On the map, water is blue and lower land is darker than higher land. Shallower water is lighter than deeper water. The part of the game world currently in focus in the main game window is shown by a white square outline in on the map: top of the main game window corresponds to top left side of the white square (North is at the top of the map: North-West is at top of the main game window). If the white square falls off the map, water is seen in the main game window for the corresponding area.
+<em>Isometric view</em> turns the map through 45 degrees so that it lies in the same orientation as the main game window. <em>Networks</em> draws the routes of the transport networks. <em>Show contour</em> colours the ground by height; with it switched off the land is a single shade of green, which makes the overlaid colours easier to read. <em>Show buildings</em> draws buildings and <a href="station.txt">stops</a> over the <a href="way_info.txt">ways</a> beneath them; with it switched off the ways and tracks of a built-up area are visible.
 </p>
 <p>
-To move the main game window to another place on the map, left click on the point on the map that you would like to be the centre of the main game window. Dragging also works.
+The lower row holds four buttons that control what the map reports: <em>Show networks</em>, <em>Show legend</em>, <em>Show map scale</em> and <em>Show industry</em>.
 </p>
 <p>
-If the <em>factory details</em> checkbox is checked, hovering the mouse cursor over an <a href="industry_info.txt">industry</a> on the map shows its name, and a white line connecting it to its consumers (if any), which flash. Holding down <a href="keys.txt">[Shift]</a> whilst hovering over an industry will instead show connexions to that industry's suppliers (if any) in red. Those also flash.
+<em>Show networks</em> opens a row with three selectors and a button: a company selector, which starts at <em>All</em>; a goods selector, which starts at <em>All freight types</em> and then offers <em>Passengers</em>, <em>Mail</em>, <em>Freight</em> and the individual categories and items of goods; and a transport type selector, which starts at <em>All</em> and then offers <em>Truck</em>, <em>Train</em>, <em>Ship</em>, <em>Air</em>, <em>Monorail</em>, <em>Tram</em>, <em>Maglev</em> and <em>Narrowgauge</em>. The button at the end of the row colours each route by how full its service is, from red for an empty service to dark green for a full one; with it released, each route is drawn in the colour of its <a href="linemanagement.txt">line</a>, or in a colour chosen by the game for a <a href="convoiinfo.txt">consist</a> that has no line.
 </p>
 <p>
-On the map (when not using certain legend options): <a href="citywindow.txt">urban areas</a>, attractions and tunnels, appear light grey; rivers and canals appear blue; bridges appear off-white, roads appear dark grey; railways, and tramways appear dark red; monorail tracks appear orange; narrow gauge and maglev railways appear black; runways and taxiways appear dark yellow; <a href="station.txt">stops</a> appear light red; and vehicles appear light yellow.
+<em>Show map scale</em> opens a colour scale labelled <em>min</em> at its left end and <em>max</em> at its right. The overlays that report a quantity take their colours from this scale, green for the lowest value and red for the highest. While the scale is shown and <em>Depots</em> is selected, a key to the colours of the different kinds of depot appears beneath it.
 </p>
 <p>
-Check the <em>show schedules</em> checkbox to enable a graphical display of a consist or line's schedule on the map when a schedule is being edited: a light turquoise thin line will link all the points in the currently selected schedule by a straight line.
+<em>Show industry</em> opens the <a href="factory_legend.txt">Factory legend</a> beside the map. The legend gives one entry for each kind of industry in the world, with the colour that the map gives that kind; it follows the goods selector and can be opened into two columns. The Factory legend page describes its buttons, its two columns and the right click that opens the <a href="factorylist_filter.txt">Industry List</a>.
+</p>
+
+<p>
+<strong>The overlays</strong><br>
+
+<em>Show legend</em> opens the buttons that choose what the map reports. Seven overlays combine freely with one another and stay on while another overlay is selected:
 </p>
 <p>
-Check the <em>isometric view</em> checkbox to show the map in the same isometric orientation as the main game window.
+<em>Towns</em> writes the name of each <a href="citywindow.txt">urban area</a> on the map.<br>
+<em>City limits</em> draws the boundary of each urban area as a dotted orange rectangle.<br>
+<em>Attractions</em> marks each tourist attraction with a disc whose size and colour show how many visitors it attracts.<br>
+<em>Industries</em> marks each industry with a rectangle in the colour of its kind.<br>
+<em>Depots</em> marks the depots of the active company.<br>
+<em>Consists</em> marks the position of every consist in yellow.<br>
+<em>Forest</em> colours woodland green.
 </p>
 <p>
-Check the <em>show contour</em> checkbox to show or hide information about the height of the land. Hiding this may make other elements easier to see.
+Eight overlays report the traffic of the stops, and one of them is shown at a time:
 </p>
 <p>
-Check the <em>show buildings</em> checkbox to show or hide buildings. Hiding this may make other elements easier to see.
+<em>Passengers</em> shows the number of passengers that vehicles set down at each stop last month.<br>
+<em>Mail handled</em> and <em>Goods handled</em> show the same figures for mail and for goods.<br>
+<em>waiting passengers</em>, <em>waiting mail</em> and <em>waiting goods</em> show the quantity waiting at each stop against the capacity of the stop, so that a stop on the point of turning traffic away stands out in red.<br>
+<em>Origin</em> shows the number of journeys that began at each stop last month.<br>
+<em>Service</em> shows the number of consists that called at each stop last month.
 </p>
 <p>
-Click <em>show map scale</em> to see how various quantitative information (depending on the setting selected in <em>show legend</em> (explained below) is represented in colours in the map. Clicking this button will also show the scale that has been set in tiles per kilometre. 
+The remaining sixteen overlays report the land, the ways and the buildings, and one of them is shown at a time:
 </p>
 <p>
-Click <em>show industry</em> to see which colours represent which industries on the map. 
+<em>Freight</em> shows the goods carried along each way last month.<br>
+<em>Traffic</em> shows the consists that used each way last month.<br>
+<em>Wear</em> shows the <a href="way_wear.txt">condition</a> of each way: green for a way in good repair and red for one close to the end of its life.<br>
+<em>Congestion</em> shows how crowded the roads are, red where traffic is heaviest.<br>
+<em>Speed limit</em> shows the highest speed allowed on each way, red where the limit is lowest.<br>
+<em>Weight limit</em> shows the greatest axle load that each way can carry, red where the limit is lowest.<br>
+<em>Tracks</em> shows railway track: white where it is not electrified, red where it is, and yellow where a signal or a signal box stands.<br>
+<em>Powerlines</em> shows <a href="special.txt">power transmission lines</a>, coloured by how much of the demand of their network the supply meets; grey marks a network with no supply or no demand.<br>
+<em>Destinations</em> shows where the passengers of the urban area whose <a href="citywindow.txt">City Information</a> window was last brought to the front are trying to reach; that window holds the colour key.<br>
+<em>Density</em> shows the size of the town buildings, red for the tallest and densest.<br>
+<em>Stop coverage</em> shows how far each building is from the nearest stop, red at the edge of the reach of the stops.<br>
+<em>Commuting</em> shows the share of journeys to work that fail, red where none succeeds.<br>
+<em>Visiting</em> shows the share of journeys to visit that fail, red where none succeeds.<br>
+<em>Staffing</em> shows how short of staff each building with jobs is, red where the shortage is worst and dark purple for an industry that is not working at all.<br>
+<em>Mail delivery</em> shows the share of mail that fails to reach its destination, red where none arrives.<br>
+<em>Ownership</em> colours each stop, way and building in the colour of the company that owns it, and marks ways owned by nobody in orange.
 </p>
 <p>
-Check the <em>networks</em> checkbox to show or hide a schematic overlay of public and freight transport networks on the map.
+The company selector in the network row limits the overlays to the property of one company, the transport type selector limits them to one kind of way, and the goods selector narrows the industries and the stops that they report.
+</p>
+
+<p>
+<strong>How the map is drawn</strong><br>
+
+The ground is drawn in shades of green that rise through yellow and orange to brown and pale mauve as the land climbs, and water is blue, deeper water in darker blue. Each way keeps its own colour: roads in dark grey, railways and tramways in dark red, canals and rivers in blue, runways and taxiways in dark yellow, monorails in orange, and power lines in light turquoise. Bridges are grey and tunnels are brown. Where no stop overlay is selected, a stop appears as a disc in the colour of the company that owns it, larger for a station, dock or airport than for a roadside stop; resting the pointer on a stop shows its name, and small icons beside it mark the kinds of transport that call there.
 </p>
 <p>
+A yellow outline marks the part of the world that the main game window is showing. North is at the top of the map, and the north-west corner of the world lies at the top left.
+</p>
+
 <p>
-Click <em>show legend</em> to see additional options about what is displayed on the map. Most of these will use the colour scale visible when selecting "show scale". The following options are available:
+<strong>Moving around</strong><br>
+
+A left click on the map moves the main game window to that place. A right click and drag slides the map within the window, and the mouse wheel zooms in and out. A right double click zooms the map to fit the window.
+</p>
+
+<p>
+<strong>Industries on the map</strong><br>
+
+With <em>Industries</em> selected, resting the mouse on an industry draws white lines to the industries that it supplies and names each of them. Holding [<em>Shift</em>] draws red lines to its suppliers instead. The name of the industry appears beside the pointer whether or not the overlay is selected.
 </p>
 <p>
-<em>Towns:</em> shows the names of <a href="citywindow.txt">towns</a>;
+While an <a href="industry_info.txt">Industry Information</a> window is open, the map draws lines from that industry to its suppliers and to its consumers, so that a supply chain can be followed across the world.
+</p>
+
+<p>
+<strong>Networks</strong><br>
+
+With <em>Networks</em> selected, the map draws each line, and each consist that has no line, as a chain of straight segments between its stops, in the colour of the line or in a colour chosen by the game. The routes shown follow the company, goods and transport type selectors.
 </p>
 <p>
-<em>City limits:</em> shows the extent of towns; 
-</p>
-<p>
-<em>Attractions:</em> shows the level of passengers that each tourist attraction generates;
-</p>
-<p>
-<em>Industries:</em> highlights each <a href="industry_info.txt">industry</a>; 
-</p>
-<p>
-<em>Depots:</em> highlights each <a href="depot.txt">depot</a>. Colours indicate the transport type of each depot: shipyards are shown as red; road depots as yellow; railway depots as orange; aircraft hangars as dark orange; narrow gauge railway and magnetic levitation depots as dark blue; and monorail depots as dark red;
-</p>
-<p>
-<em>Consists:</em> highlights player consists (assemblages of vehicles) in yellow on the map - these are shown moving;
-</p>
-<p>
-<em>Stop status:</em> shows colours to indicate the status of stops in the game, status being how well that the stops are coping with their current traffic level. The colours used here are the same as in the <a href="haltlist.txt">stop list</a>, <a href="station.txt">stop information</a> and <a href="linemanagement.txt">line ,anagement</a> windows, and is the same colour displayed in the colour bar above the name of a stop in the main game window);
-</p>
-<p>
-<em>Waiting:</em> shows the level of mail, goods and passengers waiting for transport at each <a href="station.txt">stop</a>;
-</p>
-<p>
-<em>Queuing:</em> shows how much that the amount of mail, passengers and goods at each <a href="station.txt">stop</a> is increasing or decreasing over time;
-</p>
-<p>
-<em>Passengers:</em> shows catchment areas for passengers by <a href="station.txt">stops</a>, colour coded by player;
-</p>
-<p>
-<em>Mail:</em>shows catchment areas for mail by <a href="station.txt">stops</a>, colour coded by player;
-</p>
-<p>
-<em>Freight:</em> shows the quantity of goods and passengers transported on roads, railways, canals, and other ways;
-</p>
-<p>
-<em>Service:</em> shows the quantity of goods, mail and passengers using each <a href="station.txt">stop</a>;
-</p>
-<p>
-<em>Transfers:</em> shows the amount of mail, passengers and goods transferring between different legs of their journey at each <a href="station.txt">stop</a>;
-</p>
-<p>
-<em>Origin:</em> shows the level of mail, goods and passengers that start journey at each <a href="station.txt">stop</a>);
-</p>
-<p>
-<em>Freight:</em> shows the level of freight traffic on roads, railways, tramways, canals, rivers and other such ways;
-</p>
-<p>
-<em>Traffic:</em> shows the level of <a href="convoiinfo.txt">vehicle</a> traffic on roads, railways, tramways, canals, rivers and other such ways;
-</p>
-<p>
-<em>Wear:</em> shows the <a href="way_wear.txt">condition</a> of roads, railways, tramways, canals and other such ways;
-</p>
-<p>
-<em>Congestion:</em> shows how much traffic congestion that there is on roads;
-</p>
-<p>
-<em>Speed limit:</em> shows the maximum speed for roads, railways and other such ways;
-</p>
-<p>
-<em>Weight limit:</em> shows the maximum weight for roads, railways and other such ways;
-</p>
-<p>
-<em>Tracks:</em> shows railway, narrow gauge railway and tramway tracks and signals; unelectrified tracks, bridges and tunnels are shown as white; electrified tracks, bridges and tunnels as red, and signals as yellow;
-</p>
-<p>
-<em>Powerlines:</em> shows <a href="special.txt">power transmission lines</a> and how much electricity that they are transmitting;
-</p>
-<p>
-<em>Destinations:</em> shows the destinations of passengers and mail produced in a particular urban area. This will show destinations for passengers for the urban area(s) whose information window(s) are currently open. If no information windows are currently open, it will not show any information.<br>
-Destinations are shown by coloured dots. The colour of destination dots shows information about passengers and mail:<br>
-- <em>Turquoise</em>: passengers walked to their destination.<br>
-- <em>Green</em>: passengers took public transport to their desintation (equivalent to the tick in the <a href="station.txt">stop</a> window).<br>
-- <em>Orange</em>: passengers reached the destination by means of their private cars.<br>
-- <em>Red</em>: there is no available route to the desired destination and it is too far to walk (equivalent to the no entry sign in the <a href="station.txt">stop</a> window).<br>
-- <em>Dark yellow</em>: there is a route to the desired destination by public transport, but the journey takes too long (equivalent to the snail in the <a href="station.txt">stop</a> window).<br>
-- <em>Brown</em>: there is a route to the desired destination by private car, but the journey takes too long.<br>
-- <em>Purple</em>: there is a route to the desired destination by public transport, but the local transport stop was overcrowded (equivalent to the queue in the <a href="station.txt">stop</a> window).</br>
-- <em>Dark red</em>: there is a route to the desired destination, but the desired destination is unavailable (either there are no available jobs for a commuting trip, or, for a visiting trip, the business is closed because of lack of goods or lack of staff).
-</p>
-<p>
-<em>Density:</em> shows the population density of buildings in towns;
-</p>
-<p>
-<em>Stop coverage:</em> shows the distance of each building within reach of a stop to its nearest stop;
-</p>
-<p>
-<em>Commuting:</em> shows the proportion of passengers in each building not succeeding in making commuting trips;
-</p>
-<p>
-<em>Visiting:</em> shows the proportion of passengers in each building not succeeding in making visiting trips;
-</p>
-<p>
-<em>Visiting:</em> shows the proportion of passengers in each building not succeeding in making visiting trips;
-</p>
-<p>
-<em>Staffing:</em> shows the extent to which buildings that employ staff are short of workers;
-</p>
-<p>
-<em>Mail delivery:</em> shows the proportion of mail produced by buildings unable to reach its destination;
-</p>
-<p>
-<em>Ownership:</em> shows which players own which tiles of land, using each player's colour as a key; and
-</p>
-<p>
-<em>Forest:</em> highlights each area of dense woodland in bright green.
-</p>
+While <em>Networks</em> is selected, the title of the window is <em>Map</em> followed by <em>Networks</em>; where a consist was selected in its own window or in <a href="linemanagement.txt">Line Management</a>, the title also gives the name of that consist's line, or the consist's own name where it has no line. The Line Management window gives the same routes in list form.
 </p>

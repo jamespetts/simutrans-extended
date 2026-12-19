@@ -1,0 +1,51 @@
+<title>Depot List Help</title>
+
+<h1><strong>Depot list</strong></h1>
+
+<p>
+The <strong>Depot list</strong> window lists every <a href="depot.txt">depot</a> that your company owns, with the number of <a href="convoiinfo.txt">consists</a> and individual vehicles in each depot, and the maintenance work that waits there. Open the window with the Depot list button in the <a href="list.txt">Lists</a> toolbar, or with the arrow beside <em>Depots</em> in the <a href="finances.txt">Finances</a> window.
+</p>
+
+<p>
+<strong>Controls</strong><br>
+
+<em>Sorted by:</em> orders the list:
+<br>- <em>Name</em>: alphabetical by the name of the depot;
+<br>- <em>Transport mode</em>: by type of transport, then by name;
+<br>- <em>Consists stored</em>: by the number of consists in each depot;
+<br>- <em>vehicles stored</em>: by the number of individual vehicles in each depot;
+<br>- <em>Map co-ordinate</em>: by distance from the north-west corner of the map;
+<br>- <em>Region</em>: by the region of the map, then by the position of the urban area.
+</p>
+<p>
+The arrow beside the selector reverses the order, and the counter at the right of the row shows how many depots the window lists against how many your company owns.
+</p>
+<p>
+The tabs below choose the type of transport. The first tab lists every depot; each other tab lists the depots of one type.
+</p>
+
+<p>
+<strong>The rows</strong><br>
+
+Each row shows:
+<br>- a lightning symbol when the way at the depot is electrified;
+<br>- the name of the depot;
+<br>- the number of consists in the depot and the number of individual vehicles that it stores, each blank when the count is zero;
+<br>- the maintenance jobs that wait in the depot against the number of vehicles that it can maintain at once; the figure turns red and its <a href="mouse.txt">tooltip</a> names the depot when the queue is longer than that number;
+<br>- a button bearing the symbol of the depot's type, which centres the main game window on the depot;
+<br>- the co-ordinates of the depot, the urban area in which it stands when there is one, and the region of the map in brackets when the map has regions.
+</p>
+<p>
+Clicking a row anywhere but on the type button opens the <a href="depot.txt">Depot Controls</a> window for that depot.
+</p>
+<p>
+The list follows the depots as they are built and removed, and saves its size, tab and sort order with the game.
+</p>
+
+<p>
+<strong>Related help</strong><br>
+
+<a href="depot.txt">Depot Controls</a> describes the purchase, assembly and management of vehicles in a depot.
+<br><a href="fleet_management.txt">Fleet Management</a> lists the maintenance jobs of every depot.
+<br><a href="finances.txt">Finances</a> shows the monthly maintenance cost of the depots.
+</p>

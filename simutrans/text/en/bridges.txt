@@ -1,0 +1,42 @@
+<title>Bridges Help</title>
+
+<h1><strong>Bridges</strong></h1>
+
+<p>
+A bridge carries a <a href="way_info.txt">way</a> over a gap: a river, a valley, another way or a building. Each transport type has its own bridge tools in the construction toolbar for that type: <a href="railtools.txt">Railway tools</a>, <a href="tramtools.txt">Tramway tools</a>, <a href="monorailtools.txt">Monorail tools</a>, <a href="roadtools.txt">Road tools</a> and <a href="shiptools.txt">Water transport tools</a> (whose water bridges are ship lifts).
+</p>
+
+<p>
+Hover the pointer over a bridge icon to read its tooltip: the cost per tile, the monthly maintenance, the maximum speed, the maximum weight, the maximum length in tiles, the maximum height and any restrictions.
+</p>
+<p>
+<h1><strong>Building a bridge</strong></h1>
+
+A bridge begins at the end of a way: a way tile, a tunnel portal, the end of an elevated way or a pier deck. It ends at a way tile, on a way slope that faces along the line of the bridge, or on clear level ground, where the game builds the end ramp. Select a bridge tool, then click the tile at one end. If that tile has only one possible direction, the game builds the bridge to the first suitable tile in that direction. If the direction is a choice, click the far end to fix it.
+</p>
+
+<p>
+The game builds the lowest deck that fits between the two ends. Hold CTRL when clicking to build the highest deck that fits within the span. Hold SHIFT to allow a deck that leaves less than the normal clearance over a way beneath it that belongs to the company.
+</p>
+
+<p>
+A bridge longer than the span of the chosen type is refused, and so is a bridge over a large building, a town hall or an attraction. A bridge type whose span is unlimited cannot cross deep water.
+</p>
+<p>
+<h1><strong>Bridges and the ways around them</strong></h1>
+
+The clearance under a bridge is one or two levels, depending on the map settings. A way that crosses beneath a bridge needs that clearance; a way that would pass beneath the deck with less than that clearance blocks the bridge unless SHIFT is held.
+</p>
+
+<p>
+A bridge connects an elevated way or a pier deck to the ground or to another elevated structure. A tramway can be laid on a road bridge in addition to the road.
+</p>
+<p>
+<h1><strong>Removing and renewing bridges</strong></h1>
+
+The way remover tool of the same transport type removes a bridge from one of its ramp tiles onwards. A bridge cannot be removed from the middle of its span.
+</p>
+
+<p>
+A bridge wears as a way does and renews in the same way: see <a href="way_wear.txt">Way Wear and Upgrades</a>. The <a href="inspection_tool.txt">Inspection Tool</a> shows the condition, the renewal type and the limits of each way layer on a bridge tile in the <a href="way_info.txt">Way Information</a> window.
+</p>

@@ -3,57 +3,75 @@
 <h1><strong>Financing</strong></h1>
 
 <p>
-<strong>Financing</strong> shows how a company raises money and what each source costs. Open it with the <em>Financing</em> button in the <a href="finances.txt">Finances</a> window.
+<strong>Financing</strong> shows how the company raises money and what each source of money costs. Open it with the <em>Financing</em> button in the <a href="finances.txt">Finances</a> window.
 </p>
 
 <p>
 The window has two tabs. <strong>Debt financing</strong> covers bank loans and bonds, their interest and their repayment. <strong>Equity financing</strong> covers outside capital, the dividend policy and the terms on which further capital can be raised.
 </p>
-
+<p>
 <h1><strong>Debt financing</strong></h1>
 
-<p>
-<em>Credit rating</em> is the company's borrowing band, from AAA to C. <em>Secured debt</em> is the outstanding principal of all bank loans and bonds. <em>Credit asset value</em> is the book value of infrastructure plus the sale value of vehicles. <em>Secured gearing</em> is secured debt divided by credit asset value.
+<em>Credit rating</em> is the company's standing with lenders, expressed as a grade from AAA, the strongest, to C. The grade decides the rate at which the company borrows, including the rate on its overdraft, and the longest term that it may take. <em>Secured debt</em> is the amount still owed on all bank loans and bonds. <em>Credit asset value</em> is the <a href="finances.txt">book value</a> of the company's infrastructure plus the sale value of its vehicles. <em>Secured gearing</em> is how much the company has borrowed against those assets, as a percentage of their value.
 </p>
 
 <p>
-<em>Term borrowing limit</em> is the greatest principal that the company may have in bank loans and bonds. <em>Available credit</em> is that limit less secured debt. The graph shows secured debt, interest and repaid principal over the last months; the buttons above it toggle each line.
+<em>Term borrowing limit</em> is the greatest amount that the company may owe on bank loans and bonds. <em>Available credit</em> is that limit less the secured debt. The graph shows the secured debt, the interest and the principal repaid in each of the last 26 months; the buttons above it show and hide each line.
 </p>
 
 <p>
-The <em>New instrument</em> controls choose a bank loan or a bond, an amount and a term. A bank loan repays principal in monthly instalments; a bond pays interest only until its maturity. <em>Borrow</em> issues the instrument at the quoted rate. The amount starts at a value indexed to inflation and rounded to the nearest hundred thousand SimuCredits. Each row of the instrument table has a <em>Repay</em> button and a <em>Refinance</em> button. Repaying early settles the instrument at its make-whole settlement, which is the greater of the outstanding principal and the present value of the payments left under the contract. Refinancing replaces it at its outstanding principal on the term selected in the borrowing form.
+The <em>New instrument</em> controls arrange a new bank loan or bond: they choose which of the two, the amount and the term. A bank loan repays principal in monthly instalments; a bond pays interest only until its maturity. The amount starts at 100,000, increased in line with inflation and rounded to the nearest hundred thousand, and it keeps pace with inflation while it is left at its starting value. The term buttons offer 1, 2, 5, 10 and 25 years. A term that the credit rating does not allow is unavailable, and its tooltip gives the reason: a 25-year term is available only for bonds and only to a company rated BBB or better, a BB rating is limited to 10 years, a B rating to 5 years, and a CCC rating or worse permits no new term borrowing.
 </p>
 
+<p>
+<em>Borrow</em> issues the instrument at the quoted rate. The line below it gives the rate, the monthly payment, the total interest and the maturity date, and the line below that states why the proposed borrowing is unavailable whenever the <em>Borrow</em> button is disabled.
+</p>
+
+<p>
+The table above the borrowing controls lists each outstanding instrument with its type, start date, maturity, rate, original principal, outstanding balance, next payment, remaining interest and its action buttons. <em>Repay</em> settles the instrument early at its make-whole settlement, which is the greater of the outstanding principal and the value today of the payments still due under the contract, so that the lender is no worse off than if the loan had run to its maturity; the button's tooltip gives the early repayment charge. <em>Refinance</em> replaces the instrument with a new one for its outstanding principal on the term selected in the borrowing form.
+</p>
+<p>
 <h1><strong>Equity financing</strong></h1>
 
-<p>
-<em>Founder's stake</em> is the money granted when the company was founded. <em>Share capital</em> is the sum of capital contributed by outside shareholders. Outside capital is perpetual: it has no repayment schedule. Its holder receives a dividend when the company declares one.
+<em>Founder's stake</em> is the money granted when the company was founded; it carries no dividend. <em>Share capital</em> is the total capital contributed by outside shareholders. Outside capital has no repayment date: its holder receives a dividend when the company declares one, and otherwise gets money back only if the company buys the issue back.
 </p>
 
 <p>
-<em>Market rating</em> is a score from 0 to 100. A rating of 100 means that the company earns its cost of capital, pays the dividend that its policy targets and keeps its assets in order. New capital is unavailable below 50. The four inputs are <em>Return on capital</em>, <em>Dividend record</em>, <em>Asset condition</em> and <em>Peer comparison</em>; the percentage beside each input is its weight in the rating.
+<em>Market rating</em> is a score from 0 to 100. A rating of 100 means that the company earns the return that its outside capital requires, pays the dividend that its policy targets and keeps its assets in order. New capital is unavailable below 50. The four inputs are <em>Return on capital</em>, <em>Dividend record</em>, <em>Asset condition</em> and <em>Peer comparison</em>; the percentage beside each input is its weight in the rating. <em>Return on capital</em> compares five years of operating profit with the capital employed, measured against the return that this capital requires. <em>Dividend record</em> is the share of the expected dividend that the company actually paid in each of the previous five years. <em>Asset condition</em> is the share of the fleet, by value, that is not yet due for overhaul or maintenance, together with the share of the company's ways that have not degraded. <em>Peer comparison</em> sets the company's return on capital against the average of the other transport companies.
 </p>
 
 <p>
-<em>Market appetite</em> is shared by every transport company in the game. It is 100 when the market is neutral, above 100 in a boom and below 100 in a slump. The market stays neutral until at least three transport companies are operating. The <em>Required yield</em> is the annual return demanded on a new issue of outside capital; <em>Weighted required yield</em> is the capital-weighted average of the yields on existing issues. The rates themselves come from the <a href="prices.txt">Prices and Rates</a> window.
+<em>Market appetite</em> is shared by every transport company in the game, and its bar shows a score of 0 to 200 as a percentage of that maximum: 50 per cent is a neutral market, more than 50 per cent a boom and less than 50 per cent a slump. It rises when transport companies earn good returns and pay dividends, and falls after failures and heavy issues of capital. It starts neutral, and it is reassessed at the start of each year, but only while at least three transport companies are operating.
 </p>
 
 <p>
-<em>Equity facility</em> is the standing ceiling for outside capital. At founding it is scaled by the typical share capital of the company's founding year and by market appetite; once the company owns assets it also scales with the value of those assets. <em>Available to issue</em> is the facility less share capital already raised. <em>Annual dividend</em> is the yearly dividend currently targeted on all outside capital; actual payments depend on profit and the shortfall rule. The <em>New capital</em> amount starts at a value indexed to inflation and rounded to the nearest hundred thousand SimuCredits. <em>Issue capital</em> adds the chosen amount to the company's cash and fixes that issue's required yield.
+<em>Required yield</em> is the annual return demanded on a new issue of outside capital. <em>Weighted required yield</em> is the capital-weighted average of the yields on the issues that are already outstanding. The rate comes from the <a href="pakset.txt">pakset</a>'s series for the required yield, which the <a href="prices.txt">Prices and Rates</a> window reports, adjusted so that a higher market rating and a boom lower it and a slump raises it; a <a href="pakset.txt">pakset</a> without that series uses the base rate plus a premium.
 </p>
 
 <p>
-The <em>Dividend policy</em> is a standing instruction applied each month. <em>Payout target (%)</em> is the percentage of the weighted required yield that the policy aims to pay. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall. <em>Reserve floor</em> is the number of months of loan interest kept as cash before a dividend. The <em>Shortfall rule</em> chooses what happens when profit is below the payout target. <em>Draw on reserve</em> pays the shortfall from cash above the reserve floor, which keeps dividends steadier and leaves less cash for lean months. <em>Cut dividend first</em> pays only from current distributable profit, which preserves the reserve. The <em>Growth policy</em> button sets 60 per cent, 12 months and Cut dividend first. The <em>Balanced policy</em> button sets 100 per cent, 6 months and Draw on reserve. The <em>Income policy</em> button sets 120 per cent, 3 months and Draw on reserve. The fields below them set each value separately. The game sets a minimum payout target and a maximum reserve floor, and the fields stop at those bounds. The preset buttons become available once the company has outside capital.
+<em>Equity facility</em> is the standing ceiling for outside capital. It is built from the founder's stake, the typical share capital of the company's founding year, the value of the company's assets and a minimum set by the game, and is scaled by the market rating and by market appetite. <em>Available to issue</em> is the facility less the share capital already raised. <em>Annual dividend</em> is the yearly dividend currently targeted on all outside capital, and <em>Dividend this month</em> is the dividend paid in the current month.
 </p>
 
 <p>
-A dividend is paid from retained earnings plus the month's profit after interest and tax. Retained earnings are profit kept in the company after earlier dividends. Administration and liquidation are the two insolvency states of a company. A company in either state pays no dividend and cannot raise new capital. The graph shows a red line for dividends paid and a blue line for capital issued; the buttons above it toggle either line. The table lists each issue with its capital, yield and current buy-back price.
+The <em>New capital</em> amount starts at 100,000, increased in line with inflation and rounded to the nearest hundred thousand, and it keeps pace with inflation while it is left at its starting value. The quote lines give the required yield on the proposed issue and the annual dividend that it would carry. <em>Issue capital</em> adds the chosen amount to the company's cash and fixes that issue's required yield; the status line states why new capital is unavailable whenever the button is disabled.
 </p>
 
 <p>
-The cash-flow view of the <a href="finances.txt">Finances</a> window has a <em>Dividend</em> button and line showing ordinary dividends paid. The accrual view shows profit after tax before distributions, so dividends appear in the cash-flow view only.
+The <em>Dividend policy</em> is a standing instruction applied each month. <em>Payout target (%)</em> is the annual dividend as a percentage of the weighted required yield, so 100 per cent pays shareholders the full return that their capital requires and a lower figure keeps part of it in the company. Lowering it pays shareholders less now and keeps more profit in the company, leaving more cash for investment and lean months; the dividend record falls, so later issues of capital become smaller and more expensive. Raising it pays more now, leaves less retained profit, and can force dividend cuts when profits fall. <em>Reserve floor</em> is the number of months of loan interest kept as cash before a dividend. The <em>Shortfall rule</em> chooses what happens when profit is below the payout target. <em>Draw on reserve</em> pays the shortfall from cash above the reserve floor, which keeps dividends steadier and leaves less cash for lean months. <em>Cut dividend first</em> pays only from current distributable profit, which preserves the reserve.
 </p>
 
 <p>
-The <em>Buy back</em> button at the end of an issue's row pays the present value of that issue's policy dividend at the current required yield, with the contributed capital as a minimum. Buying back an issue removes its dividend permanently.
+The <em>Growth policy</em> button sets 60 per cent, 12 months and Cut dividend first. The <em>Balanced policy</em> button sets 100 per cent, 6 months and Draw on reserve. The <em>Income policy</em> button sets 120 per cent, 3 months and Draw on reserve. The fields below them set each value separately. The payout target may not exceed 150 per cent nor fall below the minimum that the game's settings choose, and the reserve floor may not exceed 24 months nor the maximum in those settings. The preset buttons are unavailable until the company has outside capital.
+</p>
+
+<p>
+A dividend is paid out of retained earnings, which accumulate the money that the company has earned and not paid out: its profit after interest and tax, less the money spent on vehicles and construction, and less the dividends already paid. Retained earnings appear in the summary, and <em>Reserve floor amount</em> is the reserve floor in money. Administration and liquidation are the two <a href="insolvency.txt">insolvency states</a> of a company. A company in either state pays no dividend, issues no new capital and buys back no capital. The graph below the policy shows dividends paid and capital issued in each of the last 26 months; the buttons above it show and hide either line.
+</p>
+
+<p>
+The <em>Outside capital</em> table lists each issue with its identifier, date, capital, fixed yield and current buy-back price. The <em>Buy back</em> button at the end of an issue's row pays, at the current required yield, the value today of the dividend that the issue carries, and never less than the capital contributed. Buying back an issue ends its dividend permanently.
+</p>
+
+<p>
+The cash-flow view of the <a href="finances.txt">Finances</a> window has a <em>Dividend</em> button that adds the ordinary dividends paid to its chart. Dividends appear in the cash-flow view only, because the accrual view reports profit before distributions.
 </p>

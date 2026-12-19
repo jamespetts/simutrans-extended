@@ -1,0 +1,23 @@
+<title>Railway Signalling</title>
+
+<h1><strong>Railway signalling</strong></h1>
+
+<p>
+A signal keeps trains apart. It stands beside the track, shows the driver whether the line ahead is clear, and marks a boundary that a train may cross only with permission. The lengths of track between consecutive stop signals are the <a href="signals_overview.txt">blocks</a> of the railway, and a railway carries more trains as its blocks become shorter.
+</p>
+<p>
+The type of signal also sets the <a href="signals_working_methods.txt">working method</a>: the rules that the train follows beyond the signal. A line worked by hand, with a signalman, needs different signals from a line worked by track circuits and cab displays, and the systems available are those that real railways used, introduced in the order in which they appeared.
+</p>
+<p>
+A signal type that needs a <a href="signals_overview.txt">signal box</a> can be built only while a suitable box is selected, and only within the radius of that box and the distance that the signal type allows from it. A box also has a limit on the number of signals that it can control. The selected box therefore decides which signal types the menu offers and where they may stand. <a href="railtools.txt">Railway tools</a> describes the menu and the other tools of the railway toolbar.
+</p>
+<p>
+<h1>Reading further</h1>
+
+<a href="signals_overview.txt">Signals overview</a> explains what a signal is made of, how trains reserve the track ahead of them, and every field of the signal window.
+<br><a href="signals_working_methods.txt">Working methods</a> lists the signalling systems, from driving by sight to moving block, and links to a page on each.
+<br><a href="signals_help.txt">Signals FAQ</a> answers common questions: building a signal, moving one to another signal box, reading the aspects, and placing signals for a passing loop.
+<br><a href="signals_tips.txt">Signals top tips</a> suggests which working methods suit which kinds of layout.
+<br><a href="signals_signs.txt">Signs</a> describes the signs that stand beside the signals: one way, end of choose, minimum speed and private way.
+<br><a href="signal_spacing.txt">Signal spacing</a> explains the window that sets the interval of a run of signals.
+</p>

@@ -1,20 +1,72 @@
-<title>Attraction builder Help</title>
+<title>Build Attractions Help</title>
 
-<h1><strong>Attraction builder</strong></h1>
+<h1><strong>Build attractions</strong></h1>
 
 <p>
-The <strong>Attraction builder</strong> window allows construction of individual attractions. It is a map customisation option, rather than an element of the gameplay itself: players do not buy attractions during the course of the game.
+The <strong>Build attractions</strong> window places individual attractions: buildings that draw visiting passengers to them, such as a castle, a museum or a beauty spot. It is one of the <a href="edittools.txt">map editing tools</a>, which are held by the <a href="players.txt">public service company</a>. The window opens from its button on the map editing tools toolbar; the button carries the name <strong>Build attractions</strong>.
 </p>
 <p>
-At the left, there is a list of all of the attractions that are available to be built. The two tabs, <strong>Translation</strong> and <strong>Object</strong> allow switching between the base name as defined in the pakset (object) and the user-friendly name displayed in the game (translation). Click on an item in the list to see more information about that particular attraction. To place the attraction, click in the main game window on the desired location after selecting it from the list.
+Three kinds of attraction exist:
+<br>
+- <em>City attraction</em>: an attraction within an <a href="citywindow.txt">urban area</a>. An urban area builds these itself as it grows, which brings visiting passengers to it.
+<br>
+- <em>Land attraction</em>: an attraction in open country.
+<br>
+- <em>Monument</em>: a monument that an urban area erects each time its population passes another 512 citizens. Each monument is built once only, and leaves the list once it stands on the map.
 </p>
 <p>
-On the right, there are a number of options:<br>
-<em>Ignore climate:</em> allow the building of attractions in climatic regions where they would not normally be permitted.<br>
-<em>Use timeline:</em> show only those attractions available in the current year and month.<br>
-<em>Show obsolete:</em> show attractions that were available in the past.<br>
-<em>City attraction:</em> show attractions that are built in cities.<br>
-<em>Land attractions:</em> show attractions that are built outside cities.<br>
-<em>Monument:</em> show monuments (attractions that are used to celebrate the growth of a city).<br>
-<em>Rotation:</em> if multiple rotations of the attraction graphic are available, select the orientation in which the attraction is built. This can be made random by selecting "random" (select by pressing the left arrow when the number is already at zero).<br>
+A building placed within the limits of an urban area becomes part of that urban area. Each building is charged to the company, and larger, higher-level buildings cost more.
+</p>
+<p>
+<h1><strong>Choosing an attraction</strong></h1>
+
+The list on the left holds the attractions of the <a href="pakset.txt">pakset</a>. Clicking one selects it: the pointer takes the form of that building, and clicking a tile in the game window builds it there, provided that the site is free and stands in a climate that the pakset allows for it.
+</p>
+<p>
+The three buttons in the filter area above the list choose which kinds of attraction the list offers: <em>City attraction</em> and <em>Land attraction</em> start pressed, and <em>Monument</em> starts released. Each button stays as it is set until it is pressed again, so any combination can appear in the list.
+</p>
+<p>
+<em>Climate</em>: limits the list to the attractions that the pakset allows in the chosen climate. <em>All</em> lists every attraction.
+</p>
+<p>
+The sort box orders the list by name (<em>Translation</em> for the name shown in the game, <em>Object</em> for the name that the pakset gives the building), by <em>Visitor demand</em>, by <em>Jobs</em>, by <em>Mail demand/output</em>, by <em>Intro. date</em>, by <em>Retire date</em> or by <em>Size (area)</em>. The arrow beside the box reverses the order.
+</p>
+<p>
+<h1><strong>Dates and filters</strong></h1>
+
+<em>Timeline enabled</em>: limits the list to the attractions that exist at the current date. The button starts pressed when the game uses a <a href="new_world.txt">timeline</a>; it changes the list and leaves the game's timeline setting as it is.
+</p>
+<p>
+<em>Available at custom date</em>: limits the list to the attractions that exist at the date in the <em>Month</em> and <em>Year</em> boxes. Pressing this button releases <em>Timeline enabled</em>, and pressing <em>Timeline enabled</em> releases this button. With neither button pressed, the list holds every attraction of the pakset, whatever its dates.
+</p>
+<p>
+<em>Show obsolete</em>: adds the attractions that have been withdrawn by the date in use. A dated list leaves out an attraction that was withdrawn before that date unless this option is ticked.
+</p>
+<p>
+<h1><strong>Placing options</strong></h1>
+
+<em>Rotation</em>: the direction in which the building faces. <em>random</em> leaves the choice to the game; the numbered entries give a fixed facing, beginning with <em>[0] south-facing</em>, <em>[1] east-facing</em>, <em>[2] north-facing</em> and <em>[3] west-facing</em>, followed by the corners of the tile. Only the facings that the pakset has drawn for the building appear in the box.
+</p>
+<p>
+<em>Ignore climate</em>: builds the selected attraction in any climate, including climates that the pakset does not allow for it.
+</p>
+<p>
+<em>Ignore regions</em>: builds the selected attraction in any region of the map. Where a game divides its map into named regions, each building is allowed in a subset of them; this option lifts that restriction for the building being placed.
+</p>
+<p>
+<h1><strong>Attraction details</strong></h1>
+
+The panel on the right gives the kind of attraction, its picture and its name, the construction time of a city attraction, and the following figures:
+<br>
+- <em>Visitor demand</em>: the number of visiting passengers that the attraction draws.
+<br>
+- <em>Jobs</em>: the number of citizens who work there.
+<br>
+- <em>Mail demand/output</em>: the quantity of mail that the building sends and receives.
+<br>
+- <em>Allowed regions</em>: for a game that divides its map into regions, the regions in which the attraction is allowed.
+<br>
+- <em>Appears from</em>: the year in which the attraction becomes available; <em>until</em>: the year in which it is withdrawn, where the pakset sets one.
+<br>
+- <em>Author</em>: the name of the person who drew the building.
 </p>

@@ -3,65 +3,70 @@
 <h1><strong>Modify Consist at This Stop</strong></h1>
 
 <p>
-The <strong>Modify consist at this stop</strong> window sets the <strong>consist order</strong> for one stop entry in a <a href="schedule.txt">Schedule</a>. A consist order lists the vehicles that a <a href="convoiinfo.txt">consist</a> should have after it has stopped at that entry.
+The <strong>Modify consist at this stop</strong> window sets the <strong>consist order</strong> for one entry in a <a href="schedule.txt">Schedule</a>. A consist order lists the vehicles that a <a href="convoiinfo.txt">consist</a> is to have after it has stopped at that entry.
 </p>
 <p>
-The order applies from this stop onward, until another schedule entry changes the consist. The list runs from the front of the consist to the rear, in the direction the consist travels, even when the consist is currently running backwards.
+The order applies from this stop onward, until another schedule entry changes the consist. It runs from the leading vehicle to the rear, in the direction in which the consist travels; while the consist runs backwards, the leading vehicle is its physical rear.
 </p>
 <p>
-The window opens from the <a href="schedule.txt">Schedule</a> window when a stop is selected and <strong>Modify consist at this stop</strong> is pressed. The button is available for stop entries in both <a href="linemanagement.txt">line</a> and consist schedules.
+The window opens from the <a href="schedule.txt">Schedule</a> window when a stop is selected and <strong>Modify consist at this stop</strong> is pressed. The button is available for stop entries in both <a href="linemanagement.txt">line</a> and consist schedules, and for depot entries.
 </p>
 <p>
 An order set on a line's schedule is used by every consist on that line. An order set on an individual consist's schedule is used only by that consist. Editing an individual consist's schedule also removes it from its line; see <a href="convoiinfo.txt">Consist Information</a>.
 </p>
 
-<p><strong>The arriving formation</strong></p>
 <p>
-The window shows the current formation of one consist as a strip of vehicle pictures, from the front of the consist to the rear. Clicking a vehicle in the strip selects its position in the order. When the schedule belongs to a <a href="linemanagement.txt">line</a>, the heading reads <strong>Arriving formation (representative):</strong> and the chosen consist's front-vehicle picture, its name and a <strong>Select consist...</strong> button appear beneath the heading. The chosen consist is the representative consist for the order. The button opens the <strong>Choose the arriving consist</strong> window, which lists the line's consists in the columns Consist, Line, Vehicles and Home depot; the Home depot column states the depot where the consist is based. Selecting a consist and pressing <strong>Choose</strong> makes it the representative consist. A consist with its own schedule shows its own formation under the heading <strong>Arriving formation: <em>name</em></strong>. The strip shows that consist's current formation; orders at earlier stops may change the formation that arrives at this stop.
+<strong>The arriving formation</strong><br>
+
+The window shows the current formation of one consist as a strip of vehicle pictures, from the front of the consist to the rear. Clicking a vehicle in the strip selects its position in the order. When the schedule belongs to a <a href="linemanagement.txt">line</a>, the heading reads <strong>Arriving formation (representative):</strong> and the chosen consist's front-vehicle picture, its name and a <strong>Select consist...</strong> button appear beneath the heading. The chosen consist is the representative consist for the order. The button opens the <strong>Choose the arriving consist</strong> window, which lists the line's consists in the columns Consist, Line, Vehicles and Home depot; the Home depot column gives the consist's <a href="convoiinfo.txt">home depot</a>. Selecting a consist and pressing <strong>Choose</strong> makes it the representative consist. A schedule that belongs to a consist shows its own formation under the heading <strong>Arriving formation:</strong> followed by the consist's name. A line with no consists shows <strong>Arriving formation: no consist assigned</strong>. The strip shows the current formation; orders at earlier stops may change the formation that arrives at this stop.
 </p>
 
-<p><strong>The order list</strong></p>
 <p>
-Each column in the order is one <strong>slot</strong>, which is one position in the consist. The number above a slot is its position, counted from the front of the consist. The order is applied when the consist first stops at the entry. The slot cards wrap four to a row; the pane shows two card rows and scrolls vertically for a longer order.
+<strong>The order list</strong><br>
+
+Each column in the order is one <strong>slot</strong>, which is one position in the consist. The number above a slot is its position, counted from the front of the consist. The order is applied when the consist arrives at the entry. The slot cards wrap four to a row; the pane shows two card rows and scrolls vertically for a longer order.
 </p>
 <p>
-A slot can hold several <strong>alternatives</strong>. An alternative is either a particular vehicle type or a rule that any suitable vehicle may satisfy. The game tries the alternatives in the order shown. For each alternative, it first keeps the vehicle already in that position if the vehicle fits, unless <strong>Replace the vehicle here</strong> is ticked; otherwise it uses another available vehicle that satisfies the alternative.
+A slot can hold more than one <strong>alternative</strong>. An alternative is either a particular vehicle type or a rule that any suitable vehicle may satisfy. The game tries the alternatives in the order shown. For each alternative, it first keeps the vehicle already in that position if the vehicle fits, unless <strong>Replace the vehicle here</strong> is ticked; otherwise it uses another available vehicle that satisfies the alternative.
 </p>
 <p>
-The arrow buttons above a slot move it forward or backward in the list; the red <strong>X</strong> button removes it. The <strong>Select</strong> button marks the position for the operation bar below. A click on the card background also selects the position.
+The arrow buttons above a slot move it forward or backward in the list; the red <strong>X</strong> button removes it. The <strong>Select</strong> button marks the position for the <strong>Attach</strong>, <strong>Detach</strong> and <strong>Clear</strong> buttons. A click on the card background also selects the position.
 </p>
 <p>
-A slot card is compact by default. It shows the position number, the vehicle pictures with the translated vehicle name under each picture, and one full-word label for each setting that applies: <strong>Replace</strong>, <strong>Optional</strong>, <strong>Loaded only</strong> or <strong>Empty only</strong>. When no setting applies, the label line reads "-". The <strong>Details</strong> button reveals the full controls for that position and changes to <strong>Hide details</strong>.
+A slot card is compact by default. It shows the position number, the vehicle pictures with the vehicle name under each picture, and one full-word label for each setting that applies: <strong>Replace</strong>, <strong>Optional</strong>, <strong>Loaded only</strong> or <strong>Empty only</strong>. When no setting applies, the label line reads "-". The <strong>Details</strong> button reveals the full controls for that position and changes to <strong>Hide details</strong>.
 </p>
-<p><strong>Operation bar</strong></p>
 <p>
-<strong>Copy existing</strong> replaces the order with the current formation of the representative consist named above. <strong>Replace</strong> marks the selected position so that the game fills it from the other vehicles in the consist and from vehicles at this stop, and prefers a vehicle that does not need replenishment. <strong>Attach</strong> adds the vehicle selected in the Vehicle picker at the selected position, or at the end when no position is selected. <strong>Detach</strong> removes the selected position from the order; the vehicle it displaces is left at this stop under the Leftover vehicles setting. <strong>Clear</strong> clears the selected position.
+<strong>Operation bar</strong><br>
+
+<strong>Copy existing</strong> replaces the order with the current formation of the representative consist named above. <strong>Replace</strong> marks the selected position so that the game fills it from the other vehicles in the consist and from vehicles at this stop, and prefers a vehicle that does not need replenishment. <strong>Attach</strong> adds the vehicle selected in the <strong>Pick vehicles</strong> tab at the selected position, or at the end when no position is selected. <strong>Detach</strong> removes the selected position from the order; the vehicle it displaces is left at this stop under the Leftover vehicles setting. <strong>Clear</strong> clears the selected position.
 </p>
 <p>
 With <strong>Details</strong> pressed, the slot controls are:
 <br>- <strong>Any vehicle may occupy this slot</strong> makes every rule-based alternative in the slot a wildcard that matches any vehicle. The slot remains mandatory unless <strong>This slot may be omitted</strong> is also ticked. If a mandatory slot is empty, the order check reports the empty position and the game cannot carry out the order.
-<br>- <strong>This slot may be omitted</strong> allows the slot to remain empty at any position. Later mandatory slots move forward. <strong>Any vehicle may occupy this slot</strong> changes which vehicles can fill the slot; this setting controls whether the slot may stay empty.
+<br>- <strong>This slot may be omitted</strong> allows the slot to remain empty at any position; later mandatory slots move forward.
 <br>- <strong>Replace the vehicle here</strong> fills the slot from the other vehicles in the consist and from <a href="loose_vehicles.txt">loose vehicles</a> at the stop, in place of the vehicle already in that position. The game prefers a vehicle that does not need replenishment. This swaps a tired horse, locomotive or trailer for a fresh one of the same type. If no other matching vehicle is available, the order cannot be carried out and the consist continues unchanged.
 <br>- <strong>Required load state</strong> restricts the slot to vehicles that are carrying cargo, to empty vehicles, or to either state.
 </p>
 <p>
-An order with no slots is discarded when you close the window. A couple or divide entry needs an order to carry out its exchange. Every slot needs at least one alternative. The order check below the list reports the problem.
+An order with no slots is discarded when the window is closed. A couple or divide entry needs an order to carry out its exchange. Every slot needs at least one alternative. The order check below the list reports the problem.
 </p>
 
-<p><strong>Departure preview</strong></p>
 <p>
-Below the order list, the window shows what leaves this stop after the order runs. Each position shows the vehicle picture, the translated vehicle name and one full word: <strong>Kept</strong>, <strong>Replaced</strong>, <strong>Added</strong> or <strong>Exchanged</strong>. The mouseover text explains the word and names the vehicle: the arriving vehicle for a kept position, or the first match for another position, from this consist or from this stop. The preview wraps four positions to a row and scrolls vertically. When the order leaves vehicles at this stop, a sentence below the preview names them and the line or consist that may take them.
+<strong>Departure preview</strong><br>
+
+Below the order list, the window shows what leaves this stop after the order runs. Each position shows the vehicle picture, the vehicle name and one full word: <strong>Kept</strong>, <strong>Replaced</strong>, <strong>Added</strong> or <strong>Exchanged</strong>. The mouseover text explains the word and names the vehicle: the arriving vehicle for a kept position, or the first match for another position, from this consist or from this stop. The preview wraps four positions to a row and scrolls vertically. When the order leaves vehicles at this stop, a sentence below the preview names them and the line or consist that may take them.
 </p>
 
-<p><strong>Changing a locomotive or horses at this stop</strong></p>
 <p>
+<strong>Changing a locomotive or horses at this stop</strong><br>
+
 The <strong>Change locomotive here...</strong> button below the Arriving formation strip opens a shortcut window for replacing the powered traction at this stop. The button is available when the representative consist has powered traction vehicles with no payload capacity, such as a locomotive or a team of horses, followed by at least one unpowered vehicle that carries a payload. When every powered traction vehicle is a horse, the button reads <strong>Change horses here...</strong>. The replacement covers each powered traction vehicle in that part of the consist together with its compulsory coupling companions, such as a tender, and keeps their positions and counts. Payload vehicles remain unchanged.
 </p>
 <p>
-The shortcut window shows the vehicles that will be replaced in a strip at the top. Below the strip, each choice is one row: a fixed-size preview of the replacement on the left, the choice button with the word <strong>Recommended</strong> centred directly under it where that choice is recommended, and an explanation to the right. The choice button's mouseover text gives the reason for a recommendation. A line for the word Recommended is reserved on every row, so the buttons and rows stay in place. The choices are:
+The shortcut window shows the vehicles that will be replaced in a strip at the top, under the heading <strong>Vehicles that will be replaced:</strong>. Below the strip, each choice is one row: a fixed-size preview of the replacement on the left, the choice button with the word <strong>Recommended</strong> centred directly under it where that choice is recommended, and an explanation to the right. The choice button's mouseover text gives the reason for a recommendation. A line for the word Recommended is reserved on every row, so the buttons and rows stay in place. The choices are:
 <br>- <strong>Same type</strong> replaces the vehicles with the same type and sets Replace on their order positions, so the order takes a fully replenished vehicle in place of the one already there. This choice is recommended at a <a href="schedule.txt">range stop</a> for a limited-range consist whose traction has a replenishment time longer than 15 minutes.
-<br>- <strong>Different type...</strong> opens the <strong>Choose a type</strong> window. The window shows the Depot window's vehicle list with its pictures, tabs, filters and the full specification of the vehicle under the mouse. It lists powered vehicle types with no payload capacity that can replace the selected traction and couple to the rest of the consist. The <strong>Number of vehicles:</strong> box sets how many vehicles of the chosen type replace the powered units. <strong>Choose</strong> accepts the type and number and closes the window; <strong>Cancel</strong> closes the window without choosing. The chosen type brings its compulsory coupling companions with it. This choice is recommended on a railway at a stop where the legs from the start of the schedule to this stop all have a route that is fully electrified and the next leg has a route that is not fully electrified, or where all those prior legs have a route that is not fully electrified and the next leg has a fully electrified route.
-<br>- <strong>Flexible...</strong> opens the <strong>Choose a replacement rule</strong> window. The rule can require a traction type and ranges for power, tractive effort, top speed, range, weight and axle load, and always requires a powered vehicle with no payload capacity. The six bounds form one table with the columns Constraint, Minimum and Maximum; a tick box at the start of each row enables that row's two numbers. The traction type is chosen with one button per type, each showing a fuel symbol or the type name, plus Any. The matching vehicle types appear as pictures; the full specification of the type under the mouse appears below them. The window states how many vehicle types match the rule. <strong>OK</strong> accepts the rule and closes the window; <strong>Cancel</strong> closes the window without choosing. The replacement preview shows one matching example in half transparency. The order receives a rule-based slot for the traction and optional slots for compulsory companions such as tenders, so a companion is included when the matched type needs one and omitted otherwise. This choice is recommended when several suitable vehicle types are available at this stop and no single type can supply all the traction units of the representative consist, or when the schedule belongs to a line whose consists have different traction types.
+<br>- <strong>Different type...</strong> opens the <strong>Choose a type</strong> window. The window shows the Depot window's vehicle list with its pictures, tabs, filters and the full specification of the vehicle under the mouse. It lists the powered vehicle types with no payload capacity that can replace the selected traction in the formation. The <strong>Number of vehicles:</strong> box sets how many vehicles of the chosen type replace the powered units. <strong>Choose</strong> accepts the type and number and closes the window; <strong>Cancel</strong> closes the window without choosing. The chosen type brings its compulsory coupling companions with it. This choice is recommended on a railway at a stop where every leg from the start of the schedule to this stop is fully electrified and the next leg is not, or where every one of those legs is not fully electrified and the next leg is fully electrified.
+<br>- <strong>Flexible...</strong> opens the <strong>Choose a replacement rule</strong> window. The rule can require a <a href="vehicle_detail.txt">traction type</a> and ranges for power, tractive effort, top speed, range, weight and axle load, and always requires a powered vehicle with no payload capacity. The six bounds form one table with the columns Constraint, Minimum and Maximum; a tick box at the start of each row enables that row's two numbers. The traction type is chosen with one button per type, each showing a fuel symbol or the type name, plus Any. The matching vehicle types appear as pictures; the full specification of the type under the mouse appears below them. The window states how many vehicle types match the rule. <strong>OK</strong> accepts the rule and closes the window; <strong>Cancel</strong> closes the window without choosing. The replacement preview shows one matching example in half transparency. The order receives a rule-based slot for the traction and optional slots for compulsory companions such as tenders, so a companion is included when the matched type needs one and omitted otherwise. This choice is recommended when more than one suitable vehicle type is available at this stop and no single type can supply all the traction units of the representative consist, or when the schedule belongs to a line whose consists have different traction types.
 </p>
 <p>
 On a <a href="schedule.txt">mirrored schedule</a>, a <strong>Different type...</strong> replacement puts both the new type and the original type in the replaced position's alternatives when one replacement vehicle replaces one powered unit, so the order works in both directions. A larger number of vehicles builds separate positions.
@@ -70,42 +75,42 @@ On a <a href="schedule.txt">mirrored schedule</a>, a <strong>Different type...</
 <strong>Cancel</strong> is at the bottom left and <strong>Commit</strong> at the bottom right. <strong>Commit</strong> writes the replacement into the order in the Modify consist window and selects the replaced positions. The order reaches the schedule when the windows are closed, as described above. <strong>Cancel</strong> closes the shortcut window without changing the order. The shortcut window's title uses the same words as the <strong>Change locomotive here...</strong> or <strong>Change horses here...</strong> button, without the three dots.
 </p>
 
-<p><strong>Spare vehicles for a traction change</strong></p>
-<p>
-After <strong>Commit</strong>, the game counts suitable spare traction units waiting at this stop. The number needed is the number of replacement traction vehicles that the change needs, multiplied by the number of consists on the line; a consist with its own schedule has one consist. When fewer suitable units are waiting at the stop, a <strong>No suitable spare vehicles</strong> window asks whether to set up spare vehicles at this stop. Its <strong>Set up spare vehicles...</strong> button is available when the stop has a building that allows layover (see <a href="schedule.txt">Schedule</a>); otherwise the window explains that spare vehicles cannot wait at the stop. Spare vehicles wait as <a href="loose_vehicles.txt">loose stock</a> at a stop that allows layover.
+<p><strong>Spare vehicles for a traction change</strong><br>
+
+After <strong>Commit</strong>, the game counts suitable spare traction units waiting at this stop. The number required is the number of replacement traction vehicles that the change uses, multiplied by the number of consists on the line; a consist with its own schedule has one consist. When fewer suitable units are waiting at the stop, a <strong>No suitable spare vehicles</strong> window asks whether to set up spare vehicles at this stop. Its <strong>Set up spare vehicles...</strong> button is available when the stop has a building that allows layover (see <a href="schedule.txt">Schedule</a>); otherwise the window explains that spare vehicles cannot wait at the stop. Spare vehicles wait as <a href="loose_vehicles.txt">loose stock</a> at a stop that allows layover.
 </p>
 <p>
-<strong>Set up spare vehicles</strong> lists each of your depots of the same transport type that has a route to this stop. For each depot it lists:
+<strong>Set up spare vehicles</strong> lists each of the company's depots of the same transport type that has a route to this stop. For each depot it lists:
 <br>- stored consists made only of suitable powered traction units and their compulsory companions;
 <br>- loose vehicles at the depot that match the replacement, together with their compulsory companions.
 </p>
 <p>
-The window shows how many units are needed at the stop and, when the schedule belongs to a line, how many consists the line has. <strong>Select</strong> marks a vehicle or stored consist for sending and changes to <strong>Selected</strong>; <strong>Send</strong> is available once at least one is selected. <strong>Open depot</strong> opens that depot in a window beside the dialogue so suitable vehicles can be bought there. Each depot sends its selected vehicles as one special consist with a one-off schedule to this stop. On arrival the special consist splits into its individual vehicles, which wait at the stop as loose stock for the consist order to collect.
+The window shows how many units are needed at the stop and, when the line has more than one consist, how many consists it has. <strong>Select</strong> marks a vehicle or stored consist for sending and changes to <strong>Selected</strong>; <strong>Send</strong> is available once at least one is selected. <strong>Open depot</strong> opens that depot in a window beside the dialogue so suitable vehicles can be bought there. Each depot sends its selected vehicles as one special consist with a one-off schedule to this stop. On arrival the special consist splits into its individual vehicles, which wait at the stop as loose stock for the consist order to collect.
 </p>
 
-<p><strong>Adding a vehicle from the Vehicle picker</strong></p>
-<p>
-The <strong>Vehicle picker</strong> tab lists the vehicle types that the <a href="depot.txt">Depot</a> window offers for the schedule's transport type. The list is the Depot window's vehicle list: vehicle pictures in tabs, the Depot window's filters, and the full specification of the vehicle type under the mouse.
+<p><strong>Adding a vehicle in the Pick vehicles tab</strong><br>
+
+The <strong>Pick vehicles</strong> tab lists the vehicle types that the <a href="depot.txt">Depot</a> window offers for the schedule's transport type. The list is the Depot window's vehicle list: vehicle pictures in tabs, the Depot window's filters, and the full specification of the vehicle type under the mouse.
 </p>
 <p>
 <strong>Insert as new position</strong> places the chosen type at the chosen position as a new slot and moves later positions back one place. <strong>Add another type for position</strong> adds the chosen type to an existing slot as another type that may fill it. The <strong>Position</strong> box sets the position number; the sentence below the buttons states what the chosen number does. A click on a vehicle picture chooses its type; <strong>Add vehicle</strong> adds the chosen type to the order.
 </p>
 <p>
-The filters can hide vehicles by goods category, by powered or unpowered status, by traction type (for example steam, diesel or electric), by whether they are still in production, by whether they can run in only one direction, and by whether they can connect to the chosen position. Some filters belong to the tab and some to the Depot list; both sets apply. The sort controls change the order of the list.
+The filters can hide vehicles by goods category, by powered or unpowered status, by traction type, by whether they are still in production, by whether they can run in only one direction, and by whether they can connect to the chosen position. The tab has filters of its own, and the filters set in the Depot vehicle list also apply. The sort controls change the order of the list.
 </p>
 <p>
 <strong>Add rule slot</strong> creates a new slot whose first alternative is a rule; it is available while <strong>Insert as new position</strong> is chosen. <strong>Change to this type</strong> replaces the selected position's vehicle types with the chosen type and keeps that position's Replace, optional and load settings. <strong>Add rule</strong> inside an existing slot adds another rule-based alternative to that slot.
 </p>
 
-<p><strong>Rules</strong></p>
-<p>
+<p><strong>Rules</strong><br>
+
 A rule-based alternative describes the kind of vehicle that may fill the slot. The <strong>Details</strong> button on a slot card reveals the slot's rule-based alternatives, each with an <strong>Edit</strong> and a <strong>Remove</strong> button. The <strong>Edit</strong> button opens the <strong>Set vehicle by rules</strong> window.
 </p>
 <p>
 The rule editor can restrict:
 <br>- the traction type;
 <br>- the goods category, or any category;
-<br>- the minimum passenger or mail class that the vehicle must carry;
+<br>- the minimum passenger or mail class that the vehicle is to carry;
 <br>- catering level;
 <br>- range in kilometres;
 <br>- brake force, power, tractive effort, top speed, weight and axle load;
@@ -119,41 +124,55 @@ Each bound has a tick box; an unticked row leaves that property unrestricted. Th
 <strong>This alternative matches any vehicle</strong> makes the rule a wildcard that ignores its other restrictions. The separate <strong>This slot may be omitted</strong> setting controls whether the slot is optional.
 </p>
 <p>
-The meanings of the vehicle properties are the same as in the <a href="depot.txt">Depot</a> window. Costs are described in <a href="finances.txt">Finances</a> and <a href="prices.txt">Prices and Rates</a>. Passenger and mail classes and goods categories are described in <a href="goods_filter.txt">Goods List</a>. Catering and travelling post offices are described in <a href="catering.txt">Catering</a>. A vehicle's range is the distance it can travel before it needs replenishment; see the range stop controls in <a href="schedule.txt">Schedule</a>.
+The meanings of the vehicle properties are the same as in the <a href="depot.txt">Depot</a> window. Costs are described in <a href="finances.txt">Finances</a> and <a href="prices.txt">Prices and Rates</a>. Passenger and mail classes and goods categories are described in <a href="goods_filter.txt">Goods List</a>. Catering and travelling post offices are described in <a href="catering.txt">Catering</a>. A vehicle's <a href="vehicle_detail.txt">range</a> limits how far it can travel before it needs replenishment; see the range stop controls in <a href="schedule.txt">Schedule</a>.
 </p>
 <p>
-<strong>OK</strong> applies the rule to the slot; <strong>Cancel</strong> discards the changes. The rule is applied to the consist order when you press OK; the order itself is written to the schedule when you close the Modify consist window.
-</p>
-
-<p><strong>Loose stock</strong></p>
-<p>
-The <strong>Loose stock</strong> tab lists the vehicles at this stop that an order may draw on. Each row shows the vehicle type, whether it is loaded or empty, its readiness and the collecting service that may take it. A vehicle at a stop with a replenishment facility becomes ready after its replenishment time; while it waits, the row reads <strong>Replenishing</strong> with the time left. A vehicle at a stop without a facility reads <strong>Needs replenishment</strong> with the range left. <strong>Use type</strong> adds the vehicle type to the selected position, or adds a position when none is selected. The order stores vehicle types, not individual vehicles.
+<strong>OK</strong> applies the rule to the slot; <strong>Cancel</strong> discards the changes. The rule is applied to the consist order when OK is pressed; the order itself is written to the schedule when the Modify consist window is closed.
 </p>
 
-<p><strong>Consist copier</strong></p>
+<p><strong>Loose stock</strong><br>
+
+The <strong>Loose stock</strong> tab lists the vehicles standing at this stop that an order may draw on, including the vehicles of consists that are laid over here. The columns are Vehicle, Load, Readiness, Recipient and Use. An ineligible vehicle stays in the list, greyed, and its mouseover text gives the reason.
+</p>
 <p>
-The <strong>Consist copier</strong> tab lists consists that use this stop, including consists on your lines. The filters can narrow the list to consists on this line or to multi-vehicle consists. You can also filter by part of the name or by <a href="depot.txt">home depot</a>.
+<em>Load</em> reads Loaded, Empty or Mothballed. <em>Readiness</em> reads Ready, or Replenishing with the time left when the stop has a facility that replenishes the vehicle; when the stop has no such facility it reads Needs replenishment with the range left.
+</p>
+<p>
+<em>Recipient</em> shows who may take the vehicle, as <a href="loose_vehicles.txt">Loose Vehicles</a> describes. For the company's own vehicles it is a list with the same choices as the Leftover vehicles setting, so the recipient of a single vehicle can be changed here. Another company's vehicle shows its recipient as text, which only its owner can change.
+</p>
+<p>
+<em>Use</em> has two buttons. <strong>Add as alternative</strong> adds this vehicle's type to the selected position as another type that may fill it; with no position selected, the button reads <strong>Attach at end</strong> and adds the type as a new last position. <strong>Change to this type</strong> replaces the selected position's types with this type. The order stores vehicle types, not individual vehicles.
+</p>
+<p>
+<strong>Open stop vehicles tab</strong> opens the <a href="station_details.txt">Stop Details</a> window on its Vehicles tab, where the recipient of several vehicles can be changed at once.
+</p>
+
+<p><strong>Copy consist</strong><br>
+
+The <strong>Copy consist</strong> tab lists the company's consists of the same transport type. The filters narrow the list: <strong>This line only</strong> is ticked by default at a stop entry and lists the consists on lines whose schedule matches this one, <strong>This stop only</strong> lists the consists that call at this stop, and <strong>Multi-vehicle consists only</strong> omits consists of a single vehicle. <strong>Name</strong> keeps the consists whose name contains the text entered, <strong>Home depot</strong> keeps the consists based at one depot, and <strong>Filter goods:</strong> keeps the consists built to carry one category. <strong>Consist filter options</strong> shows or hides these controls, and <strong>Sort by:</strong> orders the list.
 </p>
 <p>
 Selecting a consist shows its formation, which is the set of vehicles that it is made of. <strong>Copy consist order</strong> replaces the current order with that consist's current vehicles. The copy uses the vehicle types and their current order, from the front of the consist to the rear.
 </p>
 
-<p><strong>Leftover vehicles</strong></p>
 <p>
+<strong>Leftover vehicles</strong><br>
+
 When the order leaves vehicles at the stop, they become <a href="loose_vehicles.txt">loose vehicles</a> waiting for a later service. The <strong>Leftover vehicles</strong> setting controls who may take them:
 <br>- <strong>Same line or consist</strong> is the default. The vehicle can be taken by the line that released it, or by the same consist if it has no line.
 <br>- <strong>Any line or consist</strong> removes that restriction.
 <br>- <strong>Choose line or consist...</strong> opens a picker listing the lines and consists of the same transport type as the schedule that use this stop. Choosing one allows only that line or consist to take the vehicles, and its name appears beside the button.
 </p>
 <p>
-The <strong>Same line or consist</strong> and <strong>Any line or consist</strong> buttons are a mutually exclusive pair: pressing either one replaces the other or a named line or consist. You can change the recipient later in the Vehicles tab of the <a href="station_details.txt">stop details</a> window.
+The <strong>Same line or consist</strong> and <strong>Any line or consist</strong> buttons are a mutually exclusive pair: pressing either one replaces the other or a named line or consist. The recipient of a single vehicle can also be changed in the Loose stock tab of this window, or in the Vehicles tab of the <a href="station_details.txt">Stop Details</a> window.
 </p>
 
-<p><strong>Order check</strong></p>
 <p>
+<strong>Order check</strong><br>
+
 The check below the departure preview checks whether the list describes a consist that can be formed. A green message says that the list makes a complete consist. A yellow message says that the list has no vehicles. If there are no vehicles to compare a rule against, the check says that it cannot judge the list. A red message names the first problem with the affected position:
 <br>- a position has no vehicle or no alternative;
-<br>- no vehicle in your fleet, buyable new, or offered second-hand by another company matches the rules for a position;
+<br>- no vehicle in the company's fleet, buyable new, or offered second-hand by another company matches the rules for a position;
 <br>- two adjacent positions cannot be coupled together;
 <br>- the first vehicle cannot be at the front;
 <br>- the last vehicle cannot be at the rear;
@@ -164,17 +183,25 @@ The check below the departure preview checks whether the list describes a consis
 For a couple or divide entry, the check also names the other consist and states which part of the consist the list describes. Each side of a divided or joined consist needs its own powered vehicle; if a side lacks one, the game cannot carry out the order and reports the problem.
 </p>
 <p>
-The check is advisory: you can still edit, save and run the order. It cannot know which vehicle another consist will supply, which way round that vehicle will be, or whether two orders can both be satisfied from the same vehicles. Those questions are decided when the consist actually stops. See <a href="couple_divide.txt">Couple and Divide at This Stop</a>.
+The check is advisory: the order can still be edited, saved and run. It cannot know which vehicle another consist will supply, which way round that vehicle will be, or whether two orders can both be satisfied from the same vehicles. Those questions are decided when the consist actually stops. See <a href="couple_divide.txt">Couple and Divide at This Stop</a>.
 </p>
 <p>
-If the game cannot carry out an ordinary order, or a coupling in which only one consist takes vehicles, when the consist stops, the consist is left as it is and a warning is posted in the <a href="mailbox.txt">message log</a>. A division that cannot form the part that would join the target still applies the order to the part that stays, and leaves the displaced vehicles as loose vehicles. A paired exchange is resolved as one operation; if it were to fail, neither consist would change.
+If the game cannot carry out the order when the consist stops, the consist is left as it is and a warning is posted in the <a href="mailbox.txt">message log</a>. The failure of a division or of a paired exchange is described in <a href="consist_recombination.txt">Consist Recombination</a>.
 </p>
 
-<p><strong>Related help</strong></p>
 <p>
+<strong>Depot entries</strong><br>
+
+A depot entry in a schedule has the same button, which sets the vehicles that leave the depot in the consist. A blank order leaves the consist together. An order re-forms the consist from the depot's vehicles once any maintenance or overhaul there is complete; a vehicle that the order does not use stays in the depot. If the order cannot be satisfied, the consist stays in the depot and the owner is warned.
+</p>
+
+<p>
+<strong>Related help</strong><br>
+
 <a href="consist_recombination.txt">Consist Recombination</a> explains the overall operation and what happens to passengers and goods.
 <br><a href="couple_divide.txt">Couple and Divide at This Stop</a> explains the controls that exchange vehicles with another consist.
 <br><a href="loose_vehicles.txt">Loose Vehicles</a> explains vehicles left at a stop.
 <br><a href="schedule.txt">Schedule</a> explains the window that contains the Modify consist button.
 <br><a href="depot.txt">Depot</a> explains buying vehicles and assembling consists.
+<br><a href="vehiclelist.txt">Vehicle catalogue</a> lists every vehicle type with its specification.
 </p>

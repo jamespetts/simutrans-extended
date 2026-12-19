@@ -1,0 +1,66 @@
+<title>Change Prices Help</title>
+
+<h1><strong>Change Prices</strong></h1>
+
+<p>
+<strong>Change Prices</strong> sets the fare class at which each passenger or mail compartment of a <a href="convoiinfo.txt">consist</a> is sold. The title bar gives the name of the consist.
+</p>
+<p>
+The <strong>Change prices</strong> button in the <a href="depot.txt">depot</a> window and the button of the same name in the <a href="convoidetail.txt">Consist Details</a> window open it. The depot button sets the prices of the consist being assembled; the Consist Details button sets the prices of a consist in service. Only the company that owns the consist can change its prices. The window can be <a href="mouse.txt">re-sized</a>, and both tabs scroll.
+</p>
+<p>
+<h1><strong>Fare classes</strong></h1>
+
+Passengers and mail are divided into classes. The <a href="pakset.txt">pakset</a> sets the number of classes and, for each class, the share of the base fare that a passenger or an item of mail of that class pays. A vehicle's compartments are each built to one of those classes, which fixes the space, the comfort and the name that the vehicle's description gives the compartment. Every compartment is sold at a fare class: the class whose fare its passengers or mail pay. A compartment is sold at the class it was built to until its fare class is changed.
+</p>
+<p>
+Changing the fare class of a compartment changes the fare it charges and the passengers who travel in it, and leaves the accommodation as it is. A comfortable compartment sold at a low class carries passengers who pay the low fare in good accommodation. A compartment sold at a high class earns more from each passenger, and carries only the passengers who pay that class.
+</p>
+<p>
+A change takes effect at once. Where a compartment is sold at a different class while passengers are aboard, each passenger pays the lower of their own class and the new class of the compartment when they leave it.
+</p>
+<p>
+A category that the pakset gives a single class offers no choice of fare class, so its compartments show a dash in place of the fare control.
+</p>
+<p>
+<h1><strong>The figures at the top</strong></h1>
+
+The window shows four figures for the consist as it now stands:
+<br>- <strong>Income per km (when full)</strong>: the fare income from one kilometre of travel with every place filled at the class it is sold at, including the standing places, which are sold at the lowest class of their vehicle. The figure leaves out the catering revenue, which depends on the length of each journey.
+<br>- <strong>Maintenance cost per km</strong>: the cost of running the consist for one kilometre.
+<br>- the wages of the consist's staff for one month.
+<br>- <strong>Monthly maintenance cost</strong>: the fixed maintenance of the consist.
+</p>
+<p>
+Below the figures, one row for each class that the consist offers gives the class name and the number of places at that class, with the standing capacity in brackets where the vehicles have one.
+</p>
+<p>
+<strong>Reset all prices</strong> returns every compartment of the consist to the class it was built to. The button is available while the consist carries passengers or mail and the pakset divides that category into more than one class.
+</p>
+<p>
+<h1><strong>By vehicle</strong></h1>
+
+The <strong>By vehicle</strong> tab has a block for each vehicle, headed by the vehicle's number in the consist and its name. Locomotives carry the prefix L. Under each vehicle there is a row for each compartment, giving:
+<br>- its number of places;
+<br>- its class, in square brackets;
+<br>- the name of the accommodation;
+<br>- the longest journey time for which the compartment is comfortable, beside the comfort symbol;
+<br>- the fare class it is sold at, with a triangle showing how far that class lies from the class it was built to, and the arrow buttons that move it one class down or up;
+<br>- the fare income from one kilometre with every place in that compartment filled at its current class.
+</p>
+<p>
+The arrows stop at the lowest and the highest class. Each change updates the totals at the top of the window at once.
+</p>
+<p>
+<h1><strong>By accommodation</strong></h1>
+
+The <strong>By accommodation</strong> tab groups the compartments of the whole consist by accommodation and by the class they are sold at, and gives the number of compartments in each group, their combined number of places and the range of comfortable journey times. The fare class control in a group changes every compartment in that group.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="convoidetail.txt">Consist Details</a> opens this window for a consist in service.
+<br><a href="depot.txt">Depot</a> explains how consists are assembled and how vehicles are bought.
+<br><a href="convoiinfo.txt">Consist Information</a> can divide the cargo it lists by accommodation class.
+<br><a href="catering.txt">Catering</a> explains the catering revenue that the income figure leaves out.
+</p>

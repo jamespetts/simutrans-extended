@@ -3,32 +3,49 @@
 <h1><strong>Electricity</strong></h1>
 
 <p>
-As time progresses, and technology advances, <strong>electricity</strong> becomes available. When supplied with electricity, industries produce and consume more, and towns and cities grow faster.
+<strong>Electricity</strong> is a commodity that power stations generate and that reaches its consumers without vehicles. When the <a href="pakset.txt">pakset</a> introduces power stations and power lines, a town or <a href="industry_info.txt">industry</a> that receives electricity grows or produces faster than one that does not.
 </p>
 <p>
-Electricity is produced at <em>power stations</em>, which are a special sort of <a href="industry_info.txt">industry</a>. Players are not responsible for building power stations - they will be built as demand requires. Players are, however, responsible for power transmission.
+An industry with an electricity supply works faster in proportion to the share of its demand that is met. The <a href="industry_info.txt">Industry Information</a> window marks the boost with a symbol beside the productivity figure and plots it on the production chart. A town's growth is weighted by the share of its demand that is met, alongside its passenger, mail and goods services. The production chart has a <strong>Power output</strong> button for a power station and a <strong>Power usage</strong> button for any other industry.
+</p>
+
+<p><strong>Power stations</strong><br>
+
+Power stations are industries that generate electricity. The game adds them as demand rises, keeping the generation on the map at the level set by the <em>electric_promille</em> setting on the Economy tab of the <a href="settings.txt">Settings</a> window; the default of 1200 provides 120 per cent of demand. Your company's part is the transmission network.
 </p>
 <p>
-To transmit power, two things are needed: <em>substations</em>, and <em>power lines</em>. The substations step the power up to very high voltage for efficient long-distance transmission, and back down to lower voltage for domestic and industrial use. Power lines conduct the electricity. Power line bridges can be built to take power lines over rivers or valleys. Tools for building substations and power lines can be found in the <a href="special.txt">special construction</a> menu. Alternatively, press <a href="keys.txt">[l]</a> to build power lines, or <a href="keys.txt">[g]</a> to build substations.
+A power station consumes the input goods that the <a href="pakset.txt">pakset</a> gives it, for example coal, and produces nothing while it has none; a power station with no inputs generates without fuel. Its output also rises when it receives passengers and mail, as for any industry. The <a href="factorylist_filter.txt">Industry List</a> gives the output of each power station in megawatts.
+</p>
+
+<p>
+<strong>The transmission network</strong><br>
+
+Power travels from a power station to a consumer through substations and power lines. A substation next to a power station feeds that station's output into the network. A substation next to an industry outside a town delivers power to that industry. A substation inside a town delivers power to the whole town, including the industries in it. <a href="special.txt">Special Construction Tools</a> describes the two tools, <strong>Build Power Transmission Line</strong> and <strong>Build substation</strong>.
 </p>
 <p>
-To build a power transmission network, start with a substation immediately next to a power station. Then, build another substation either immediately next to an industry (if the industry is not in a town or city) to supply that industry, or anywhere within a city's limits to supply that city, and any industry within it. Finally, connect the two substations with power lines. Any number of power stations, cities and industries may be connected together in a single power grid, and any number of separate, isolated power grids may be created. Each separate power grid has its own "Network ID" (click on a substation or power line to see it), to help to differentiate one network from another.
+Power lines join into a grid wherever they touch. Each grid has a <strong>Net ID</strong>, shown when you click any of its power lines or substations, so that one grid can be told from another. A grid can contain any number of power stations, towns and industries.
+</p>
+
+<p>
+<strong>Reading a grid</strong><br>
+
+Click a power line to see the whole grid: its <strong>Net ID</strong>, <strong>Generation</strong> (the output of its power stations), <strong>Demand</strong> (the total wanted by its consumers), <strong>Act. load</strong> (the lower of the two, which is what is delivered) and <strong>Usage</strong>, the share of the generation that is used. <strong>Capacity</strong> is the highest load that the grid can carry. Click a substation to see its own demand and load, the share of its demand that it meets as <strong>Usage</strong> and, for a town, the name of the town that it supplies.
 </p>
 <p>
-Each power station has an output capacity, and each city and industry a demand level, measured in megawatts (MW). To see a power station's output capcity, or an city or industry's demand level, click on the power station, industry or city hall in qusetion, respectively. A power network's capacity is the capacity of all the power stations connected to it combined.
+A substation whose power is being delivered blinks between its powered and unpowered images; the longer it shows the powered image, the heavier its load. A substation with no supply shows its unpowered image. An industry with power shows a bright electricity symbol in its information window and one without power shows a faded symbol.
 </p>
 <p>
-If the demand for electricity on any one grid exceeds the supply, then all the consumers of electricity will not get enough electricity. Industries will then not produce as much as they would if their demand was fully supplied, and cities will not grow as fast. Click on a substation to see the percentage of supply to demand in the power grid to which it is connected. Clicking on a power line will also give that grid's total capacity. To see whether a substation is receiving electricity, look for a red power flash next to it. If the red flash is showing, it is recieving electricity. If no flash, or a yellow flash, is showing, it is not receiving electricity.
+If the demand on a grid exceeds its generation, every consumer on the grid receives a share of what is available, so industries produce less and towns grow more slowly. Two substations in one town share that town's demand, so a large town can draw on two grids.
 </p>
+
 <p>
-Power lines and substations cost money to build and maintain, but transmitting power can bring in revenue. The revenue brought in by power transmission is shown in the <a href="finances.txt">finances</a> window. Although the income from power transmission is very modest (most of the revenue goes to the generator, not the transmission grid), remember that the increased income from industry or city growth must also be considered when deciding whether or not to build power transmission facilities. Note that how important that electricity is to cities, and how much electricity that a city of any size demands, changes over time: a city of 10,000 in 1920, for example, will demand far less electricity, and supplying that demand will do less for its growth, than a city in 1990.
+<strong>Costs and revenue</strong><br>
+
+Power lines and substations cost money to build and a monthly charge to maintain. The owner of a substation also earns a payment for the power that it delivers, which the <a href="finances.txt">Finances</a> window reports under the <strong>Powerlines</strong> transport type. The main return from a grid is the extra production and growth that it brings to the industries and towns connected to it.
 </p>
+
 <p>
-Unless they generate electricity from a renewable source, such as wind, power stations need to be supplied with fuel (such as coal or oil, depending on the power station) in order to produce electricity. If not enough fuel is supplied, the power station will produce electricity eratically, and not produce enough to fulfill demand.
-</p>
-<p>
-<em>Note:</em> While cities demand electricity all the time, industries only demand electricity when they are producing. Thus, if an industry is connected to the electricity grid, but it is not recieving any raw materials necessary for produciton, or its output store is full, it will stop demanding electricity, and no electricity revenue will be generated by supplying that industry.
-</p>
-<p>
-Power stations are automatically built during the game to meet the demand for electricity arising from cities and industries. The <a href="new_world.txt">new map</a> window has a setting which enables the proportion of the demand that will be fulfilled by the number of power stations built (anything from 0% to 100%) to be selected. 
+<strong>Demand over time</strong><br>
+
+A town's demand for electricity per inhabitant changes through the game. An industry demands electricity only while it is producing: one that lacks an input, or whose output store is full, stops drawing power and stops paying for it.
 </p>

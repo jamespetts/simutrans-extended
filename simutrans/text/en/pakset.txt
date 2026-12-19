@@ -1,0 +1,10 @@
+<title>Pakset Help</title>
+
+<h1><strong>Pakset</strong></h1>
+
+<p>
+A <strong>pakset</strong> supplies the vehicles, ways, buildings, industries, signs, trees and other objects that a game of Simutrans-Extended uses. It provides their graphics, names, dates, prices, capacities and other properties. Where a rule described in the help pages depends on data supplied by the pakset, the page says so.
+</p>
+<p>
+A computer may hold several paksets, and each game runs with one of them. The <a href="mainmenu.txt">main menu</a> shows the logo and name of the pakset in use. The <a href="save.txt">Save</a> and <a href="load.txt">Load</a> windows show the pakset with which each saved game was made, and the <a href="server.txt">online game</a> window compares the paksets of servers with the installed one.
+</p>

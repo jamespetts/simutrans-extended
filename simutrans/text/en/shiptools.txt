@@ -1,55 +1,53 @@
-<title>Dock/harbour tools Help</title>
+<title>Water Transport Tools Help</title>
 
-<h1><strong>Dock/harbour tools</strong></h1>
+<h1><strong>Water transport tools</strong></h1>
 
 <p>
-<strong>Dock/harbour tools</strong> construct a marine and waterway transport network. Tools may build or remove: canals, locks, various docks, and a ship depot. If playing with <a href="new_world.txt">timeline</a>, then as time passes in Simutrans more tool options may appear.
+The <strong>Water transport tools</strong> toolbar holds the tools for building canals, ship lifts, docks and ship depots. Ships and barges travel on open water as well as on canals, so this toolbar carries a waterway inland, crosses a height difference with a ship lift, and gives a ship a dock at which to load and unload.
+</p>
+
+<p>
+Open the toolbar with the ship icon in the main menu bar. Hover the pointer over an icon to read its tooltip. Click an icon to select the tool. CTRL-clicking the icon of a dock of the form that stands on flat ground opens the <a href="station_building_select.txt">Choose direction</a> window, which sets the direction in which it reaches out over the water. In a game played with the <a href="new_world.txt">timeline</a> enabled, further types of canal, dock and depot become available as the years pass.
 </p>
 <p>
-Click boat-icon at top of the main game window to open toolbar.<br>
-Hover the mouse cursor over a toolbar icon (after opening or clicking on toolbar) to see name and where appropriate: construction <a href="finances.txt">cost</a>, maintenance cost in brackets, and maximum speed and weight limits.
+<h1><strong>Canals</strong></h1>
+
+A canal is a waterway that can be dug across land. Select a canal type, then click the first and last tiles, or drag; the proposed route and its cost estimate remain visible until the button is released. The tooltip gives the cost per kilometre, the monthly maintenance, the maximum speed and any restrictions on the vessels that may use it.
+</p>
+
+<p>
+A canal follows the ground and climbs or descends one level per tile along a slope, which forms a lock: a vessel passing through a sloped tile is slowed. A canal crosses a river or a road on a water bridge, built with the bridge tools of this toolbar, and continues at the far side. Where a canal meets open water, the two are joined.
+</p>
+
+<p>
+CTRL keeps the route straight and replaces an existing way on the tiles it crosses with the chosen type. SHIFT records the chosen type as the renewal type of the existing <a href="way_info.txt">way</a> on each tile and digs nothing now. <a href="way_wear.txt">Way Wear and Upgrades</a> explains durability and renewal, which apply to canals as they do to other ways.
 </p>
 <p>
-<strong>Dock/harbour tools</strong> include, from left to right:
+<h1><strong>Ship lifts</strong></h1>
+
+A ship lift is a bridge of water that carries a vessel between two lengths of canal at different heights. Select the lift type and click the end of the canal at one side; the game builds the lift to the first suitable end within its span. CTRL builds the highest deck that fits. The <a href="bridges.txt">Bridges</a> page describes where a bridge may begin and end.
 </p>
 <p>
-<em>Canal:</em> tool builds waterways, for boats and barges, between two points in the main game window.<br>
-Canals can only be built on slopes in the direction of the slope and may not find a path across rough terrain. Canals built between points, may use existing canal in its path.<br>
-To build a canal: click on the tool icon to select (changes cursor to canal), then click on terrain for start-point (shows a bulldozer in the main game window and map co-ordinates on right of bottom-bar under the main game window), and finally click on terrain for end-point.<br>
-<em>Tip:</em> Canals built by different <a href="players.txt">players</a> may not connect. Use <a href="slopetools.txt">Landscape tools</a> to change terrain, to enable paths for canals. Use the destroy/remove tool to remove individual pieces of canal and some obstructions. Undo last route connection <a href="keys.txt">[z]</a> does not refund constructions costs.
+<h1><strong>Docks</strong></h1>
+
+A dock is a <a href="station.txt">stop</a> for water transport. A dock takes one of two forms, depending on the type that the <a href="pakset.txt">pakset</a> provides:
+<br>
+- A harbour building stands on a single slope that faces the water, with the water in front of it.
+<br>
+- A quay stands on flat ground beside the water and reaches out over it.
+<br>
+Select the dock type and click the shore tile. A dock beside no other stop creates a new stop; a dock placed next to an existing stop becomes part of it, which allows passengers and goods to transfer between ships and other transport.
+</p>
+
+<p>
+The tooltip of a dock gives its cost, the monthly maintenance and the number of passengers, mail or goods it can hold. A vessel loads and unloads at a water tile that carries a dock or that is one of the eight tiles around a dock. Where more than one dock lies within one tile of the water tile, the vessel chooses a dock of its own company before a dock of another company. A dock has a catchment area like any other stop, from which it draws passengers and goods. <a href="display.txt">Show station coverage</a> marks the catchment area of every stop.
+</p>
+
+<p>
+An industry that stands in water, such as an oil rig, sends its output only to a dock within its freight catchment area. Building a second dock beside the first enlarges the stop and gives more vessels room to load at once.
 </p>
 <p>
-<em>Remove channels:</em> tool removes portion of canal, when no vehicles are present, between two points in the main game window (NB: Channel-stops in path are removed too). The tool has an associated construction cost.<br>
-To remove canal: click on the tool icon (changes cursor to a cross); then click on canal that is to be deleted (selects deletion-point shown by a red cross in the main game window); and finally click at another point on canal, to remove portion up to first deletion-point.
-</p>
-<p>
-<em>Ship Hoist:</em> tool builds a canal lock and bridge to raise/lower a boat or barge by one level on a canal in the main game window. The bridge has a maximum span and is built on the end of a canal to a suitable place (another canal-end or slightly higher land, within span).<br>
-To build bridge: click on the tool icon to select bridge (changes cursor to hoist), then click on the end of a canal, (starting-point of bridge). Some obstructions or lack of a suitable place for bridge-ends may stop hoist being built: build canal at both sides that is to be bridged, and try again.<br>
-<em>Tip:</em> Use the destroy/remove tool to remove bridges (click on hoist-end) and some obstructions to bridge building.<br>
-Use <em>Canal</em> tools to connect bridge-ends to water ways..
-</p>
-<p>
-<em>Wharf</em> (<em>Canal Quay</em> in pak128) tool builds a dock on a canal in the main game window for water-transport-vehicles to pick up and drop off cargo and passengers.<br>
-A dock when not built adjacent to an existing <a href="station.txt">Stop</a> will create a new Stop.<br>
-A dock has a catchment area for goods, passengers and mail. In the corner of the a toolbar icon is an icon (used in <a href="haltlist.txt">Station List</a> and <a href="station.txt">Stop Information</a>) shows which items the dock allows a Stop to handle.<br>
-To build a dock: click on the tool icon (changes cursor to a channelstop); then click on a canal in the main game window to construct.<br>
-<em>Tip:</em> Remove docks with the destroy/remove tool. Press <a href="keys.txt">[v]</a> to show/hide catchment area for goods and passengers in the main game window.<br>
-Stops just for water transport vehicles will not be listed in <a href="haltlist.txt">?Stops/Station list</a>.
-</p>
-<p>
-<em>Ship-stops:</em> tools build various items that construct docks in the main game window for water-transport-vehicles to pick up and drop off cargo and passengers.<br>
-Docks are built at edges of straight coast.<br>
-A dock when not built adjacent to an existing <a href="station.txt">Stop</a> will create a new Stop.<br>
-Docks have a catchment area for goods, passengers and mail. In the corner of the a toolbar icon is an icon (used in Station List and Stop Information) that shows which items the dock allows a Stop to handle. Different docks may have different capacities for goods, passengers and mail. <br>
-To build a dock: click on the tool icon to select (changes cursor to a dock) and then click on a slope by water to build<br>
-<em>Tip:</em> Remove docks with the destroy/remove tool.<br>
-Size of docks can be increased by building on adjacent squares. Water-transport vehicles may use any square of water in the catchment area of a dock.<br>
-Stops just for water transport vehicles will not be listed in <a href="haltlist.txt">?Stops/Station list</a>.<br>
-Off-shore <a href="industry_info.txt">Industry</a> such as Oil Rigs do not require a dock, water-transport vehicles may use any square of water in the catchment area of an off-shore Industry.<br>
-Press <a href="keys.txt">[v]</a> to show/hide catchment area for goods and passengers in the main game window.
-</p>
-<p>
-<em>Ship <a href="depot.txt"><em>Depot:</em></a></em> tool builds a depot for purchasing and managing ships, boats and barges. Depots have a maintenance cost and are built on water in the main game window.<br>
-To build a ship depot: click on the tool icon (changes cursor to a depot), then click on water in the main game window.<br>
-<em>Tip:</em> Remove depots with the destroy/remove tool.
+<h1><strong>Ship depots</strong></h1>
+
+A ship depot is built on open water or on a canal. Select the depot type and click the water tile; vessels enter and leave the depot by water. The depot offers the vessels that the <a href="pakset.txt">pakset</a> provides for the water. <a href="depot.txt">Depot Controls</a> describes buying and managing ships there.
 </p>

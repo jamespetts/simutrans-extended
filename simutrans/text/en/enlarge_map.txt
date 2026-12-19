@@ -1,8 +1,37 @@
-<title>Map enlargement help</title>
+<title>Enlarge the Map Help</title>
 
-<h1><strong>Enlarge map</strong></h1>
+<h1><strong>Enlarge the map</strong></h1>
 
-<p>Here, one can extend the map to the right and the bottom. If one wants to extend to the left / top, one has to rotate the map first, enlarge then, and rotate back.
-<br>
-A preview of the enlarged map is shown in the top-right of the dialogue window.
+<p>
+The <strong>Enlarge the map</strong> window adds land to the world of a game in progress. It opens from the <em>enlarge map</em> button on the main toolbar, which is absent in an online game. Opening the window closes all other windows.
+</p>
+<p>
+The map grows to the east and to the south. To add land to the north or west, rotate the map so that the side in question faces east or south, enlarge the map, then rotate the map back.
+</p>
+<p>
+The window shows the world's map number above the size boxes. A preview of the enlarged map appears at the top right of the window; a white line marks the existing edge of the map.
+</p>
+
+<p>
+<strong>Size</strong><br>
+
+<em>West To East</em> and <em>North To South</em> set the new width and height of the map in tiles. The boxes accept values from the current size up to 32766 tiles. The label below the boxes gives an estimate of the memory that the enlarged map will need and the distance represented by one tile.
+</p>
+
+<p>
+<strong>Towns</strong><br>
+
+<em>Number of cities:</em> the number of new <a href="citywindow.txt">towns</a> to add to the enlarged land. The window recalculates this number when you change the size.
+</p>
+<p>
+<em>Median town population:</em> the population of a typical new town. Town sizes vary widely: many towns are smaller than this value and a few are much larger.
+</p>
+<p>
+<em>Number of big cities</em>, <em>Number of city clusters</em> and <em>City cluster size</em> have no effect on the enlargement.
+</p>
+
+<p>
+<strong>Enlarging the map</strong><br>
+
+<em>enlarge map</em> applies the new size and closes all windows. The game keeps the existing world and adds land, rivers, ground detail, wildlife, new towns and the public roads that connect the towns. Existing towns, industries, stops and vehicles stay as they are. Enlarging a large map can take a long time.
 </p>

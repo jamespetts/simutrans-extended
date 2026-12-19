@@ -3,38 +3,55 @@
 <h1><strong>City List</strong></h1>
 
 <p>
-The <strong>City list</strong> shows details about <a href="citywindow.txt">urban areas</a> (villages, towns and cities) and their populations.
+The <strong>City List</strong> lists every <a href="citywindow.txt">urban area</a> in the game with its population and with how well it is served. Every row uses the layout chosen in the list of display modes, so an urban area whose service has fallen behind its neighbours is easy to find.
 </p>
 <p>
-To open: click the city list icon in the <a href="list.txt">list management</a> toolstrip, or press <a href="keys.txt">[T]</a>.<br>
-<strong>City List</strong> has two option buttons which determine the order in which urban areas (and their populations) are shown.<br>
-<em>Tip:</em> If items in list are only partially visible, then <a href="mouse.txt">re-size</a> the <strong>City List</strong> window or scroll the list using the slider bar.
+<strong>City List</strong> opens from the city list icon in the <a href="list.txt">Lists</a> window, or with the shortcut that the <a href="pakset.txt">pakset</a> gives it; <a href="keys.txt">Keyboard Help</a> lists the current shortcuts. The list scrolls when it holds more urban areas than the window can show, and the window can be <a href="mouse.txt">re-sized</a>.
 </p>
 <p>
-<em>Population:</em> is the total number of citizens in the game world (the total population of all urban areas). Any recent increase in population is shown in brackets.
+At the top of the window, <em>Global population:</em> gives the total population of the world, beside a small bar chart of the change in that population last month.
+</p>
+
+<p><strong>The City List tab</strong><br>
+
+<em>Sorted by:</em> offers these orders: <em>Name</em>; <em>Population</em>; <em>City Growth</em>, the change in population over the last three months weighted towards the most recent; <em>Jobs</em>; <em>Passenger level</em>, the number of visitors that the urban area demands; <em>Public transport users</em>, the number of passengers carried by public transport in the last quarter; <em>% passengers</em>, the share of the urban area's passengers that public transport carried in the last quarter; <em>Sent</em> and <em>% mail</em>, the same figures for mail; <em>Goods needed</em>, <em>Goods supplied</em> and <em>% goods</em>, the same for goods; <em>City size</em>, the land area of the urban area; <em>Population density</em>; and <em>Region</em>. The arrow button beside the drop-down list reverses the order.
 </p>
 <p>
-<em>Sorted by:</em> has options to determine the order of urban areas shown in list.<br>
-Click the option buttons to cycle through options (changes name of the option button):
+The search box beside the <em>Sorted by:</em> label filters the list to the urban areas whose name contains what is typed there. <em>Within own network</em> limits the list to the urban areas that a <a href="station.txt">stop</a> on the active company's network serves. Where the game's configuration defines regions, a region selector limits the list to one region.
 </p>
 <p>
-- <em>Name</em> lists the cities in alphabetical order of name.<br>
-- <em>Population</em> lists the cities in numerical order by size of their populations.<br>
-- <em>City growth</em> olists the cities by their growth rate.
+A lightning symbol marks an urban area that receives <a href="electricity.txt">electricity</a>; the symbol is drawn faded while the supply is small.
 </p>
 <p>
-- <em>The up arrow</em> and <em>the down arrow</em> determine whether the list is in ascending or descending order.
+The drop-down list of display modes chooses the figures that each row reports:
 </p>
 <p>
-Click on the name of a town or city to see more <a href="citywindow.txt">information</a> about that urban area.<br>
-Items listed for each urban area include:
+<em>General information:</em> the population, the land area in square kilometres, the population density in inhabitants per square kilometre, the region, and the map co-ordinates. A passenger symbol beside the population is marked in red when the urban area's growth is disabled.
 </p>
 <p>
-- name;
+<em>Population:</em> the population, a bar comparing it with the largest urban area in the world, and the change in the population during this month.
 </p>
 <p>
-- population; and
+<em>Jobs</em> and <em>Visitor demand:</em> the number of jobs in the urban area, or the number of visitors that it demands, with a bar comparing the figure with the largest in the world.
 </p>
 <p>
-- any recent increase or decrease in population (shown by the upward pointing blue or downward pointing red arrow respectively).
+<em>Passengers:</em> the passengers carried by public transport in the last quarter, their share of all passengers generated, and a bar chart of how all of the passengers travelled: by public transport, by private car, on foot, or not at all.
+</p>
+<p>
+<em>Mail:</em> the mail carried in the last quarter, the share of all mail generated that this represents, and a bar chart of the mail delivered and the mail that found no route.
+</p>
+<p>
+<em>Goods:</em> the goods delivered to the urban area in the last quarter, the share of its demand that this represents, and a bar chart of the goods supplied and the goods still needed.
+</p>
+<p>
+<em>Needed</em> and <em>Products:</em> the categories and items of goods that the industries of the urban area consume or produce.
+</p>
+<p>
+Each row begins with a position button that moves the main game window to the urban area. A click on a row opens the <a href="citywindow.txt">City Information</a> window for that urban area. A right click on a row moves the main game window to it.
+</p>
+
+<p>
+<strong>The Chart tab</strong><br>
+
+The second tab charts the whole world month by month or year by year. The years chart covers the last twelve years and the months chart the last twelve months; the buttons below the chart choose the series to draw, and any number of series can be drawn at once. The series are the population, the jobs, the visitor demand, the city growth, the number of towns, the number of industries, the number of consists, the passengers who complete their journeys by <a href="privatecar.txt">private car</a>, the share of passengers who complete their journeys and the passengers generated, the share of mail delivered and the mail generated, the share of goods demand carried and the goods carried, and the proportion of people with access to a private car.
 </p>

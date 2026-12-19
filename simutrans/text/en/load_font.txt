@@ -1,0 +1,22 @@
+<title>Select a Font Help</title>
+
+<h1><strong>Select a font</strong></h1>
+
+<p>
+The <strong>Select a font</strong> window chooses the typeface in which the game writes all of its text. It opens from the <a href="display.txt">Display settings</a> window.
+</p>
+<p>
+The list holds every font that the game can use, taken from the font folder of the installation and, where the game can read the fonts installed on the computer, from those fonts as well. Each row names a font and gives the file that supplies it, and a folder heading groups the fonts of each folder. The font in use is shown pressed.
+</p>
+<p>
+Click a font to use it; the text of the game changes at once. <em>OK</em> keeps the font and <em>Cancel</em> restores the font and the size that were in use when the window opened.
+</p>
+<p>
+<em>font size:</em> sets the size of the text, from 6 to 19. The box applies to fonts whose size can be changed, and is unavailable for fonts that are supplied at one fixed size.
+</p>
+<p>
+<em>Only full Unicode fonts:</em> restricts the list to fonts that hold more than 6000 characters, enough for the languages with large character sets, such as Chinese, Japanese and Korean. Clearing the box lists every font again.
+</p>
+<p>
+A font that lacks a character that the game uses draws a small box in its place. Where the interface shows such boxes, a font with a fuller set of characters supplies the missing ones.
+</p>

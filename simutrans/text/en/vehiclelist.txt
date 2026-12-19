@@ -1,0 +1,70 @@
+<title>Vehicle Catalogue Help</title>
+
+<h1><strong>Vehicle catalogue</strong></h1>
+
+<p>
+The <strong>Vehicle catalogue</strong> lists every vehicle type that the <a href="pakset.txt">pakset</a> provides, with the price and technical specification of each type and its state in the <a href="new_world.txt">timeline</a>. Open the window with the Vehicle catalogue button in the <a href="list.txt">Lists</a> toolbar, or with the shortcut that the pakset gives that button, which is listed in <a href="keys.txt">Keyboard Help</a>.
+</p>
+
+<p>
+<strong>Filters</strong><br>
+
+The top row filters the list:
+<br>- the search box keeps the types whose name contains the text entered, ignoring upper and lower case;
+<br>- the traction list keeps the types that can use the chosen source of power; <em>All traction types</em> keeps every type and <em>unpowered</em> keeps the vehicles with no engine;
+<br>- the goods list keeps the types that can carry a chosen load, which is either a single good or a whole goods category; <em>All freight types</em> keeps every type;
+<br>- <em>Upgradable</em> keeps the types for which an upgrade exists at the current date.
+</p>
+<p>
+The second row holds five coloured toggles that filter by the state of a type in the timeline. The <a href="mouse.txt">tooltip</a> of each toggle names it. A pressed toggle shows the number of types in the list that belong to its group; a released toggle reads <em>off</em>. The groups are:
+<br>- <em>Show future</em>: types that will be introduced after the current date. A type that is more than a year ahead appears only while <em>show_future_vehicle_information</em> is switched on in the <a href="settings.txt">Settings</a> window;
+<br>- <em>Show available</em>: types in production now; this toggle is pressed when the window opens;
+<br>- <em>Show out of production</em>: types that have left production but are not yet obsolete;
+<br>- <em>Show obsolete</em>: types that have passed their obsolescence date;
+<br>- <em>Can only be an upgrade, not a new build</em>: types that come into service only by upgrading an existing vehicle, and that cannot be bought new.
+</p>
+<p>
+The list holds the types of every group whose toggle is pressed, so the list is empty while every toggle is released. With only the last toggle pressed, the list holds every type that is available only as an upgrade.
+</p>
+<p>
+A type is available from its introduction date until its retirement date. After retirement it is out of production. At its obsolescence date the type becomes obsolete, and from that date its maintenance cost rises. <em>Intro. date</em> and <em>Retire date</em> give these dates; the retire date appears once production is due to end within a year, once the type has left production, or while <em>show_future_vehicle_information</em> is switched on.
+</p>
+
+<p>
+<strong>The table</strong><br>
+
+Each row is one vehicle type. Its columns are:
+<br>- the picture of the type, headed <em>Side view</em>, or its name when <em>Name</em> is selected above the table;
+<br>- a diagram of the two ends of the type, in its timeline colour, which shows how the type can couple into a consist;
+<br>- <em>Value</em>: the purchase price;
+<br>- <em>Traction type</em>: steam, diesel, electric and the other sources of power;
+<br>- <em>Power</em> and <em>Max. tractive effort</em>: the engine output in kilowatts and the force that it can exert in kilonewtons, both blank for an unpowered vehicle;
+<br>- the symbol of the load that the type carries; where the pakset defines more than one class of passenger or mail, a row of small marks beside the symbol gives each class that the type can carry, one mark for the first class, two for the second and so on;
+<br>- <em>Capacity</em>: the quantity that the type carries, with any standing passenger capacity in brackets;
+<br>- <em>Max. speed</em>, <em>Weight</em> and <em>Axle load:</em>: the maximum speed in kilometres per hour, the weight of the empty vehicle in tonnes and the load that the vehicle puts on one axle, in tonnes;
+<br>- <em>Intro. date</em> and <em>Retire date</em>.
+</p>
+<p>
+Clicking a column heading orders the table by that column, and clicking the same heading again reverses the order. The heading of the column in use stays pressed and shows the direction.
+</p>
+<p>
+The line below the filters states how many vehicle types the table holds. The two buttons at the right of that line, <em>Name</em> and <em>Image</em>, choose whether the first column shows the name of each type or its picture; the heading of the first column changes to match.
+</p>
+<p>
+The tabs below choose the type of transport. The first tab lists every type; each other tab lists the types for its mode of transport.
+</p>
+<p>
+Clicking a row opens the <strong>Vehicle details</strong> window for that type, and pointing at a row shows the name of the type in a tooltip.
+</p>
+<p>
+The window saves its size, tab, filters and timeline toggles with the game.
+</p>
+
+<p>
+<strong>Related help</strong><br>
+
+<a href="depot.txt">Depot Controls</a> describes the purchase, assembly and management of vehicles.
+<br><a href="fleet_management.txt">Fleet Management</a> lists the vehicles that your company owns.
+<br><a href="new_world.txt">Create a New Game</a> describes the timeline.
+<br><a href="list.txt">Lists</a> describes the toolbar that opens this window.
+</p>

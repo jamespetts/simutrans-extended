@@ -1,0 +1,45 @@
+<title>Factory Legend Help</title>
+
+<h1><strong>Factory Legend</strong></h1>
+
+<p>
+<strong>Factory Legend</strong> is the key to the industries on the <a href="map.txt">Map</a>. It gives one entry for each kind of industry in the world: a colour box in the colour that the map gives that kind, and the name of the industry. The window is titled <strong>Factory legend</strong>; in this window, a factory is an <a href="industry_info.txt">industry</a>.
+</p>
+<p>
+The <strong>Show industry</strong> button in the lower row of the <a href="map.txt">Map</a> window opens the legend beside the map. The legend closes when the map window closes, and it reopens with the map when a saved game that had it open is loaded. Its width follows its entries, and it opens no taller than the map window; <a href="mouse.txt">re-size</a> the window to make it shorter or taller, and a column that does not fit scrolls.
+</p>
+<p>
+<h1><strong>The list</strong></h1>
+
+In the list, the industries that produce goods without taking any come first, then those that both take and produce goods, then those that only take goods. Within each group the names run in alphabetical order.
+</p>
+<p>
+A right click on an entry opens the <a href="factorylist_filter.txt">Industry List</a> with its name filter set to that name, so that the list shows the industries whose name contains it. The Industry List opens if it is not already on screen, and comes to the front if it is.
+</p>
+<p>
+<h1><strong>Two columns</strong></h1>
+
+The <strong>+</strong> button at the top of the window opens a second column and changes to <strong>-</strong>; pressing <strong>-</strong> returns the legend to one column. In two columns the left column is headed <strong>Production</strong>, with the symbol for output, and lists the industries that make goods; the right column is headed <strong>Consumption</strong>, with the symbol for input, and lists the industries that take goods. An industry that both takes and makes goods appears in both columns.
+</p>
+<p>
+In two columns, a left click on an entry focuses it: the entry takes a solid background, orange in the production column and blue in the consumption column, with white text. The industries in the other column that trade with the focused industry are highlighted, and pointing at a highlighted entry shows the name of the goods that pass between the two industries. A second click on the focused entry clears the focus.
+</p>
+<p>
+In two columns, three buttons above the list choose which kinds of industry appear: <strong>Producers</strong>, which make goods without taking any, <strong>Manufacturers</strong>, which do both, and <strong>Consumers</strong>, which take goods without making any. Each button shows or hides its kind, and pressing the last button that is still on restores all three. The buttons appear only while the second column is open, and the choice they set stays in force when it is closed, so a kind that you have turned off stays hidden in the single column.
+</p>
+<p>
+<h1><strong>The goods filter</strong></h1>
+
+The legend follows the goods selector in the <a href="map.txt">Map</a> window and reads the category of the item that the selector names. A category is a group of items that the game treats as one kind, so the choice of one item filters the legend by its category. While the selector names a category, the legend greys an industry that neither makes nor takes any item of it. In two columns it greys an industry in the production column unless it makes such an item, and in the consumption column unless it takes one, so the same industry can be grey in one column and in full colour in the other.
+</p>
+<p>
+<strong>Hide mismatch</strong> leaves the greyed industries out of the list. It acts only while a goods category is selected: with <strong>All freight types</strong> or <strong>Freight</strong> chosen in the selector, every industry appears in full colour and the button has no effect.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="map.txt">Map</a> explains the map window, its goods selector and the other overlays.
+<br><a href="industry_info.txt">Industry Information</a> describes one industry.
+<br><a href="factorylist_filter.txt">Industry List</a> lists the industries of the world with their production and connections.
+<br><a href="goods_filter.txt">Goods List</a> gives the category and the fare of every kind of item.
+</p>

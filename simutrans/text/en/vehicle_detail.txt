@@ -1,0 +1,66 @@
+<title>Vehicle Details Help</title>
+
+<h1><strong>Vehicle Details</strong></h1>
+
+<p>
+<strong>Vehicle Details</strong> is a reference page for one type of vehicle. It gives the performance, capacity, cost and availability of the type, and the liveries and upgrades that the <a href="pakset.txt">pakset</a> provides for it.
+</p>
+<p>
+Click a vehicle type in the <a href="vehiclelist.txt">Vehicle catalogue</a>, or a vehicle in a <a href="consist_order.txt">consist order</a>. The window describes the type, so its figures are the same for every vehicle of that type, whatever its condition or load.
+</p>
+<p>
+The title bar and the first line of the window give the type's name. The picture is a side view. The colour of the bar below it states whether the type is in production, and the shape of each end of the bar shows whether that end is a driving cab, an intermediate coupling or a tail. A <strong>&lt;</strong> or <strong>&gt;</strong> button beside the picture appears where the type can be coupled on that side only to one other type; the button switches the window to that type.
+</p>
+<p>
+<h1><strong>Capacity</strong></h1>
+
+<strong>Capacity</strong> gives the cargo symbol, the number of places in the vehicle with the standing capacity in brackets where it has one, and the name of the cargo. Under it there is a row for each compartment, giving its number of places, its <a href="vehicle_class_manager.txt">class</a> in square brackets, the name of the accommodation and the longest journey time for which the compartment is comfortable and tolerable. A vehicle that carries no goods reads <i>This vehicle carries no goods</i> in place of these figures, and a vehicle that cannot carry two kinds of goods at once is marked <i>Cannot carry multiple types of goods simultaneously</i>.
+</p>
+<p>
+<strong>Loading time</strong> gives the time that the vehicle takes to load and unload at a <a href="station.txt">stop</a> when nothing boards or alights, and the longer time when everything does.
+</p>
+<p>
+A passenger vehicle with a catering level gives the level, from 1 to 5. A mail vehicle with a catering level is a travelling post office. <a href="catering.txt">Catering</a> explains both.
+</p>
+<p>
+<h1><strong>Specifications</strong></h1>
+
+The <strong>Specifications</strong> tab describes how the vehicle performs:
+<br>- <strong>Traction type</strong>: how the vehicle is powered.
+<br>- <strong>Power</strong>: the engine power in kilowatts.
+<br>- <strong>Tractive force</strong>: the force at the rail in kilonewtons, with the weight of train that the vehicle can haul at its top speed and, where that figure differs, the heavier weight that it can start from rest, each with the speed that it then holds.
+<br>- <strong>Range</strong>: the distance that the vehicle can travel before it needs replenishment, or <strong>unlimited</strong> where the pakset sets no limit.
+<br>- <strong>Max. speed</strong>: the greatest speed at which the vehicle may travel, in kilometres per hour.
+<br>- <strong>Weight</strong>: the weight of the vehicle in tonnes.
+<br>- <strong>Axle load</strong>: the load that each axle puts on the way, which limits the ways that the vehicle may use.
+<br>- <strong>Way wear factor</strong>: how quickly the vehicle wears the way that it runs on.
+<br>- <strong>Max. brake force</strong>: the braking force in kilonewtons.
+<br>- <strong>Rolling resistance</strong>: the resistance to movement from the vehicle's wheels and bearings, in kilonewtons.
+<br>- <strong>Minimum runway length</strong>, for an aircraft: the shortest runway from which it can take off and on which it can land.
+</p>
+<p>
+<h1><strong>Maintenance</strong></h1>
+
+The <strong>Maintenance</strong> tab gives the commercial figures:
+<br>- <strong>Price</strong>: the purchase price of a new vehicle, or <strong>Upgrade price</strong> where the pakset offers the type only as an upgrade of another.
+<br>- <strong>Maintenance</strong>: the cost of running the vehicle for one kilometre and its fixed monthly cost.
+<br>- <strong>Average fuel consumption</strong>: the fuel or electricity that the vehicle uses for one kilometre at its design speed and reference load.
+<br>- <strong>Regenerative braking</strong>: the share of the energy used in braking that the vehicle returns, where it has such a system.
+<br>- <strong>Intro. date</strong>: the year in which the type becomes available, and <strong>Available until</strong>, where the pakset sets an end date, the year in which it is withdrawn. Both apply while the <a href="new_world.txt">timeline</a> is enabled.
+</p>
+<p>
+<h1><strong>Liveries and upgrades</strong></h1>
+
+The <strong>Selectable livery schemes</strong> tab appears where the pakset gives the vehicle liveries and the game's livery schemes include one that is available in the current year. It shows each available livery as a picture of the vehicle with the name of the scheme.
+</p>
+<p>
+The tab with the upgrade arrow shows the vehicle types that this one can be upgraded from and the types that it can be upgraded to. In the window opened from the Vehicle Catalogue, clicking one of the listed types switches the window to that type.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="depot.txt">Depot</a> explains how vehicles are bought, upgraded and assembled into consists.
+<br><a href="convoidetail.txt">Consist Details</a> describes a consist in service, including the condition and the load of each of its vehicles.
+<br><a href="consist_order.txt">Modify Consist at This Stop</a> explains the consist orders that this window opens from.
+<br><a href="catering.txt">Catering</a> explains catering levels and travelling post offices.
+</p>

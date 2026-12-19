@@ -3,27 +3,34 @@
 <h1><strong>Marker List</strong></h1>
 
 <p>
-The <strong>Marker List</strong> window lists all <em>markers</em> placed in the game. A marker is a label placed by a player in the main game window. 
+A marker is a text label that a company places on a square of the map to name a place, such as a junction, a proposed route or a landmark. The <strong>Marker List</strong> lists every marker that carries text, with its position and that text, and moves the main game window to any of them.
 </p>
 <p>
-To open the <strong>Marker List</strong> window: click on the marker list icon in the <a href="list.txt">List Management</a> window.<br>
-<em>Tip:</em> If items in list are only partially visible, then <a href="mouse.txt">re-size</a> the <strong>Marker List</strong> window or scroll the list using the slider bar.
+<strong>Marker List</strong> opens from the marker list icon in the <a href="list.txt">Lists</a> window. The list scrolls when it holds more markers than the window can show, and the window can be <a href="mouse.txt">re-sized</a>.
 </p>
 <p>
-<em>Sorted by:</em> has options to determine the order of the industries listd.<br>
-Click on the buttons to cycle through the options (changes name of the option button):
+<em>Sorted by:</em> offers four orders. <em>Name</em> orders the markers by their text. <em>Map co-ordinate</em> orders them by position, west to east and then north to south. <em>player</em> groups them by owning company. <em>Region</em> groups them by region, the named areas of the map that the game's configuration defines. The arrow button beside the drop-down list reverses the order.
 </p>
 <p>
-- <em>Name</em> orders alphabetically by the text of the marker.<br>
-- <em>Map co-ordinate</em> orders numerically by the map co-ordinates of the marker.<br>
-- <em>Player</em> orders alphabetically by the players whose markers are placed.<br>
+The search box beside <em>Sorted by:</em> filters the list to the markers whose text contains what is typed there. Where the game's configuration defines regions, a region selector beside the search box limits the list to one region.
 </p>
 <p>
-- <em>ascending</em> / <em>descending</em> reverses the order of the list.
+<em>Active player only</em> limits the list to the markers of the company that is currently active.
 </p>
 <p>
-Click on the grey arrow next to each individual industry listd to be taken to the location of that industry in the main game window. Click on the name of the marker to open the marker window to edit or delete the marker.
+Each row shows the map co-ordinates of its marker, followed by the marker's text in the colour of the owning company. The arrow button at the left of a row moves the main game window to the marker. A click elsewhere in the row opens the <strong>Marker</strong> window for that marker.
+</p>
+
+<p><strong>The Marker window</strong><br>
+
+The <strong>Marker</strong> window shows the name of the owning company, a picture of the square that the marker occupies, and the text of the marker in an editable box. Only the owning company can change the text: the new text takes effect when the box is confirmed, and the window then closes. A marker of another company can be read here.
+</p>
+
+<p>
+<strong>Placing and removing markers</strong><br>
+
+The Marker tool places a marker on a square and opens the <strong>Marker</strong> window so that the text can be entered. Placing a marker costs the value of the land under it, and a square holds one marker.
 </p>
 <p>
-The <em>active player only</em> button determines whether markers for players other than the currently active player are shown.
+The <a href="removal_tool.txt">removal tool</a> removes a marker and returns its cost to the company that placed it.
 </p>

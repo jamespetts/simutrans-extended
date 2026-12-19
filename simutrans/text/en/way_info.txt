@@ -3,49 +3,52 @@
 <h1><strong>Way Information</strong></h1>
 
 <p>
-The <strong>Way Information</strong> window shows the properties, condition, traffic statistics and ownership of a way tile (a road, railway, tramway, monorail, maglev, canal, runway, bridge or tunnel). Clicking any way tile with the <a href="inspection_tool.txt">Inspection Tool</a> opens this window.
+The <strong>Way Information</strong> window shows the properties, condition, traffic statistics and ownership of a way tile (a road, railway, tramway, monorail, maglev, canal, runway, bridge or tunnel). Its title bar carries the name of what the tile holds, such as the way type, <em>Crossing</em>, <em>Bridge</em> or <em>Tunnel</em>. Clicking any way tile with the <a href="inspection_tool.txt">Inspection Tool</a> opens this window.
 </p>
-
+<p>
 <h1><strong>Summary area</strong></h1>
 
+The top of the window shows a preview of the tile, the name of each way on the tile in the owner's <a href="color.txt">company colour</a> (or in the window's ordinary text colour for a way that belongs to no company), whether the tile is inside a town or in open countryside, the region where the map defines regions, and the tile's land value.
+</p>
+
 <p>
-The top of the window shows a preview of the tile, the name of each way on the tile (in the owner's <a href="color.txt">company colour</a>), whether it is inside a town or in open countryside, and the tile's land value.
+On a runway, the summary also gives the runway directions, such as 09/27, and the length of each.
 </p>
 
 <p>
 Below that, a summary table compares up to two ways sharing the tile (for example a road and a tramway):
 <br>
-- <em>Max. speed</em>: the effective maximum speed allowed on the tile. A warning symbol appears if a bridge, tunnel, overhead object, city limit, slope or wear lowers the speed below the way's own limit.
+- <em>Max. speed</em>: the highest speed that the way permits. A warning symbol appears beside the speed when a bridge, a tunnel, equipment above the way, a slope, a level crossing, the pavements of a town street or wear lowers the permitted speed below the way's own limit.
 <br>
-- <em>Max. axle load / Max. weight</em>: the heaviest axle load (or total weight on elevated ways, waterways, runways and bridges) permitted on the way.
+- <em>Max. axle load</em>: the heaviest axle load permitted on the way. On elevated ways, waterways and runways the same value carries the label <em>Max. weight</em>. A bridge that has a weight limit has a separate <em>Max. weight</em> row.
 <br>
-- <em>Condition</em>: the remaining <a href="way_wear.txt">wear capacity</a> as a percentage and bar.
+- <em>Condition</em>: the proportion of the way's <a href="way_wear.txt">durability</a> that remains, as a percentage and bar. The degraded part of the bar is drawn in a contrasting colour.
 <br>
-- <em>Passed here last month</em>: the number of player <a href="convoiinfo.txt">consists</a> that traversed the way during the previous month.
+- <em>Passed here last month</em>: the number of <a href="convoiinfo.txt">consists</a> and <a href="privatecar.txt">private cars</a> that traversed the way during the previous month.
+<br>
+- An electrified way whose limit for electric vehicles differs from the limit for other vehicles shows the electric limit beside an electricity icon.
 </p>
 
 <p>
-On rail-type tracks and airport runways, this section also shows whether the tile is reserved by a consist. When reserved, it names the consist, its direction and speed, distance from this tile and <a href="signals_working_methods.txt">working method</a>, with a button to jump to that consist on the map.
+On rail-type tracks and airport runways, the summary also shows the <a href="signals_overview.txt">reservation</a> on the tile. When a consist has reserved the tile, the window names the consist. On a railway it also gives the consist's direction, speed, distance from this tile and <a href="signals_working_methods.txt">working method</a>. A button opens that consist's information window.
 </p>
-
+<p>
 <h1><strong>Way detail tabs</strong></h1>
 
-<p>
 Each way on the tile has its own detail tab showing:
 <br>
-- Ownership: <strong>Public right of way</strong>, <strong>Municipal way</strong> (unowned town streets), or <strong>Private way</strong> with the owner's name.
+- Ownership: <strong>Public right of way</strong> (a way open to every company's vehicles), <strong>Municipal way</strong> (unowned town streets), or <strong>Private way</strong> with the owner's name.
 <br>
-- Bridge, tunnel, surface way and overhead way object: individual monthly maintenance and top speed for each layer present on the tile.
+- <em>Bridge, tunnel, way and equipment</em>: one row for each part of the tile that carries a cost or a speed limit, giving its monthly maintenance and top speed.
 <br>
-- <em>Lane use</em> and <em>Congestion</em> (roads only): shows whether the road is <strong>One way</strong>, <strong>Two way</strong> or <strong>No overtaking</strong>, together with the current traffic congestion percentage. The <a href="overtaking_mode_frame.txt">Lane use</a> dialogue on the <a href="roadtools.txt">Road Tools</a> toolbar displays the road lane use overlay and sets the lane use mode applied when building or upgrading roads.
+- <em>Lane use</em> and <em>Congestion</em> (roads only): show whether the road is <strong>One way</strong>, <strong>Two way</strong> or <strong>No overtaking</strong>, together with the current traffic congestion percentage. The <a href="overtaking_mode_frame.txt">Lane use</a> window on the <a href="roadtools.txt">Road tools</a> toolbar displays the road lane use overlay and sets the lane use mode applied when building or upgrading roads.
 <br>
-- <em>Assets</em> and <em>Restrictions</em>: lists any permissive assets or prohibitive restrictions (including low-bridge height clearance limits).
+- <em>Assets</em> and <em>Restrictions</em>: list any constraints that the way places on the vehicles that may use it, and the height limit of a low bridge or tunnel.
 <br>
-- <em>To be renewed with</em>: compares the existing way against the way scheduled for automatic <a href="way_wear.txt">renewal</a>, including construction date, last renewal date, maintenance per tile and per kilometre, speed, axle load, durability and renewal cost.
+- <em>To be renewed with</em>: compares the existing way with the way scheduled for automatic <a href="way_wear.txt">renewal</a>. It gives the current way's construction date and, once the way has been renewed, its last renewal date. For both ways it gives the monthly maintenance per tile and per kilometre, maximum speed, maximum axle load and durability, with an arrow marking whether the replacement value is higher or lower. The renewal cost of the replacement way is given per tile and per kilometre.
 </p>
-
+<p>
 <h1><strong>Road routes from here</strong></h1>
 
-<p>
-On road tiles, an additional tab lists the cities and destination buildings reachable from this tile by <a href="privatecar.txt">private cars</a>, with buttons to jump to each destination and its straight-line distance.
+On road tiles, an additional tab lists the cities and destination buildings reachable from this tile by <a href="privatecar.txt">private cars</a>. It gives the number of cities and buildings, and, for each destination, a button that moves the map to it, its name, its town where the destination is a building, and its straight-line distance from this tile. The region is also given where the map defines regions.
 </p>

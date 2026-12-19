@@ -1,38 +1,39 @@
-<title>?Landscape Tools - raise/lower land Help</title>
+<title>Landscape Tools Help</title>
 
-<h1><strong>?Landscape Tools</strong></h1>
+<h1><strong>Landscape tools</strong></h1>
 
 <p>
-<strong>Landscape Tools</strong> raise and lower terrain and may be used to provide suitable places for construction.
+The <strong>Landscape tools</strong> toolbar reshapes the ground so that ways, stations, canals and industries can be built where the natural terrain does not allow them. It offers raising and lowering, artificial slopes and restoring the natural slope.
+</p>
+
+<p>
+Open the toolbar from the main menu bar. Hover the pointer over an icon to read its name and the construction cost. Click an icon to select the tool, then click the ground. The shortcuts that select the raise land and lower land tools are listed in <a href="keys.txt">Keyboard Help</a>.
 </p>
 <p>
-Click on sloping-land-icon at top of the main game window to open toolbar.<br>
-Hover the mouse cursor, after opening or clicking on toolbar, over tool to see name and construction <a href="finances.txt">cost</a>.
+<h1><strong>Raise land and lower land</strong></h1>
+
+<em>Raise land</em> raises the corner of the ground nearest the pointer by one level, and <em>lower land</em> lowers that corner by one level. Holding the button down and dragging applies the height at which the drag began to every corner that it passes over, which levels a slope as it goes.
 </p>
-<p>Tools operate on areas empty of obstructions (e.g. roads, track, buildings, stops and stations).
+
+<p>
+Raising ground next to water extends the shore, and reclaiming land from the sea is charged at a higher rate than raising dry land. Ground cannot be lowered below the water level. The cost of each change is charged as it is made, and a change is refused where the ground is occupied.
 </p>
 <p>
-click on the tool icon to select, changing cursor, then position cursor on terrain in the main game window and click to use:
+<h1><strong>Artificial slopes</strong></h1>
+
+Each slope icon builds a slope in the direction shown on the icon. The tool raises or lowers the tile as needed to produce that slope, so it makes the way slopes on which a tunnel portal or a bridge ramp stands. A tile that carries a way can take a slope only along the way, and only if the way type supports the resulting gradient.
 </p>
 <p>
-<em>Raise Land</em>/<em>Lower Land:</em> raises/lowers terrain<br>
-Cursor is an upward/downward arrow.<br>
-Tools also open with <a href="keys.txt">[u]</a> and [d].
+<h1><strong>Restore natural slope</strong></h1>
+
+<em>Restore natural slope</em> returns a tile to the slope that its neighbouring tiles imply, removing artificial ledges and restoring the natural fall of the ground. It has a construction cost and is refused on a tile that carries a way or a power line.
 </p>
 <p>
-<em>Slopes:</em> creates a slope, in direction indicated by a toolbar icon. May create an artificial vertical surface in the process.<br>
-Cursor is a yellow-cube outline which positions slope.
+<h1><strong>Limits</strong></h1>
+
+Raising, lowering and restoring are refused on a tile that carries a building, stop, signal, depot or bridge. A tile that carries a way cannot be raised or lowered, but it can take an artificial slope along the way. Every change is limited by the maximum height difference that the map allows between neighbouring tiles, and the tools are refused while the view is in <a href="underground.txt">underground view</a>.
 </p>
+
 <p>
-<em>?Lower Square</em>/<em>?Raise Square:</em> lowers/raises a specific square of terrain. May create an artificial vertical surface in the process.<br>
-Cursor is a yellow-cube outline which selects square.
-</p>
-<p>
-<em>Restore natural slope:</em> returns terrain to a natural landscape, removing artificial vertical surfaces in the process.<br>
-Cursor is a yellow-cube outline which positions tool.
-</p>
-<p>
-<em>Tip:</em> Landscape tools are easier to use with grid, press [#] and zoom-in the main game window.<br>
-Use the destroy/remove tool to remove some obstructions.<br>
-Depending on map, tools can raise land into/out of water.
+<em>Show grid</em> in the <a href="display.txt">display settings</a> draws the border of every tile, which helps to place a slope on the intended corner. Each change is charged at the rate shown in the tooltip of the tool that makes it.
 </p>

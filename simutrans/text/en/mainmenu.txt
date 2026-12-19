@@ -1,0 +1,34 @@
+<title>Main Menu Help</title>
+
+<h1><strong>Main menu</strong></h1>
+
+<p>
+The <strong>main menu</strong> is the first window that Simutrans shows. It holds the commands for starting, resuming or leaving a game. The column on the left holds the logo of the <a href="pakset.txt">pakset</a>, whose tooltip gives the pakset's name, and the buttons; the right side shows the name and version of the game, the licence and website information, and the scrolling credits.
+</p>
+<p>
+The main menu returns when you choose <em>Return to menu</em> in the <a href="options.txt">Game Options</a> window.
+</p>
+
+<p>
+<strong>Buttons</strong><br>
+
+<em>Continue Game</em> loads the most recent <a href="load.txt">saved game</a> that was made with the running pakset. The button is unavailable when no such save exists. Its tooltip names the save that it will load.
+</p>
+<p>
+<em>New Map</em> opens the <a href="new_world.txt">Create a New Game</a> window.
+</p>
+<p>
+<em>Load game</em> opens the <a href="load.txt">Load</a> window, in which any saved game can be chosen.
+</p>
+<p>
+<em>Load scenario</em> opens the <a href="scenario.txt">Load scenario</a> window.
+</p>
+<p>
+<em>Play online</em> opens the <a href="server.txt">Play online</a> window, in which a shared online game can be joined.
+</p>
+<p>
+<em>Options</em> opens the <a href="options.txt">Game Options</a> window, which holds the commands for language, players, player colour, display, sound, loading, saving, scenario information, returning to the menu and quitting.
+</p>
+<p>
+<em>Quit</em> closes Simutrans.
+</p>

@@ -1,0 +1,40 @@
+<title>Ground Object Builder Help</title>
+
+<h1><strong>Ground Object Builder</strong></h1>
+
+<p>
+The <strong>Ground Object Builder</strong> places small items of scenery on the map: ponds, boulders, flower patches and similar objects that occupy a tile without being a building or a way.
+</p>
+<p>
+The window opens from the construction tool that the <a href="pakset.txt">pakset</a> provides for ground objects, which appears on a toolbar or under a key according to the pakset's menu.
+</p>
+<p>
+<h1><strong>The object list</strong></h1>
+
+The left side lists the ground objects that the pakset allows in the climate chosen in the <em>Climate</em> box. Selecting a list entry makes that object the current construction tool and shows its description and picture on the right. The sort box orders the list by <em>Translation</em>, the translated name of the object, by <em>Object</em>, the name that the pakset gives it, or by <em>Removal cost</em>. The arrow beside the box reverses the order.
+</p>
+<p>
+The description gives:
+<br>- the climates that the pakset allows for the object;
+<br>- <em>Has Snow</em>, where the object changes appearance with the seasons, followed by <em>Seasons</em> and the number of its seasonal images other than the snow image;
+<br>- <em>Has slope graphics</em>, where the object can stand on a slope;
+<br>- <em>Can be overgrown</em>, where trees can grow on top of it;
+<br>- <em>Removal cost</em>: the sum that the window shows for taking the object away; placing an object applies the same sum to your funds;
+<br>- <em>Author</em>, the person who made the object's graphics.
+</p>
+<p>
+<h1><strong>Placing objects</strong></h1>
+
+Click in the <a href="map.txt">main game window</a> to place the selected object, and drag to place one on each tile along the drag. An object goes only on bare ground or water: a tile that carries no building, way, stop or other construction. It goes on a slope only where the pakset gives it slope graphics.
+</p>
+<p>
+<em>Ignore climate</em> places the selected object in climates that the pakset does not allow for it. The box changes what can be built; it does not change the list, which continues to show the objects of the climate chosen in the <em>Climate</em> box.
+</p>
+<p>
+<h1><strong>Related help</strong></h1>
+
+<a href="edittools.txt">Map editing tools</a> describes the other tools that change the world outside normal play.
+<br><a href="baum_build.txt">Tree editor</a> places individual trees.
+<br><a href="removal_tool.txt">Removal tool</a> removes scenery and other objects.
+<br><a href="climates.txt">Climate settings</a> explains the climate bands of the map.
+</p>

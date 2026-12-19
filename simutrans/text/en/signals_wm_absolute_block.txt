@@ -1,143 +1,76 @@
-<title>Signals working methods - Absolute block</title>
+<title>Signals Working Methods - Absolute Block</title>
 
-<h1>Signals working methods - Absolut block</h1><br><br>
+<h1><strong>Absolute block</strong></h1>
 
-<em>Absolute block</em><br>
-The absolute block system is the most basic and, perhaps, the easiest-to-use signalling available. It prevents two trains accessing the same block at the same time, it does not make directional reservations, and the reservation is released tile by tile when the train travels.<br>
-In real life, everything is checked by the humans inside the signal boxes, who use telephone or telegraph to communicate between signal boxes, asking each other whether the previous train has arrived and the next train may be sent.<br>
-Absolute block distant signals will stay at caution until all signals connected to the same signal box as the distant signal, in the direction the train is traveling, are set to clear.<br>
-<br>
-It is not possible to create bidirectional signals using absolute block signals.<br><br>
-<br>
+<p>
+Absolute block is the <a href="signals_overview.txt">working method</a> of the manual <a href="signals_overview.txt">signal box</a>. A signal reserves the <a href="signals_overview.txt">block</a> in front of it for one train, and the train gives the block up tile by tile as it travels, so the signal behind it can admit another train.
+</p>
+<p>
+In the real world the signalmen agree each train by telegraph or telephone before it is allowed forward. Under this working method the reservation takes the place of the conversation: a stop signal clears only when the block beyond it can be reserved.
+</p>
+<p>
+These signals are built facing one direction only. Clicking the same tile again turns the signal to face the other way. The station signal is the exception: one station signal works in both directions.
+</p>
 
-<em>How it works</em><br>
-* Absolute block signals reserve the entire path up to the next signal.<br>
-* Trains will unreserve the path behind them, thus letting another train cross the track.<br>
-* When a train approaches a pre-signal it will attempt to reserve as far as possible, all the way up to the first stop signal of the "next" signalbox.<br>
-<br>
+<p><strong>How a stop signal works</strong><br>
+- A train approaching a stop signal reserves the block beyond it, as far as the stop signal at the far end of that block.<br>
+- The signal clears when that whole block can be reserved, and stays at <a href="signals_help.txt">danger</a> while any part of it is held by another train.<br>
+- The train releases the block behind it as it goes, so a following train can enter the block once the first train has left the last tile of it.
+</p>
 
-<em>Types of signals</em><br>
-There are a number of signal variants in this working method. Note though that some variants don't exist in all paksets; please refer to the pakset description of what variants are included.<br>
-Due to the great variety of signals and their niches, the "best uses" and "pitfalls" will be described for each variant.<br>
-<br>
+<p><strong>Distant signals</strong><br>
+Under absolute block a <a href="signals_overview.txt">distant signal</a> stands for a whole signal box rather than for one signal:
+<br>- a train that passes a distant signal reserves the whole run to the first stop signal at the far side of the next signal box, through every stop signal of the box in between;
+<br>- the distant signal clears when that run can be reserved and stays at caution otherwise, so one distant signal serves every stop signal of its own box in that direction;
+<br>- the train puts the distant signal back to caution as it passes the stop signal, after which the distant signal forecasts the next train in the same way.
+</p>
+<p>
+Place the distant signal as far before its stop signal as the distance in which the fastest train that passes it can stop. A distant signal placed much further ahead of its stop signal may be passed while it is still at caution, and then clear after the train has gone, which costs the train the advantage of it.
+</p>
 
-- <it>Absolute block stop signal</it><br>
-This is the standard stop signal.<br>
-- <em>Best uses</em><br>
-Absolute block signals can be used in almost all situations. Both single track operations (although capacity is somewhat limited) and double track operations can easily be used with this working method.<br> 
-* Within stations, absolute block signal is the superior working method (together with <a href="signals_wm_track_circuit_block.txt"><em>track circuit block</em></a>- and <a href="signals_wm_cab_signalling.txt"><em>cab signalling</em></a> signals). Put an absolute block signal at every exit point from platforms and holding points and the trains will manage themselves.<br>
-- <em>Pitfalls</em><br>
-There are not many drawbacks of using absolute block signals, except:<br>
-* Single track lines can only be divided into two blocks. Put the signals dividing the blocks so that the blocks overlap. This will ensure that whenever one of the blocks are occupied, trains cannot be dispatched from the other end.<br>
-<br>
+<p><strong>Choose signals</strong><br>
+A <a href="signals_overview.txt">choose signal</a> finds a free route where the scheduled one is unavailable. Place one at each station entrance where trains may use any platform, and at platform exits where more than one route leads from a platform to the running lines.
+</p>
+<p>
+Give every choose signal a clear end to its search, which is a scheduled platform or an <a href="signals_signs.txt">End of choose sign</a>. A choose signal whose search runs on past an unintended junction reserves a route across the layout that was never planned.
+</p>
 
-- <it>Absolute block choose signal</it><br>
-The primary function of a choose signal is to find empty platforms. The secondary function is to find free routes through stations or junctions.<br>
-When a train attempts to make a reservation from a choose signal, the signal will look ahead and function differently dependent on what is first encountered:<br>
-<br>
-If the scheduled destination is encountered:<br>
-* The signal will look first at the platform which is pointed at in the schedule (also called the "main route").<br>
-* If that platform is occupied it will look for an alternative free platform with the minimum required platform length.<br>
-* When an empty platform is found, a block reservation will be made (potentially through multiple signals) up to the platform and the signal will shift from danger to clear.<br>
-<br>
+<p><strong>Station signals</strong><br>
+A <a href="signals_overview.txt">station signal</a> governs the departure of every platform of a stop, in both directions, so platform exits need no individual signals. Place it on any platform tile.
+</p>
 
-If an "end of choose" sign is encountered:<br>
-* The signal will attempt to reserve the shortest route through the junction towards the "end of choose" sign.<br>
-* If no routes are found, the train might instead be cleared to an intermediate signal, even though the entire route to the end of choose sign is not clear yet.<br>
-<br>
+<p><strong>Double block signals</strong><br>
+A <a href="signals_overview.txt">double block signal</a> clears only when the train can reserve the block beyond it and the block beyond that. Under absolute block the train travels the first block in this working method and takes the working method of the second signal when it reaches it, which is what makes the signal useful where two lines of different working methods meet.
+</p>
+<p>
+Two double block signals in a row prevent the first from clearing, because the reservation of the first ends at the second; an ordinary signal as the second signal avoids that.
+</p>
 
-If another choose signal is encountered:<br>
-* The choose signal will just function as an ordinary stop signal.<br>
-<br>
+<p><strong>Intermediate signals</strong><br>
+An <a href="signals_overview.txt">intermediate signal</a> divides a long absolute block section into two, giving the line two blocks where the signal boxes provide only one. Two intermediate signals cannot stand one after the other: the second would end the section, so the train would stop there.
+</p>
 
-- <em>Best uses</em><br>
-* Unless you always want the trains to stop at the exact platform specified in their schedules, choose signals should be used at the station entrance.<br>
-* For certain complex stations, choose signals could be placed also on platform exits. For instance when there are multiple paths from the platform to the line, perhaps with other platforms or holding points in between.<br>
-* When using choose signals on stations with line exits on either side of the station, always use "end of choose" signs on all outgoing lines, to ensure proper choose signal functionality. If using single track lines, put the "end of choose" sign in front of the choose signals.<br>
-<br>
-- <em>Pitfalls</em><br>
-Never use a choose signal as a normal stop signal.<br>
-Always make sure that the choose signal will intentionally reach either:<br>
-* the scheduled destination,<br>
-* an "end of choose" sign, or<br>
-* another choose signal.<br>
-* Otherwise the signal might perform insane reservations via unintended paths through your network.<br>
-<br>
+<p><strong>Combined signals</strong><br>
+A <a href="signals_overview.txt">combined signal</a> carries a stop signal and a distant signal on one post. Its distant aspect forecasts the stop signals of its own signal box; where the combined signal also lies within the radius of the next signal box, the distant aspect forecasts that box instead.
+</p>
+<p>
+The combined signal serves where the last stop signal of one box and the distant signal of the next box belong at the same place.
+</p>
 
-- <it>Absolute block distant signal</it><br>
-Absolute block distant signals will not only forecast the status of the next signal, but that of all oncoming signals connected to the same signal box as the distant signal.<br>
-* If all signals connected to the signal box can be set to clear, the distant signal will be set to clear and a reservation will be done through all signals up until the first signal at the following signal box.<br>
-* If any of the signals cannot be set to clear, the distant signal will remain at caution.<br>
-- <em>Best uses</em><br>
-* The optimal distance between the distant signal and the following stop signal is the maximum braking distance of any train that passes by.<br>
-- <em>Pitfalls</em><br>
-* Distant signals will also change the working method of the train, so be careful not to change the working method unintentionally.<br>
-* Putting the distant signal too far ahead of its main signal might make it ineffective. The status of the distant signal might change from caution to clear after the train has passed it.<br>
-<br>
+<p><strong>Permissive signals</strong><br>
+A <a href="signals_overview.txt">permissive signal</a> admits a train to an occupied block. The train is shown <a href="signals_help.txt">call on</a> when it stands at the signal, and continues in <a href="signals_wm_drive_by_sight.txt">Drive by sight</a> up to the train ahead. The signal suits a busy line where a train that creeps forward behind another is better than a train that waits, and it is unsuitable for a track worked in both directions, because a train running in drive by sight cannot be protected from a train coming towards it.
+</p>
 
-- <it>Absolute block station signal</it><br>
-Absolute block station signals work mostly like normal absolute block signals, except that it can manage the departures of all tracks in all directions.
-* Station signals can be placed both on platform tiles, where they will work for all platforms in both directions, or along the track, where they will work as a signal in both directions.<br>
-- <em>Best uses</em><br>
-* Placing the station signal on a platform tile will make that signal control all trains for all platforms in all directions connected to the station.<br>
-- <em>Pitfalls</em><br>
-* The station signal is bidirectional, so placing the signal on a line will create a block at either end of the signal.<br>
-<br>
+<p><strong>Using Absolute block</strong><br>
+The working method suits a station best: a stop signal at every platform exit and at every holding point keeps each train clear of the next. It also suits a double track line, with as many blocks as the traffic requires, and a single track line worked by one train at a time.
+</p>
 
-- <it>Absolute block double block signal</it><br>
-Absolute block "double block" signals will only set to clear if it can trigger the next signal to also set to clear. It is especially useful when combining multiple lines with different working methods and limited space.<br>
-* When a train approaches the signal, it will attempt to reserve both the block immediately following the signal, as well as the following block.<br>
-* When both blocks are free, the signal is set to clear.<br>
-* When departing from the signal, trains will travel in absolute block working method in the first block, and only change working method when entering the second block, if this is commanded by the second signal.<br>
-- <em>Best uses</em><br>
-* On platforms or holding points, this signal can in effect tell trains to depart with different working methods. Put a signal of the appropriate working method at the beginning of each line.<br>
-* On platforms or holding points, it can have trains stand still until a particular line is free.<br>
-- <em>Pitfalls</em><br>
-* It is not possible to stack the signals in a row. The first signal will behave normally, but the rest will not.<br>
-<br>
+<p><strong>Single track</strong><br>
+A signal reserves only as far as the next signal facing the train, so a signal at each end of a single track line, facing into the line, gives each train the whole line. A stop signal in the middle of the line divides it into two blocks: a train entering from each end can then take the block nearest to it, and each waits for the block that the other holds. Where a single track line carries more than one train, use a working method that controls the line by another means: <a href="signals_wm_token_block.txt">Token block</a> issues one token at a time, and <a href="signals_wm_time_interval_with_telegraph.txt">Time interval with telegraph</a> and <a href="signals_wm_track_circuit_block.txt">Track circuit block</a> create a directional reservation.
+</p>
 
-- <it>Absolute block double block station signal</it><br>
-This signal shares the functionality of a "station signal" and a "double block" signal.<br>
-* Station signals can be placed both on platform tiles, where they will work for all platforms in both directions, or along the track, where they will work as a signal in both directions.<br>
-* When a train approaches the signal or wants to depart from it, it will attempt to reserve both the block immediately following the signal and the following block.<br>
-* When both blocks are free, the signal is set to clear.<br>
-- <em>Best uses</em><br>
-* On stations operating with multiple working methods. Put a signal of the appropriate working method at the beginning of each line.<br>
-- <em>Pitfalls</em><br>
-* The station signal is bidirectional, so placing the signal on a line will create a block at either end of the signal.<br>
-* It is not possible to stack the signals in a row. The first signal will behave normally, but the rest will not.<br>
-<br>
-
-- <it>Absolute block intermediate block signal</it><br>
-This type of signal is a specific absolute block type signal which allows an extra section to be inserted into an absolute block section between two signal boxes using semi-automatic signals without replacing the signal box or existing mechanical signals.<br>
-* They generally work like a normal absolute block signal.<br>
-- <em>Best uses</em><br>
-* The signals typically have a longer range, and so can be placed much further from the signal box.<br>
-<br>
-
-- <it>Absolute block combined signal</it><br>
-This signal is also specific to the absolute block working method and is a combined stop signal and distant signal.<br>
-It shares the same states as a three aspect signal from track circuit block. This means the three states will be "Clear", "Danger" and "Caution", where caution translates to "this signal is clear, but the following is not."<br>
-* The distant function can be used to forecast signals of its own signal box<br>
-* When forecasting signals of its own signal box, the distant function will work like a normal distant signal<br>
-* It can also be used to forecast the signals of the oncoming signal box, if that signal box is within range of the combined signal.<br>
-* When forecasting signals of the following signal box, the distant aspect will go to clear when all signals of the following signal box can be set to clear.<br>
-* If the oncoming signal box is not within range of the combined signal, the forecasting aspect will not be utilized.<br>
-- <em>Best uses</em><br>
-* When the distance between the signal boxes is so small so that the last signal of one signalbox is located where the distant signal of the following signal box is located. Put the combined signal in this location instead.<br>
-<br>
-
-- <it>Absolute block permissive signal</it><br>
-A permissive signal allows a train to depart from the signal in <a href="signals_wm_drive_by_sight.txt"><em>drive by sight</em></a> if the signal is at danger.<br>
-* If signal shows clear, the train will drive as in normal absolute block.<br>
-* If signal shows danger, it will shift status to "call on" when a train approaches it.<br>
-* This functionality only works when there are no junctions between the signals. If there are any junctions, the signal will only have "danger" and "clear" and work like a normal absolute block signal.<br>
-- <em>Best uses</em><br>
-* For high density lines, where it is more important that trains run forward in slow speed than not run at all.<br>
-* The optimal distance between the signals is when no more than one train is inside each block at any given time.<br>
-- <em>Pitfalls</em><br>
-* Do not use on bidirectional tracks, as it shares the same pitfalls as ordinary drive by sight.<br>
-* Might unintentionally lower the throughput of trains if the blocks are too big.<br>
-<br>
-
-<br><br><br><br>
+<p><strong>Related help</strong><br>
+<a href="signals_working_methods.txt">Signals Working Methods</a> compares this working method with the others.
+<br><a href="signals_wm_track_circuit_block.txt">Track circuit block</a> replaces the signalman with track circuits and adds multiple aspect signals.
+<br><a href="signals_help.txt">Signals FAQ</a> explains the aspects and how to build and reassign signals.
+</p>

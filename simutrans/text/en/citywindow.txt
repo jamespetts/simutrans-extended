@@ -3,72 +3,79 @@
 <h1><strong>City Information</strong></h1>
 
 <p>
-<strong>City Information</strong> shows statistics about a selected urban area (village, town or city), and can be used to change the name of that urban area.
+An urban area is a village, town or city that grows around its town hall. Its inhabitants travel to work and to visit other places, and its buildings demand <a href="electricity.txt">electricity</a>. The <strong>City Information</strong> window reports the state of one urban area, how well its passengers, mail and goods are carried, and how it has changed over time.
 </p>
 <p>
-Each urban area has its own <em>Town Hall</em> around which it grows. Transportation of passengers and mail helps growth, which involves: roads built or commandeered over by the <a href="players.txt">public service player</a>; new city buildings and <a href="industry_info.txt">industries</a> appear; and city limits extend.
+<strong>City Information</strong> opens when the <a href="inspection_tool.txt">Inspection Tool</a> is used on a town hall, or when an urban area is chosen in the <a href="citylist_filter.txt">City List</a>. The name of the urban area is the title of the window, and the window can be <a href="mouse.txt">re-sized</a>.
+</p>
+
+<p><strong>The top of the window</strong><br>
+
+The name of the urban area stands in an editable box. The <a href="players.txt">public service company</a> can rename the urban area by replacing the text and confirming it; other companies can read the name there.
 </p>
 <p>
-Click on a Town Hall in the main game window with the <a href="inspection_tool.txt">Inspection Tool</a>, or on an urban area listed in the <a href="citylist_filter.txt">City List</a> to open the <strong>City Information</strong> window, which contains: (1) a name box; (2) statistics; (3) two mini-maps; and (4) statistics graphs for the urban area.
+<em>City size</em> is the land area of the urban area in square kilometres. <em>Population density</em> is the number of inhabitants per square kilometre. <em>Power demand</em> is the electricity that the buildings of the urban area draw.
 </p>
 <p>
-<em>Name:</em> the name of urban area appears in a name box at top of the <strong>City Information</strong> window. <br>
-Names of urban areas are used in the default names of stops, but these can be changed later.<br>
-To change the urban area's name name: click on the name box and type in a new name.<br>
-<em>Tip</em>: Use <a href="keys.txt">[!]</a> to toggle view of name of urban area, above a Town Hall, in the main game window. See readme_citylist.txt (in ...simutrans/text/) for help on name generation of urban areas.
+The small map shows the whole world with the land of this urban area in yellow. A click on the map moves the main game window to that place. The map co-ordinates beneath it give the north-west and south-east corners of the urban area, and then its region, a named area of the map that the game's configuration defines.
 </p>
 <p>
-Under the name box, statistics are provided for the urban area:<br>
-<em>City size:</em> the number of citizens (i.e., the population of the urban area). Any recent increase in population is shown in brackets.<br>
-<em>Buildings:</em> the number of buildings in the urban area.<br>
-<em>Map co-ordinates:</em> shows the city limits, which change as the urban area grows.
-<p>
-</p>
-The following statistics show whether a city is fulfilling demand:<br>
-<em>Unemployed:</em> the more unemployed people that there are, the more demand for new commercial buildings (providing jobs) that there is.<br>
-<em>Homeless:</em> the more homeless people that there are (not necessarily living on the streets - living, perhaps, with friends, or in multiple occupation), the more demand that there is for housing.
+<em>City stops</em>, <em>City industries</em> and <em>City attractions</em> open the <a href="haltlist_filter.txt">stop list</a>, the <a href="factorylist_filter.txt">industry list</a> and the <a href="curiositylist_filter.txt">attraction list</a> limited to this urban area.
 </p>
 <p>
-<em>Power demand:</em> Shows the amount of <a href="electricity.txt">electricity</a> currently demanded by this city.
+<strong>The <em>Statistics</em> tab</strong><br>
+
+The first line of the tab is <em>Allow city growth</em>. The public service company can stop and restart the growth of the urban area with it; other companies see the state of growth on the same line, with a warning symbol while growth is disabled.
 </p>
 <p>
-<em>Mini-maps</em> of the game world in the <strong>City Information</strong> window show the destinations of passengers and mail produced in the present urban area.<br>
-Destinations are shown by coloured dots for the current game calendar month (right mini-map) and the previous game calendar month (left mini-map). The colour of destination dots shows information about passengers and mail:<br>
-- <em>Turquoise</em>: passengers walked to their destination.<br>
-- <em>Green</em>: passengers took public transport to their desintation (equivalent to the tick in the <a href="station.txt">stop</a> window).<br>
-- <em>Orange</em>: passengers reached the destination by means of their private cars.<br>
-- <em>Red</em>: there is no available route to the desired destination and it is too far to walk (equivalent to the no entry sign in the <a href="station.txt">stop</a> window).<br>
-- <em>Dark yellow</em>: there is a route to the desired destination by public transport, but the journey takes too long (equivalent to the snail in the <a href="station.txt">stop</a> window).<br>
-- <em>Brown</em>: there is a route to the desired destination by private car, but the journey takes too long.<br>
-- <em>Purple</em>: there is a route to the desired destination by public transport, but the local transport stop was overcrowded (equivalent to the queue in the <a href="station.txt">stop</a> window).</br>
-- <em>Dark red</em>: there is a route to the desired destination, but the desired destination is unavailable (either there are no available jobs for a commuting trip, or, for a visiting trip, the business is closed because of lack of goods or lack of staff).
+The first table compares the population, the passenger level (the number of visiting passengers that the buildings of the urban area attract) and the jobs of the urban area. The <em>Total</em> row gives the three figures, and the <em>Demand</em> row gives the shortfall in housing beneath the population and the shortfall in work beneath the jobs. A positive figure in the <em>Demand</em> row is the number of inhabitants without a home or without work, and a negative figure is a surplus of housing or of jobs. The remaining rows give the share of each wealth class in the population, in the passenger level and in the jobs. The tab scrolls when the window is too small to show all of it.
 </p>
 <p>
-<em>Graph</em> shows statistics for the urban area. <br>
-The y-axis is quantity, the x-axis time.<br>
-Click on a graph index tab to change scale of x-axis:<br>
-<em>Years:</em> shows annual values for last twelve game calendar years.<br>
-<em>Months:</em> shows monthly values for last twelve game months.
+The second table gives the success of the transport that serves the urban area, for this year and last year. <em>% passengers</em> is the proportion of the passengers generated by the urban area who completed their journeys by any means. <em>Passenger transport by mode</em> splits that traffic between <a href="linemanagement.txt">public transport</a>, <a href="privatecar.txt">private cars</a> and passengers on foot. <em>% mail</em> is the proportion of the mail generated that was delivered, and <em>% goods</em> the proportion of the goods demanded that arrived.
 </p>
 
 <p>
-Click on a graph option button to see choose which information to display on graph (the button is indented when an option selected). Multiple graphs can be overlaid over each other.<br>
-Colours of lines on graph correspond to colours of graph-Option buttons:<br>
-<em>Citizens:</em> the population.<br>
-<em>City growth:</em> the change in population (dependent on city size, transport service provided for passengers and mail and goods delivered).<br>
-<em>Travelled:</em> passengers and mail from this urban area transported by public transport (shown as a <a href="station.txt">happy face</a> in the stop information window).<br>
-<em>Passengers:</em> the total number of passengers and mail generated in this urban area.<br>
-<em>Buildings:</em> the total number of buildings in the urban area.<br>
-<em>Traffic:</em> the total number of journies made by passengers both <strong>into</strong> and <strong>out of</strong> this urban area, using <a href="privatecar.txt">private cars</a> instead of public transport.<br>
-<em>Sent:</em> the total amount of mail transported by public transport in this urban area.<br>
-<em>Mail:</em> the total amount of mail generated in this urban area.<br>
-<em>Goods supplied:</em> the total quantity of passengers and mail (measured in bags) arriving in this urban area by public transport.<br>
-<em>Goods needed:</em> the quantity of goods arriving in this urban area by public transport. Transporting goods to a city increases that city's growth.<br>
-<em>Power supply:</em> the amount of <a href="electricity.txt">electricity</a> supplied to the city. This will not be higher than the demand.<br>
-<em>Power demand:</em> the amount of <a href="electricity.txt">electricity</a> drawn by substations in the city. Note that this will be zero unless the city has at least one substation within the city limits, but the demand can be seen from the "power demand" number above the graph area.<br>
-<em>Congestion:</em> how congested that the roads of this urban area are with <a href="privatecar.txt">private cars</a>. The more congested the roads, the more that passengers will want to take public transport, and the less that the city will grow. Values of over 100 will stop the city growing entirely. 
-<em>Car ownership:</em> the percentage of people who have access to <a href="privatecar.txt">private cars</a>. This value changes over time, but is the same for every city. 
+<strong>The <em>Chart</em> tab</strong><br>
+
+The chart plots the history of the urban area, with time along the horizontal axis. The <em>Years</em> and <em>Months</em> buttons choose the scale: the last twelve years or the last twelve months. The buttons beneath the chart choose the series to draw, and any number of series can be drawn at once:
 </p>
 <p>
-<em>Tip</em>: Settings related to urban areas can be changed in <strong>simuconf.tab</strong> and <strong>cityrules.tab</strong> files, located in the /simutrans/config directory.
+<em>Population:</em> the number of inhabitants.<br>
+<em>Jobs:</em> the number of jobs.<br>
+<em>Visitor demand:</em> the number of visitors demanded.<br>
+<em>City Growth:</em> the change in the population.<br>
+<em>Buildings:</em> the number of buildings.<br>
+<em>Traffic:</em> the passengers who completed journeys by <a href="privatecar.txt">private car</a>.<br>
+<em>Public transport:</em> the passengers who completed journeys by public transport.<br>
+<em>Passengers:</em> the passengers generated.<br>
+<em>Walked:</em> the passengers who walked to their destinations.<br>
+<em>Sent:</em> the mail carried.<br>
+<em>Mail:</em> the mail generated.<br>
+<em>Goods supplied:</em> the goods delivered to the urban area.<br>
+<em>Goods needed:</em> the goods demanded by the urban area.<br>
+<em>Power supply:</em> the electricity received.<br>
+<em>Power demand:</em> the electricity demanded.<br>
+<em>Congestion:</em> the congestion of the roads, as a percentage.
+</p>
+
+<p>
+<strong>The <em>Passenger destination mapping</em> tab</strong><br>
+
+The two maps show the whole world with the destinations that the passengers of the urban area tried to reach: the left or upper map for last month and the right or lower map for this month. A click on either map moves the main game window to that place. <em>Show contour</em> switches the shading of the ground by height.
+</p>
+<p>
+The <em>+</em> button beside the maps opens a colour key. While the key is closed, a label beside the button reads <em>Open the color legend</em>. Each coloured dot marks a place that the passengers of this urban area tried to reach:
+</p>
+<p>
+<em>Green:</em> public transport took them there.<br>
+<em>Dark yellow:</em> public transport offered a route, but the journey was too slow.<br>
+<em>Brown:</em> a private car offered a route, but the journey was too slow.<br>
+<em>Orange:</em> they travelled by private car.<br>
+<em>Turquoise:</em> they walked.<br>
+<em>Purple:</em> a stop turned them away because it was too crowded.<br>
+<em>Red:</em> there was no route, and the destination was too far to walk.<br>
+<em>Dark red:</em> the destination was unavailable, because it offered no work or no goods to buy.
+</p>
+<p>
+The <em>Destinations</em> option on the <a href="map.txt">Map</a> marks the same destinations across the whole world.
 </p>

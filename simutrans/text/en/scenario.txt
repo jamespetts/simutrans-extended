@@ -1,7 +1,40 @@
-<title>Scenario help</title>
+<title>Scenario Help</title>
 
 <h1><strong>Scenarios</strong></h1>
 
 <p>
-You can play scenarios with simutrans. Here you have to fulfill certain goals: connect a factory, get rich as soon as possible, or erect a monumental headquarters.
+A <strong>scenario</strong> is a prepared game in which a script sets goals for your transport company and may restrict how the company operates. A scenario supplies a saved world, often with a transport network already built, or attaches its rules to the game in progress; in either case the rules differ from those of an ordinary game.
+</p>
+<p>
+The <strong>Load scenario</strong> window lists the scenarios installed for the game. Scenarios are read from the scenario folder of the <a href="pakset.txt">pakset</a> and, when the game is set to use private paks, from the addons folder.
+</p>
+
+<p>
+<strong>Starting a scenario</strong><br>
+
+A click on the name of a scenario starts it, and the game begins at the date of its world.
+</p>
+<p>
+<em>Start this game as a server:</em> when ticked, the scenario runs as an online <a href="server.txt">server</a>, and other players can connect to it through the Play online window.
+</p>
+
+<p>
+<strong>The scenario information window</strong><br>
+
+Starting a scenario opens the <strong>Scenario information</strong> window. The <em>Scenario</em> button in the <a href="options.txt">Game Options</a> window opens it again while a scenario is running. Its tabs are:
+<br>- <em>Scenario Info</em> describes the setting and the task;
+<br>- <em>Scenario Goal</em> states the goal that the scenario sets for your company;
+<br>- <em>Scenario Rules</em> states the restrictions that the scenario places on building and operation;
+<br>- <em>Scenario Result</em> reports your company's progress and the outcome;
+<br>- <em>About scenario</em> gives background information about the scenario;
+<br>- <em>Scenario Debug</em> shows the script's diagnostic messages.
+</p>
+<p>
+If the scenario script reports an error, the window has a <em>Scenario Error Log</em> tab.
+</p>
+<p>
+Links in the text move the view to the place that they name, or switch to the tab that they name. You can therefore jump from a goal to the town or industry that it concerns.
+</p>
+<p>
+The goals and rules are written by the author of each scenario. They can, for example, ask your company to connect named industries, reach a financial target or build a headquarters, and they can forbid particular tools for the duration of the game.
 </p>

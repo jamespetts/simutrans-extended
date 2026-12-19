@@ -1,72 +1,51 @@
-<title>Signals working methods - Moving block signalling</title>
+<title>Signals Working Methods - Moving Block</title>
 
-<h1>Signals working methods - Moving block signalling</h1><br><br>
+<h1><strong>Moving block</strong></h1>
 
-<em>Moving block signalling</em><br>
-The Moving block signalling system is the latest available signalling technology in the game, as it is in the real world. The moving block working method is modelled after the international ETCS level 3 system, and it completely revolutionizes the way the tracks are signalled.<br>
-The system works by always reserving the entire braking distance in front of the train. If the train travels fast, the reservation will be longer than if it travels slow. If a train catches up with a slower running train, it will reduce its speed to match that train. The choose signals, though, will work like ordinary <a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> choose signals, and reserve a block from the signal onto the platform or to the end of choose sign.<br>
-<br>
-Contrary to all other working methods, the "max distance" of a moving block signal is in relation to other moving block signals. That means that a train has to pass another signal within the max distance, otherwise it will revert to <a href="signals_wm_drive_by_sight.txt"><em>Drive by sight</em></a>.<br>
-<br>
+<p>
+Moving block is the most advanced of the <a href="signals_working_methods.txt">working methods</a> and removes the fixed <a href="signals_overview.txt">block</a> altogether. Nothing divides the line into sections: a train reserves the distance in which it can stop, and that distance travels with it. The working method represents the moving block systems used by modern metros and main lines, of which the European Train Control System level 3 is an example.
+</p>
+<p>
+A train in moving block reserves the first tile ahead, then more tiles as it gathers speed, until it holds the full distance in which it can stop in front of itself. Where the track ahead cannot be reserved, the train brakes within the track that it holds and follows the train ahead at that distance. The faster the train, the longer the reservation, so the distance between two trains grows with their speed.
+</p>
+<p>
+The trackside equipment is a beacon rather than an aspect signal. A train takes the moving block working method when it passes a beacon on its own line; a beacon beside another track has no effect on it.
+</p>
+<p>
+These beacons can be built facing one direction or in both. Clicking the same tile again turns the beacon round, and clicking once more makes it bidirectional.
+</p>
 
-Note that trains need to pass a moving block signal in order to switch working method to "Moving block". It is not sufficient to just have a moving block signal in the vicinity or on another track.<br>
-<br>
+<p><strong>How beacons keep a train in moving block</strong><br>
+Each moving block beacon has a <em>Max dist. between beacons</em>, which its window shows. The distance is measured from the beacon that the train last passed: where the next beacon lies further away than that distance, the train reverts to <a href="signals_wm_drive_by_sight.txt">Drive by sight</a>. Beacons spaced within that distance along the whole line keep every train in moving block; the <a href="signal_spacing.txt">signal spacing tool</a> places a run of beacons at a fixed interval.
+</p>
 
-<em>How it works</em><br>
-* When a train departs from a moving block signal, it will start by just reserving the first tile behind the signal.<br>
-* As the train accelerates, more tiles will get reserved by the train, until it has reached its full speed.<br>
-* When the train has reached full speed, its entire braking distance will be reserved in front of the train.<br>
-* If a tile cannot be reserved, the train will initiate braking so that it can stop within the reserved tiles.<br>
-* Moving block signals needs to be placed within the "max distance" of each other in order to function properly.<br>
-* If a train travels that max distance without encountering another signal, it will revert to drive by sight. It is not enough to pass near a moving block signal on another track. It has to pass the signal, facing the direction of travel, on its own track.<br>
-* Fundamentally, bidirectional signals work in the same way as in <a href="signals_wm_cab_signalling.txt"><em>Cab signalling</em></a> and <a href="signals_wm_track_circuit_block.txt"><em>Track circuit block</em></a>, although some circumstances makes it different (read "Bidirectional pittfalls" below)<br>
-<br>
+<p><strong>Directional reservations</strong><br>
+A bidirectional moving block beacon sets a <a href="signals_overview.txt">directional reservation</a> when a train's reservation reaches it. A train leaving a platform or a siding in moving block holds only the distance in which it can stop, so its reservation reaches the beacon only when the train is that close to it. On a single track line, a train at each end can therefore sit waiting for the other's beacon to set the direction, and neither can move.
+</p>
+<p>
+Either of two arrangements prevents that deadlock:
+<br>- place a bidirectional moving block beacon at the platform end or siding exit, so that the direction is set as the train draws up to the line;
+<br>- place a fixed block signal there, such as a <a href="signals_wm_cab_signalling.txt">Cab signalling</a> stop signal, which holds the train until the line can be reserved before it leaves the platform.
+</p>
 
-<em>Best uses</em><br>
-In general, moving block signalling can replace both cab signalling, absolute block and track circuit block signals. Note that in some cases it is still better with fixed blocks.<br>
-* Replace all signals on platforms and exit points with a moving block signal (unless fixed blocks are desired).<br>
-* Remove all signals along the line.<br>
-* Place a moving block signal every "max distance" along the line (use bidirectional moving block signals if it is single track line).<br>
-* Replace all choose signals with moving block choose signals.<br>
-* On junction gates where you only want one train at a time, consider use another working method (i.e. Cab signalling stop signal).<br>
-<br>
+<p><strong>Signal types</strong><br>
+- <em>Moving block beacon</em> marks a point at which a train takes or keeps the working method.<br>
+- <em>Moving block choose beacon</em> searches ahead in the same way as any other <a href="signals_overview.txt">choose signal</a>. It reserves a block from the beacon to the platform or to the <a href="signals_signs.txt">End of choose sign</a>, so a train entering a station is admitted to a block rather than to the distance in which it can stop.
+</p>
 
-<em>Pittfalls</em><br>
-There are some pittfalls with this working method, which shares the same nature as the drive by sight working method:<br>
-* If trains can drive in both directions on a piece of track, make sure there is a bidirectinal moving block signal to enforce a directional reservation.<br>
-* Especially on terminus stations, you might need block type reservations in order to avoid deadlocks. The moving block choose signal provides block reservations, but if you dont want a choose signal, use a block signal from another working method (i.e. Cab signalling stop signal).<br>
-<br>
+<p><strong>Using Moving block</strong><br>
+The working method replaces Cab signalling and Track circuit block across a whole network. Replace the signals at the platform ends and holding points with moving block beacons, remove the signals along the line, and put beacons at intervals of less than the <em>Max dist. between beacons</em> along every line. On a single track line, build the beacons as bidirectional beacons.
+</p>
+<p>
+A terminus, a junction that admits one train at a time, and any point where a train stands clear of another line, all work better with a fixed block signal of another working method than with a beacon.
+</p>
 
-<em>Bidirectional pittfalls</em><br>
-* A bidirectional signal will only attempt to create a directional reservation when it is touched upon by a normal (red) reservation.<br>
-* This means that trains departing from holding points in moving block working method only will trigger the directional reservation when the train is within braking distance of the signal, as it is at this point the red reservation reaches the bidirectional signal.<br>
-* This situation can therefore cause a deadlock, since the same could have happened at the other end of the single traked line.<br>
-<br>
+<p><strong>Failures to avoid</strong><br>
+A single track line whose platforms and sidings have no bidirectional beacon or fixed block signal can deadlock, as described above. Two lines that meet in a flat junction share tiles, and a train on one line holds those tiles through the distance in which it can stop, which stops trains on the other.
+</p>
 
-To make sure this situation doesnt occour, do one of the following:<br>
-* Place a bidirectional moving block signal directly at the platform end / holding point.<br>
-* Place a fixed block signal at the platform end / holding point.<br>
-<br>
-
-<em>Types of signals</em><br>
-There are only two types of signals with the "Moving block" working method:<br>
-<br>
-- <it>Moving block signal</it><br>
-This is also called a "Moving block beacon", or "ETCS level 3 beacon". This signal should be spaced according to the signals "max distance" along the line in order to keep the trains in the moving block working method (Toptip: use the "set signal spacing" window).<br>
-<br>
-
-- <it>Moving block choose signal</it><br>
-This is also called a "Moving block choose beacon", or "ETCS level 3 choose beacon". This is the choose signal equelant of the moving block signal.<br>
-Choose signals behaves differently dependent on which condition is met:<br>
-* The scheduled destination of the train is reached.<br>
-* An "end of choose" sign is reached.<br>
-* Another choose signal is reached.<br>
-Read about choose signals on the <a href="signals_wm_absolute_block.txt"><em>Absolute block</em></a> page.<br>
-
-<br>
-<br>
-<br>
-<br>
-
-
-
+<p><strong>Related help</strong><br>
+<a href="signals_working_methods.txt">Signals Working Methods</a> compares this working method with the others.
+<br><a href="signals_wm_cab_signalling.txt">Cab signalling</a> keeps fixed blocks but moves the aspects into the cab.
+<br><a href="signal_spacing.txt">Signal spacing</a> places a run of beacons at an even interval.
+</p>

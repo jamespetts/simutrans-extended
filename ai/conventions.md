@@ -65,6 +65,7 @@ preserve all necessary data.
 ## Adding a feature
 - When adding a feature, make sure to check whether an outstanding feature in [project-roadmap](project-roadmap.md) needs to be closed.
 - When closing an outstanding feature, add it to a closed features list. There is currently no such list, so, create one and update this note to refer to it.
+- When modifying or changing any user-facing feature, control or behaviour, update the affected help documentation under `simutrans/text/en/` in the same task. Load the `help-text-writing` skill before writing, editing or reviewing any help page or help dialogue.
 
 ## Bugs
 - Before investigating a reported or suspected bug, check [known-bugs](known-bugs.md). After fixing a bug, DELETE its entry (and dedicated bug doc, if any) from that doc. HARD RULE: only open bugs are listed there; fixed bugs are never kept — fix history lives in git `FIX:` commits.
