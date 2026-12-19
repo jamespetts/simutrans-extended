@@ -24,6 +24,7 @@ private:
 
 protected:
 	bool item_action(const char *fullpath) OVERRIDE;
+	bool ok_action(const char *fullpath) OVERRIDE;
 	const char *get_info(const char *fullpath) OVERRIDE;
 	bool check_file(const char *fullpath, const char *suffix) OVERRIDE;
 

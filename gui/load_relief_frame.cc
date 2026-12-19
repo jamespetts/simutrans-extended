@@ -61,6 +61,20 @@ bool load_relief_frame_t::item_action(const char *fullpath)
 }
 
 
+/**
+ * Load the height map named in the Filename box when Ok or Enter is pressed.
+ */
+bool load_relief_frame_t::ok_action(const char *fullpath)
+{
+	const size_t len = strlen(fullpath);
+	if (len > 0 && (fullpath[len-1] == '/' || fullpath[len-1] == '\\')) {
+		// No map name was entered, so leave the map that is already loaded unchanged.
+		return true;
+	}
+	return item_action(fullpath);
+}
+
+
 load_relief_frame_t::load_relief_frame_t(settings_t* const sets) : savegame_frame_t( NULL, false, "maps/", env_t::show_delete_buttons )
 {
 	gui_aligned_container_t *table = bottom_left_frame.add_table(2, 1);
@@ -73,7 +87,7 @@ load_relief_frame_t::load_relief_frame_t(settings_t* const sets) : savegame_fram
 		load_mode.new_component<load_relief_mode_scrollitem_t>(env_t::HEIGHT_CONV_LEGACY_LARGE);
 		load_mode.new_component<load_relief_mode_scrollitem_t>(env_t::HEIGHT_CONV_LINEAR);
 		load_mode.new_component<load_relief_mode_scrollitem_t>(env_t::HEIGHT_CONV_CLAMP);
-		load_mode.set_selection(env_t::HEIGHT_CONV_LINEAR);
+		load_mode.set_selection((int)env_t::height_conv_mode);
 		table->add_component( &load_mode );
 	bottom_left_frame.end_table();
 
@@ -82,7 +96,6 @@ load_relief_frame_t::load_relief_frame_t(settings_t* const sets) : savegame_fram
 
 	set_name(translator::translate("Lade Relief"));
 	this->sets = sets;
-	sets->heightfield = "";
 }
 
 

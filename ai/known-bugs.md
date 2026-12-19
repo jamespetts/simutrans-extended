@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19; signal connector null-tile, radius-0 signalbox reassignment and signal-connector restore-magic entries removed 2026-12-19; depot assembly Recipient entry removed 2026-12-19; depot-order-mothball test defect recorded 2026-12-19
+verified: ex-15 @ d4be6374b3 (descriptor-name entry removed at d4be6374b3; remaining ex-15 code-inspection entries last re-checked 2026-12-13 at b5b6c1b5da; forum-derived rows unchecked); master rows @ 5ff46acbe4; combobox dropdown scrollbar entry checked 2026-12-17 at 094214846b and 2026-12-18 against the consist-order UI; help-page review defects recorded 2026-12-19; signal connector null-tile, radius-0 signalbox reassignment and signal-connector restore-magic entries removed 2026-12-19; depot assembly Recipient entry removed 2026-12-19; depot-order-mothball test defect recorded 2026-12-19; Load Height Map entry removed 2026-12-19
 ---
 # Known bugs (open only)
 
@@ -388,7 +388,6 @@ confirms they affect current builds in live games.
 | [Multitile signalbox refuses to be built on artificial flat slopes](https://forum.simutrans.com/index.php/topic,21429.0.html) | 2022 | |
 | [Overtaking algorithm is broken at a railroad crossing](https://forum.simutrans.com/index.php/topic,21030.0.html) | 2022 | |
 | [Choose Sign sends train to occupied platform (reproducible)](https://forum.simutrans.com/index.php/topic,21151.0.html) | 2022 | reported reproducible |
-| Load Height Map OK and Enter do not load the selected map (not a forum report: help review 2026-12-19) | — | `gui/load_relief_frame.cc`: confirming the box has no load action, and the constructor clears `sets->heightfield`, discarding a previously chosen height map. The help page `load_relief.txt` states the current behaviour. [CODE ex-15 @ 474998b59d] |
 
 ## P3 — low
 

@@ -12,7 +12,7 @@ The window lists the height maps that it finds in the <em>maps</em> folder of th
 <p>
 <strong>Choosing a map</strong><br>
 
-A click on a name in the list loads that map and closes the window. The terrain preview in the Create a New Game window changes to the loaded landscape, and the map takes the size of the image.
+A click on a name in the list loads that map and closes the window. The <em>Filename</em> box accepts the name of a height map from the <em>maps</em> folder of the Simutrans user directory; clicking <em>Ok</em> or pressing Enter loads the map named there and closes the window. The terrain preview in the Create a New Game window changes to the loaded landscape, and the map takes the size of the image. Reopening the window keeps the map and load mode that are already in use.
 </p>
 <p>
 Height maps are images in BMP or PPM format. The game reads the brightness of each pixel as a height. The <em>Load mode</em> box chooses how brightness becomes height:
@@ -32,5 +32,5 @@ The <em>X</em> button beside a map deletes that file. The game does not ask for 
 </p>
 
 <p>
-<em>Cancel</em> closes the window without loading a map.
+<em>Cancel</em> closes the window and leaves the map that is already loaded unchanged.
 </p>

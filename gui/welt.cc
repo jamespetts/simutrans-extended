@@ -526,14 +526,12 @@ bool welt_gui_t::action_triggered( gui_action_creator_t *comp,value_t v)
 	}
 	else if(comp==&load_map) {
 		// load relief
-		loaded_heightfield = false;
-		sets->heightfield = "";
 		load_relief_frame_t* lrf = new load_relief_frame_t(sets);
 		create_win(lrf, w_info, magic_load_t );
 
 		const scr_coord new_pos{ (display_get_width() - lrf->get_windowsize().w-10), env_t::iconsize.h };
 		win_set_pos(lrf, new_pos);
-		knr = sets->get_map_number(); // otherwise using cancel would not show the normal generated map again
+		knr = sets->get_map_number(); // retain the current map number if the Load Height Map window is cancelled
 	}
 	else if(comp==&use_intro_dates) {
 		// 0,1 should force setting to new game as well. don't allow to change
