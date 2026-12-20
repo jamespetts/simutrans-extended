@@ -1597,10 +1597,6 @@ int factory_builder_t::increase_industry_density( bool tell_me, bool do_not_add_
 
 									}
 								}
-								//DBG_MESSAGE("factory_builder_t::increase_industry_density()", "appending good %s to oversupplied_goods (%ld * %ld) / %ld = %ld", input_type->get_name(), available_for_consumption, total_consumer_weight, consumption_level, (available_for_consumption - consumption_level) * total_consumer_weight);
-								//oversupplied_goods.append(input_type, old_weight + ((available_for_consumption - consumption_level) * total_consumer_weight));
-
-								//oversupplied_goods.append(input_type, max(old_weight, ((available_for_consumption * total_consumer_weight) / consumption_level))); // Middle ground between oversupply percentage and consumer weighting
 								sint32 global_production = get_global_production(input_type);
 								sint32 global_consumption = get_global_consumption(input_type);
 								if ((global_production * 8) > (global_consumption * 9)) { //tolerate a little bit of oversupply
@@ -1987,8 +1983,6 @@ sint32 factory_builder_t::get_global_production(const goods_desc_t* good, int de
 		for (uint32 i = 0; i < fab->get_output().get_count(); i++) {
 			const goods_desc_t* factory_good = fab->get_output()[i].get_typ();
 			if (factory_good == good) { //does this factory produce the good we want?
-				//const uint16 pfactor = fab->get_desc()->get_product(i)->get_factor();
-				//const sint32 monthly_prod = fab->get_monthly_production(pfactor);
 				total_prod += adjust_output_production(fab, good, depth);
 			}
 		}

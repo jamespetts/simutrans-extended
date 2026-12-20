@@ -1795,7 +1795,6 @@ DBG_DEBUG("karte_t::init()","built timeline");
 
 	int consecutive_build_failures = 0;
 	int consecutive_consumer_failures = 0;
-	int consecutive_producer_failures = 0;
 
 	loadingscreen_t ls( translator::translate("distributing factories"), 16 + settings.get_city_count() * 4 + settings.get_factory_count(), true, true );
 
@@ -10530,7 +10529,6 @@ void karte_t::recalc_idp() {
 	if (citizens <= 0) {
 		// No population figure to scale against (all densities are per million citizens):
 		// leave the loaded proportion untouched rather than dividing by zero.
-		DBG_MESSAGE("karte_t::load()::recalc_idp()", "world population is zero, keeping loaded industry density proportion: %ld", industry_density_proportion);
 		return;
 	}
 	target_density = (uint32)(((uint64)target_density * 1000000ll) / citizens);
@@ -10544,10 +10542,6 @@ void karte_t::recalc_idp() {
 	}
 
 	//this assumes that new consumer industries being added will have a similar amount of consumption per distribution weight as usual
-
-	DBG_MESSAGE("karte_t::load()::recalc_idp()", "old-method industry density: %ld, new industry density: %ld, new target density: %ld", old_density, consumer_density, target_density);
-	DBG_MESSAGE("karte_t::load()::recalc_idp()", "actual industry density %ld / world population %ld", ((sint64)target_density * 1000000ll), finance_history_month[0][WORLD_CITIZENS]);
-	DBG_MESSAGE("karte_t::load()::recalc_idp()", "industry density proportion recalculated to be: %ld", industry_density_proportion);
 }
 
 uint32 karte_t::industry_density_contribution(const factory_desc_t* desc) const
@@ -10562,9 +10556,6 @@ uint32 karte_t::industry_density_contribution(const factory_desc_t* desc) const
 }
 
 void karte_t::recalc_actual_density() {
-
-	DBG_MESSAGE("karte_t::recalc_actual_density()", "recalculating actual industry density");
-
 	actual_industry_density = 0;
 
 	FOR(vector_tpl<fabrik_t*>, factory, fab_list)
@@ -10818,7 +10809,6 @@ DBG_MESSAGE("karte_t::load()", "%d factories loaded", fab_list.get_count());
 	{
 		file->rdwr_short(base_pathing_counter);
 	}
-	DBG_MESSAGE("karte_t::load()", "beginning to load industry density code!");
 	if( file->get_extended_version() >= 7 && file->get_extended_version() < 9 && file->is_version_less(110, 6) ) {
 		double old_proportion = industry_density_proportion / 10000.0;
 		file->rdwr_double(old_proportion);
