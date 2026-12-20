@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5311f00c6d (settings labels and tooltips; rest @ 0c644ab457)
+verified: ex-15 @ 9d832d6225
 ---
 # Interface usability considerations
 
@@ -52,6 +52,7 @@ provides the described behaviour. Verified against the checkout named in the fro
 | An invalid schedule gives no warning | `depot_frame_t::action_triggered` checks `schedule_t::is_editing_finished` and displays a warning before starting a convoy. |
 | Road lane-use mode (`overtaking_mode_t`) is undiscoverable and unexplained | `dialog_lane_use_t` (`DIALOG_LANE_USE` in `simtool-dialogs.h`) opens `lane_use_frame_t` (`gui/overtaking_mode.*`) from the road toolbar button and shortcut, shows the lane-use map overlay while open, explains each mode with British road-sign glyphs and mutually exclusive buttons, and has context help in `simutrans/text/en/overtaking_mode_frame.txt` and `simutrans/text/en/way_info.txt`; `gui_way_detail_info_t` (`gui/way_info.cc`) displays `Lane use: <mode>` with a tooltip. |
 | Settings dialogue labels show raw configuration keys | The macros in `gui/settings_stats.h` pass each configuration parameter name to `gui_label_t::set_text`, which makes it a translation key; `simutrans/text/en.tab` holds a short English label for each one. A mouseover on a setting's label or checkbox shows the exact `simuconf.tab` parameter name and a description of what it controls; a row with two number inputs names and describes both parameters. |
+| Selecting the company that is already active repeats the activation message and resets the selected tool | `karte_t::switch_active_player` resolves the requested company and returns when the resolved company is already active, so the message log and the selected tool stay unchanged. |
 
 ## Proposed changes
 
@@ -120,21 +121,6 @@ the status bar. There is no hit test, so clicking the balance does nothing.
 **Evidence.** The speaker clicks the balance twice and expects the finances window.
 
 **Priority and effort.** Medium / small. New feature: active development branch.
-
-### Suppress the repeated player-activation message
-
-**Current behaviour.** `karte_t::switch_active_player` has no early return when the requested
-player is already active. Selecting the current company therefore emits "Now active as %s" and
-re-runs `exit()` and `init()` on the currently selected tool.
-
-**Proposed change.** Return early when the resolved player equals `active_player_nr`, leaving the
-selected tool and the message log unchanged.
-
-**Evidence.** The speaker selects his own company and sees a message of the form
-"Now active as <player name>" with his own name, then asks what he was before.
-
-**Priority and effort.** Medium / small. Shared fix: `master` first. Also recorded as a priority 4
-bug in [known-bugs](../known-bugs.md).
 
 ### Add the line list to the list-of-lists dialogues
 

@@ -11928,6 +11928,18 @@ void karte_t::remove_player(uint8 player_nr)
 /* goes to next active player */
 void karte_t::switch_active_player(uint8 new_player, bool silent)
 {
+	for(  uint8 i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
+		if(  players[(i+new_player)%MAX_PLAYER_COUNT] != NULL  ) {
+			new_player = (i+new_player)%MAX_PLAYER_COUNT;
+			break;
+		}
+	}
+
+	// nothing to do when the requested player is already active
+	if(  new_player == active_player_nr  ) {
+		return;
+	}
+
 	// Disable the signalbox overlay on the ground
 	signalbox_t* old_selected = active_player->get_selected_signalbox();
 	gebaeude_t* gb_old = (gebaeude_t*)old_selected;
@@ -11936,12 +11948,6 @@ void karte_t::switch_active_player(uint8 new_player, bool silent)
 		gb_old->display_coverage_radius(false);
 	}
 
-	for(  uint8 i=0;  i<MAX_PLAYER_COUNT;  i++  ) {
-		if(  players[(i+new_player)%MAX_PLAYER_COUNT] != NULL  ) {
-			new_player = (i+new_player)%MAX_PLAYER_COUNT;
-			break;
-		}
-	}
 	koord3d old_zeiger_pos = zeiger->get_pos();
 
 	// no cheating allowed?
