@@ -680,15 +680,25 @@ function setup()
 			// must leave it there until the case releases it.
 			local lead = descriptors.len() > 0 ? descriptors[descriptors.len() - 1] : null;
 			if (!check(lead != null, "the mothball case has no Lead Vehicle descriptor")) { return false }
+			// Decomposition releases the other vehicles of the original Consist
+			// into the Depot Vehicle Pool. The spare must be a different vehicle
+			// type, or Depot Assembly would fill the order's spare slot from one
+			// of those released vehicles instead of the mothballed spare.
+			local consist_names = []
+			foreach (slot in slots)
+			{
+				if (slot.desc != null) { consist_names.append(slot.desc.get_name()) }
+			}
 			local spare = null;
 			foreach (desc in vehicle_desc_x.get_available_vehicles(WAYTYPE))
 			{
 				if (desc == null || !desc.can_be_last()) { continue }
 				if (!vehicle_desc_x.is_coupling_allowed(lead, desc)) { continue }
+				if (consist_names.find(desc.get_name()) != null) { continue }
 				spare = desc
-				if (desc.get_name() != lead.get_name()) { break }
+				break
 			}
-			if (!check(spare != null, "no vehicle can couple behind the Lead Vehicle " + lead.get_name())) { return false }
+			if (!check(spare != null, "no vehicle that can couple behind the Lead Vehicle " + lead.get_name() + " is absent from the decomposed Consist")) { return false }
 			if (!check(depot.add_mothballed_vehicle_for_testing(pl, spare), "add the mothballed spare vehicle to the Depot Vehicle Pool")) { return false }
 			descriptors.append(spare)
 			local found = false
