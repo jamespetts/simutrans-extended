@@ -31,7 +31,7 @@ Each row begins with an arrow button that moves the main game window to the attr
 An overcrowding symbol follows when more than forty passengers waiting at a stop in range have been waiting too long; it is drawn faded when that stop is outside your company's network.
 </p>
 <p>
-The two numbers in brackets are the number of passengers who reached the attraction this year and the number of visitors that it demands each month.
+The two numbers in brackets are the average monthly number of passengers who reached the attraction so far this year and the number of visitors that it demands each month.
 </p>
 <p>
 A town symbol marks an attraction that a town builds only once its population passes a minimum. The name of the urban area, and the region when the world has regions, completes the row.

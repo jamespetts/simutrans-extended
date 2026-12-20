@@ -117,9 +117,13 @@ curiositylist_stats_t::curiositylist_stats_t(gebaeude_t *att)
 	add_component(&img_enabled[2]);
 
 	gui_label_buf_t *l = new_component<gui_label_buf_t>();
-	l->buf().printf("(%4d/%4d) ",
-		attraction->get_passengers_succeeded_commuting() == 65535 ? attraction->get_passengers_succeeded_visiting() : attraction->get_passengers_succeeded_visiting() + attraction->get_passengers_succeeded_commuting(),
-		attraction->get_adjusted_visitor_demand());
+	const sint32 arrivals = attraction->get_passengers_succeeded_commuting() == 65535
+		? attraction->get_passengers_succeeded_visiting()
+		: (sint32)attraction->get_passengers_succeeded_visiting() + attraction->get_passengers_succeeded_commuting();
+	// Visitor demand is a monthly figure, so express the year-to-date arrival
+	// count as an average per month elapsed this year to compare like with like.
+	const sint32 months_elapsed = welt->get_current_month() % 12 + 1;
+	l->buf().printf("(%4d/%4d) ", arrivals / months_elapsed, attraction->get_adjusted_visitor_demand());
 	l->update();
 
 
