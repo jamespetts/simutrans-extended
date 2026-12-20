@@ -3828,6 +3828,8 @@ Erzeuge neue Karte.\n
 Please wait while a new\nmap is being created.\n\n(This may take a few \nminutes for big maps.)\n
 Es wird bereits\nein Fahrplan\neingegeben\n
 A schedule is being planned.\n\nFinish it first before re-scheduling.\n
+fab_stuck
+Production and shipment stopped
 Fabrikanschluss
 Connected industries
 Fabrikname
@@ -3883,7 +3885,7 @@ Freight
 Frame time:
 Frame Time:
 Free Capacity
-Spare passenger km
+Free capacity
 Friction:
 Current friction:
 fuel_cell
@@ -4012,6 +4014,8 @@ hl_btn_sort_desc
 descending
 hl_btn_sort_name
 Name
+hl_btn_sort_order
+Sort order
 hl_btn_sort_type
 Type
 hl_btn_sort_waiting
@@ -4170,6 +4174,8 @@ Monorailboden
 Elevated section (support)
 Monoraildepot
 Monorail Depot
+Maglevdepot
+Maglev depot
 Monorailhalt muss auf\nMonorail liegen!\n
 Monorail stops must be on monorail track.
 Maglevhalt muss auf\nMaglevschiene liegen!\n
@@ -4620,6 +4626,8 @@ Train
 Train
 Trains are not available yet!
 Trains are not yet available.
+Narrowgaugedepot
+Narrow gauge depot
 Tramdepot
 Tram depot
 TrolleyBus_tab
@@ -4912,6 +4920,8 @@ reverse route
 Reverse route
 Chat_msg
 Chat
+Scenario_msg
+Scenarios
 Problems_msg
 Problems
 Warnings_msg
@@ -5387,7 +5397,7 @@ Capacity per class
 overcrowded_capacity
 Overcrowded capacity
 traveling_post_office
-Traveling post office
+Travelling post office
 capacity: %s %s
 Capacity: %s %s
 comfort: %i
@@ -5481,7 +5491,7 @@ Comfort penalty at the tolerable limit
 income_pr_km_(when_full):
 Income per km (when full):
 tpo_income_pr_km_(full_convoy):
-Traveling post office income per km (full consist):
+Travelling post office income per km (full consist):
 catering_income_pr_km_(full_convoy):
 Catering income per km (full consist):
 see_and_change_the_class_assignments
@@ -5573,7 +5583,7 @@ Catering cars: %i
 (catering_levels: %s)
 (levels: %s)
 tpo_cars: %i
-Traveling post offices: %i
+Travelling post offices: %i
 line_class_manager
 Change prices
 change_the_classes_for_the_entire_line
@@ -7337,7 +7347,7 @@ Company rankings
 Transportation results
 Operations
 Infrastructures
-Infrastucture
+Infrastructure
 Vehicle-km
 Vehicle km
 Way kilometerage
