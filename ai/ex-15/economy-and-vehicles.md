@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30); availability time-share maintenance formula (2026-11-30); single overhaul due test (2026-11-30); overhaul-limit display in the depot specification and consist details (2026-11-30); staff-count accessors and maintenance-cost wording (2026-11-30); ATV_FUEL_COST and fuel-cost display (2026-11-30); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30); coupled-set listing and purchase (2026-11-30); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01); stock entries and force-new purchase (2026-12-01); overhauls and depot-visits status, replacer pooling note (2026-12-01); replacement execution from convoi_t::step() (2026-12-01); starting-money year scaling outside prices.tab (2026-12-01); conditional depot replenishment visits (2026-12-02); fuel charge inputs and per-mode remainders, save revision 30 (2026-12-03); work-based fuel charge, fuel duty and save revision 31 (2026-12-03); signed fuel remainder and save revision 32 (2026-12-04); Fuel Duty Prices curves and per-kilometre duty rows (2026-12-05); upgrade availability UI and replacer functional-incompleteness classification (2026-12-08); replacer order-insensitive matching, stock availability filters, skipped-order reports, replacement on replenishment and removal of depotless replacement from scope (2026-12-08); single-window Replace window as the authoring surface (2026-12-09); replacement disposal choices, second-hand purchase preference and coupled-set grouped replacement, save revision 39 (2026-12-11)
+verified: ex-15 @ 0d41455e7; maintenance article and status, revenue classification and cargo policy @ 8ad14f9615 (2026-11-24); livery fallback @ 6656e7dce0 (2026-11-24); efe5757b13 (2026-11-25, per-line maintenance settings and simplified-maintenance compensation); maintenance series split, toll/powerline indexing and inflation audit (2026-11-29); on_replenish trigger @ d06ca65d09 (2026-11-29); building and vehicle staff costs and depot vehicle specification (2026-11-29); depot stock window queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); replacement timing controls, line Fleet and Depots tabs and depot storage replenishment timing (2026-11-30); availability time-share maintenance formula (2026-11-30); single overhaul due test (2026-11-30); overhaul-limit display in the depot specification and consist details (2026-11-30); staff-count accessors and maintenance-cost wording (2026-11-30); ATV_FUEL_COST and fuel-cost display (2026-11-30); replacer/overhaul interface status @ ce97f6a556 (2026-11-30); second-hand vehicle market (2026-11-30); coupled-set listing and purchase (2026-11-30); second-hand 2nd badge, status line and adjacent new/second-hand placement (2026-12-01); stock entries and force-new purchase (2026-12-01); overhauls and depot-visits status, replacer pooling note (2026-12-01); replacement execution from convoi_t::step() (2026-12-01); starting-money year scaling outside prices.tab (2026-12-01); conditional depot replenishment visits (2026-12-02); fuel charge inputs and per-mode remainders, save revision 30 (2026-12-03); work-based fuel charge, fuel duty and save revision 31 (2026-12-03); signed fuel remainder and save revision 32 (2026-12-04); Fuel Duty Prices curves and per-kilometre duty rows (2026-12-05); upgrade availability UI and replacer functional-incompleteness classification (2026-12-08); replacer order-insensitive matching, stock availability filters, skipped-order reports, replacement on replenishment and removal of depotless replacement from scope (2026-12-08); single-window Replace window as the authoring surface (2026-12-09); replacement disposal choices, second-hand purchase preference and coupled-set grouped replacement, save revision 39 (2026-12-11); coupling constraints and per-consist staff, service-only staff wages and integrated depot staff rows (2026-12-20)
 ---
 # ex-15 feature status: economy, vehicles & replacer
 
@@ -171,20 +171,32 @@ maintenance queues, maintenance duration, overhauls or overhaul finance on ex-15
 - staff.tab: wages per staff type per year with linear interpolation; read by
   `karte_t::staff_init` and returned by `karte_t::get_staff_salary` (Jun 2022
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg200693.html]).
-- Vehicle staff: `vehicle_desc_t::staff_hundredths` and `drivers` (fractional staff in
-  hundredths, rounded up per consist); `multiple_working_type` lets multiple powered units
-  need one driver; layover time discounts salaries (`last_salary_point_ticks`).
-  `convoi_t::book_salaries` prorates by elapsed ticks, calls
-  `player_t::book_staff_costs` to debit the owner, and records the cost in
-  `ATV_STAFF_COST`; `convoi_t::get_salaries` returns `sint64`. The salary period is closed
-  before a consist's vehicle set changes (`convoi_t::add_vehicle`, `remove_vehicle` and
-  `remove_vehicle_at` call `book_salaries`), and new consists start their period at creation.
+- Vehicle staff: `vehicle_desc_t::staff_hundredths` (fractional staff in hundredths, rounded up
+  once per consist), `drivers` and `consist_staff`. Drivers are counted once per distinct
+  non-zero `multiple_working_type`, at the number declared by the leading vehicle of that type in
+  the consist, and a vehicle whose type is zero pays its own; per-consist staff are paid at the
+  largest number that any vehicle declares. `convoi_t::book_salaries` prorates wages by the ticks spent in active
+  service, calls `player_t::book_staff_costs` to debit the owner, and records the cost in
+  `ATV_STAFF_COST`; `convoi_t::get_salaries` returns `sint64` and prices the monthly headcount.
+  `convoi_t::is_in_active_service()` defines active service as every state other than depot
+  storage (`INITIAL`), schedule editing (`EDIT_SCHEDULE`), layover (`LAYOVER`), maintenance
+  (`MAINTENANCE`) and overhaul (`OVERHAUL`); waiting at a stop is active service.
+  `convoi_t::set_state()` settles the wages accrued in active service before a transition into
+  a non-service state and starts a new salary period when service resumes, so time out of
+  service is not charged. The salary period is also closed before a vehicle-set change
+  (`convoi_t::add_vehicle`, `remove_vehicle` and `remove_vehicle_at` call `book_salaries`) and
+  monthly in `convoi_t::new_month()`; `convoi_t::get_salaries_for_ticks()` computes the amount
+  from the service ticks directly and rounds once, so a period closed early loses less than one
+  Simucent. New consists start their period at creation.
   `convoi_t::get_staff_count()` returns the paid headcount for one staff type and supplies
   the per-type term in `get_salaries()`; `convoi_t::get_vehicle_staff_count()` returns one
-  vehicle's paid headcount for a type, applying the same multiple-working rule.
+  vehicle's paid headcount for a type, showing a driver or a per-consist person on the one
+  vehicle that represents its group.
   The [depot vehicle specification](../gui.md#depot-vehicle-specification) expands the
   monthly staff cost into one row per staff type with the paid headcount and monthly wage;
   the consist details costs table uses the same rows before its staff cost row.
+- Per-consist staff, the driver rule by multiple-working type and vehicle coupling categories:
+  [coupling-and-crew](coupling-and-crew.md).
 - Building staff: `building_desc_t::staff_hundredths` reads `.dat` keys `staff[N]` and
   `staff_hundredths[N]` for the whole building (not per tile). `gebaeude_t::book_staff`
   books the descriptor counts once into `finance_t::staff_hundredths[TT_MAX][MAX_STAFF_TYPES]`;

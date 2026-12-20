@@ -95,6 +95,9 @@ The table has one column for each vehicle, in order from the front of the consis
 <em>Maintenance</em> gives the age of each vehicle in months, whether an upgrade is available, the maintenance cost per kilometre, the fixed maintenance per month, the fuel or electricity cost per kilometre, the fuel duty within it, the maintenance interval, the overhaul interval and cost, the staff cost and the resale value.
 </p>
 <p>
+Above the staff cost row the table has one row for each staff type that the consist employs, with the number of people that each vehicle employs and the total in the <em>Consist total</em> column. Pointing at a row's heading gives the pakset's description of the staff type. A staff type marked <em>(per consist)</em> is employed once for the whole consist rather than once for each vehicle: the consist pays the largest number that any one of its vehicles declares for that type, and the row shows that number on one vehicle only, so that the row adds up to the total. When several vehicles are fitted to be worked together from one cab, only the vehicle at the front of that group employs drivers, at the number that its type declares.
+</p>
+<p>
 <em>Infrastructure</em> marks a vehicle that is too tall for low bridges and a vehicle that tilts in curves.
 </p>
 

@@ -122,6 +122,21 @@ vector_tpl<sint64> const& get_player_vehicle_history(player_t *player, sint32 in
 	return get_player_history_series(player, false, index, tt, monthly);
 }
 
+// Current month's booked vehicle staff cost in Simucents, as a negative number
+// for a cost. Building staff is booked separately at month end and is not part
+// of this figure.
+static sint64 get_player_vehicle_staff_cost_for_testing(player_t *player)
+{
+	if (player == NULL)
+	{
+		return 0;
+	}
+	finance_t *const finance = player->get_finance();
+	// The whole-company total is derived from the per-transport-type entries.
+	finance->calc_finance_history();
+	return finance->get_history_veh_month(TT_ALL, 0, ATV_STAFF_COST);
+}
+
 vector_tpl<sint64> const& get_player_profit_after_depreciation_and_tax(player_t *player, bool monthly)
 {
 	static vector_tpl<sint64> v;
@@ -490,6 +505,13 @@ void export_player(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method_fv(vm, &finance_t::get_staff_costs_with_bits, "get_current_staff_cost", freevariable<uint8>(TT_ALL));
+		/**
+		 * Returns the current month's booked vehicle staff cost in Simucents
+		 * (negative for a cost), before the credit conversion. Building staff is
+		 * booked separately at month end and is excluded.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &get_player_vehicle_staff_cost_for_testing, "get_vehicle_staff_cost_for_testing", true);
 	}
 	/**
 	 * Returns the current account balance.

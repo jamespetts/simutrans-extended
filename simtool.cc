@@ -12302,8 +12302,8 @@ bool tool_change_depot_t::init( player_t *player )
 					break;
 				}
 				const bool fits = action == 'i'
-					? group_rear->can_lead(end_vehicle->get_desc()) && end_vehicle->get_desc()->can_follow(group_rear)
-					: group_front->can_follow(end_vehicle->get_desc()) && end_vehicle->get_desc()->can_lead(group_front);
+					? group_rear->can_couple(end_vehicle->get_desc(), coupled.back()->vehicle->is_reversed(), end_vehicle->is_reversed(), true)
+					: end_vehicle->get_desc()->can_couple(group_front, end_vehicle->is_reversed(), coupled.front()->vehicle->is_reversed(), true);
 				if (!fits)
 				{
 					break;
@@ -12317,7 +12317,7 @@ bool tool_change_depot_t::init( player_t *player )
 				}
 				break;
 			}
-			else if (!group_front->can_follow(NULL))
+			else if (!group_front->can_follow(NULL, coupled.front()->vehicle->is_reversed()))
 			{
 				// A new convoy starts with the front of the set.
 				break;
@@ -12329,7 +12329,7 @@ bool tool_change_depot_t::init( player_t *player )
 			{
 				const vehicle_desc_t *const current = coupled[i]->vehicle->get_desc();
 				const vehicle_desc_t *const next = coupled[i + 1]->vehicle->get_desc();
-				if (!current->can_lead(next) || !next->can_follow(current))
+				if (!current->can_couple(next, coupled[i]->vehicle->is_reversed(), coupled[i + 1]->vehicle->is_reversed(), true))
 				{
 					compatible = false;
 					break;
@@ -12587,16 +12587,16 @@ bool tool_change_depot_t::init( player_t *player )
 				powered = powered || desc->get_power() > 0;
 				if (i == 0)
 				{
-					valid = desc->can_follow(NULL);
+					valid = desc->can_follow(NULL, selection[i]->is_reversed());
 				}
 				else
 				{
 					const vehicle_desc_t *const previous = selection[i - 1]->get_desc();
-					valid = previous->can_lead(desc) && desc->can_follow(previous);
+					valid = previous->can_couple(desc, selection[i - 1]->is_reversed(), selection[i]->is_reversed(), true);
 				}
 				if (valid && i + 1 == selection.get_count())
 				{
-					valid = desc->can_lead(NULL);
+					valid = desc->can_lead(NULL, selection[i]->is_reversed());
 				}
 			}
 			if (!valid || !powered)

@@ -81,6 +81,9 @@ The tabs below the summary hold the line's detailed information.
 <p>
 <em>Change prices</em> sets the fare class at which each passenger or mail compartment on the line is sold, with one button that restores the passenger classes and one that restores the mail classes to the classes the compartments were built to. The <a href="vehicle_class_manager.txt">Change Prices</a> page explains fare classes and compartments.
 </p>
+<p>
+<em>Staff</em> shows the crew that the line's consists need. Each row is one staff type with its symbol, its name, the number of the line's consists that need it, the number of people and the monthly wages, and the last row totals the people and the wages. For a staff type that is paid once for the whole consist, a consist needs the largest number that any one of its vehicles declares rather than the sum over its vehicles; <a href="convoidetail.txt">Consist Details</a> gives the full crew rules. The wages are monthly rates; the company pays a crew only while its consist is in service, which includes waiting at a stop, and pays nothing while the consist is stored in a depot, has its <a href="schedule.txt">schedule</a> open for editing, is <a href="schedule.txt">laid over</a>, or is under maintenance or overhaul.
+</p>
 
 <p>
 The <a href="schedule.txt">Schedule</a> page describes the route that a line follows, and <a href="fleet_management.txt">Fleet Management</a> describes the company-wide view of the vehicles that run on it.

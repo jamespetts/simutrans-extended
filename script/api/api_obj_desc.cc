@@ -281,6 +281,64 @@ bool is_coupling_allowed(const vehicle_desc_t *desc1, const vehicle_desc_t *desc
 	return desc1->can_lead(desc2)  &&  desc2->can_follow(desc1);
 }
 
+// Vehicle crew declarations. The index is a staff type; a type declared in
+// consist_staff is counted once per consist rather than once per vehicle.
+uint32 vehicle_get_drivers(const vehicle_desc_t *desc, uint8 staff_type)
+{
+	return desc != NULL ? desc->get_drivers(staff_type) : 0;
+}
+
+uint32 vehicle_get_staff_hundredths(const vehicle_desc_t *desc, uint8 staff_type)
+{
+	return desc != NULL ? desc->get_staff_hundredths(staff_type) : 0;
+}
+
+uint32 vehicle_get_consist_staff(const vehicle_desc_t *desc, uint8 staff_type)
+{
+	return desc != NULL ? desc->get_consist_staff(staff_type) : 0;
+}
+
+uint32 vehicle_get_total_consist_staff(const vehicle_desc_t *desc)
+{
+	return desc != NULL ? desc->get_total_consist_staff() : 0;
+}
+
+// One coupling face of a vehicle descriptor. The front face is the
+// constraint[prev] side, towards the previous vehicle; the rear face is the
+// constraint[next] side, towards the next vehicle.
+coupling_constraints_mask vehicle_get_coupling_mask(const vehicle_desc_t *desc, bool rear, uint8 which)
+{
+	if (desc == NULL)
+	{
+		return 0;
+	}
+	const coupling_constraints_t &face = rear
+		? desc->get_rear_coupling_constraints()
+		: desc->get_front_coupling_constraints();
+	switch (which)
+	{
+		case 0: return face.get_provides();
+		case 1: return face.get_requires();
+		case 2: return face.get_requires_any();
+		default: return 0;
+	}
+}
+
+bool vehicle_can_lead(const vehicle_desc_t *desc, const vehicle_desc_t *next, bool this_reversed, bool next_reversed)
+{
+	return desc != NULL && desc->can_lead(next, this_reversed, next_reversed);
+}
+
+bool vehicle_can_follow(const vehicle_desc_t *desc, const vehicle_desc_t *prev, bool this_reversed, bool prev_reversed)
+{
+	return desc != NULL && desc->can_follow(prev, this_reversed, prev_reversed);
+}
+
+bool vehicle_can_couple(const vehicle_desc_t *desc, const vehicle_desc_t *other, bool this_reversed, bool other_reversed, bool this_ahead)
+{
+	return desc != NULL && other != NULL && desc->can_couple(other, this_reversed, other_reversed, this_ahead);
+}
+
 const vector_tpl<const vehicle_desc_t*>& get_predecessors(const vehicle_desc_t *desc)
 {
 	static vector_tpl<const vehicle_desc_t*> dummy;
@@ -612,6 +670,61 @@ void export_goods_desc(HSQUIRRELVM vm)
 	 * @returns true if coupling is possible
 	 */
 	STATIC register_method(vm, is_coupling_allowed, "is_coupling_allowed", false, true);
+	/**
+	 * @param staff_type staff type index
+	 * @returns number of drivers of this staff type declared by the descriptor
+	 */
+	register_method(vm, &vehicle_get_drivers, "get_drivers", true);
+	/**
+	 * @param staff_type staff type index
+	 * @returns per-vehicle staff of this type in hundredths of a person
+	 */
+	register_method(vm, &vehicle_get_staff_hundredths, "get_staff_hundredths", true);
+	/**
+	 * @param staff_type staff type index
+	 * @returns per-consist staff of this type declared by the descriptor
+	 */
+	register_method(vm, &vehicle_get_consist_staff, "get_consist_staff", true);
+	/**
+	 * @returns sum of all per-consist staff types declared by the descriptor
+	 */
+	register_method(vm, &vehicle_get_total_consist_staff, "get_total_consist_staff", true);
+	/**
+	 * @returns the multiple-working type, or zero when the vehicle does not work in multiple
+	 */
+	register_method(vm, &vehicle_desc_t::get_multiple_working_type, "get_multiple_working_type");
+	/**
+	 * @param rear false for the front face, true for the rear face
+	 * @param which 0 provides, 1 requires, 2 requires one of
+	 * @returns the 16-bit category mask of the face
+	 */
+	register_method(vm, &vehicle_get_coupling_mask, "get_coupling_mask", true);
+	/**
+	 * Whether this vehicle's trailing end may meet the leading end of @p next.
+	 * @param next the following descriptor
+	 * @param this_reversed whether this vehicle stands turned round
+	 * @param next_reversed whether the next vehicle stands turned round
+	 * @returns true when the face accepts the next vehicle
+	 */
+	register_method(vm, &vehicle_can_lead, "can_lead", true);
+	/**
+	 * Whether this vehicle's leading end may meet the trailing end of @p prev.
+	 * @param prev the preceding descriptor
+	 * @param this_reversed whether this vehicle stands turned round
+	 * @param prev_reversed whether the preceding vehicle stands turned round
+	 * @returns true when the face accepts the preceding vehicle
+	 */
+	register_method(vm, &vehicle_can_follow, "can_follow", true);
+	/**
+	 * Whether this vehicle and @p other may stand next to each other in the
+	 * given orientations.
+	 * @param other the other descriptor
+	 * @param this_reversed whether this vehicle stands turned round
+	 * @param other_reversed whether the other vehicle stands turned round
+	 * @param this_ahead true when this vehicle is ahead of @p other
+	 * @returns true when both meeting faces accept each other
+	 */
+	register_method(vm, &vehicle_can_couple, "can_couple", true);
 	end_class(vm);
 
 	/**

@@ -30,6 +30,7 @@
 #include "components/gui_line_lettercode.h"
 #include "components/gui_waytype_image_box.h"
 #include "components/gui_line_network.h"
+#include "components/gui_line_staff_table.h"
 
 
 
@@ -73,7 +74,8 @@ private:
 		TAB_TIMES_HISTORY,
 		TAB_WAIT_STATUS,
 		TAB_LINE_NETWORK,
-		TAB_FARE_MANAGER
+		TAB_FARE_MANAGER,
+		TAB_STAFF
 	};
 
 	// Fleet tab
@@ -158,11 +160,12 @@ private:
 		cont_transport_density,
 		cont_load_factor,
 		cont_tab_fare_manager;
+	gui_line_staff_table_t cont_staff;
 	gui_accommodation_fare_manager_t cont_by_accommo;
 	gui_line_waiting_status_t cont_haltlist;
 	gui_line_network_t cont_line_network;
 	gui_convoy_loading_info_t cont_line_capacity_by_catg;
-	gui_scrollpane_t scrolly_convois, scroll_halt_waiting, scroll_times_history, scroll_line_info, scroll_fare_manager;
+	gui_scrollpane_t scrolly_convois, scroll_halt_waiting, scroll_times_history, scroll_line_info, scroll_fare_manager, scroll_staff;
 	gui_scrolled_list_t scl;
 	gui_waytype_image_box_t wt_symbol;
 	gui_textinput_t inp_name, inp_filter;
@@ -246,6 +249,10 @@ private:
 	void sort_list();
 
 	gui_combobox_t livery_selector, sortedby;
+
+	// Staff tab
+	uint32 staff_last_update_ms = 0;
+	void update_staff_tab();
 
 	uint8 get_filter_type_bits() { return line_type_flags; }
 

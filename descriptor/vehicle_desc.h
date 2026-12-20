@@ -18,6 +18,7 @@
 #include "sound_desc.h"
 #include "../dataobj/ribi.h"
 #include "../dataobj/way_constraints.h"
+#include "../dataobj/coupling_constraints.h"
 #include "../simtypes.h"
 #include "../utils/float32e8_t.h"
 #include "../simunits.h"
@@ -418,8 +419,17 @@ private:
 	typedef inthashtable_tpl<uint8, sint32, N_BAGS_SMALL> staff_map;
 	staff_map drivers;						// Staff who need to be present if the vehicle needs to be driven.
 	staff_map staff_hundredths;				// Other staff, expressed as a fraction of 100, but always rounded up to the nearest 100 to allow staff to be added incrementally if necessary.
+	staff_map consist_staff;				// Staff who are needed once per consist rather than once per vehicle, expressed as whole persons per staff type.
 
 	uint8 multiple_working_type = 0;		// This determines whether multiple powered vehicles need drivers only in the first of them. If the numbers match (and are non-zero), then yes; otherwise, no.
+
+	/**
+	 * Coupling constraints: the categories that each coupling face of this
+	 * vehicle declares. The front face is the constraint[prev] side and the
+	 * rear face the constraint[next] side.
+	 */
+	coupling_constraints_t front_coupling_constraints;
+	coupling_constraints_t rear_coupling_constraints;
 
 	/** The time that the vehicle takes to load
 	  * in ticks. Min: if no passengers/goods
@@ -855,32 +865,72 @@ public:
 
 	uint8 get_trailer_count() const { return trailer_count; }
 
-	/* returns true, if this veh can be before the next_veh
-	 * uses NULL to indicate end of convoi
+	/* returns true, if the trailing end of this vehicle may be connected to the leading end of
+	 * next_veh; uses NULL to indicate end of convoi.
+	 * this_reversed and next_veh_reversed tell how the two vehicles stand in the consist: a
+	 * vehicle that is turned round presents its other face to each neighbour.
+	 * A face that has a partner list decides by that list alone; a face without a partner list
+	 * decides by its coupling constraints, against the categories of the neighbouring face.
 	 */
-	bool can_lead(const vehicle_desc_t *next_veh) const
+	bool can_lead(const vehicle_desc_t *next_veh, bool this_reversed = false, bool next_veh_reversed = false) const
 	{
-		if (basic_constraint_next & unconnectable && next_veh) {
+		const uint8 count = this_reversed ? leader_count : trailer_count;
+		if (next_veh == NULL || count > 0)
+		{
+			return can_lead_by_partner_list(next_veh, this_reversed, count);
+		}
+		const coupling_constraints_t &own_face = this_reversed ? front_coupling_constraints : rear_coupling_constraints;
+		const coupling_constraints_t &other_face = next_veh_reversed ? next_veh->rear_coupling_constraints : next_veh->front_coupling_constraints;
+		return !own_face.get_unmet_requires(other_face) && !own_face.get_unmet_requires_any(other_face);
+	}
+
+	/* returns true, if the leading end of this vehicle may be connected to the trailing end of
+	 * prev_veh; uses NULL to indicate front of convoi.
+	 */
+	bool can_follow(const vehicle_desc_t *prev_veh, bool this_reversed = false, bool prev_veh_reversed = false) const
+	{
+		const uint8 count = this_reversed ? trailer_count : leader_count;
+		if (prev_veh == NULL || count > 0)
+		{
+			return can_follow_by_partner_list(prev_veh, this_reversed, count);
+		}
+		const coupling_constraints_t &own_face = this_reversed ? rear_coupling_constraints : front_coupling_constraints;
+		const coupling_constraints_t &other_face = prev_veh_reversed ? prev_veh->front_coupling_constraints : prev_veh->rear_coupling_constraints;
+		return !own_face.get_unmet_requires(other_face) && !own_face.get_unmet_requires_any(other_face);
+	}
+
+	/* returns true, if this vehicle and other may stand next to each other, this one ahead or behind */
+	bool can_couple(const vehicle_desc_t *other, bool this_reversed, bool other_reversed, bool this_ahead) const
+	{
+		return this_ahead
+			? (can_lead(other, this_reversed, other_reversed) && other->can_follow(this, other_reversed, this_reversed))
+			: (can_follow(other, this_reversed, other_reversed) && other->can_lead(this, other_reversed, this_reversed));
+	}
+
+private:
+	/* The partner list and the basic constraint flags of the trailing end of this vehicle. */
+	bool can_lead_by_partner_list(const vehicle_desc_t *next_veh, bool this_reversed, uint8 count) const
+	{
+		const uint8 flags = this_reversed ? basic_constraint_prev : basic_constraint_next;
+		if (flags & unconnectable && next_veh) {
 			return false;
 		}
-		if(trailer_count == 0)
+		if (count == 0)
 		{
-			if(basic_constraint_next & can_be_tail)
+			if (flags & can_be_tail)
 			{
 				return true;
 			}
 			else
 			{
-				if(next_veh != NULL)
-				{
-					return true;
-				}
+				return next_veh != NULL;
 			}
 		}
-
-		for( uint8 i=0;  i<trailer_count;  i++  ) {
-			vehicle_desc_t const* const veh = get_child<vehicle_desc_t>(get_add_to_node() + leader_count + i);
-			if(veh==next_veh) {
+		for (uint8 i = 0; i < count; i++)
+		{
+			vehicle_desc_t const* const veh = this_reversed ? get_leader(i) : get_trailer(i);
+			if (veh == next_veh)
+			{
 				return true;
 			}
 		}
@@ -888,31 +938,28 @@ public:
 		return false;
 	}
 
-	/* returns true, if this veh can be after the prev_veh
-	 * uses NULL to indicate front of convoi
-	 */
-	bool can_follow(const vehicle_desc_t *prev_veh) const
+	/* The partner list and the basic constraint flags of the leading end of this vehicle. */
+	bool can_follow_by_partner_list(const vehicle_desc_t *prev_veh, bool this_reversed, uint8 count) const
 	{
-		if (basic_constraint_prev & unconnectable && prev_veh) {
+		const uint8 flags = this_reversed ? basic_constraint_next : basic_constraint_prev;
+		if (flags & unconnectable && prev_veh) {
 			return false;
 		}
-		if(  leader_count==0  ) {
-			if (basic_constraint_prev & can_be_head)
+		if (count == 0)
+		{
+			if (flags & can_be_head)
 			{
 				return true;
 			}
 			else
 			{
-				if (prev_veh != NULL)
-				{
-					return true;
-				}
+				return prev_veh != NULL;
 			}
 		}
-		for( uint8 i=0;  i<leader_count;  i++  )
+		for (uint8 i = 0; i < count; i++)
 		{
-			vehicle_desc_t const* const veh = get_child<vehicle_desc_t>(get_add_to_node() + i);
-			if(veh==prev_veh)
+			vehicle_desc_t const* const veh = this_reversed ? get_trailer(i) : get_leader(i);
+			if (veh == prev_veh)
 			{
 				return true;
 			}
@@ -920,6 +967,8 @@ public:
 		// only here if not allowed
 		return false;
 	}
+
+public:
 
 	uint8 get_leader_count() const { return leader_count; }
 
@@ -1137,9 +1186,12 @@ public:
 	uint32 get_total_staff() const;
 	uint32 get_total_staff_hundredths() const;
 	uint32 get_total_drivers() const;
+	uint32 get_total_consist_staff() const;
 
 	uint32 get_staff_hundredths(uint8 index) const;
 	uint32 get_drivers(uint8 index) const;
+	uint32 get_consist_staff(uint8 index) const;
+	bool has_consist_staff() const { return consist_staff.get_count() != 0; }
 
 	// Time-based equivalents of the catering comfort bonus. The old code added
 	// 5, 10, 16, 20 or 25 comfort points; the time-based values use the same
@@ -1447,6 +1499,11 @@ public:
 	// return basic coupling constraint flags
 	uint8 get_basic_constraint_next(bool reversed = false) const { return reversed ? basic_constraint_prev : basic_constraint_next; }
 	uint8 get_basic_constraint_prev(bool reversed = false) const { return reversed ? basic_constraint_next : basic_constraint_prev; }
+
+	// the coupling constraint categories of the two faces
+	const coupling_constraints_t& get_front_coupling_constraints() const { return front_coupling_constraints; }
+	const coupling_constraints_t& get_rear_coupling_constraints() const { return rear_coupling_constraints; }
+	bool has_coupling_constraints() const { return front_coupling_constraints.has_any() || rear_coupling_constraints.has_any(); }
 
 	// returns status color by TIMELINE.
 	// does not consider is_available_only_as_upgrade because it is a different framework than the timeline

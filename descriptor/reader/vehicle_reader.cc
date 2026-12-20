@@ -65,7 +65,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			extended_version ++;
 		}
 		extended_version -= 1;
-		if (extended_version > 20)
+		if (extended_version > 22)
 		{
 			dbg->fatal("vehicle_reader_t::read_node()", "Incompatible pak file version for Simutrans-Ex, number %i", extended_version);
 		}
@@ -486,7 +486,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 20)
+			if(extended_version <= 22)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10. Extended version 14 keeps this
@@ -500,6 +500,9 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				// record and the water resistance and cruise altitude to the
 				// vehicle tail.
 				// Extended version 20 appends the taxi and ground fuel distance.
+				// Versions 21 and 22 keep this layout; they append the coupling
+				// constraint masks and the per-consist staff map, which are read
+				// after this block.
 				desc->is_tilting = decode_uint8(p);
 				way_constraints.set_permissive(decode_uint8(p));
 				way_constraints.set_prohibitive(decode_uint8(p));
@@ -1042,6 +1045,45 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 			dbg->fatal("vehicle_reader_t::read_node()", "truncated ground fuel distance for extended version 20");
 		}
 		desc->ground_fuel_km_tenths = decode_uint16(p);
+	}
+
+	if (extended && extended_version >= 21)
+	{
+		// Extended version 21 appends the coupling constraint categories of the
+		// two faces: provides, requires and requires_any of the front face, then
+		// the same three of the rear face, each as a 16-bit mask.
+		if (p + 12 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated coupling constraint masks for extended version 21");
+		}
+		desc->front_coupling_constraints.set_provides(decode_uint16(p));
+		desc->front_coupling_constraints.set_requires(decode_uint16(p));
+		desc->front_coupling_constraints.set_requires_any(decode_uint16(p));
+		desc->rear_coupling_constraints.set_provides(decode_uint16(p));
+		desc->rear_coupling_constraints.set_requires(decode_uint16(p));
+		desc->rear_coupling_constraints.set_requires_any(decode_uint16(p));
+	}
+
+	if (extended && extended_version >= 22)
+	{
+		// Extended version 22 appends the staff who are needed once per consist
+		// rather than once per vehicle, in the same map encoding as the earlier
+		// staff maps.
+		if (p + 1 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated per-consist staff count for extended version 22");
+		}
+		const uint8 total_consist_staff_types = decode_uint8(p);
+		if (p + total_consist_staff_types * 5 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated per-consist staff map for extended version 22");
+		}
+		for (uint32 i = 0; i < total_consist_staff_types; i++)
+		{
+			const uint8 key = decode_uint8(p);
+			const uint32 value = decode_uint32(p);
+			desc->consist_staff.put(key, value);
+		}
 	}
 
 	desc->loaded();

@@ -41,6 +41,13 @@
 class vehicle_t;
 class second_hand_listing_t;
 
+// Append the names of the categories in a coupling-constraint set, separated by ", ".
+void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask set);
+
+// Append the readable text of one coupling face: one line per non-empty group.
+// Returns false and appends nothing when the face declares no category.
+bool append_coupling_face_text(cbuffer_t &buf, const coupling_constraints_t &face);
+
 class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listener_t
 {
 	const vehicle_desc_t *veh_type;
@@ -310,6 +317,15 @@ private:
 	// convoy spec
 	gui_image_t img_alert_speed, img_alert_power;
 	gui_aligned_container_t cont_convoi_spec;
+	// The four-column consist summary table. The staff rows are rows of this
+	// table, appended and removed by update_convoi_staff().
+	gui_aligned_container_t *convoi_spec_table = NULL;
+	// The dynamic components of the staff rows, owned by convoi_spec_table.
+	vector_tpl<gui_component_t*> convoi_staff_components;
+	// The staff figures last shown, so rows are rebuilt only when they change;
+	// update_convoi() also runs from a draw path.
+	cbuffer_t staff_summary_signature;
+	void update_convoi_staff();
 	gui_table_cell_buf_t lb_convoi_speed;
 	gui_table_cell_buf_t lb_convoi_cost;
 	gui_table_cell_buf_t lb_convoi_maintenance;
@@ -425,8 +441,15 @@ private:
 	// Handle a click on a vehicle in the purchase list.
 	void image_from_storage_list(gui_image_list_t::image_data_t *image_data);
 
+	// Show, in the one notice row, why the hovered candidate cannot be added.
+	void update_candidate_notice(const vehicle_desc_t *candidate, const vehicle_t *candidate_instance, bool axle_load_limited);
+
+	// Whether the vehicle at index in the composition being assembled is turned round.
+	bool is_vehicle_reversed(uint8 index) const;
+	uint8 last_index() const { return (uint8)(vehicles.get_count() - 1); }
+
 	// [UNDER TABS]
-	gui_label_t lb_too_heavy_notice;
+	gui_label_buf_t lb_candidate_notice;
 
 	gui_vehicle_spec_t cont_vspec;
 	gui_vehicle_spec_scrollpane_t scroll_vspec;
@@ -530,6 +553,13 @@ public:
 	 * list content or the screen size changes.
 	 */
 	void fit_spec_viewport(scr_coord_val available_height);
+
+	/**
+	 * Widen the depot window so that the specification of the vehicle under the
+	 * pointer fits in its viewport, which does not scroll sideways. Call after
+	 * the specification content has been rebuilt. The window only grows.
+	 */
+	void fit_spec_width();
 
 	void draw(scr_coord offset) OVERRIDE;
 

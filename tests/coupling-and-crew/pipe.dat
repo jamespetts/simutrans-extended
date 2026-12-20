@@ -1,0 +1,41 @@
+# AI crew verification test: unpowered vehicle whose faces provide categories
+# 0 and 2, require category 0 and have no "requires one of" set. It satisfies
+# the coach's "requires one of" categories 2 and 3 through category 2 alone,
+# and fails the air coach's requirement of category 3.
+obj=vehicle
+name=AI-CrewTest-Pipe
+copyright=AI crew verification test
+speed=100
+waytype=track
+freight=Passagiere
+payload[0]=0
+payload[1]=0
+payload[2]=0
+payload[3]=40
+length=8
+weight=30
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=0
+comfort[0]=50
+comfort[1]=50
+comfort[2]=50
+comfort[3]=50
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[front][1]=2
+coupling_constraint_provides[rear][0]=0
+coupling_constraint_provides[rear][1]=2
+coupling_constraint_requires[front][0]=0
+coupling_constraint_requires[rear][0]=0
+EmptyImage[E]=./images/pipe_E.png
+EmptyImage[SE]=./images/pipe_SE.png
+EmptyImage[S]=./images/pipe_S.png
+EmptyImage[SW]=./images/pipe_SW.png
+EmptyImage[W]=./images/pipe_W.png
+EmptyImage[NW]=./images/pipe_NW.png
+EmptyImage[N]=./images/pipe_N.png
+EmptyImage[NE]=./images/pipe_NE.png

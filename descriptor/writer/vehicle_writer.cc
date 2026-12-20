@@ -186,6 +186,32 @@ static void parse_mode_values(tabfileobj_t &obj, const char *key, uint32 *values
 	}
 }
 
+// Reads the categories of one coupling constraint mask. The key is the mask
+// name and the face in brackets followed by a slot, e.g.
+// "coupling_constraint_provides[front][0]"; the value of each such key is the
+// number of the category to set, as for way constraints. A value outside the
+// mask is reported and ignored.
+static coupling_constraints_mask read_coupling_constraint_mask(tabfileobj_t &obj, const char *mask_name, const char *face)
+{
+	coupling_constraints_mask mask = 0;
+	for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
+	{
+		char key[64];
+		sprintf(key, "%s[%s][%u]", mask_name, face, (unsigned)i);
+		const sint32 category = obj.get_int(key, -1);
+		if (category >= 0 && (uint32)category < coupling_constraints_t::get_count())
+		{
+			mask |= (coupling_constraints_mask)(1 << category);
+		}
+		else if (category != -1)
+		{
+			dbg->warning(obj_writer_t::last_name, "coupling constraint category %i in %s[%s] is outside the range 0 to %u and is ignored",
+				(int)category, mask_name, face, (unsigned)(coupling_constraints_t::get_count() - 1));
+		}
+	}
+	return mask;
+}
+
 /**
  * Writes vehicle node data to file
  *
@@ -219,6 +245,9 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// times), the optional sound name, staff and driver entries, and the
 	// optional version 15 to 19 tails are added below.
 	int total_len = 185;
+
+	// The per-vehicle and the per-consist staff maps use this shape.
+	typedef inthashtable_tpl<uint8, uint32, N_BAGS_SMALL> staff_map;
 
 	vehicle_desc_t::engine_t engine_types[vehicle_desc_t::MAX_TRACTION_MODES];
 	const uint8 declared_mode_count = parse_engine_types(obj, engine_types);
@@ -291,9 +320,39 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 			break;
 		}
 	}
+	// The per-consist staff map: whole persons per staff type who are needed
+	// once per consist rather than once per vehicle.
+	staff_map consist_staff_types;
+	uint8 consist_staff_index = 0;
+	do
+	{
+		char buf[36];
+		sprintf(buf, "consist_staff[%u]", consist_staff_index);
+		const uint32 number = obj.get_int(buf, UINT32_MAX_VALUE);
+		if (number != UINT32_MAX_VALUE)
+		{
+			consist_staff_types.put(consist_staff_index, number);
+		}
+	} while (consist_staff_index++ < 255);
+	const bool write_consist_staff_tail = consist_staff_types.get_count() > 0;
+
+	// The coupling constraint categories of the two faces.
+	const coupling_constraints_mask front_provides = read_coupling_constraint_mask(obj, "coupling_constraint_provides", "front");
+	const coupling_constraints_mask front_requires = read_coupling_constraint_mask(obj, "coupling_constraint_requires", "front");
+	const coupling_constraints_mask front_requires_any = read_coupling_constraint_mask(obj, "coupling_constraint_requires_any", "front");
+	const coupling_constraints_mask rear_provides = read_coupling_constraint_mask(obj, "coupling_constraint_provides", "rear");
+	const coupling_constraints_mask rear_requires = read_coupling_constraint_mask(obj, "coupling_constraint_requires", "rear");
+	const coupling_constraints_mask rear_requires_any = read_coupling_constraint_mask(obj, "coupling_constraint_requires_any", "rear");
+	const bool write_coupling_constraints_tail =
+		front_provides || front_requires || front_requires_any
+		|| rear_provides || rear_requires || rear_requires_any;
+
 	// The taxi and ground fuel distance needs the version 20 layout, which
 	// contains the version 19 water resistance and cruise altitude fields.
-	bool write_version_20_tail = *obj.get("ground_fuel_km") != 0;
+	// The coupling constraints and the per-consist staff are appended after
+	// the version 20 tail, so a vehicle that declares either carries the
+	// whole version 15 to 20 chain.
+	bool write_version_20_tail = *obj.get("ground_fuel_km") != 0 || write_coupling_constraints_tail || write_consist_staff_tail;
 	if (write_version_20_tail)
 	{
 		write_version_19_tail = true;
@@ -330,6 +389,14 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	if (write_version_20_tail)
 	{
 		total_len += 2;
+	}
+	if (write_coupling_constraints_tail)
+	{
+		total_len += 6 * sizeof(uint16);
+	}
+	if (write_consist_staff_tail)
+	{
+		total_len += 1 + consist_staff_types.get_count() * 5;
 	}
 
 	uint32 mode_power[vehicle_desc_t::MAX_TRACTION_MODES];
@@ -433,7 +500,6 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	total_len += 7 * class_capacities.get_count();
 
 	// This must also be done here, as it will affect the length of the header.
-	typedef inthashtable_tpl<uint8, uint32, N_BAGS_SMALL> staff_map;
 	uint32 current_staff_number;
 	staff_map staff_types;
 
@@ -528,7 +594,9 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0x1300 - fuel air-drag override removed
 	// Standard 11, 0x1400 - mode output ratios, water resistance and cruise altitude
 	// Standard 11, 0x1500 - taxi and ground fuel distance
-	version += write_version_20_tail ? 0x1500 : (write_version_19_tail ? 0x1400 : (write_fuel_model_tail ? 0x1300 : (write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00))));
+	// Standard 11, 0x1600 - coupling constraint categories of the two faces
+	// Standard 11, 0x1700 - staff required once per consist
+	version += write_consist_staff_tail ? 0x1700 : (write_coupling_constraints_tail ? 0x1600 : (write_version_20_tail ? 0x1500 : (write_version_19_tail ? 0x1400 : (write_fuel_model_tail ? 0x1300 : (write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00))))));
 
 	node.write_uint16(fp, version, pos);
 
@@ -1814,6 +1882,44 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	{
 		node.write_uint16(fp, ground_fuel_km_tenths, pos);
 		pos += sizeof(uint16);
+	}
+
+	// Extended version 21 appends the coupling constraint categories of the
+	// two faces: provides, requires and requires_any of the front face, then
+	// the same three of the rear face.
+	if (write_coupling_constraints_tail)
+	{
+		node.write_uint16(fp, front_provides, pos);
+		pos += sizeof(uint16);
+		node.write_uint16(fp, front_requires, pos);
+		pos += sizeof(uint16);
+		node.write_uint16(fp, front_requires_any, pos);
+		pos += sizeof(uint16);
+		node.write_uint16(fp, rear_provides, pos);
+		pos += sizeof(uint16);
+		node.write_uint16(fp, rear_requires, pos);
+		pos += sizeof(uint16);
+		node.write_uint16(fp, rear_requires_any, pos);
+		pos += sizeof(uint16);
+	}
+
+	// Extended version 22 appends the staff who are needed once per consist
+	// rather than once per vehicle, in the same map encoding as the earlier
+	// staff maps.
+	if (write_consist_staff_tail)
+	{
+		uint8 total_consist_staff_types = consist_staff_types.get_count();
+		node.write_uint8(fp, total_consist_staff_types, pos);
+		pos += sizeof(total_consist_staff_types);
+
+		for (auto person : consist_staff_types)
+		{
+			node.write_uint8(fp, person.key, pos);
+			pos += sizeof(person.key);
+
+			node.write_uint32(fp, person.value, pos);
+			pos += sizeof(person.value);
+		}
 	}
 
 	node.write(fp);

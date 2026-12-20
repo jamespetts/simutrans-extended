@@ -1,0 +1,44 @@
+# AI crew verification test: unpowered vehicle whose two faces name different
+# partners, for the turned-round test. The front face (constraint[prev] end)
+# names the coach; the rear face (constraint[next] end) names the locomotive.
+# A partner list makes the face decide by that list alone, so the categories
+# below only matter to a neighbour that decides by categories.
+obj=vehicle
+name=AI-CrewTest-Turnable
+copyright=AI crew verification test
+speed=100
+waytype=track
+freight=Passagiere
+payload[0]=0
+payload[1]=0
+payload[2]=0
+payload[3]=20
+length=8
+weight=30
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=1
+comfort[0]=50
+comfort[1]=50
+comfort[2]=50
+comfort[3]=50
+Constraint[Prev][0]=AI-CrewTest-Coach
+Constraint[Next][0]=AI-CrewTest-Loco
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[front][1]=2
+coupling_constraint_provides[front][2]=3
+coupling_constraint_provides[rear][0]=0
+coupling_constraint_provides[rear][1]=2
+coupling_constraint_provides[rear][2]=3
+EmptyImage[E]=./images/turnable_E.png
+EmptyImage[SE]=./images/turnable_SE.png
+EmptyImage[S]=./images/turnable_S.png
+EmptyImage[SW]=./images/turnable_SW.png
+EmptyImage[W]=./images/turnable_W.png
+EmptyImage[NW]=./images/turnable_NW.png
+EmptyImage[N]=./images/turnable_N.png
+EmptyImage[NE]=./images/turnable_NE.png

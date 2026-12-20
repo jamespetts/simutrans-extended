@@ -9585,3 +9585,29 @@ waiting_comfort_weighting description
 Whether the comfort of waiting influences route choice.
 walking_comfort_weighting description
 Whether the comfort of walking influences route choice.
+Front coupling:
+Front coupling:
+Rear coupling:
+Rear coupling:
+Requires %s
+Requires %s
+Requires one of %s
+Requires one of %s
+Provides %s
+Provides %s
+(per consist)
+(per consist)
+Staff:
+Staff:
+Paid once for the whole consist, not once per vehicle, so it is not part of this vehicle's monthly staff cost.
+Paid once for the whole consist, not once per vehicle, so it is not part of this vehicle's monthly staff cost.
+Cannot couple: needs %s
+Cannot couple: needs %s
+Cannot couple: the adjacent vehicle needs %s
+Cannot couple: the adjacent vehicle needs %s
+Cannot couple to this vehicle
+Cannot couple to this vehicle
+Cannot be at the front of a consist
+Cannot be at the front of a consist
+Cannot be at the rear of a consist
+Cannot be at the rear of a consist

@@ -1279,6 +1279,15 @@ public:
 	// Formats the translation key "staff_type_<n>_description" into buf (>= 48 bytes).
 	static void get_staff_type_description_key(uint8 staff_type, char* buf, size_t buflen);
 
+	// Translatable name for a pakset-defined coupling constraint category, for
+	// reuse across the UI. Looks up the
+	// "coupling_constraint_<n>_description" translation key and returns the
+	// translated text, or NULL where no name exists.
+	static const char* get_coupling_constraint_description(uint8 category);
+
+	// Formats the translation key "coupling_constraint_<n>_description" into buf (>= 48 bytes).
+	static void get_coupling_constraint_description_key(uint8 category, char* buf, size_t buflen);
+
 	void set_rands(uint8 num, uint32 val) { rands[num] = val; }
 	void inc_rands(uint8 num) { rands[num]++; }
 	inline void add_to_debug_sums(uint8 num, uint32 val) { debug_sums[num] += val; }

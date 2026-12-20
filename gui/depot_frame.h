@@ -141,6 +141,11 @@ public:
 	void set_windowsize(scr_size size) OVERRIDE;
 
 	/**
+	 * Widen the window by the given number of pixels, up to the display width.
+	 */
+	void grow_width(scr_coord_val extra);
+
+	/**
 	 * Set the window associated helptext
 	 * @return the filename for the helptext, or NULL
 	 */

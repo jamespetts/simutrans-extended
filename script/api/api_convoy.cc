@@ -172,6 +172,41 @@ bool convoy_set_withdrawal_pending_for_testing(convoi_t *cnv, bool pending)
 	return true;
 }
 
+// Scenario-only test hooks for the salary rule. They change the state through
+// convoi_t::set_state(), move the salary point back without advancing world
+// time, and close the salary period through convoi_t::book_salaries(). The
+// caller restores the state before returning to the simulation. Refused in a
+// network game while a client is connected.
+bool convoy_set_state_for_testing(convoi_t *cnv, uint16 new_state)
+{
+	if (cnv == NULL || new_state >= convoi_t::MAX_STATES || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	cnv->set_state_for_testing(new_state);
+	return true;
+}
+
+bool convoy_backdate_salary_point_for_testing(convoi_t *cnv, sint64 elapsed_ticks)
+{
+	if (cnv == NULL || elapsed_ticks <= 0 || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	cnv->backdate_salary_point_for_testing(elapsed_ticks);
+	return true;
+}
+
+bool convoy_book_salaries_for_testing(convoi_t *cnv)
+{
+	if (cnv == NULL || !script_may_change_for_testing())
+	{
+		return false;
+	}
+	cnv->book_salaries_for_testing();
+	return true;
+}
+
 // Scenario-only test hook. Builds a replacement recipe from a vehicle
 // descriptor and sends it through the same convoi tool string as the
 // replacement window. The case therefore covers
@@ -534,6 +569,34 @@ bool convoy_is_loading(convoi_t *cnv)
 sint32 convoy_get_state(convoi_t *cnv)
 {
 	return cnv ? cnv->get_state() : convoi_t::INITIAL;
+}
+
+// Paid headcount of one staff type across the consist.
+uint32 convoy_get_staff_count(convoi_t *cnv, uint8 staff_type)
+{
+	return cnv != NULL ? cnv->get_staff_count(staff_type) : 0;
+}
+
+// Per-consist part of get_staff_count() for one staff type.
+uint32 convoy_get_consist_staff_count(convoi_t *cnv, uint8 staff_type)
+{
+	return cnv != NULL ? cnv->get_consist_staff_count(staff_type) : 0;
+}
+
+// Paid headcount of one staff type on one vehicle of the consist.
+uint32 convoy_get_vehicle_staff_count(convoi_t *cnv, sint32 vehicle_index, uint8 staff_type)
+{
+	if (cnv == NULL || vehicle_index < 0 || (uint32)vehicle_index >= cnv->get_vehicle_count())
+	{
+		return 0;
+	}
+	return cnv->get_vehicle_staff_count((uint8)vehicle_index, staff_type);
+}
+
+// Monthly staff salaries of the consist for a percentage of a month.
+sint64 convoy_get_salaries(convoi_t *cnv, sint64 percentage_of_month)
+{
+	return cnv != NULL ? cnv->get_salaries(percentage_of_month) : 0;
 }
 
 /**
@@ -939,6 +1002,27 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 	 */
 	register_method(vm, convoy_get_state, "get_state", true);
 	/**
+	 * @param staff_type staff type index
+	 * @returns the paid headcount of this staff type across the consist
+	 */
+	register_method(vm, convoy_get_staff_count, "get_staff_count", true);
+	/**
+	 * @param staff_type staff type index
+	 * @returns the per-consist part of the paid headcount of this staff type
+	 */
+	register_method(vm, convoy_get_consist_staff_count, "get_consist_staff_count", true);
+	/**
+	 * @param vehicle_index position in the consist, 0 = front
+	 * @param staff_type staff type index
+	 * @returns the paid headcount of this staff type on that vehicle
+	 */
+	register_method(vm, convoy_get_vehicle_staff_count, "get_vehicle_staff_count", true);
+	/**
+	 * @param percentage_of_month monthly proportion, 100 = a full month
+	 * @returns the monthly staff salaries for that proportion, in Simucents
+	 */
+	register_method(vm, convoy_get_salaries, "get_salaries", true);
+	/**
 	 * @returns index of the current schedule entry, or -1 without a schedule
 	 */
 	register_method(vm, convoy_get_current_stop, "get_current_stop", true);
@@ -1028,6 +1112,36 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_set_withdrawal_pending_for_testing, "set_withdrawal_pending_for_testing", true);
+		/**
+		 * Scenario-only test hook. Sets the consist state through
+		 * convoi_t::set_state(). The caller restores the previous state before
+		 * returning from the script callback. Refused in a network game while a
+		 * client is connected.
+		 * @param state one of the convoy_states values
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_set_state_for_testing, "set_state_for_testing", true);
+		/**
+		 * Scenario-only test hook. Moves last_salary_point_ticks back by the
+		 * given number of ticks without advancing world time. Refused in a
+		 * network game while a client is connected.
+		 * @param elapsed_ticks active-service ticks to backdate, positive
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_backdate_salary_point_for_testing, "backdate_salary_point_for_testing", true);
+		/**
+		 * Scenario-only test hook. Closes the salary period through
+		 * convoi_t::book_salaries(). Refused in a network game while a client is
+		 * connected.
+		 * @returns true on success
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_book_salaries_for_testing, "book_salaries_for_testing", true);
 		/**
 		 * Scenario-only test hook. Builds a replacement recipe from a vehicle
 		 * descriptor and sends it through the same convoi tool string as the

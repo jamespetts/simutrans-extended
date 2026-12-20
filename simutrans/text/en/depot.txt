@@ -61,6 +61,9 @@ The row of buttons under the header acts on the consist shown in the composition
 The strip below the header shows the selected consist. The line above it states the number of vehicles, the length in station tiles, and the consist's cost, maintenance, maximum speed, weight, power, maximum axle load, maximum brake force, way wear factor, rolling resistance, braking distance, <a href="vehicle_detail.txt">range</a> and replenishment time. The tile length matters because a consist longer than a <a href="station.txt">stop</a> leaves its rear vehicles outside the stop, where they cannot load or unload. <em>Change prices</em> opens the <a href="vehicle_class_manager.txt">Change Prices</a> window, which sets the fare class at which each passenger or mail compartment of the consist is sold.
 </p>
 <p>
+The same summary continues with a row that gives the consist's total number of staff and, beside it, its total monthly staff cost, followed by one row for each staff type that the consist employs, with the number of people and the monthly wages for that type. A type marked <em>(per consist)</em> is employed once for the whole consist at the largest number that any one of its vehicles declares; <a href="convoidetail.txt">Consist Details</a> explains the marking. The staff cost is charged only while the consist is in service; <a href="linemanagement.txt">Line Management</a> explains when a crew is paid.
+</p>
+<p>
 Pointing at a vehicle in the strip shows its details at the bottom of the window. Clicking a vehicle takes it out of the consist and stores it in the depot, together with every vehicle that is permanently coupled to it, such as a steam locomotive and its tender.
 </p>
 <p>
@@ -98,6 +101,9 @@ The coloured bars under each picture state whether the type can be used at this 
 A consist that can run shows green bars throughout. A type that is out of production, or that the <a href="new_world.txt">timeline</a> has made obsolete, shows the colour that the bar legend gives that state.
 </p>
 <p>
+When the pointer rests on an entry that the chosen action cannot add, a line under the vehicle list gives the reason. <em>Cannot couple: needs ...</em> followed by category names means that the entry requires a category that the end it would touch does not provide. <em>Cannot couple: the adjacent vehicle needs ...</em> means that the adjacent vehicle requires a category that the entry does not provide. <em>Cannot couple to this vehicle</em> means that one of the two ends names the vehicle types that fit and the other end is not among them. <em>Cannot be at the front of a consist</em> or <em>Cannot be at the rear of a consist</em> means that the entry cannot stand at that end of an empty composition. A line that reads <em>too heavy</em> means that the axle load exceeds the limit of the way in this depot. <a href="vehicle_detail.txt">Vehicle Details</a> explains coupling conditions.
+</p>
+<p>
 The checkboxes under the vehicle list choose which types are listed:
 <br>- <em>Show all</em> adds the types that the current action cannot use.
 <br>- <em>New</em> shows or hides new vehicles.
@@ -106,7 +112,7 @@ The checkboxes under the vehicle list choose which types are listed:
 <br>- <em>Show obsolete</em> adds the types whose maintenance costs have risen through obsolescence. It appears under the same conditions.
 </p>
 <p>
-The <strong>Sorted by:</strong> selector and the arrow button beside it order the list; a second click on the arrow reverses the order. The search box filters the list by name, and the goods selector filters it by the cargo that a vehicle can carry. The specification pane under the list describes the vehicle under the pointer; its two buttons switch between the technical specification and the vehicle's selectable livery schemes. The <a href="vehicle_detail.txt">Vehicle Details</a> window, which opens from the <a href="vehiclelist.txt">Vehicle catalogue</a>, gives a type's specifications and running costs in full.
+The <strong>Sorted by:</strong> selector and the arrow button beside it order the list; a second click on the arrow reverses the order. The search box filters the list by name, and the goods selector filters it by the cargo that a vehicle can carry. The specification pane under the list describes the vehicle under the pointer; its two buttons switch between the technical specification and the vehicle's selectable livery schemes. For a type with coupling conditions the pane adds the <strong>Front coupling:</strong> and <strong>Rear coupling:</strong> blocks that <a href="vehicle_detail.txt">Vehicle Details</a> explains. In the staff rows a type marked <em>(per consist)</em> shows the number of people that it employs for the whole consist and a dash in place of a wage, because the consist pays them once; <a href="convoidetail.txt">Consist Details</a> explains the marking. The <a href="vehicle_detail.txt">Vehicle Details</a> window, which opens from the <a href="vehiclelist.txt">Vehicle catalogue</a>, gives a type's specifications and running costs in full.
 </p>
 <p>
 <h1><strong>Depot stock</strong></h1>

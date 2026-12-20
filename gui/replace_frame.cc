@@ -470,18 +470,18 @@ void replace_frame_t::set_vehicles(bool init)
 			// change green into blue for retired vehicles
 			if (i!=0) {
 				const vehicle_desc_t *prev_veh_type = veh_tmp_list[i-1]->get_desc();
-				current_convoi_pics[i-1]->rcolor = prev_veh_type->can_lead(veh_type)   ? base_col : COL_DANGER;
-				current_convoi_pics[i]->lcolor   = veh_type->can_follow(prev_veh_type) ? base_col : COL_DANGER;
+				current_convoi_pics[i-1]->rcolor = prev_veh_type->can_lead(veh_type, veh_tmp_list[i-1]->is_reversed(), veh_tmp_list[i]->is_reversed())   ? base_col : COL_DANGER;
+				current_convoi_pics[i]->lcolor   = veh_type->can_follow(prev_veh_type, veh_tmp_list[i]->is_reversed(), veh_tmp_list[i-1]->is_reversed()) ? base_col : COL_DANGER;
 			}
 			else {
-				current_convoi_pics[0]->lcolor = veh_type->can_follow(NULL) ? base_col : COL_CAUTION;
+				current_convoi_pics[0]->lcolor = veh_type->can_follow(NULL, veh_tmp_list[i]->is_reversed()) ? base_col : COL_CAUTION;
 			}
 			if( i == vehicle_count-1 ) {
-				current_convoi_pics[i]->rcolor = veh_type->can_lead(NULL) ? base_col : COL_CAUTION;
+				current_convoi_pics[i]->rcolor = veh_type->can_lead(NULL, veh_tmp_list[i]->is_reversed()) ? base_col : COL_CAUTION;
 			}
 
-			current_convoi_pics[i]->basic_coupling_constraint_prev = veh_type->get_basic_constraint_prev();
-			current_convoi_pics[i]->basic_coupling_constraint_next = veh_type->get_basic_constraint_next();
+			current_convoi_pics[i]->basic_coupling_constraint_prev = veh_type->get_basic_constraint_prev(veh_tmp_list[i]->is_reversed());
+			current_convoi_pics[i]->basic_coupling_constraint_next = veh_type->get_basic_constraint_next(veh_tmp_list[i]->is_reversed());
 			current_convoi_pics[i]->interactivity = veh_type->get_interactivity();
 			// has upgrade
 			if (veh_type->has_available_upgrade(month_now)) {

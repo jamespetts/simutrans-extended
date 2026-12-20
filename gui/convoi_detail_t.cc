@@ -1100,7 +1100,7 @@ void gui_convoy_spec_table_t::insert_staff_breakdown_rows()
 		const vehicle_desc_t *veh_type = cnv->get_vehicle(j)->get_desc();
 		for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
 		{
-			if (veh_type->get_staff_hundredths((uint8)k) || veh_type->get_drivers((uint8)k))
+			if (veh_type->get_staff_hundredths((uint8)k) || veh_type->get_drivers((uint8)k) || veh_type->get_consist_staff((uint8)k))
 			{
 				used[k] = true;
 			}
@@ -1116,7 +1116,14 @@ void gui_convoy_spec_table_t::insert_staff_breakdown_rows()
 
 		char key[32];
 		snprintf(key, sizeof(key), "Staff type %i", (sint32)k);
-		gui_table_header_t *header = new_component<gui_table_header_t>(key, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		gui_table_header_buf_t *header = new_component<gui_table_header_buf_t>("", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		header->buf().append(translator::translate(key));
+		if (cnv->get_consist_staff_count((uint8)k) > 0)
+		{
+			header->buf().append(" ");
+			header->buf().append(translator::translate("(per consist)"));
+		}
+		header->update();
 		header->set_padding(scr_size(22, 2));
 		header->set_fixed_width(spec_table_first_col_width);
 		const char *const description = karte_t::get_staff_type_description((uint8)k);

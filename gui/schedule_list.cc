@@ -282,6 +282,7 @@ schedule_list_gui_t::schedule_list_gui_t(player_t *player_) :
 	scroll_times_history(&cont_times_history, true, true),
 	scroll_line_info(&cont_line_info, true, true),
 	scroll_fare_manager(&cont_tab_fare_manager, true, true),
+	scroll_staff(&cont_staff, true, true),
 	scroll_fleet(&cont_fleet, true, true),
 	scroll_depots(&cont_depots, true, true),
 	scl(gui_scrolled_list_t::listskin, line_scrollitem_t::compare),
@@ -899,6 +900,7 @@ schedule_list_gui_t::schedule_list_gui_t(player_t *player_) :
 	cont_tab_fare_manager.add_component(&cont_by_accommo);
 
 	info_tabs.add_tab(&scroll_fare_manager, translator::translate("line_class_manager"));
+	info_tabs.add_tab(&scroll_staff, translator::translate("Staff"));
 
 	// recover last selected line
 	int index = 0;
@@ -1206,6 +1208,9 @@ bool schedule_list_gui_t::action_triggered( gui_action_creator_t *comp, value_t 
 		else if (selected_convoy_tab == TAB_WAIT_STATUS) {
 			cont_haltlist.init();
 		}
+		else if (selected_convoy_tab == TAB_STAFF) {
+			update_staff_tab();
+		}
 	}
 	else if (comp == &scl) {
 		if(  line_scrollitem_t *li=(line_scrollitem_t *)scl.get_element(v.i)  ) {
@@ -1395,6 +1400,16 @@ void schedule_list_gui_t::draw(scr_coord pos, scr_size size)
 		{
 			// Keep the Depots tab live without overwriting the grouping input.
 			update_depots_tab(false);
+		}
+		else if (info_tabs.get_active_tab_index() == TAB_STAFF)
+		{
+			// Keep the figures live without rebuilding every frame.
+			const uint32 now_ms = dr_time();
+			if (now_ms - staff_last_update_ms >= 1000)
+			{
+				staff_last_update_ms = now_ms;
+				update_staff_tab();
+			}
 		}
 
 		PUSH_CLIP( pos.x + 1, pos.y + D_TITLEBAR_HEIGHT, size.w - 2, size.h - D_TITLEBAR_HEIGHT);
@@ -1904,6 +1919,7 @@ void schedule_list_gui_t::update_lineinfo(linehandle_t new_line)
 		last_vehicle_count = 0;
 	}
 	line = new_line;
+	update_staff_tab();
 	bt_access_minimap.set_visible(line.is_bound());
 	bt_line_color_editor.set_visible(line.is_bound());
 
@@ -2122,6 +2138,14 @@ static void relayout_scrollpane(gui_scrollpane_t &pane)
 		pane.set_size(pane.get_size());
 		pane.set_size(pane.get_size());
 	}
+}
+
+
+void schedule_list_gui_t::update_staff_tab()
+{
+	cont_staff.set_line(line);
+	cont_staff.update();
+	relayout_scrollpane(scroll_staff);
 }
 
 

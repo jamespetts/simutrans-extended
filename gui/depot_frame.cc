@@ -1306,6 +1306,28 @@ void depot_frame_t::set_windowsize( scr_size size )
 }
 
 
+void depot_frame_t::grow_width(scr_coord_val extra)
+{
+	if (extra <= 0)
+	{
+		return;
+	}
+	const scr_size size = get_windowsize();
+	const sint32 width = min((sint32)size.w + (sint32)extra, (sint32)display_get_width());
+	if (width > size.w)
+	{
+		// The minimum width follows, so that the window keeps the width that the
+		// content needs when it is reduced to its minimum size.
+		const scr_size min_size = get_min_windowsize();
+		if (min_size.w < width)
+		{
+			set_min_windowsize(scr_size((scr_coord_val)width, min_size.h));
+		}
+		set_windowsize(scr_size((scr_coord_val)width, size.h));
+	}
+}
+
+
 void depot_frame_t::activate_convoi( convoihandle_t c )
 {
 	icnv = -1;	// deselect

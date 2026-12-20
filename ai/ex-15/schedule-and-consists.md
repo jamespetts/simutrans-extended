@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels and choice-row recommendation layout)
+verified: ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels and choice-row recommendation layout); layover wage rule (2026-12-20)
 ---
 # ex-15 feature status: schedules, consists & re-combination
 
@@ -79,7 +79,8 @@ explorer's treatment of consist orders.
 - **Layover** — flag + `convoi_t::LAYOVER` state + enter/exit_layover; requires a stop with a
   `layover_enable` building (`haltestelle_t::can_lay_over`, building_desc FLAG_LAYOVER_ENABLE);
   halt-side `laid_over` registry; `min_layover_overhead_seconds` setting; entering layover forces
-  full discharge; salary time discounted (`last_salary_point_ticks`). GUI control gated on
+  full discharge; no wages accrue in layover (`convoi_t::is_in_active_service()`; see
+  [coupling-and-crew](coupling-and-crew.md#charging)). GUI control gated on
   can_lay_over; "[LO]" stop-name prefix. Gaps: mail/goods aboard at layover (open in forum
   [FORUM:https://forum.simutrans.com/index.php/topic,17852.msg193643.html]); no warning UI when
   facilities are removed after a schedule is set.

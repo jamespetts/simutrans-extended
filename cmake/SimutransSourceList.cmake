@@ -127,6 +127,7 @@ target_sources(simutrans-extended PRIVATE
 	gui/components/gui_label.cc
 	gui/components/gui_line_lettercode.cc
 	gui/components/gui_line_network.cc
+	gui/components/gui_line_staff_table.cc
 	gui/components/gui_map_preview.cc
 	gui/components/gui_numberinput.cc
 	gui/components/gui_obj_view_t.cc

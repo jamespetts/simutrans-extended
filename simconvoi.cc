@@ -142,6 +142,65 @@ static const char * state_names[] =
 static_assert(sizeof(state_names) / sizeof(state_names[0]) == convoi_t::MAX_STATES,
 	"state_names must cover every convoi_t::states value; a new state also needs a case in convoi_t::sync_step().");
 
+// The states in which the crew work and staff wages accrue. Depot storage
+// (INITIAL), schedule editing, layover, maintenance and overhaul are the
+// states in which no staff wages accrue.
+static bool is_active_service_state(convoi_t::states s)
+{
+	return s != convoi_t::INITIAL && s != convoi_t::EDIT_SCHEDULE && s != convoi_t::LAYOVER
+		&& s != convoi_t::MAINTENANCE && s != convoi_t::OVERHAUL;
+}
+
+
+bool convoi_t::is_in_active_service() const
+{
+	return is_active_service_state(state.load());
+}
+
+
+void convoi_t::set_state(uint16 new_state)
+{
+	assert(new_state < MAX_STATES);
+	const states old_state = state.load();
+	const states next_state = (states)new_state;
+	if (old_state == next_state)
+	{
+		return;
+	}
+	const bool old_active = is_active_service_state(old_state);
+	const bool next_active = is_active_service_state(next_state);
+	if (old_active && !next_active)
+	{
+		// Settle the wages accrued in active service before leaving it.
+		book_salaries();
+	}
+	state = next_state;
+	if (!old_active || !next_active)
+	{
+		// Start a new salary period when service resumes, and discard the time
+		// spent in a non-service state.
+		last_salary_point_ticks = welt->get_ticks();
+	}
+}
+
+
+void convoi_t::set_state_for_testing(uint16 new_state)
+{
+	set_state(new_state);
+}
+
+
+void convoi_t::backdate_salary_point_for_testing(sint64 elapsed_ticks)
+{
+	last_salary_point_ticks = welt->get_ticks() - elapsed_ticks;
+}
+
+
+void convoi_t::book_salaries_for_testing()
+{
+	book_salaries();
+}
+
 
 // Reset some values.  Used in init and replacing.
 void convoi_t::reset()
@@ -682,7 +741,7 @@ DBG_MESSAGE("convoi_t::finish_rd()","next_stop_index=%d", next_stop_index );
 
 		if (route.empty()) {
 			// realigning needs a route
-			state = NO_ROUTE;
+			set_state(NO_ROUTE);
 			owner->report_vehicle_problem( self, koord3d::invalid );
 			dbg->error( "convoi_t::finish_rd()", "No valid route, but needs realignment at (%s)!", front()->get_pos().get_str() );
 		}
@@ -722,7 +781,7 @@ DBG_MESSAGE("convoi_t::finish_rd()","next_stop_index=%d", next_stop_index );
 			}
 			front()->set_leading(true);
 			if(  state != INITIAL  &&  state != EDIT_SCHEDULE  &&  front()->get_pos() != last_start  ) {
-				state = WAITING_FOR_CLEARANCE;
+				set_state(WAITING_FOR_CLEARANCE);
 			}
 		}
 	}
@@ -1453,8 +1512,7 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 	// Accumulate time in active service for the maintenance-duration
 	// calculation. Depot storage (INITIAL), schedule editing, layover,
 	// maintenance and overhaul are not active service.
-	if (state != INITIAL && state != EDIT_SCHEDULE && state != LAYOVER
-		&& state != MAINTENANCE && state != OVERHAUL)
+	if (is_in_active_service())
 	{
 		const float32e8_t seconds = welt->get_settings().ticks_to_seconds(delta_t);
 		for (uint8 i = 0; i < vehicle_count; i++)
@@ -1539,16 +1597,13 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 				if (!dep)
 				{
 					dbg->error("sync_result convoi_t::sync_step(uint32 delta_t)", "Convoy under maintenance not in a depot");
-					state = INITIAL;
+					set_state(INITIAL);
 					break;
 				}
 			}
 			// Fallthrough intended
 
 		case LAYOVER:
-			// Do not charge salary on staff/drivers while laid over
-			last_salary_point_ticks += delta_t;
-
 			break;
 
 		case INITIAL:
@@ -1585,8 +1640,8 @@ sync_result convoi_t::sync_step(uint32 delta_t)
 					if(  v_nr==vehicle_count  ) {
 						// all are moving
 						steps_driven = -1;
- 						state = DRIVING;
- 						return SYNC_OK;
+						set_state(DRIVING);
+						return SYNC_OK;
 					}
 					else if(  sp_hat==0  ) {
 						// something went wrong. wait for next sync_step()
@@ -1830,7 +1885,7 @@ bool convoi_t::drive_to()
 	{
 		if(state != NO_ROUTE && state != NO_ROUTE_TOO_COMPLEX)
 		{
-			success == route_t::route_too_complex ? state = NO_ROUTE_TOO_COMPLEX : state = NO_ROUTE;
+			set_state(success == route_t::route_too_complex ? NO_ROUTE_TOO_COMPLEX : NO_ROUTE);
 			no_route_retry_count = 0;
 			if (line.is_bound()) {
 				line->set_state(simline_t::line_has_stuck_convoy);
@@ -1902,7 +1957,7 @@ bool convoi_t::drive_to()
 					// we are stuck on our first routing attempt => give up
 					if(state != NO_ROUTE && state != NO_ROUTE_TOO_COMPLEX)
 					{
-						state = result == route_t::route_too_complex ? NO_ROUTE_TOO_COMPLEX : NO_ROUTE;
+						set_state(result == route_t::route_too_complex ? NO_ROUTE_TOO_COMPLEX : NO_ROUTE);
 						// The message system is main-thread only: defer it to step().
 						defer_message(defer_no_route, ziel);
 					}
@@ -1975,7 +2030,7 @@ bool convoi_t::drive_to()
 		if(route_ok)
 		{
 			// When this was single threaded, this was an immediate call to vorfahren(), but this cannot be called when multi-threaded.
-			state = ROUTE_JUST_FOUND;
+			set_state(ROUTE_JUST_FOUND);
 			return true;
 		}
 	}
@@ -1989,7 +2044,7 @@ bool convoi_t::drive_to()
  */
 void convoi_t::suche_neue_route()
 {
-	state = ROUTING_1;
+	set_state(ROUTING_1);
 	wait_lock = 0;
 }
 
@@ -2628,7 +2683,7 @@ void convoi_t::step()
 					laden();
 				}
 				// A convoy starts after reversing
-				state = CAN_START;
+				set_state(CAN_START);
 
 				if (front()->last_stop_pos == front()->get_pos())
 				{
@@ -2648,7 +2703,7 @@ void convoi_t::step()
 				if (schedule->empty())
 				{
 					// no entry => no route ...
-					state = NO_ROUTE;
+					set_state(NO_ROUTE);
 					// A convoy without a schedule should not be left lingering on the map.
 					emergency_go_to_depot();
 					// Get out of this routine; object might be destroyed.
@@ -2706,13 +2761,13 @@ void convoi_t::step()
 								if (get_pos() == pos)
 								{
 									// And this is also the correct platform... then load.
-									state = LOADING;
+									set_state(LOADING);
 									break;
 								}
 								else
 								{
 									// Right station, wrong platform
-									can_go ? state = DRIVING : state = LOADING;
+									set_state(can_go ? DRIVING : LOADING);
 									break;
 								}
 							}
@@ -2727,19 +2782,19 @@ void convoi_t::step()
 								// Calculate a route in the next threaded step.
 								if (prepare_for_routing())
 								{
-									state = ROUTING_2;
+									set_state(ROUTING_2);
 								}
 								break;
 							}
 							else
 							{
-								state = LOADING;
+								set_state(LOADING);
 							}
 						}
 					}
 
 					// We aren't at our destination; start routing.
-					can_go ? state = ROUTING_1 : state = LOADING;
+					set_state(can_go ? ROUTING_1 : LOADING);
 				}
 			}
 			else
@@ -2752,7 +2807,7 @@ void convoi_t::step()
 			vehicle_t* v = front();
 
 			if (schedule->empty()) {
-				state = NO_ROUTE;
+				set_state(NO_ROUTE);
 				owner->report_vehicle_problem(self, koord3d::invalid);
 
 			}
@@ -2765,7 +2820,7 @@ void convoi_t::step()
 				// Calculate a route in the next threaded step.
 				if (prepare_for_routing())
 				{
-					state = ROUTING_2;
+					set_state(ROUTING_2);
 				}
 			}
 		}
@@ -2820,7 +2875,7 @@ void convoi_t::step()
 				// Calculate a route in the next threaded step.
 				if (prepare_for_routing())
 				{
-					state = ROUTING_2;
+					set_state(ROUTING_2);
 				}
 			}
 			break;
@@ -2842,7 +2897,7 @@ void convoi_t::step()
 			// at the depot when the start was refused (or no depot was found).
 			if (!started_from_depot && vehicle_count > 0 && front()->get_flag(obj_t::not_on_map))
 			{
-				state = INITIAL;
+				set_state(INITIAL);
 				wait_lock = 0;
 				if (depot_t* dep = gr ? gr->get_depot() : NULL)
 				{
@@ -2880,7 +2935,7 @@ void convoi_t::step()
 				sint32 restart_speed = -1;
 				if( v->can_enter_tile( restart_speed, 0 ) ) {
 					// can reserve new block => drive on
-					state = (steps_driven>=0) ? LEAVING_DEPOT : DRIVING;
+					set_state((steps_driven>=0) ? LEAVING_DEPOT : DRIVING);
 					if(haltestelle_t::get_halt(v->get_pos(),owner).is_bound()) {
 						v->play_sound();
 					}
@@ -2916,7 +2971,7 @@ void convoi_t::step()
 				}
 
 				if (front()->can_enter_tile(restart_speed,0)) {
-					state = (steps_driven>=0) ? LEAVING_DEPOT : DRIVING;
+					set_state((steps_driven>=0) ? LEAVING_DEPOT : DRIVING);
 				}
 				if(restart_speed>=0) {
 					set_akt_speed(restart_speed);
@@ -2955,7 +3010,7 @@ void convoi_t::step()
 				// dwell has expired. Restore the counters at completion, then
 				// apply the ordinary loading and departure rules.
 				complete_replenishment();
-				state = LOADING;
+				set_state(LOADING);
 				if (replace != NULL && replace->get_replace_at() == replace_data_t::on_replenish)
 				{
 					// The replenishment point is the trigger. Give this Consist
@@ -3060,7 +3115,7 @@ void convoi_t::step()
 		{
 			if (trigger_entry.is_flag_set(schedule_entry_t::conditional_depart_before_wait))
 			{
-				state = ENTERING_DEPOT;
+				set_state(ENTERING_DEPOT);
 				arrival_time = welt->get_ticks();
 				goto ed;
 			}
@@ -3073,7 +3128,7 @@ void convoi_t::step()
 				{
 					advance_schedule();
 				}
-				state = ROUTING_1;
+				set_state(ROUTING_1);
 				wait_lock = 0;
 			}
 		}
@@ -3083,7 +3138,7 @@ void convoi_t::step()
 			{
 				arrival_time = welt->get_ticks();
 			}
-			state = LOADING;
+			set_state(LOADING);
 			// commit_paired_exchange records the stop in last_stop_id for both
 			// convoys. When a pair ran while this convoy was held here, the
 			// exchange has already been carried out and must not be resolved a
@@ -3154,7 +3209,7 @@ void convoi_t::step()
 		case EMERGENCY_STOP:
 			if(wait_lock < 1)
 			{
-				state = WAITING_FOR_CLEARANCE;
+				set_state(WAITING_FOR_CLEARANCE);
 			}
 			// fallthrough
 
@@ -3194,7 +3249,7 @@ void convoi_t::step()
 				{
 					advance_schedule();
 				}
-				state = ROUTING_1;
+				set_state(ROUTING_1);
 			}
 			break;
 
@@ -3207,7 +3262,7 @@ void convoi_t::step()
 void convoi_t::enter_layover(halthandle_t halt)
 {
 	// We assume that we have already checked whether the station/stop in question can support a layover state
-	state = LAYOVER;
+	set_state(LAYOVER);
 	wait_lock = seconds_to_ticks(welt->get_settings().get_min_layover_overhead_seconds(), welt->get_settings().get_meters_per_tile());
 
 	for (uint8 i = 0; i < vehicle_count; i++)
@@ -3707,12 +3762,12 @@ void convoi_t::new_month()
 	}
 	// check for traffic jam
 	if(state==WAITING_FOR_CLEARANCE) {
-		state = WAITING_FOR_CLEARANCE_ONE_MONTH;
+		set_state(WAITING_FOR_CLEARANCE_ONE_MONTH);
 		// check, if now free ...
 		// might also reset the state!
 		sint32 restart_speed = -1;
 		if (front()->can_enter_tile(restart_speed, 0)) {
-			state = DRIVING;
+			set_state(DRIVING);
 		}
 		if(restart_speed>=0) {
 			set_akt_speed(restart_speed);
@@ -3735,24 +3790,24 @@ void convoi_t::new_month()
 		if(  notify  ) {
 			get_owner()->report_vehicle_problem( self, koord3d::invalid );
 		}
-		state = WAITING_FOR_CLEARANCE_TWO_MONTHS;
+		set_state(WAITING_FOR_CLEARANCE_TWO_MONTHS);
 	}
 	// check for traffic jam
 	if(state==CAN_START) {
-		state = CAN_START_ONE_MONTH;
+		set_state(CAN_START_ONE_MONTH);
 	}
 	else if(state==CAN_START_ONE_MONTH  ||  state==CAN_START_TWO_MONTHS  ) {
 		get_owner()->report_vehicle_problem( self, koord3d::invalid );
-		state = CAN_START_TWO_MONTHS;
+		set_state(CAN_START_TWO_MONTHS);
 	}
 	// check for endless loading
 	if (state == LOADING && get_loading_limit() && financial_history[1][CONVOI_DISTANCE] == 0 && financial_history[2][CONVOI_DISTANCE] == 0 && financial_history[2][CONVOI_AVERAGE_SPEED] != 0) {
 		if (financial_history[3][CONVOI_DISTANCE] == 0 && financial_history[3][CONVOI_AVERAGE_SPEED] != 0) {
-			state = WAITING_FOR_LOADING_FOUR_MONTHS;
+			set_state(WAITING_FOR_LOADING_FOUR_MONTHS);
 			get_owner()->report_vehicle_problem(self, koord3d::invalid);
 		}
 		else {
-			state = WAITING_FOR_LOADING_THREE_MONTHS;
+			set_state(WAITING_FOR_LOADING_THREE_MONTHS);
 		}
 	}
 	// check for obsolete vehicles in the convoi
@@ -3871,17 +3926,17 @@ void convoi_t::enter_depot(depot_t *dep, uint16 flags)
 		// convoi_arrived
 		if (flags & schedule_entry_t::store)
 		{
-			state = INITIAL;
+			set_state(INITIAL);
 		}
 		else if (sch->get_current_entry().is_flag_set(schedule_entry_t::conditional_depart_before_wait) || sch->get_current_entry().is_flag_set(schedule_entry_t::conditional_depart_after_wait))
 		{
-			state = AWAITING_TRIGGER;
+			set_state(AWAITING_TRIGGER);
 			// The trigger wait's maximum duration runs from the arrival.
 			arrival_time = welt->get_ticks();
 		}
 		else
 		{
-			state = ENTERING_DEPOT;
+			set_state(ENTERING_DEPOT);
 		}
 	}
 	steps_driven = -1;
@@ -4017,11 +4072,11 @@ bool convoi_t::start(depot_t* dep)
 
 		if (state != ROUTE_JUST_FOUND)
 		{
-			state = ROUTING_1;
+			set_state(ROUTING_1);
 		}
 		else
 		{
-			state = LEAVING_DEPOT;
+			set_state(LEAVING_DEPOT);
 		}
 
 		// recalc weight and image
@@ -4131,13 +4186,13 @@ void convoi_t::ziel_erreicht()
 			halt->book(1, HALT_CONVOIS_ARRIVED);
 			if (schedule->get_current_entry().is_flag_set(schedule_entry_t::conditional_depart_before_wait) || schedule->get_current_entry().is_flag_set(schedule_entry_t::conditional_depart_after_wait))
 			{
-				state = AWAITING_TRIGGER;
+				set_state(AWAITING_TRIGGER);
 				// The trigger wait's maximum duration runs from the arrival.
 				arrival_time = welt->get_ticks();
 			}
 			else
 			{
-				state = LOADING;
+				set_state(LOADING);
 			}
 			go_on_ticks = WAIT_INFINITE;	// we will eventually wait from now on
 			if(front()->get_waytype() == air_wt)
@@ -4153,7 +4208,7 @@ void convoi_t::ziel_erreicht()
 		else if(schedule->get_current_entry().pos == get_pos()) {
 			// Neither depot nor station: waypoint
 			advance_schedule();
-			state = ROUTING_1;
+			set_state(ROUTING_1);
 			if(replace && depot_when_empty &&  has_no_cargo()) {
 				depot_when_empty=false;
 				no_load=false;
@@ -4162,7 +4217,7 @@ void convoi_t::ziel_erreicht()
 		}
 		else
 		{
-			state = ROUTING_1;
+			set_state(ROUTING_1);
 		}
 	}
 	if (state != MAINTENANCE && state != OVERHAUL)
@@ -4184,7 +4239,7 @@ void convoi_t::warten_bis_weg_frei(sint32 restart_speed)
 		{
 			if(state != ROUTING_1)
 			{
-				state = WAITING_FOR_CLEARANCE;
+				set_state(WAITING_FOR_CLEARANCE);
 			}
 			wait_lock = 0;
 		}
@@ -4703,7 +4758,7 @@ bool convoi_t::set_schedule(schedule_t * sch)
 	// ok, now we have a schedule
 	if(state != INITIAL)
 	{
-		state = EDIT_SCHEDULE;
+		set_state(EDIT_SCHEDULE);
 	}
 	// to avoid jumping trains
 	alte_direction = front()->get_direction();
@@ -4930,7 +4985,7 @@ void convoi_t::vorfahren()
 		v0->set_leading(true); // switches on signal checks to reserve the next route
 
 		// until all other are on the track
-		state = CAN_START;
+		set_state(CAN_START);
 	}
 	else
 	{
@@ -4963,7 +5018,7 @@ void convoi_t::vorfahren()
 
 						reverse_delay = calc_reverse_delay();
 
-						state = REVERSING;
+						set_state(REVERSING);
 						if(front()->last_stop_pos == front()->get_pos())
 						{
 							// The convoy does not depart until it has reversed.
@@ -5132,7 +5187,7 @@ void convoi_t::vorfahren()
 			if(state != REVERSING)
 			{
 				// A convoy starts without reversing
-				state = CAN_START;
+				set_state(CAN_START);
 			}
 			// to advance more smoothly
 			sint32 restart_speed = -1;
@@ -5145,7 +5200,7 @@ void convoi_t::vorfahren()
 					{
 						front()->play_sound();
 					}
-					state = DRIVING;
+					set_state(DRIVING);
 				}
 			}
 			else
@@ -5611,6 +5666,7 @@ void convoi_t::rdwr(loadsave_t *file)
 
 			// some versions save vehicles after leaving depot with koord3d::invalid
 			if(v->get_pos()==koord3d::invalid) {
+				// State loading writes the field directly; no salary transition applies.
 				state = INITIAL;
 			}
 
@@ -5634,6 +5690,7 @@ void convoi_t::rdwr(loadsave_t *file)
 				else {
 					dbg->fatal("convoi_t::rdwr()", "invalid position %s for vehicle %s in state %d", v->get_pos().get_str(), v->get_name(), (int)state.load());
 				}
+					// State loading writes the field directly; no salary transition applies.
 					state = INITIAL;
 				}
 				// add to reservation
@@ -6848,7 +6905,7 @@ void convoi_t::open_schedule_window( bool show )
 
 	set_akt_speed(0); // stop the train ...
 	if(state!=INITIAL) {
-		state = EDIT_SCHEDULE;
+		set_state(EDIT_SCHEDULE);
 	}
 	wait_lock = 25000;
 	alte_direction = front()->get_direction();
@@ -6872,18 +6929,17 @@ void convoi_t::open_schedule_window( bool show )
 
 bool convoi_t::check_validity()
 {
-	bool ok = vehicle_count == 0  ||  front()->get_desc()->can_follow(NULL);
+	bool ok = vehicle_count == 0  ||  front()->get_desc()->can_follow(NULL, front()->is_reversed());
 	unsigned i;
 
 	const vehicle_t* pred = front();
 	for(i = 1; ok && i < vehicle_count; i++) {
 		const vehicle_t* v = vehicle[i];
-		ok = pred->get_desc()->can_lead(v->get_desc())  &&
-				 v->get_desc()->can_follow(pred->get_desc());
+		ok = pred->get_desc()->can_couple(v->get_desc(), pred->is_reversed(), v->is_reversed(), true);
 		pred = v;
 	}
 	if(ok) {
-		ok = pred->get_desc()->can_lead(NULL);
+		ok = pred->get_desc()->can_lead(NULL, pred->is_reversed());
 	}
 
 	return ok;
@@ -7231,7 +7287,7 @@ void convoi_t::laden() //"load" (Babelfish)
 	else
 	{
 		// If there is no halt here, nothing will call request loading and the state can never be changed.
-		state = CAN_START;
+		set_state(CAN_START);
 	}
 
 	if(wait_lock == 0)
@@ -7254,7 +7310,7 @@ void convoi_t::laden() //"load" (Babelfish)
 		const uint32 replenishment_seconds = get_limiting_replenishment_time();
 		if (replenishment_seconds > 0)
 		{
-			state = REPLENISHING;
+			set_state(REPLENISHING);
 			const sint64 replenishment_ticks = welt->get_seconds_to_ticks(replenishment_seconds);
 			wait_lock = max(wait_lock, (sint32)min(replenishment_ticks, (sint64)SINT32_MAX_VALUE));
 		}
@@ -8527,7 +8583,7 @@ void convoi_t::self_destruct()
 		destroy();
 	}
 	else {
-		state = SELF_DESTRUCT;
+		set_state(SELF_DESTRUCT);
 		wait_lock = 0;
 	}
 }
@@ -8594,7 +8650,7 @@ void convoi_t::destroy()
 			vehicle[i]->set_flag( obj_t::not_on_map );
 		}
 	}
-	state = SELF_DESTRUCT;
+	set_state(SELF_DESTRUCT);
 
 	if(schedule!=NULL  &&  !schedule->is_editing_finished()) {
 		destroy_win((ptrdiff_t)schedule);
@@ -8980,7 +9036,7 @@ end_check:
 			}
 			else {
 				// need re-routing
-				state = EDIT_SCHEDULE;
+				set_state(EDIT_SCHEDULE);
 			}
 			// make this change immediately
 			if(  !is_loading()  ) {
@@ -11420,17 +11476,17 @@ void convoi_t::emergency_go_to_depot(bool show_success, bool maintain)
 
 			if (!maintain)
 			{
-				state = INITIAL;
+				set_state(INITIAL);
 				// A stored convoy restarts from the first schedule entry.
 				schedule->set_current_stop(0);
 			}
 			else if (is_overhaul_due())
 			{
-				state = OVERHAUL;
+				set_state(OVERHAUL);
 			}
 			else
 			{
-				state = MAINTENANCE;
+				set_state(MAINTENANCE);
 			}
 		}
 		else
@@ -12242,7 +12298,7 @@ void convoi_t::check_departure(halthandle_t halt)
 		{
 			exit_layover();
 		}
-		state = ROUTING_1;
+		set_state(ROUTING_1);
 		//dbg->message("void convoi_t::hat_gehalten(halthandle_t halt)", "Convoy %s departing from stop %s at step %i. Its departure time is calculated as %ll", get_name(), halt.is_bound() ? halt->get_name() : "unknown", welt->get_steps(), go_on_ticks);
 	}
 
@@ -12712,24 +12768,126 @@ void convoi_t::book_salaries()
 	{
 		return;
 	}
+	const sint64 now = welt->get_ticks();
 	if (last_salary_point_ticks == 0 || get_vehicle_count() == 0)
 	{
-		last_salary_point_ticks = welt->get_ticks();
+		last_salary_point_ticks = now;
+		return;
+	}
+	if (!is_in_active_service())
+	{
+		// No wages accrue outside active service. A transition into a
+		// non-service state has already settled the service time before it.
+		last_salary_point_ticks = now;
 		return;
 	}
 
-	const sint64 delta_ticks = (welt->get_ticks() - last_salary_point_ticks) + 1000; // + 1000 to prevent rounding down for trivial differences.
-	const sint64 percentage_of_month = (delta_ticks * 100ll) / welt->ticks_per_world_month;
+	const sint64 delta_ticks = now - last_salary_point_ticks;
+	if (delta_ticks <= 0)
+	{
+		last_salary_point_ticks = now;
+		return;
+	}
 
-	const sint64 salaries = get_salaries(percentage_of_month);
-	book(-salaries, convoi_t::CONVOI_OPERATIONS);
+	const sint64 salaries = get_salaries_for_ticks(delta_ticks);
+	if (salaries != 0)
+	{
+		book(-salaries, convoi_t::CONVOI_OPERATIONS);
 
-	const waytype_t wt = get_schedule() != NULL
-		? get_schedule()->get_waytype()
-		: front()->get_desc()->get_waytype();
-	get_owner()->book_staff_costs(-salaries, wt);
+		const waytype_t wt = get_schedule() != NULL
+			? get_schedule()->get_waytype()
+			: front()->get_desc()->get_waytype();
+		get_owner()->book_staff_costs(-salaries, wt);
+	}
 
-	last_salary_point_ticks = welt->get_ticks();
+	last_salary_point_ticks = now;
+}
+
+
+sint64 convoi_t::get_salaries_for_ticks(sint64 ticks) const
+{
+	if (get_vehicle_count() == 0 || ticks <= 0)
+	{
+		return 0;
+	}
+
+	const sint32 monthyear = welt->get_timeline_year_month();
+	sint64 monthly = 0;
+	for (uint8 i = 0; i < MAX_STAFF_TYPES; i++)
+	{
+		const sint64 staff_this_type = (sint64)get_staff_count(i);
+		if (staff_this_type != 0)
+		{
+			monthly += welt->get_staff_salary(monthyear, i) * staff_this_type;
+		}
+	}
+
+	const sint64 month_ticks = welt->ticks_per_world_month;
+	const sint64 earned = (monthly / month_ticks) * ticks
+		+ ((monthly % month_ticks) * ticks) / month_ticks;
+	return welt->calc_adjusted_monthly_figure(earned);
+}
+
+bool convoi_t::represents_driver_group(uint8 vehicle_index, uint8 staff_type) const
+{
+	const vehicle_desc_t *const desc = get_vehicle(vehicle_index)->get_desc();
+	const uint32 drivers = desc->get_drivers(staff_type);
+	if (drivers == 0)
+	{
+		return false;
+	}
+
+	const uint8 type = desc->get_multiple_working_type();
+	if (type == 0)
+	{
+		// A vehicle that does not work in multiple pays its own drivers.
+		return true;
+	}
+
+	// The leading vehicle of this multiple working type in the consist supplies
+	// the driver group: trailing vehicles of the same type are worked from it.
+	for (uint8 j = 0; j < vehicle_index; j++)
+	{
+		if (get_vehicle(j)->get_desc()->get_multiple_working_type() == type)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool convoi_t::represents_consist_staff(uint8 vehicle_index, uint8 staff_type) const
+{
+	const vehicle_desc_t *const desc = get_vehicle(vehicle_index)->get_desc();
+	const uint32 persons = desc->get_consist_staff(staff_type);
+	if (persons == 0 || persons != get_consist_staff_count(staff_type))
+	{
+		return false;
+	}
+
+	// The first vehicle in order that holds the largest number represents the consist.
+	for (uint8 j = 0; j < vehicle_index; j++)
+	{
+		if (get_vehicle(j)->get_desc()->get_consist_staff(staff_type) == persons)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+uint32 convoi_t::get_consist_staff_count(uint8 staff_type) const
+{
+	uint32 most = 0;
+	for (uint8 j = 0; j < get_vehicle_count(); j++)
+	{
+		const uint32 persons = get_vehicle(j)->get_desc()->get_consist_staff(staff_type);
+		if (persons > most)
+		{
+			most = persons;
+		}
+	}
+	return most;
 }
 
 uint32 convoi_t::get_staff_count(uint8 staff_type) const
@@ -12741,21 +12899,26 @@ uint32 convoi_t::get_staff_count(uint8 staff_type) const
 
 	uint32 staff_hundredths_this_type = 0;
 	uint32 drivers_this_type = 0;
-
-	// Get the driving vehicle's multiple working type
-	const uint8 multiple_working_type = front()->get_desc()->get_multiple_working_type();
+	uint32 consist_staff_this_type = 0;
 
 	for (uint8 j = 0; j < get_vehicle_count(); j++)
 	{
-		staff_hundredths_this_type += get_vehicle(j)->get_desc()->get_staff_hundredths(staff_type);
+		const vehicle_desc_t *const desc = get_vehicle(j)->get_desc();
+		staff_hundredths_this_type += desc->get_staff_hundredths(staff_type);
 
-		if (get_vehicle(j)->is_leading() || get_vehicle(j)->get_desc()->get_multiple_working_type() != multiple_working_type || multiple_working_type == 0)
+		const uint32 consist_staff = desc->get_consist_staff(staff_type);
+		if (consist_staff > consist_staff_this_type)
 		{
-			drivers_this_type += get_vehicle(j)->get_desc()->get_drivers(staff_type);
+			consist_staff_this_type = consist_staff;
+		}
+
+		if (represents_driver_group(j, staff_type))
+		{
+			drivers_this_type += desc->get_drivers(staff_type);
 		}
 	}
 
-	return ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
+	return ((staff_hundredths_this_type + 99) / 100) + drivers_this_type + consist_staff_this_type;
 }
 
 uint32 convoi_t::get_vehicle_staff_count(uint8 vehicle_index, uint8 staff_type) const
@@ -12765,14 +12928,20 @@ uint32 convoi_t::get_vehicle_staff_count(uint8 vehicle_index, uint8 staff_type) 
 		return 0;
 	}
 
-	const vehicle_t *v = get_vehicle(vehicle_index);
-	const uint8 multiple_working_type = front()->get_desc()->get_multiple_working_type();
-	const bool count_drivers = v->is_leading()
-		|| v->get_desc()->get_multiple_working_type() != multiple_working_type
-		|| multiple_working_type == 0;
+	const vehicle_desc_t *const desc = get_vehicle(vehicle_index)->get_desc();
+	uint32 persons = (desc->get_staff_hundredths(staff_type) + 99) / 100;
 
-	return ((v->get_desc()->get_staff_hundredths(staff_type) + 99) / 100)
-		+ (count_drivers ? v->get_desc()->get_drivers(staff_type) : 0);
+	if (represents_driver_group(vehicle_index, staff_type))
+	{
+		persons += desc->get_drivers(staff_type);
+	}
+
+	if (represents_consist_staff(vehicle_index, staff_type))
+	{
+		persons += desc->get_consist_staff(staff_type);
+	}
+
+	return persons;
 }
 
 sint64 convoi_t::get_salaries(sint64 percentage_of_month)
@@ -12862,7 +13031,7 @@ convoi_t::consist_order_process_result convoi_t::process_current_entry_consist_o
 			// pool first, or the registry entry goes stale.
 			exit_layover();
 		}
-		state = SHUNTING;
+		set_state(SHUNTING);
 		wait_lock = (sint32)shunt_delay_ticks(operations) + (sint32)turn_ticks;
 	}
 	else if (result == fail && recombination_failure_reported_entry != schedule->get_current_entry().unique_entry_id)
@@ -12936,41 +13105,25 @@ void convoi_t::report_consist_order_failed(halthandle_t halt, const consist_orde
 
 
 // Whether a vehicle can stand at the front of a train in the given
-// orientation. A reversed vehicle has its descriptor's prev and next ends
-// exchanged, so the physical front end is the descriptor's next end.
+// orientation. vehicle_desc_t::can_follow reads the face that stands at the
+// front, which is an exchanged face for a reversed vehicle.
 static bool consist_vehicle_can_be_at_front(const vehicle_t *v, bool reversed)
 {
-	const vehicle_desc_t *const desc = v->get_desc();
-	if (reversed)
-	{
-		return (desc->get_basic_constraint_prev(true) & vehicle_desc_t::can_be_head) != 0;
-	}
-	return desc->can_follow(nullptr);
+	return v->get_desc()->can_follow(NULL, reversed);
 }
 
 
 // Whether a vehicle can stand at the rear of a train in the given orientation.
 static bool consist_vehicle_can_be_at_rear(const vehicle_t *v, bool reversed)
 {
-	const vehicle_desc_t *const desc = v->get_desc();
-	if (reversed)
-	{
-		return (desc->get_basic_constraint_next(true) & vehicle_desc_t::can_be_tail) != 0;
-	}
-	return desc->can_lead(nullptr);
+	return v->get_desc()->can_lead(NULL, reversed);
 }
 
 
-// Whether two adjacent vehicles couple in the given orientations. The
-// descriptor's leader and trailer lists are written for the vehicle's forward
-// orientation; a reversed vehicle has them exchanged along with its ends.
+// Whether two adjacent vehicles couple in the given orientations.
 static bool consist_vehicles_couple(const vehicle_t *front, bool front_reversed, const vehicle_t *rear, bool rear_reversed)
 {
-	const vehicle_desc_t *const front_desc = front->get_desc();
-	const vehicle_desc_t *const rear_desc = rear->get_desc();
-	const bool front_allows_rear = front_reversed ? front_desc->can_follow(rear_desc) : front_desc->can_lead(rear_desc);
-	const bool rear_allows_front = rear_reversed ? rear_desc->can_lead(front_desc) : rear_desc->can_follow(front_desc);
-	return front_allows_rear && rear_allows_front;
+	return front->get_desc()->can_couple(rear->get_desc(), front_reversed, rear_reversed, true);
 }
 
 
@@ -15024,7 +15177,7 @@ void convoi_t::form_divided_portion(convoihandle_t portion, halthandle_t halt, c
 	// entry, which applies the entry's minimum loading and spacing before
 	// departure.
 	const uint32 total_coupling_operations = source_coupling_operations + portion_coupling_operations;
-	portion->state = LOADING;
+	portion->set_state(LOADING);
 	portion->wait_lock = (sint32)shunt_delay_ticks(total_coupling_operations) + (sint32)turn_ticks;
 	if (state == SHUNTING)
 	{
@@ -16121,7 +16274,7 @@ bool convoi_t::execute_paired_exchange(halthandle_t halt, const paired_exchange_
 		{
 			if (pair.counterpart->get_state() == AWAITING_RECOMBINATION)
 			{
-				pair.counterpart->state = LOADING;
+				pair.counterpart->set_state(LOADING);
 				pair.counterpart->wait_lock = 0;
 			}
 			else if (pair.counterpart->get_state() == AWAITING_TRIGGER && halt.is_bound())
@@ -16131,7 +16284,7 @@ bool convoi_t::execute_paired_exchange(halthandle_t halt, const paired_exchange_
 		}
 		if (state == AWAITING_RECOMBINATION)
 		{
-			state = LOADING;
+			set_state(LOADING);
 		}
 		return false;
 	}
@@ -16615,22 +16768,22 @@ void convoi_t::commit_paired_exchange(convoi_t *const convoys[2], const consist_
 		{
 			// The exchange must not clear a departure-trigger wait. The
 			// maximum trigger wait still runs from the arrival.
-			cnv->state = AWAITING_TRIGGER;
+			cnv->set_state(AWAITING_TRIGGER);
 			cnv->wait_lock = 0;
 		}
 		else if (!changed[side])
 		{
-			cnv->state = LOADING;
+			cnv->set_state(LOADING);
 			cnv->wait_lock = 0;
 		}
 		else if (cnv == this && loading_pass)
 		{
-			cnv->state = SHUNTING;
+			cnv->set_state(SHUNTING);
 			cnv->wait_lock = shunting_ticks + (sint32)turn_ticks[side];
 		}
 		else
 		{
-			cnv->state = LOADING;
+			cnv->set_state(LOADING);
 			cnv->wait_lock = shunting_ticks + (sint32)turn_ticks[side];
 		}
 	}
@@ -16667,7 +16820,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 			{
 				if (pair.counterpart->get_state() == AWAITING_RECOMBINATION)
 				{
-					pair.counterpart->state = LOADING;
+					pair.counterpart->set_state(LOADING);
 					pair.counterpart->wait_lock = 0;
 				}
 				else if (pair.counterpart->get_state() == AWAITING_TRIGGER && halt.is_bound())
@@ -16679,7 +16832,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 			}
 			if (state == AWAITING_RECOMBINATION)
 			{
-				state = LOADING;
+				set_state(LOADING);
 			}
 			// The pair was refused: the coupling is decisively abandoned.
 			clear_recombination_approach();
@@ -16695,7 +16848,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 		case paired_partner_absent:
 			// The counterpart exists but has not arrived. There is deliberately no
 			// timeout: a finite timeout would turn a jam into a divided consist.
-			state = AWAITING_RECOMBINATION;
+			set_state(AWAITING_RECOMBINATION);
 			return;
 
 		case paired_not_configured:
@@ -16714,7 +16867,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 		}
 		if (state == AWAITING_RECOMBINATION)
 		{
-			state = LOADING;
+			set_state(LOADING);
 		}
 		// An order-less coupling entry cannot be carried out; release any claim.
 		if (is_recombination_approach_mover())
@@ -16732,7 +16885,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 		const schedule_t::couple_target_state_t couple_state = schedule->get_couple_target(unique_id, halt, joining_convoy);
 		if (couple_state == schedule_t::couple_target_absent)
 		{
-			state = AWAITING_RECOMBINATION;
+			set_state(AWAITING_RECOMBINATION);
 			return;
 		}
 		if (couple_state == schedule_t::couple_target_present)
@@ -16753,7 +16906,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 		}
 		if (state == AWAITING_RECOMBINATION)
 		{
-			state = LOADING;
+			set_state(LOADING);
 		}
 		return;
 	}
@@ -16763,7 +16916,7 @@ void convoi_t::process_recombination_at_stop(halthandle_t halt, bool first_run)
 		// A division or a targetless assembly runs on the arrival pass only.
 		if (state == AWAITING_RECOMBINATION)
 		{
-			state = LOADING;
+			set_state(LOADING);
 		}
 		return;
 	}

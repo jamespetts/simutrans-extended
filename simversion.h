@@ -39,7 +39,7 @@ extern "C" FILE * __cdecl __iob_func(void) { return _iob; }
 
 // Do not forget to increment the save game versions in settings_stats.cc when changing this
 
-#define MAKEOBJ_VERSION "60.27"
+#define MAKEOBJ_VERSION "60.28"
 // accommodation name
 
 #ifndef QUOTEME

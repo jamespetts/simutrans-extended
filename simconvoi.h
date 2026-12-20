@@ -832,8 +832,10 @@ private:
 	// more than once in a step on the same tile
 	koord3d checked_tile_this_step = koord3d::invalid;
 
-	// The last time that salary was paid on staff in this convoy.
-	// Add layover, maintenance and overhaul ticks to this number to discount layover time.
+	// The world tick from which the current salary period's chargeable service
+	// time is measured. convoi_t::set_state() resets it at each transition into
+	// or out of active service, and convoi_t::book_salaries() advances it to the
+	// current tick after settling the period.
 	sint64 last_salary_point_ticks = 0;
 
 public:
@@ -982,9 +984,22 @@ public:
 	void call_convoi_tool( const char function, const char *extra = NULL );
 
 	/**
-	* set state: only use by tool_t::tool_change_convoi_t
-	*/
-	void set_state( uint16 new_state ) { assert(new_state<MAX_STATES); state = (states)new_state; }
+	 * Whether this consist is in active service, the condition in which its
+	 * crew work and its staff wages accrue. Depot storage (INITIAL), schedule
+	 * editing, layover, maintenance and overhaul are not active service. The
+	 * same predicate defines active service time for the maintenance-duration
+	 * calculation in convoi_t::sync_step().
+	 */
+	bool is_in_active_service() const;
+
+	/**
+	 * set state: only use by tool_t::tool_change_convoi_t
+	 * A transition into or out of active service settles the wages accrued
+	 * while in service before the change, and starts a new salary period when
+	 * service resumes, so that time spent out of service is not charged.
+	 * convoi_t::rdwr() writes the state field directly.
+	 */
+	void set_state(uint16 new_state);
 
 	/**
 	* get state
@@ -1615,6 +1630,9 @@ public:
 	inline uint16 get_min_range() const { return min_range; }
 	// Scenario-only test hook; see script/api/api_convoy.cc.
 	void set_min_range_for_testing(uint16 range) { min_range = range; }
+	void set_state_for_testing(uint16 new_state);
+	void backdate_salary_point_for_testing(sint64 elapsed_ticks);
+	void book_salaries_for_testing();
 
 	/**
 	 * True when at least one of the convoy's vehicles has a limited consumable
@@ -1933,14 +1951,39 @@ protected:
 	// Run this (1) monthly; and (2) on re-combination. Books staff salaries.
 	void book_salaries();
 
+	// The monthly staff salaries for the active service time in ticks, adjusted
+	// once. The fraction is computed from the ticks directly so a period closed
+	// before the month ends loses less than one Simucent rather than a whole
+	// percentage point.
+	sint64 get_salaries_for_ticks(sint64 ticks) const;
+
+	// Whether the vehicle at vehicle_index is the one whose drivers are counted
+	// for the consist: a vehicle whose multiple working type is zero represents
+	// itself; for a non-zero multiple working type, the leading vehicle of that
+	// type in the consist represents the group.
+	bool represents_driver_group(uint8 vehicle_index, uint8 staff_type) const;
+	// Whether the vehicle at vehicle_index is the one whose per-consist staff of
+	// this type are counted for the consist: the first vehicle in order that
+	// holds the largest per-consist number of this type in the consist.
+	bool represents_consist_staff(uint8 vehicle_index, uint8 staff_type) const;
+
 public:
 
 	// The paid headcount of one staff type across the consist. Drivers are
-	// counted only for the leading vehicle or a vehicle whose multiple-working
-	// type differs from the front vehicle's, matching get_salaries().
+	// counted once per distinct non-zero multiple-working type, at the number
+	// declared by the leading vehicle of that type, and for every vehicle whose
+	// type is zero; other per-vehicle staff are summed and rounded up once; and
+	// per-consist staff are counted at the largest number declared by any
+	// vehicle.
 	uint32 get_staff_count(uint8 staff_type) const;
+	// The per-consist part of get_staff_count(): the largest number of this
+	// staff type that any vehicle of the consist declares as per-consist staff.
+	uint32 get_consist_staff_count(uint8 staff_type) const;
 	// The paid headcount of one staff type on one vehicle. The consist total is
 	// get_staff_count(), which rounds the combined hundredths once per type.
+	// A driver or a per-consist person is shown on the one vehicle that
+	// represents its group in the consist, so that these cells add up to the
+	// consist total for those two parts.
 	uint32 get_vehicle_staff_count(uint8 vehicle_index, uint8 staff_type) const;
 
 	// Also used in UI as a reference value

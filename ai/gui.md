@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20)
 ---
 # GUI
 
@@ -263,7 +263,26 @@ The staff cost is followed by one row per staff type with the paid
 headcount and monthly wage. Headcount is
 `vehicle_desc_t::get_staff_hundredths()` rounded up per type plus
 `vehicle_desc_t::get_drivers()`, matching the per-type rounding in
-`convoi_t::get_salaries`.
+`convoi_t::get_salaries`; those two kinds of staff make up the `staff_cost` row.
+A staff type that the type declares in `vehicle_desc_t::consist_staff` adds
+`(per consist)` to its row label, shows the declared number of people in the
+count cell and a dash in place of the wage, with a tooltip stating that the
+consist pays that type once.
+
+The table that holds the way constraints also shows the coupling constraint
+categories of a type that declares any. Under `Front coupling:` and
+`Rear coupling:` it adds one wrapped text area per face, with a
+`Requires ...`, `Requires one of ...` or `Provides ...` line for each non-empty
+group, in that order. Each line lists the category names from
+`karte_t::get_coupling_constraint_description()`, or the category number where the
+pakset names none. [coupling-and-crew](ex-15/coupling-and-crew.md) describes the rule and the keys.
+
+`gui_convoy_assembler_t::update_vehicle_info_text` rebuilds the specification when
+the vehicle under the pointer changes and then calls
+`gui_convoy_assembler_t::fit_spec_width()`, which widens the depot window and its
+minimum width through `depot_frame_t::grow_width()` when the specification is
+wider than the viewport; the viewport does not scroll sideways. The window only
+grows, up to the display width.
 
 Immediately below the vehicle name, the specification states `New vehicle` for a
 purchase-list entry that buys a new vehicle, `Already owned stock` for a loose
@@ -433,19 +452,49 @@ in [range-stops-replenishment](ex-15/range-stops-replenishment.md).
 ### Assembled consist summary symbols
 
 `gui_convoy_assembler_t::add_consist_spec_header` adds the headers of the
-`cont_convoi_spec` table, which summarises the consist above the vehicle lists.
-It uses `gui_table_header_with_symbol_t` when the theme defines the symbol:
-`skinverwaltung_t::vehicle_price` for Cost, `vehicle_maintenance` for
+four-column summary table `convoi_spec_table`, a child of the outer
+`cont_convoi_spec` container, which summarises the consist above the vehicle
+lists. It uses `gui_table_header_with_symbol_t` when the theme defines the
+symbol: `skinverwaltung_t::vehicle_price` for Cost, `vehicle_maintenance` for
 maintenance, `tooltip_speed` for maximum speed, `tooltip_weight` for weight and
 maximum axle load, `vehicle_fuel_electric` for power, `tooltip_distance` for
 maximum brake force, `tooltip_durability` for the way wear factor,
-`tooltip_speed` for rolling resistance, `vehicle_range` for range and
-`vehicle_replenishment` for time to replenish. The helper reserves the 22-pixel
-symbol column with `set_padding`, so the text starts after the icon. It uses the
-symbol only when its visible width and height are at most `LINEASCENT + 2`;
-larger theme symbols, such as the tooltip symbols, are omitted so the compact
-summary rows stay at text height. A theme without a suitable symbol shows the
-text without an icon.
+`tooltip_speed` for rolling resistance, `vehicle_range` for range,
+`vehicle_replenishment` for time to replenish and `vehicle_staff` for the staff
+headcount. The helper reserves the 22-pixel symbol column with `set_padding`, so the
+text starts after the icon. It uses the symbol only when its visible width and
+height are at most `LINEASCENT + 2`; larger theme symbols, such as the tooltip
+symbols, are omitted so the compact summary rows stay at text height. A theme
+without a suitable symbol shows the text without an icon.
+
+`gui_convoy_assembler_t::update_convoi_staff` adds the staff rows to
+`convoi_spec_table` itself. The summary row has a `Staff:` header with the
+`vehicle_staff` symbol in the first label column and the total headcount in the
+first value column, then the `staff_cost` header in the second label column and
+the consist's total monthly staff cost in the second value column. Each staff
+type whose `convoi_t::get_staff_count()` is not zero has one row of the same
+table: its name in the first column, its headcount in the first value column,
+`(per consist)` in the second label column where
+`convoi_t::get_consist_staff_count()` equals the whole figure, and its monthly
+wage in the second value column. Counts and wages are left-aligned like the
+other summary values; the name and `(per consist)` reserve the 22-pixel symbol
+column like the other rows. The name carries the staff type description as its
+tooltip when the pakset supplies one. The dynamic cells are kept in
+`convoi_staff_components` and removed from `convoi_spec_table` before a rebuild;
+the rows are rebuilt only when the month, headcounts or per-consist flags
+change.
+
+## Depot candidate notice
+
+The row under the depot vehicle list that reported the axle-load limit is the
+member `lb_candidate_notice` (`gui_label_buf_t`).
+`gui_convoy_assembler_t::update_candidate_notice` fills it for the entry under the
+pointer. A candidate that the current action cannot add names the category that
+the candidate requires and the adjacent end does not provide, or the category
+that the adjacent vehicle requires and the candidate does not provide, or says
+that it cannot couple to this vehicle; a candidate that cannot stand at the end
+of an empty composition says so. An entry whose only obstacle is the axle load
+reads `too heavy`.
 
 ## Consist details window
 
@@ -476,7 +525,10 @@ each vehicle's monthly wage and the consist total in the summary column. It is
 preceded by one row per staff type used by the consist, showing the paid
 headcount per vehicle (`convoi_t::get_vehicle_staff_count()`) and the consist
 total (`convoi_t::get_staff_count()`); the total rounds the combined hundredths
-once per type, so it can differ from the sum of the vehicle cells.
+once per type, so it can differ from the sum of the vehicle cells for per-vehicle
+staff, while the driver and per-consist cells add up to the total. A staff type
+for which `convoi_t::get_consist_staff_count()` is not zero carries
+`(per consist)` in its row header.
 `gui_vehicle_maintenance_t` uses
 `gui_availability_bar_t` for the per-vehicle availability bar, beside the
 numeric percentage. Its overhaul-progress row is labelled **Next overhaul**;
@@ -516,6 +568,12 @@ consumption is `vehicle_desc_t::get_reference_fuel_per_km(0)` with the unit from
 `vehicle_desc_t::get_fuel_unit_name()`, at the first mode's design speed and the
 model's reference mass. The window holds no `vehicle_t`, so it shows no live fuel
 mass or fuel cost.
+
+A type with coupling constraints also shows the categories of both faces, under
+`Front coupling:` and `Rear coupling:` and in the same lines as the depot
+specification, below the coupling bar and above the specification tabs. The text
+buffers are owned by the window and freed in `vehicle_detail_t::clear_coupling_texts()`,
+which runs before each rebuild and from the destructor.
 
 `vehicle_detail_t` has an upgrade tab listing the vehicle types that the
 displayed vehicle type can upgrade from and to. Clicking a listed type calls
@@ -683,6 +741,25 @@ row. The slot tooltips list the matching vehicle names. The layout is in
 [interface](ex-15/depot-consist-formation/interface.md#fleet-tab); the spacing
 behaviour is in [fleet and schedule-spacing synchronisation](ex-15/depot-consist-formation/fleet-spacing-sync.md).
 The **Consists** tab (the `"Convoys"` source string) has no **Maintenance** column.
+
+## Line management Staff tab
+
+The **Staff** tab (`TAB_STAFF`, the last value of `info_tab_index_t`) shows the crew that the line's
+consists need. `schedule_list_gui_t::update_staff_tab` fills `cont_staff`, a
+`gui_line_staff_table_t` (`gui/components/gui_line_staff_table.cc`) inside the scroll pane
+`scroll_staff`, when the selected line changes and once a second while the tab is open.
+
+`gui_line_staff_table_t` is also added to the line detail of the Fleet Management window
+(`fleet_management_frame_t::fill_line_detail`). The table has one row per staff type whose total is
+not zero: the staff symbol (`skinverwaltung_t::vehicle_staff`), the staff type name built from the
+`Staff type %i` key, with `karte_t::get_staff_type_description` as the tooltip when the pakset
+supplies one, the number of the line's consists that need the type, the number of people and the
+monthly cost. The last row totals the people and the cost. People and cost per type are the sum
+over the line's consists of `convoi_t::get_staff_count(type)`, priced at
+`karte_t::get_staff_salary` for the current month and adjusted once with
+`karte_t::calc_adjusted_monthly_figure`. The component contains only the header and rows; the
+counting rule and the states in which crew are paid are documented in the Line Management help
+page, `simutrans/text/en/linemanagement.txt`.
 
 ## Line management Depots tab
 

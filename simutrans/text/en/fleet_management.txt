@@ -68,7 +68,7 @@ Overhaul, upgrade or replace chooses what happens when a vehicle is due for an o
 Maintenance lists every depot job of the company with its depot, job type, queue position and remaining time. Prioritise and Deprioritise move the selected consist's job to the front or the back of its depot queue.
 </p>
 <p>
-<a href="consist_order.txt">Depot consist orders</a> are the vehicle lists that re-form a line's consists at depot entries. Lines lists each line with its number of consists, the number of vehicles that its orders require, the shortfall and whether the line has an order. Select a line to see its depot consist orders and the required vehicles at each slot.
+<a href="consist_order.txt">Depot consist orders</a> are the vehicle lists that re-form a line's consists at depot entries. Lines lists each line with its number of consists, the number of vehicles that its orders require, the shortfall and whether the line has an order. Select a line to see the crew that its consists need, with the number of people and monthly wages for each staff type and their totals, and its depot consist orders with the required vehicles at each slot. <a href="linemanagement.txt">Line Management</a> explains the Staff table.
 </p>
 <p>
 Disposals has a For sale section and a Recent disposals section. For sale lists the vehicles that the company offers for sale to other companies. Recent disposals lists the vehicles that were sold, refunded or scrapped.

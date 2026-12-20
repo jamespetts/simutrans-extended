@@ -13480,6 +13480,23 @@ const char* karte_t::get_staff_type_description(uint8 staff_type)
 	return strcmp(translated, key) == 0 ? NULL : translated;
 }
 
+void karte_t::get_coupling_constraint_description_key(uint8 category, char* buf, size_t buflen)
+{
+	snprintf(buf, buflen, "coupling_constraint_%i_description", (sint32)category);
+}
+
+const char* karte_t::get_coupling_constraint_description(uint8 category)
+{
+	// Coupling constraint categories are pakset-defined numbers with no names
+	// in the data model, so their names live in the translation files under an
+	// indexed key, exactly as staff type descriptions do. Where the key is
+	// untranslated, report no name so callers can fall back to the number.
+	char key[48];
+	get_coupling_constraint_description_key(category, key, sizeof(key));
+	const char* const translated = translator::translate(key);
+	return strcmp(translated, key) == 0 ? NULL : translated;
+}
+
 void karte_t::staff_init(const std::string& objfilename)
 {
 	tabfile_t staff_file;

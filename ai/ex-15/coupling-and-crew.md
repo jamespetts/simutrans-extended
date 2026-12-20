@@ -1,0 +1,224 @@
+---
+status: draft
+verified: none
+---
+# Coupling constraints and per-consist staff
+
+**Covers:** `dataobj/coupling_constraints.h`, the coupling and staff members and pairing predicates
+of `descriptor/vehicle_desc.{h,cc}`, `descriptor/reader/vehicle_reader.cc`,
+`descriptor/writer/vehicle_writer.cc`, the pairing and staff code in `simconvoi.{h,cc}` and
+`simtool.cc`, the category names in `simworld.{h,cc}`, and the windows listed under
+[Display](#display).
+Parent: [ex-15](../ex-15.md). Current mechanisms: [vehicles-and-convoys](../vehicles-and-convoys.md),
+[economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented), [gui](../gui.md).
+
+The engine mechanisms and every window listed under [Display](#display) are implemented in the
+working tree, and the help pages describe them. The pakset declares none of the new keys yet, so the
+display has been exercised only with a synthetic test pak. `verified: none` reflects that the
+changes are not yet committed.
+
+## Terms
+
+- **Coupling face**: one end of a vehicle as declared in its `.dat` file. The *front face* is the
+  `constraint[prev]` side and the *rear face* is the `constraint[next]` side.
+- **Legacy partner list**: the vehicles named by `constraint[prev][N]` and `constraint[next][N]`.
+  makeobj writes them as child descriptors, counted by `vehicle_desc_t::leader_count` and
+  `vehicle_desc_t::trailer_count`.
+- **Declared face**: a coupling face that has a legacy partner list. `none` counts, because makeobj
+  stores it as a list of one null entry; `any` does not, because it says only that the face must
+  have a neighbour.
+- **Coupling category**: a number naming a piece of equipment or an interface that a face may
+  provide or require. The pakset chooses the numbers and their meaning.
+- **Meeting faces**: the two coupling faces physically in contact between two neighbouring vehicles.
+  A vehicle that stands turned round in a consist (`vehicle_t::is_reversed()`) presents its other
+  face to each neighbour.
+- **Per-consist staff type**: a staff type for which a consist needs the largest number declared by
+  any one of its vehicles rather than the sum over its vehicles.
+- **Leading vehicle of a multiple-working type**: the vehicle nearest the front of the consist
+  whose `vehicle_desc_t::multiple_working_type` equals that type. The other vehicles of the same
+  type are worked from it.
+- **Headcount**: the number of persons of one staff type that a consist pays.
+
+## Way constraints, the model for coupling categories
+
+`way_constraints_t` (`dataobj/way_constraints.h`) holds two eight-bit masks, `permissive` and
+`prohibitive`. A vehicle's permissive bit means that the way must have that category; a way's
+prohibitive bit means that the vehicle must have it. `missing_way_constraints_t` computes the bits
+that fail and `check_next_tile()` returns true when none fail. makeobj reads
+`way_constraint_permissive[N]` and `way_constraint_prohibitive[N]`, where the value is the category
+number and `N` is only a slot, and writes one byte per mask. A value of 8 or more is ignored.
+`[CODE]`
+
+## Coupling constraints
+
+### Data
+
+`coupling_constraints_t` (`dataobj/coupling_constraints.h`) is a mask class shaped like
+`way_constraints_t`, with three sixteen-bit masks per face: `provides` (categories the face
+offers), `requires` (categories the neighbouring face must all have) and `requires_any` (categories
+of which the neighbouring face must have at least one). Bit n names category n.
+`get_unmet_requires()` and `get_unmet_requires_any()` return what a face requires of another face
+and the other face does not provide. `missing_coupling_constraints_t` holds what is outstanding in
+both directions for a pair of faces, and `check_next_vehicle()` returns true when nothing is
+outstanding. `vehicle_desc_t` holds one `coupling_constraints_t` per coupling face and returns them
+from `get_front_coupling_constraints()` and `get_rear_coupling_constraints()`;
+`has_coupling_constraints()` reports whether either face declares a category. `[CODE]`
+
+### The pairing rule
+
+Two neighbouring vehicles may stand together only if each of the two meeting faces accepts the
+other. Face A accepts face B when
+
+- everything in A's `requires` is in B's `provides`; and
+- A's `requires_any` is empty, or at least one member of it is in B's `provides`.
+
+A face that declares no category provides nothing, so a neighbour that requires something refuses
+it. Negation is not expressible.
+
+### Which system decides a face
+
+A face decides in one of two ways, and a pair is accepted only if both faces accept:
+
+- a declared face decides by its legacy partner list and its basic constraint flags alone;
+- a face without a partner list decides by the pairing rule. A face with no list and no category
+  imposes no partner restriction, as before.
+
+The end of a consist (`can_lead(NULL)`, `can_follow(NULL)`) is decided by the basic constraint
+flags of the face that stands at that end and never by categories. `[CODE]`
+
+### Meeting faces
+
+`vehicle_desc_t::can_lead(next_veh, this_reversed, next_veh_reversed)` tests this vehicle's
+trailing end against `next_veh`'s leading end, and
+`vehicle_desc_t::can_follow(prev_veh, this_reversed, prev_veh_reversed)` tests this vehicle's
+leading end against `prev_veh`'s trailing end; both read the partner list, the flags and the
+categories of the face that is physically in contact. `vehicle_desc_t::can_couple()` combines the
+two for a pair. The verdict is reached in the same way for the legacy lists as before, so a
+turned-round vehicle is checked against its own other face. `[CODE]`
+
+The engine callers pass the orientation of the vehicles they hold: `convoi_t::check_validity()`,
+the consist-order helpers `consist_vehicle_can_be_at_front()`, `consist_vehicle_can_be_at_rear()`
+and `consist_vehicles_couple()` in `simconvoi.cc`, the second-hand coupled-set purchase and the
+loose-vehicle assembly in `simtool.cc`. Descriptor-only callers (the Consist Order matcher in
+`dataobj/consist_order_t.cc`, the vehicle search in `bauer/vehikelbauer.cc`, load-time vehicle
+replacement in `vehicle/rail_vehicle.cc`) call the predicates without flags, as before.
+`[CODE]`
+
+### Category names
+
+`karte_t::get_coupling_constraint_description()` looks up the translation key
+`coupling_constraint_<n>_description` and reports no name when the key is untranslated, exactly as
+`karte_t::get_staff_type_description()` does for staff types;
+`karte_t::get_coupling_constraint_description_key()` formats the key. The English names are pakset
+data: `simutrans/pak128.Britain-Ex/text/en.tab` writes each key on one line and its English text on
+the next, as it does for `staff_type_<n>_description`. The engine's own `simutrans/text/en.tab`
+maps the staff type description keys to themselves, so a pakset must supply the text to show a
+name. A category with no name is shown by its number. `[CODE]`
+
+### Pak keys and pak format
+
+makeobj reads, for `face` in `front` and `rear`, with the category number as the value:
+
+```
+coupling_constraint_provides[face][N]
+coupling_constraint_requires[face][N]
+coupling_constraint_requires_any[face][N]
+```
+
+A value outside the mask is reported as a warning and ignored. `consist_staff[N]` declares whole
+persons of a per-consist staff type. A vehicle that declares coupling categories or per-consist
+staff is written with a tail for each that it declares: the coupling tail holds the six masks as
+sixteen-bit values, the staff tail a staff map in the encoding of the earlier staff maps. `[CODE]`
+
+## Per-consist staff
+
+### Data and rule
+
+`vehicle_desc_t::consist_staff` maps a staff type to whole persons who are needed once per consist.
+`convoi_t::get_consist_staff_count(type)` is the largest number any vehicle of the consist declares
+for that type. `convoi_t::get_staff_count(type)` is the sum of three parts: the drivers, the
+per-vehicle staff and the per-consist staff. `[CODE]`
+
+- **Drivers**: for each distinct non-zero `multiple_working_type` among the vehicles that declare
+  drivers of that type, the leading vehicle of that type supplies its declared number of drivers;
+  a vehicle whose multiple working type is zero pays its own.
+- **Per-vehicle staff**: `staff_hundredths` summed over the consist and rounded up once.
+- **Per-consist staff**: the maximum over the consist.
+
+`convoi_t::get_vehicle_staff_count(index, type)` puts a driver or per-consist person on the one
+vehicle that represents its group: the leading vehicle of its multiple-working type for drivers,
+or the first vehicle in order that holds the largest per-consist number for per-consist staff. The
+per-vehicle cells then add up to the total for drivers and for per-consist staff.
+`[CODE]`
+
+### Charging
+
+`convoi_t::get_salaries()` prices each type from `karte_t::get_staff_salary()` and
+`convoi_t::book_salaries()` settles the period; both use the headcount rule above.
+`convoi_t::is_in_active_service()` defines active service as every state other than depot
+storage (`INITIAL`), schedule editing (`EDIT_SCHEDULE`), layover (`LAYOVER`), maintenance
+(`MAINTENANCE`) and overhaul (`OVERHAUL`); waiting at a stop is active service.
+`convoi_t::set_state()` settles the wages accrued in active service before a transition into
+a non-service state and starts a new salary period when service resumes, so time out of
+service is not charged. The period is also settled monthly by `convoi_t::new_month()` and
+whenever `add_vehicle()`, `remove_vehicle()` or `remove_vehicle_at()` changes the vehicle
+set. `convoi_t::get_salaries_for_ticks()` computes the amount from the service ticks
+directly and rounds once, with less than one Simucent of rounding per settlement. `[CODE]`
+
+### Relationship to the existing keys
+
+`staff[N]` and `staff_hundredths[N]` write one map, and a later declaration overwrites an earlier
+one for the same type, as before. `consist_staff[N]` writes a different map, so a vehicle that
+declares the same type in `staff_hundredths` and in `consist_staff` is charged for both. `[CODE]`
+
+## Display
+
+Every row is implemented in the working tree.
+
+| Window | Status | Addition |
+|---|---|---|
+| Depot vehicle specification (`gui_vehicle_spec_t`) and the pickers that host it | implemented | three rows for coupling categories (provides, requires, requires any of) per face with category names; a note beside the vehicle that cannot be appended or inserted naming the category that fails; "(per consist)" beside the count of a per-consist staff type |
+| Depot consist summary (`cont_convoi_spec`) | implemented | the four-column summary adds a row with the `Staff:` heading carrying the staff symbol and the total headcount in the first pair of columns, then the `staff_cost` heading and the total monthly wages in the second pair; one row per staff type follows in the same table with its left-aligned headcount and monthly wages, marked `(per consist)` where the whole figure is per-consist staff |
+| Vehicle details (`vehicle_detail_t`) | implemented | a two-column table of coupling categories, columns Front and Rear, rows provides, requires, requires any of |
+| Consist details (`gui_convoy_spec_table_t`) | implemented | the per-consist note on the staff type row, and the corrected per-vehicle cells; the table already shows per staff type one row of per-vehicle cells with the consist total |
+| Fleet Management, Fleet tab (`fleet_management_frame_t`) | implemented | the coupling categories in the type's specification; no per-consist figure, because a vehicle type has no consist |
+| Replace (`fleet_replace_frame_t`) and the Consist Order editor | implemented | the compatibility colours from meeting faces, with the orientation flags passed |
+| Line Management (`schedule_list_gui_t`) | implemented | a Staff tab listing, per staff type, the line's headcount (the sum over its consists of each consist's paid headcount) and monthly cost, with the staff glyph and a total row; the same table sits in the line detail of the Fleet Management window. The shared table is `gui_line_staff_table_t` (`gui/components/gui_line_staff_table.*`). The counting rule is stated in the Line Management help page, `simutrans/text/en/linemanagement.txt` |
+
+Windows that show a per-consist staff type mark its row `(per consist)`; the counting rule and the
+states in which staff are paid are stated in the help pages (`simutrans/text/en/linemanagement.txt`,
+`depot.txt` and `convoidetail.txt`). Every change to a window follows the mandatory visual
+verification procedure in [gui](../gui.md).
+
+## Tests
+
+The descriptor tails, pairing rule, crew rule and salary rule are covered by the
+[coupling and crew test](../scripting-and-tests/coupling-and-crew.md).
+
+## Serialisation, sync and version constants
+
+Neither mechanism adds simulation state: the pairing result and the headcount are pure functions of
+descriptors and of the saved per-vehicle orientation. No `rdwr` method changes and the Extended
+save revision does not move. `vehicle_desc_t::calc_checksum()` inputs the six coupling masks and
+the three staff maps, in staff type order so that the checksum does not depend on the iteration
+order of a hash table. The writer's version constant in `simversion.h` is incremented whenever a
+new vehicle tail is added. `[CODE]`
+
+## Open questions
+
+- Which pak categories the pakset will define, and how the replacement of long legacy partner lists
+  by categories should proceed.
+- Whether a declared face's own categories should be able to veto a pairing as well as its partner
+  list; at present they are visible only to its neighbour.
+
+## Provenance
+
+- The correspondence between the way-constraint rule and the pairing rule, the meeting-face
+  reading, and the orientation fix for consist reassembly: `[USER-DIRECTION:2026-12-20]`.
+- Per-consist staff by maximum with a plain per-vehicle map and no sharing label:
+  `[USER-DIRECTION:2026-12-20]`.
+- The correction of the driver rule to one driver group per distinct non-zero multiple working
+  type, supplied by the leading vehicle of that type: `[USER-DIRECTION:2026-12-20]`.
+- The forum record of the design history of vehicle staff:
+  [economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented) and its cited forum
+  threads.

@@ -1434,6 +1434,30 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 							}
 
+							// The coupling constraints of the two ends, in the same table as the way
+							// constraints: one heading row and one wrapped text area per face.
+							if (veh_type->has_coupling_constraints())
+							{
+								static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
+								for (uint8 face = 0; face < 2; face++)
+								{
+									const coupling_constraints_t &constraints = face == 0
+										? veh_type->get_front_coupling_constraints()
+										: veh_type->get_rear_coupling_constraints();
+									if (!constraints.has_any())
+									{
+										continue;
+									}
+									cbuffer_t *buf = new cbuffer_t();
+									append_coupling_face_text(*buf, constraints);
+									constraint_texts.append(buf);
+									new_component<gui_empty_t>();
+									new_component<gui_label_t>(face_headings[face], SYSCOL_TEXT_STRONG);
+									new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH - D_H_SPACE);
+									new_component<gui_fixedwidth_textarea_t>(buf, constraint_width);
+								}
+							}
+
 						}
 
 						end_table();
@@ -2091,51 +2115,48 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						for (uint16 i = 0; i < MAX_STAFF_TYPES; i++) {
 
 							const uint32 staff_hundredths_this_type = veh_type->get_staff_hundredths((uint8)i);
-
 							const uint32 drivers_this_type = veh_type->get_drivers((uint8)i);
-
-							if (staff_hundredths_this_type == 0 && drivers_this_type == 0) {
-
+							if (staff_hundredths_this_type == 0 && drivers_this_type == 0 && veh_type->get_consist_staff((uint8)i) == 0) {
 								continue;
-
 							}
-
+							const bool per_consist = veh_type->get_consist_staff((uint8)i) > 0;
 							const uint32 staff_this_type = ((staff_hundredths_this_type + 99) / 100) + drivers_this_type;
-
-							const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)i) * staff_this_type;
-
-							const sint64 adjusted_this_type = world()->calc_adjusted_monthly_figure(raw_this_type);
-
-
 
 							add_price_symbol(NULL);
 
-
-
 							char key[32];
-
 							snprintf(key, sizeof(key), "Staff type %i", (sint32)i);
-
-							new_component<gui_table_cell_t>(translator::translate(key), SYSCOL_TD_BACKGROUND, gui_label_t::left);
-
-
+							gui_table_cell_buf_t *name_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+							name_td->buf().append(translator::translate(key));
+							if (per_consist)
+							{
+								name_td->buf().append(" ");
+								name_td->buf().append(translator::translate("(per consist)"));
+								name_td->set_tooltip(translator::translate("Paid once for the whole consist, not once per vehicle, so it is not part of this vehicle's monthly staff cost."));
+							}
+							name_td->update();
 
 							gui_table_cell_buf_t *count = new_component<gui_table_cell_buf_t>();
-
 							count->set_align(gui_label_t::right);
-
-							count->buf().printf("%u", staff_this_type);
-
+							count->buf().printf("%u", per_consist ? veh_type->get_consist_staff((uint8)i) : staff_this_type);
 							count->update();
 
-
-
 							gui_table_cell_buf_t *wage = new_component<gui_table_cell_buf_t>();
-
 							wage->set_align(gui_label_t::right);
-
-							wage->buf().append_money((double)adjusted_this_type / 100.0, "/month");
-
+							if (per_consist)
+							{
+								// A per-consist grade is paid once for the whole consist, so a
+								// per-vehicle wage would be wrong and would not add up to the
+								// staff_cost row.
+								wage->buf().append("-");
+								wage->set_color(SYSCOL_TEXT_WEAK);
+							}
+							else
+							{
+								const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)i) * staff_this_type;
+								const sint64 adjusted_this_type = world()->calc_adjusted_monthly_figure(raw_this_type);
+								wage->buf().append_money((double)adjusted_this_type / 100.0, "/month");
+							}
 							wage->update();
 
 						}
@@ -2990,6 +3011,68 @@ gui_convoy_assembler_t::gui_convoy_assembler_t(gui_convoy_assembler_host_t *fram
 
 
 
+// Append the English names of the categories in a coupling-constraint set,
+// separated by ", ". The names come from
+// karte_t::get_coupling_constraint_description(), which returns translated
+// text; when that returns NULL the key from
+// karte_t::get_coupling_constraint_description_key() is translated instead.
+void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask set)
+{
+	bool first = true;
+	for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
+	{
+		const coupling_constraints_mask bit = (coupling_constraints_mask)1 << i;
+		if ((set & bit) == 0)
+		{
+			continue;
+		}
+		if (!first)
+		{
+			buf.append(", ");
+		}
+		const char *const description = karte_t::get_coupling_constraint_description(i);
+		if (description != NULL)
+		{
+			buf.append(description);
+		}
+		else
+		{
+			char key[48];
+			karte_t::get_coupling_constraint_description_key(i, key, sizeof(key));
+			buf.append(translator::translate(key));
+		}
+		first = false;
+	}
+}
+
+// Append the readable text of one coupling face: one line per non-empty
+// group, "Requires ...", "Requires one of ...", "Provides ...". Returns false
+// and appends nothing when the face declares no category.
+bool append_coupling_face_text(cbuffer_t &buf, const coupling_constraints_t &face)
+{
+	bool any = false;
+	const coupling_constraints_mask sets[3] = { face.get_requires(), face.get_requires_any(), face.get_provides() };
+	static const char *const keys[3] = { "Requires %s", "Requires one of %s", "Provides %s" };
+	for (uint8 g = 0; g < 3; g++)
+	{
+		if (sets[g] == 0)
+		{
+			continue;
+		}
+		cbuffer_t names;
+		append_coupling_category_names(names, sets[g]);
+		cbuffer_t line;
+		line.printf(translator::translate(keys[g]), names.get_str());
+		if (any)
+		{
+			buf.append("\n");
+		}
+		buf.append(line);
+		any = true;
+	}
+	return any;
+}
+
 gui_table_header_t *gui_convoy_assembler_t::add_consist_spec_header(const char *text, const skin_desc_t *symbol)
 
 {
@@ -3026,13 +3109,13 @@ gui_table_header_t *gui_convoy_assembler_t::add_consist_spec_header(const char *
 
 	if (use_symbol) {
 
-		header = cont_convoi_spec.new_component<gui_table_header_with_symbol_t>(text, symbol->get_image_id(0), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		header = convoi_spec_table->new_component<gui_table_header_with_symbol_t>(text, symbol->get_image_id(0), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 
 	}
 
 	else {
 
-		header = cont_convoi_spec.new_component<gui_table_header_t>(text, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+		header = convoi_spec_table->new_component<gui_table_header_t>(text, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 
 	}
 
@@ -3163,6 +3246,8 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 				cont_convoi_spec.set_table_layout(1,2);
 
 				gui_aligned_container_t *tbl = cont_convoi_spec.add_table(4,0);
+
+				convoi_spec_table = tbl;
 
 				tbl->set_table_frame(true, true);
 
@@ -3594,13 +3679,13 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 
 		if (depot_frame) {
 
-			lb_too_heavy_notice.set_visible(false);
+			lb_candidate_notice.set_visible(false);
 
-			lb_too_heavy_notice.init("too heavy", scr_coord(0, 0), SYSCOL_TEXT_STRONG);
+			lb_candidate_notice.init(SYSCOL_TEXT_STRONG, gui_label_t::left);
 
-			lb_too_heavy_notice.set_rigid(true);
+			lb_candidate_notice.set_rigid(true);
 
-			add_component(&lb_too_heavy_notice);
+			add_component(&lb_candidate_notice);
 
 			new_component<gui_fill_t>();
 
@@ -4758,13 +4843,13 @@ void gui_convoy_assembler_t::add_stock_to_vehicle_list()
 
 		if (!show_all) {
 
-			if (veh_action == va_insert && (!info->can_lead(veh) || (veh != NULL && !veh->can_follow(info)))) {
+			if (veh_action == va_insert && (!info->can_lead(veh, v->is_reversed(), is_vehicle_reversed(0)) || (veh != NULL && !veh->can_follow(info, is_vehicle_reversed(0), v->is_reversed())))) {
 
 				continue;
 
 			}
 
-			if (veh_action == va_append && (!info->can_follow(veh) || (veh != NULL && !veh->can_lead(info)))) {
+			if (veh_action == va_append && (!info->can_follow(veh, v->is_reversed(), is_vehicle_reversed(last_index())) || (veh != NULL && !veh->can_lead(info, is_vehicle_reversed(last_index()), v->is_reversed())))) {
 
 				continue;
 
@@ -4928,13 +5013,13 @@ void gui_convoy_assembler_t::add_second_hand_to_vehicle_list(second_hand_listing
 
 		if (veh_action == va_insert) {
 
-			compatible = info->can_lead(veh) && (veh == NULL || veh->can_follow(info));
+			compatible = info->can_lead(veh, listing->vehicle->is_reversed(), is_vehicle_reversed(0)) && (veh == NULL || veh->can_follow(info, is_vehicle_reversed(0), listing->vehicle->is_reversed()));
 
 		}
 
 		else if (veh_action == va_append) {
 
-			compatible = info->can_follow(veh) && (veh == NULL || veh->can_lead(info));
+			compatible = info->can_follow(veh, listing->vehicle->is_reversed(), is_vehicle_reversed(last_index())) && (veh == NULL || veh->can_lead(info, is_vehicle_reversed(last_index()), listing->vehicle->is_reversed()));
 
 		}
 
@@ -5571,6 +5656,124 @@ void gui_convoy_assembler_t::set_default_spec()
 
 
 
+// Whether the vehicle at index in the composition being assembled is turned round. The composition
+// is a list of descriptors, so the orientation is read from the depot's consist when the two lists
+// agree; anything else is taken as not turned round.
+bool gui_convoy_assembler_t::is_vehicle_reversed(uint8 index) const
+{
+	if (depot_frame == NULL)
+	{
+		return false;
+	}
+	const convoihandle_t cnv = depot_frame->get_convoy();
+	if (!cnv.is_bound() || cnv->get_vehicle_count() != vehicles.get_count() || index >= cnv->get_vehicle_count())
+	{
+		return false;
+	}
+	return cnv->get_vehicle(index)->is_reversed();
+}
+
+void gui_convoy_assembler_t::update_convoi_staff()
+{
+	convoihandle_t cnv = depot_frame != NULL ? depot_frame->get_convoy() : convoihandle_t();
+	uint32 totals[MAX_STAFF_TYPES] = {};
+	bool per_consist[MAX_STAFF_TYPES] = {};
+	uint32 headcount_total = 0;
+	const sint32 monthyear = world()->get_timeline_year_month();
+	cbuffer_t signature;
+	if (cnv.is_bound())
+	{
+		signature.printf("%i,", (sint32)monthyear);
+		for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+		{
+			totals[k] = cnv->get_staff_count((uint8)k);
+			per_consist[k] = totals[k] > 0 && cnv->get_consist_staff_count((uint8)k) == totals[k];
+			headcount_total += totals[k];
+			signature.printf("%u/%u,", totals[k], per_consist[k] ? 1 : 0);
+		}
+	}
+	if (strcmp(signature.get_str(), staff_summary_signature.get_str()) == 0)
+	{
+		return;
+	}
+	staff_summary_signature.clear();
+	staff_summary_signature.append(signature);
+
+	if (convoi_spec_table != NULL)
+	{
+		for (gui_component_t *const comp : convoi_staff_components)
+		{
+			convoi_spec_table->remove_component(comp);
+		}
+	}
+	convoi_staff_components.clear();
+	if (!cnv.is_bound() || headcount_total == 0 || convoi_spec_table == NULL)
+	{
+		return;
+	}
+
+	const auto add_staff_component = [this](gui_component_t *const comp) {
+		convoi_staff_components.append(comp);
+	};
+
+	// The summary row: total staff in the first label/value pair and total staff
+	// cost in the second, so the cost uses the wide value column of the summary.
+	gui_table_header_t *const staff_header = add_consist_spec_header("Staff:", skinverwaltung_t::vehicle_staff);
+	add_staff_component(staff_header);
+	gui_table_cell_buf_t *const total_people = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+	add_staff_component(total_people);
+	total_people->buf().printf("%u", headcount_total);
+	total_people->update();
+	gui_table_header_t *const cost_header = add_consist_spec_header("staff_cost", NULL);
+	add_staff_component(cost_header);
+	gui_table_cell_buf_t *const total_cost = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+	add_staff_component(total_cost);
+	total_cost->buf().append_money((double)cnv->get_salaries(100) / 100.0, translator::translate("/mon"));
+	total_cost->update();
+
+	for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+	{
+		if (totals[k] == 0)
+		{
+			continue;
+		}
+		char key[32];
+		snprintf(key, sizeof(key), "Staff type %i", (sint32)k);
+		const char *const description = karte_t::get_staff_type_description((uint8)k);
+
+		gui_table_cell_buf_t *const name = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+		add_staff_component(name);
+		name->buf().append(translator::translate(key));
+		if (description != NULL)
+		{
+			name->set_tooltip(description);
+		}
+		name->set_padding(scr_size(22, 2));
+		name->update();
+
+		gui_table_cell_buf_t *const count = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+		add_staff_component(count);
+		count->buf().printf("%u", totals[k]);
+		count->update();
+
+		gui_table_cell_buf_t *const mark = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+		add_staff_component(mark);
+		if (per_consist[k])
+		{
+			mark->buf().append(translator::translate("(per consist)"));
+			mark->set_color(SYSCOL_TEXT_WEAK);
+			mark->set_padding(scr_size(22, 2));
+		}
+		mark->update();
+
+		const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)k) * (sint64)totals[k];
+		gui_table_cell_buf_t *const cost = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+		add_staff_component(cost);
+		cost->buf().append_money((double)world()->calc_adjusted_monthly_figure(raw_this_type) / 100.0, translator::translate("/mon"));
+		cost->update();
+	}
+}
+
 void gui_convoy_assembler_t::update_convoi()
 
 {
@@ -6205,6 +6408,8 @@ void gui_convoy_assembler_t::update_convoi()
 
 		lb_convoi_way_wear.update();
 
+		update_convoi_staff();
+
 		cont_convoi.set_size(cont_convoi.get_min_size()); // Update the size when the number of vehicles changes
 
 	}
@@ -6310,7 +6515,7 @@ void gui_convoy_assembler_t::update_data()
 
 			if(veh_action == va_insert) {
 
-				if(!info->can_lead(veh)  ||  (veh  &&  !veh->can_follow(info))) {
+				if(!info->can_lead(veh, false, is_vehicle_reversed(0))  ||  (veh  &&  !veh->can_follow(info, is_vehicle_reversed(0), false))) {
 
 					img.lcolor = COL_DANGER;
 
@@ -6328,7 +6533,7 @@ void gui_convoy_assembler_t::update_data()
 
 			else if(veh_action == va_append) {
 
-				if(!info->can_follow(veh)  ||  (veh  &&  !veh->can_lead(info))) {
+				if(!info->can_follow(veh, false, is_vehicle_reversed(last_index()))  ||  (veh  &&  !veh->can_lead(info, is_vehicle_reversed(last_index()), false))) {
 
 					img.lcolor = COL_DANGER;
 
@@ -6708,7 +6913,7 @@ DBG_DEBUG("gui_convoy_assembler_t::update_data()","current %s with colors %i,%i"
 
 		}
 
-		if (veh_action == va_insert && (!info->can_lead(veh) || (veh != NULL && !veh->can_follow(info)))) {
+		if (veh_action == va_insert && (!info->can_lead(veh, v->is_reversed(), is_vehicle_reversed(0)) || (veh != NULL && !veh->can_follow(info, is_vehicle_reversed(0), v->is_reversed())))) {
 
 			img.lcolor = COL_DANGER;
 
@@ -6716,7 +6921,7 @@ DBG_DEBUG("gui_convoy_assembler_t::update_data()","current %s with colors %i,%i"
 
 		}
 
-		else if (veh_action == va_append && (!info->can_follow(veh) || (veh != NULL && !veh->can_lead(info)))) {
+		else if (veh_action == va_append && (!info->can_follow(veh, v->is_reversed(), is_vehicle_reversed(last_index())) || (veh != NULL && !veh->can_lead(info, is_vehicle_reversed(last_index()), v->is_reversed())))) {
 
 			img.lcolor = COL_DANGER;
 
@@ -7403,21 +7608,21 @@ void gui_convoy_assembler_t::init_convoy_color_bars(vector_tpl<const vehicle_des
 
 	set_vehicle_bar_shape(convoi_pics[0], vehs->get_element(0));
 
-	convoi_pics[0]->lcolor = vehs->get_element(0)->can_follow(NULL) ? base_col : COL_CAUTION;
+	convoi_pics[0]->lcolor = vehs->get_element(0)->can_follow(NULL, is_vehicle_reversed(0)) ? base_col : COL_CAUTION;
 
 	for (i = 1; i < end; i++) {
 
 		base_col = vehs->get_element(i)->get_vehicle_status_color();
 
-		convoi_pics[i-1]->rcolor = vehs->get_element(i-1)->can_lead(vehs->get_element(i)) ?   base_col : COL_DANGER;
+		convoi_pics[i-1]->rcolor = vehs->get_element(i-1)->can_lead(vehs->get_element(i), is_vehicle_reversed(i - 1), is_vehicle_reversed(i)) ?   base_col : COL_DANGER;
 
-		convoi_pics[i]->lcolor   = vehs->get_element(i)->can_follow(vehs->get_element(i-1)) ? base_col : COL_DANGER;
+		convoi_pics[i]->lcolor   = vehs->get_element(i)->can_follow(vehs->get_element(i-1), is_vehicle_reversed(i), is_vehicle_reversed(i - 1)) ? base_col : COL_DANGER;
 
 		set_vehicle_bar_shape(convoi_pics[i], vehs->get_element(i));
 
 	}
 
-	convoi_pics[i-1]->rcolor = vehs->get_element(i-1)->can_lead(NULL) ? base_col : COL_CAUTION;
+	convoi_pics[i-1]->rcolor = vehs->get_element(i-1)->can_lead(NULL, is_vehicle_reversed(i - 1)) ? base_col : COL_CAUTION;
 
 }
 
@@ -7611,6 +7816,23 @@ void gui_convoy_assembler_t::fit_spec_viewport(scr_coord_val available_height)
 
 
 
+void gui_convoy_assembler_t::fit_spec_width()
+{
+	if (depot_frame == NULL)
+	{
+		return;
+	}
+	// The specification viewport does not scroll sideways, so a specification
+	// wider than its client would be cut off at the window's edge.
+	const scr_coord_val needed = scroll_vspec.get_min_size().w;
+	const scr_coord_val client = scroll_vspec.get_client().get_size().w;
+	if (client > 0 && needed > client)
+	{
+		depot_frame->grow_width(needed - client);
+	}
+}
+
+
 void gui_convoy_assembler_t::draw(scr_coord offset)
 
 {
@@ -7668,6 +7890,82 @@ void gui_convoy_assembler_t::draw(scr_coord offset)
 
 
 
+
+// Show, in the one notice row, why the hovered candidate cannot be added.
+// Coupling refusal is reported before the axle-load limit because an
+// incompatible entry keeps the danger colour that the axle-load test skips.
+void gui_convoy_assembler_t::update_candidate_notice(const vehicle_desc_t *candidate, const vehicle_t *candidate_instance, bool axle_load_limited)
+{
+	cbuffer_t text;
+	const bool insert = veh_action == va_insert;
+	const vehicle_desc_t *neighbour = NULL;
+	bool neighbour_reversed = false;
+	if (!vehicles.empty())
+	{
+		const uint8 neighbour_index = insert ? 0 : (uint8)(vehicles.get_count() - 1);
+		neighbour = vehicles[neighbour_index];
+		neighbour_reversed = is_vehicle_reversed(neighbour_index);
+	}
+	const bool candidate_reversed = candidate_instance != NULL && candidate_instance->is_reversed();
+	const bool refused = candidate != NULL
+		&& (veh_action == va_insert || veh_action == va_append)
+		&& (insert
+			? !candidate->can_lead(neighbour, candidate_reversed, neighbour_reversed) || (neighbour != NULL && !neighbour->can_follow(candidate, neighbour_reversed, candidate_reversed))
+			: !candidate->can_follow(neighbour, candidate_reversed, neighbour_reversed) || (neighbour != NULL && !neighbour->can_lead(candidate, neighbour_reversed, candidate_reversed)));
+	if (refused && neighbour == NULL)
+	{
+		text.append(translator::translate(insert ? "Cannot be at the front of a consist" : "Cannot be at the rear of a consist"));
+	}
+	else if (refused)
+	{
+		// The faces in contact: an inserted candidate meets the first vehicle
+		// with its rear face; an appended candidate meets the last vehicle
+		// with its front face.
+		const coupling_constraints_t &candidate_face = insert
+			? candidate->get_rear_coupling_constraints()
+			: candidate->get_front_coupling_constraints();
+		const coupling_constraints_t &neighbour_face = insert
+			? neighbour->get_front_coupling_constraints()
+			: neighbour->get_rear_coupling_constraints();
+		coupling_constraints_mask unmet = candidate_face.get_unmet_requires(neighbour_face);
+		if (unmet == 0 && candidate_face.get_requires_any() != 0 && candidate_face.get_unmet_requires_any(neighbour_face) != 0)
+		{
+			unmet = candidate_face.get_requires_any();
+		}
+		if (unmet != 0)
+		{
+			cbuffer_t names;
+			append_coupling_category_names(names, unmet);
+			text.printf(translator::translate("Cannot couple: needs %s"), names.get_str());
+		}
+		else
+		{
+			coupling_constraints_mask unmet_neighbour = neighbour_face.get_unmet_requires(candidate_face);
+			if (unmet_neighbour == 0 && neighbour_face.get_requires_any() != 0 && neighbour_face.get_unmet_requires_any(candidate_face) != 0)
+			{
+				unmet_neighbour = neighbour_face.get_requires_any();
+			}
+			if (unmet_neighbour != 0)
+			{
+				cbuffer_t names;
+				append_coupling_category_names(names, unmet_neighbour);
+				text.printf(translator::translate("Cannot couple: the adjacent vehicle needs %s"), names.get_str());
+			}
+			else
+			{
+				text.append(translator::translate("Cannot couple to this vehicle"));
+			}
+		}
+	}
+	else if (axle_load_limited)
+	{
+		text.append(translator::translate("too heavy"));
+	}
+	lb_candidate_notice.buf().clear();
+	lb_candidate_notice.buf().append(text);
+	lb_candidate_notice.update();
+	lb_candidate_notice.set_visible(text.len() > 0);
+}
 
 void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
@@ -7813,19 +8111,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 			}
 
-			if(vec[sel_index]->lcolor == COL_EXCEED_AXLE_LOAD_LIMIT)
-
-			{
-
-				lb_too_heavy_notice.set_visible(true);
-
-			}
-
-			else{
-
-				lb_too_heavy_notice.set_visible(false);
-
-			}
+			update_candidate_notice(veh_type, vehicle, vec[sel_index]->lcolor == COL_EXCEED_AXLE_LOAD_LIMIT);
 
 
 
@@ -8129,7 +8415,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 		// cursor over a vehicle in the host's own preview strip
 
-		lb_too_heavy_notice.set_visible(false);
+		lb_candidate_notice.set_visible(false);
 
 		veh_type = host_strip_hover_desc;
 
@@ -8145,7 +8431,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 	else {
 
-		lb_too_heavy_notice.set_visible(false);
+		lb_candidate_notice.set_visible(false);
 
 		// cursor over a vehicle in the convoi
 
@@ -8295,7 +8581,7 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 			new_vehicle_length = 0;
 
-			lb_too_heavy_notice.set_visible(false);
+			lb_candidate_notice.set_visible(false);
 
 			lb_livery_counter.set_visible(false);
 
@@ -8404,6 +8690,8 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 			// scrollbar visibility after its content has been rebuilt.
 
 			scroll_vspec.set_size(scroll_vspec.get_size());
+
+			fit_spec_width();
 
 		}
 

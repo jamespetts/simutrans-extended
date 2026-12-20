@@ -32,6 +32,7 @@
 
 #include "components/gui_scrolled_list.h"
 #include "components/gui_image.h"
+#include "components/gui_line_staff_table.h"
 #include "minimap.h"
 
 #define LABEL_COLUMNS 6
@@ -4366,19 +4367,19 @@ void fleet_replace_frame_t::build_convoi_pics(vector_tpl<gui_image_list_t::image
 		if (i > 0)
 		{
 			const vehicle_desc_t *prev = veh_tmp_list[i - 1]->get_desc();
-			pics[i - 1]->rcolor = prev->can_lead(desc) ? base_col : COL_DANGER;
-			img_data->lcolor = desc->can_follow(prev) ? base_col : COL_DANGER;
+			pics[i - 1]->rcolor = prev->can_lead(desc, veh_tmp_list[i - 1]->is_reversed(), veh_tmp_list[i]->is_reversed()) ? base_col : COL_DANGER;
+			img_data->lcolor = desc->can_follow(prev, veh_tmp_list[i]->is_reversed(), veh_tmp_list[i - 1]->is_reversed()) ? base_col : COL_DANGER;
 		}
 		else
 		{
-			img_data->lcolor = desc->can_follow(NULL) ? base_col : COL_CAUTION;
+			img_data->lcolor = desc->can_follow(NULL, veh_tmp_list[i]->is_reversed()) ? base_col : COL_CAUTION;
 		}
 		if (i == vehicle_count - 1)
 		{
-			img_data->rcolor = desc->can_lead(NULL) ? base_col : COL_CAUTION;
+			img_data->rcolor = desc->can_lead(NULL, veh_tmp_list[i]->is_reversed()) ? base_col : COL_CAUTION;
 		}
-		img_data->basic_coupling_constraint_prev = desc->get_basic_constraint_prev();
-		img_data->basic_coupling_constraint_next = desc->get_basic_constraint_next();
+		img_data->basic_coupling_constraint_prev = desc->get_basic_constraint_prev(veh_tmp_list[i]->is_reversed());
+		img_data->basic_coupling_constraint_next = desc->get_basic_constraint_next(veh_tmp_list[i]->is_reversed());
 		img_data->interactivity = desc->get_interactivity();
 		if (desc->has_available_upgrade(month_now))
 		{
@@ -6386,7 +6387,11 @@ void fleet_management_frame_t::fill_lines()
 	{
 		line_row_t row;
 		row.line = line;
-		snprintf(row.name, lengthof(row.name), "%s", line->get_name());
+		// sprintf_s (the MSVC snprintf macro in simworld.h) fails when the text
+		// does not fit, so copy a long line name with explicit truncation.
+		const char *const line_name = line->get_name();
+		strncpy(row.name, line_name != NULL ? line_name : "", lengthof(row.name) - 1);
+		row.name[lengthof(row.name) - 1] = 0;
 		row.consists = line->get_target_convoy_count() != 0 ? line->get_target_convoy_count() : line->count_convoys();
 		schedule_t *schedule = line->get_schedule();
 		uint32 mandatory_slots = 0, all_slots = 0, order_entries = 0;
@@ -6576,7 +6581,29 @@ void fleet_management_frame_t::fill_line_detail()
 		detail_size.w = max(detail_size.w, line_detail.get_min_size().w);
 		detail_size.h = line_detail.get_min_size().h;
 		line_detail.set_size(detail_size);
+		// Refresh the scroll pane so its scrollbar visibility (and so the width
+		// left for the detail) matches the new content before it is measured.
+		line_detail_scroll.set_size(line_detail_scroll.get_size());
 		line_detail_scroll.set_scroll_position(0, old_scroll);
+	};
+	// The scroll pane does not report its content's minimum width, so the
+	// window minimum does not include the detail pane; grow the minimum when
+	// the selected line's detail is wider than the pane.
+	const auto fit_detail_width = [&]() {
+		const scr_size client_size = line_detail_scroll.get_client().get_size();
+		const scr_size needed = line_detail.get_min_size();
+		if (client_size.w > 0  &&  needed.w > client_size.w)
+		{
+			const scr_size min_win = get_min_windowsize();
+			const scr_size new_min(min_win.w + (needed.w - client_size.w), min_win.h);
+			set_min_windowsize(new_min);
+			const scr_size current = get_windowsize();
+			if (current.w < new_min.w)
+			{
+				set_windowsize(scr_size(new_min.w, current.h));
+			}
+			layout_detail();
+		}
 	};
 
 	if (!selected_line.is_bound()  ||  !line_refs.is_contained(selected_line))
@@ -6602,10 +6629,16 @@ void fleet_management_frame_t::fill_line_detail()
 
 	gui_label_t *title = line_detail.new_component<gui_label_t>(line->get_name());
 	title->set_color(line->get_line_color());
+	// The staff the line's consists need. It sits above the depot consist orders so
+	// that it appears whether or not the line has an order.
+	line_detail.new_component<gui_label_t>("Staff", SYSCOL_TEXT_TITLE);
+	line_detail.new_component<gui_line_staff_table_t>(line)->update();
+	line_detail.new_component<gui_divider_t>();
 	if (order_entries == 0)
 	{
 		line_detail.new_component<gui_label_t>(translator::translate("This line has no Depot Consist Order. It re-uses its existing consists."));
 		layout_detail();
+		fit_detail_width();
 		return;
 	}
 
@@ -6722,6 +6755,7 @@ void fleet_management_frame_t::fill_line_detail()
 	}
 
 	layout_detail();
+	fit_detail_width();
 }
 
 static const char *disposal_outcome_name(uint8 outcome)

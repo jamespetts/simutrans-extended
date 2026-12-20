@@ -1186,6 +1186,23 @@ void vehicle_desc_t::calc_checksum(checksum_t *chk) const
 	chk->input(cruise_altitude);
 	chk->input(ground_fuel_km_tenths);
 
+	// The coupling constraint categories of the two faces.
+	chk->input((uint32)front_coupling_constraints.get_provides());
+	chk->input((uint32)front_coupling_constraints.get_requires());
+	chk->input((uint32)front_coupling_constraints.get_requires_any());
+	chk->input((uint32)rear_coupling_constraints.get_provides());
+	chk->input((uint32)rear_coupling_constraints.get_requires());
+	chk->input((uint32)rear_coupling_constraints.get_requires_any());
+
+	// The three staff maps, in staff type order so that the checksum does not
+	// depend on the iteration order of a hash table.
+	for (uint16 staff_type = 0; staff_type < MAX_STAFF_TYPES; staff_type++)
+	{
+		chk->input(get_drivers((uint8)staff_type));
+		chk->input(get_staff_hundredths((uint8)staff_type));
+		chk->input(get_consist_staff((uint8)staff_type));
+	}
+
 	for (uint8 i = 0; i < traction_mode_count; i++)
 	{
 		chk->input((uint8)traction_modes[i].engine_type);
@@ -1438,6 +1455,26 @@ uint32 vehicle_desc_t::get_drivers(uint8 index) const
 	}
 
 	return drivers.get(index);
+}
+
+uint32 vehicle_desc_t::get_total_consist_staff() const
+{
+	uint32 count = 0;
+	for (auto person : consist_staff)
+	{
+		count += person.value;
+	}
+	return count;
+}
+
+uint32 vehicle_desc_t::get_consist_staff(uint8 index) const
+{
+	if (!consist_staff.is_contained(index))
+	{
+		return 0;
+	}
+
+	return consist_staff.get(index);
 }
 
 const vehicle_desc_t* vehicle_desc_t::get_auto_upgrade_type() const

@@ -1,0 +1,39 @@
+# AI crew verification test: powered locomotive with the same multiple-working
+# type as the locomotive (11) but declaring two drivers. Only the leading
+# vehicle of a multiple-working type supplies its driver group, so this vehicle
+# contributes two drivers only when it stands ahead of the other locomotive.
+obj=vehicle
+name=AI-CrewTest-DoubleLoco
+copyright=AI crew verification test
+engine_type=diesel
+speed=100
+power=400
+gear=88
+tractive_effort=100
+range=4000
+waytype=track
+freight=None
+payload=0
+length=8
+weight=70
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=1
+driver[0]=2
+staff[1]=1
+multiple_working_type=11
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[rear][0]=0
+coupling_constraint_requires[rear][0]=0
+EmptyImage[E]=./images/doubleloco_E.png
+EmptyImage[SE]=./images/doubleloco_SE.png
+EmptyImage[S]=./images/doubleloco_S.png
+EmptyImage[SW]=./images/doubleloco_SW.png
+EmptyImage[W]=./images/doubleloco_W.png
+EmptyImage[NW]=./images/doubleloco_NW.png
+EmptyImage[N]=./images/doubleloco_N.png
+EmptyImage[NE]=./images/doubleloco_NE.png

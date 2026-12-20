@@ -12,6 +12,14 @@ Click a vehicle type in the <a href="vehiclelist.txt">Vehicle catalogue</a>, or 
 The title bar and the first line of the window give the type's name. The picture is a side view. The colour of the bar below it states whether the type is in production, and the shape of each end of the bar shows whether that end is a driving cab, an intermediate coupling or a tail. A <strong>&lt;</strong> or <strong>&gt;</strong> button beside the picture appears where the type can be coupled on that side only to one other type; the button switches the window to that type.
 </p>
 <p>
+<h1><strong>Coupling</strong></h1>
+
+Some vehicle types set conditions on what may be coupled to each end. The window shows the conditions under <strong>Front coupling:</strong> and <strong>Rear coupling:</strong>, one block for each end that has conditions. Each block lists the categories that the end <em>provides</em> to the vehicle it touches, the categories that it <em>requires</em> from that vehicle, and the categories of which it requires <em>one of</em>. The <a href="pakset.txt">pakset</a> names the categories, such as a pipe or a kind of connector; a category without a name appears as its number.
+</p>
+<p>
+Two vehicles can be coupled when both of the ends that touch accept each other. An end accepts the end it touches when that end provides every category it requires and at least one of the categories of which it requires one. An end that names the vehicle types that fit follows that list alone, and an end with no conditions accepts any vehicle.
+</p>
+<p>
 <h1><strong>Capacity</strong></h1>
 
 <strong>Capacity</strong> gives the cargo symbol, the number of places in the vehicle with the standing capacity in brackets where it has one, and the name of the cargo. Under it there is a row for each compartment, giving its number of places, its <a href="vehicle_class_manager.txt">class</a> in square brackets, the name of the accommodation and the longest journey time for which the compartment is comfortable and tolerable. A vehicle that carries no goods reads <i>This vehicle carries no goods</i> in place of these figures, and a vehicle that cannot carry two kinds of goods at once is marked <i>Cannot carry multiple types of goods simultaneously</i>.

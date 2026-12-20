@@ -1,0 +1,29 @@
+# AI crew verification test: unpowered wagon with no staff.
+# Both faces provide category 0 only, so a face that has a "requires one of"
+# set of categories 2 and 3 is refused against it.
+obj=vehicle
+name=AI-CrewTest-Wagon
+copyright=AI crew verification test
+speed=100
+waytype=track
+freight=Bucher
+payload=10
+length=6
+weight=20
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=0
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[rear][0]=0
+EmptyImage[E]=./images/wagon_E.png
+EmptyImage[SE]=./images/wagon_SE.png
+EmptyImage[S]=./images/wagon_S.png
+EmptyImage[SW]=./images/wagon_SW.png
+EmptyImage[W]=./images/wagon_W.png
+EmptyImage[NW]=./images/wagon_NW.png
+EmptyImage[N]=./images/wagon_N.png
+EmptyImage[NE]=./images/wagon_NE.png

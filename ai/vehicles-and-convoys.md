@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 (2026-11-25); consist terminology @ 9f0c02daf0 (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30); multi-traction planned status corrected (2026-12-01); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02); conditional depot replenishment visits (2026-12-02); route-search traction-mode selection (2026-12-02); depot re-entry and stored-convoy start invariant (2026-12-02); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03); work-based fuel charge, fuel duty and revision 31 (2026-12-03); signed fuel remainder and revision 32 (2026-12-04); exhaust smoke movement and acceleration gating (2026-12-07); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09); simplified-maintenance halt replenishment (2026-12-13); depot maintenance queue bar display (2026-12-15)
+verified: ex-15 @ bdfdc8311 (odometer passage); other content ex-15 @ 1c8d9cadf (2026-11-14); convoi_t::destroy teardown and depot-list removal @ c0fe14eb93 (2026-11-25); consist terminology @ 9f0c02daf0 (2026-11-27); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); single overhaul due test and multi-traction runtime (2026-11-30); multi-traction planned status corrected (2026-12-01); per-mode replenishment counters, Replenishment Method and revision 27 (2026-12-02); conditional depot replenishment visits (2026-12-02); route-search traction-mode selection (2026-12-02); depot re-entry and stored-convoy start invariant (2026-12-02); fuel charge inputs, per-mode remainders and revision 30 (2026-12-03); work-based fuel charge, fuel duty and revision 31 (2026-12-03); signed fuel remainder and revision 32 (2026-12-04); exhaust smoke movement and acceleration gating (2026-12-07); depot name registry lifetime and truncation of over-long depot names @ 438a3ff298 (2026-12-09); simplified-maintenance halt replenishment (2026-12-13); depot maintenance queue bar display (2026-12-15); coupling and per-consist staff cross-reference (2026-12-20)
 ---
 # Vehicles, consists & convoys
 
@@ -216,6 +216,7 @@ and this knowledge base. The ordered list of vehicles is the Consist's vehicle s
 - Vehicle physics hooks: braking/acceleration (Extended-specific — verify scope) [PRIOR → verify].
 - Descriptors & makeobj side → [data-and-pak](data-and-pak.md).
 - Multi-traction vehicles and per-mode performance, range and fuel: [bimode-vehicles](ex-15/bimode-vehicles.md).
+- Coupling categories and per-consist staff types: [coupling-and-crew](ex-15/coupling-and-crew.md).
 - Load/save coupling → [savegame-versioning](savegame-versioning.md).
 
 ## Performance hotspots

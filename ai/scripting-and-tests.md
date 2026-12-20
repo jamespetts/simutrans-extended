@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7, pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e, test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d, crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 (2026-11-25); ex-15 @ 4d9aeccb6e, service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01); replace and withdraw-clean cases with the replacement test hooks (2026-12-01); terminal-choose-sign road case and road stop stand allocation (2026-12-01); through-choose-sign road case (2026-12-02); per-mode replenishment test hook (2026-12-02); equity finance API and initial-state case (2026-12-02); conditional depot replenishment acceptance in the schedule guard test (2026-12-02; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08); automated-test auto-quit and depot headquarters setup (2026-12-09); industry density contribution case and suite 88/88 (2026-12-09); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13); replacement recipe round-trip and non-leading type main-suite cases, suite 92/92, and the replace and replace-sale runtime cases (2026-12-13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); per-Traction-Type replenishment API (`building_desc_x.replenish_types`, `vehicle_desc_x.get_traction_types`, `halt_x.can_replenish_for`) (2026-12-14); depot-order-recipient case (2026-12-19)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7, pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e, test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d, crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 (2026-11-25); ex-15 @ 4d9aeccb6e, service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01); replace and withdraw-clean cases with the replacement test hooks (2026-12-01); terminal-choose-sign road case and road stop stand allocation (2026-12-01); through-choose-sign road case (2026-12-02); per-mode replenishment test hook (2026-12-02); equity finance API and initial-state case (2026-12-02); conditional depot replenishment acceptance in the schedule guard test (2026-12-02; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08); automated-test auto-quit and depot headquarters setup (2026-12-09); industry density contribution case and suite 88/88 (2026-12-09); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13); replacement recipe round-trip and non-leading type main-suite cases, suite 92/92, and the replace and replace-sale runtime cases (2026-12-13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); per-Traction-Type replenishment API (`building_desc_x.replenish_types`, `vehicle_desc_x.get_traction_types`, `halt_x.can_replenish_for`) (2026-12-14); depot-order-recipient case (2026-12-19); coupling and crew test, crew and salary API and scenario hooks (2026-12-20)
 ---
 # Scripting & tests
 
@@ -88,7 +88,19 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   distance since the last replenishment for every consumable traction mode with a
   range limit, the counters that normal gameplay advances in `vehicle_t::step_km()`.
   Both are scenario-only and refuse in the
-  same network circumstances. The scenario-only global
+  same network circumstances.
+  `convoy_x.get_staff_count(staff_type)`, `get_consist_staff_count(staff_type)`,
+  `get_vehicle_staff_count(index, staff_type)` and `get_salaries(percentage)`
+  expose the crew counts and monthly salaries; `vehicle_desc_x` exposes
+  `get_drivers`, `get_staff_hundredths`, `get_consist_staff`,
+  `get_total_consist_staff`, `get_multiple_working_type`, `get_coupling_mask`,
+  `can_lead`, `can_follow` and `can_couple`. The scenario-only salary hooks
+  `convoy_x.set_state_for_testing(state)`,
+  `convoy_x.backdate_salary_point_for_testing(elapsed_ticks)` and
+  `convoy_x.book_salaries_for_testing()`, and the scenario-only
+  `player_x.get_vehicle_staff_cost_for_testing()`, support the coupling and crew
+  test; the salary hooks refuse in the same network circumstances as the other
+  mutating test hooks. The scenario-only global
   `set_simplified_maintenance_for_testing(value)` toggles
   `settings_t::simplified_maintenance`; pre-15 saves load with that setting
   forced true. The mode suppresses every `convoi_t::is_maintenance_needed()`
@@ -365,7 +377,9 @@ described in the read/write split above. The injected packet is ordinary saved h
   distance, way tolls, convoy list, waytype.
 - Convoy: name, position, owner, waytype, schedule and current entry, state, reversal, capacity,
   revenue, cost, profit, distance, tolls, line, speed, loading level, home depot, obsolete vehicles,
-  withdrawal, depot state, waiting state, tile length and `get_min_remaining_range`.
+  withdrawal, depot state, waiting state, tile length, `get_min_remaining_range` and the crew
+  figures `get_staff_count`, `get_consist_staff_count`, `get_vehicle_staff_count` and
+  `get_salaries`.
   `get_vehicle_snapshot` returns value
   objects containing each slot's descriptor, owner, reversal, cargo quantity, capacity, `pos`,
   `route_index`, `steps`, `steps_next` and `speed` (the convoy's current speed in km/h), plus the
@@ -397,7 +411,10 @@ described in the read/write split above. The injected packet is ordinary saved h
   capacities, availability, intro/retire dates. A vehicle descriptor exposes its base sale price,
   its running cost per km at the current date, its monthly maintenance, its total and overcrowded
   capacity, its minimum and maximum loading times, its range (`get_range`) and its powered
-  Traction Type mask (`get_traction_types`). A halt exposes `can_replenish_for(waytype,
+  Traction Type mask (`get_traction_types`). A vehicle descriptor also exposes its
+  crew declarations (`get_drivers`, `get_staff_hundredths`, `get_consist_staff`,
+  `get_total_consist_staff`, `get_multiple_working_type`) and its coupling faces
+  (`get_coupling_mask`, `can_lead`, `can_follow`, `can_couple`). A halt exposes `can_replenish_for(waytype,
   traction_types)` for the Traction Type mask query as well as the any-Traction-Type
   `can_replenish(waytype)`.
   Signal descriptors expose `get_permissive`,
@@ -589,6 +606,9 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
   cases or reload runners.
 - [staff-costs](scripting-and-tests/staff-costs.md) — read when running, extending or debugging the
   building staff cost test, its synthetic building pak or its accumulator assertions.
+- [coupling-and-crew](scripting-and-tests/coupling-and-crew.md) — read when running, extending or
+  debugging the coupling constraint and per-consist staff test, its synthetic vehicle pak, its
+  descriptor, pairing, crew and salary assertions, or the scenario hooks it uses.
 - [replenishment](scripting-and-tests/replenishment.md) — read when running, extending or debugging
   the automatic replenishment, dwell, conditional-skip, forced-stop and simplified-maintenance
   runtime cases (`replenishment-cases/`) or the schedule commit guard and simplified-maintenance

@@ -1,0 +1,38 @@
+# AI crew verification test: powered locomotive with a distinct multiple-working
+# type (22) and two drivers. A consist with the type 11 locomotive and this
+# vehicle needs one driver for the type 11 group plus two for the type 22 group.
+obj=vehicle
+name=AI-CrewTest-DistinctLoco
+copyright=AI crew verification test
+engine_type=diesel
+speed=100
+power=400
+gear=88
+tractive_effort=100
+range=4000
+waytype=track
+freight=None
+payload=0
+length=8
+weight=70
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=1
+driver[0]=2
+staff[1]=1
+multiple_working_type=22
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[rear][0]=0
+coupling_constraint_requires[rear][0]=0
+EmptyImage[E]=./images/distinctloco_E.png
+EmptyImage[SE]=./images/distinctloco_SE.png
+EmptyImage[S]=./images/distinctloco_S.png
+EmptyImage[SW]=./images/distinctloco_SW.png
+EmptyImage[W]=./images/distinctloco_W.png
+EmptyImage[NW]=./images/distinctloco_NW.png
+EmptyImage[N]=./images/distinctloco_N.png
+EmptyImage[NE]=./images/distinctloco_NE.png

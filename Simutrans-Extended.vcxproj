@@ -2491,6 +2491,7 @@
     <ClCompile Include="gui\components\gui_image_list.cc" />
     <ClCompile Include="gui\components\gui_label.cc" />
     <ClCompile Include="gui\components\gui_line_lettercode.cc" />
+    <ClCompile Include="gui\components\gui_line_staff_table.cc" />
     <ClCompile Include="gui\components\gui_numberinput.cc" />
     <ClCompile Include="gui\components\gui_halt_cargoinfo.cc" />
     <ClCompile Include="gui\components\gui_scrollbar.cc" />
@@ -2996,6 +2997,7 @@
     <ClInclude Include="gui\components\gui_image_list.h" />
     <ClInclude Include="gui\components\gui_label.h" />
     <ClInclude Include="gui\components\gui_line_lettercode.h" />
+    <ClInclude Include="gui\components\gui_line_staff_table.h" />
     <ClInclude Include="gui\components\gui_numberinput.h" />
     <ClInclude Include="gui\components\gui_halt_cargoinfo.h" />
     <ClInclude Include="gui\components\gui_scrollbar.h" />

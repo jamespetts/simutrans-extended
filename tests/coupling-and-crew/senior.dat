@@ -1,0 +1,45 @@
+# AI crew verification test: second unpowered coach, identical to the coach but
+# declaring two per-consist staff of type 2. A consist with both the coach and
+# this vehicle needs the larger number, two, rather than their sum.
+obj=vehicle
+name=AI-CrewTest-Senior
+copyright=AI crew verification test
+speed=100
+waytype=track
+freight=Passagiere
+payload[0]=0
+payload[1]=0
+payload[2]=0
+payload[3]=40
+length=8
+weight=30
+axles=4
+cost=1000
+runningcost=0
+fixed_cost=0
+intro_year=1900
+intro_month=1
+bidirectional=0
+comfort[0]=50
+comfort[1]=50
+comfort[2]=50
+comfort[3]=50
+consist_staff[2]=2
+coupling_constraint_provides[front][0]=0
+coupling_constraint_provides[front][1]=1
+coupling_constraint_provides[rear][0]=0
+coupling_constraint_provides[rear][1]=1
+coupling_constraint_requires[front][0]=0
+coupling_constraint_requires[rear][0]=0
+coupling_constraint_requires_any[front][0]=2
+coupling_constraint_requires_any[front][1]=3
+coupling_constraint_requires_any[rear][0]=2
+coupling_constraint_requires_any[rear][1]=3
+EmptyImage[E]=./images/senior_E.png
+EmptyImage[SE]=./images/senior_SE.png
+EmptyImage[S]=./images/senior_S.png
+EmptyImage[SW]=./images/senior_SW.png
+EmptyImage[W]=./images/senior_W.png
+EmptyImage[NW]=./images/senior_NW.png
+EmptyImage[N]=./images/senior_N.png
+EmptyImage[NE]=./images/senior_NE.png
