@@ -24,6 +24,11 @@ namespace ticker
 	bool empty();
 
 	/**
+	 * @returns the screen y coordinate of the top edge of the ticker
+	 */
+	int get_start_y();
+
+	/**
 	 * Add a message to the message list
 	 * @param pos    position of the event
 	 * @param color  message color

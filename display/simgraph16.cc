@@ -4862,8 +4862,8 @@ void display_flush_buffer()
 #ifdef USE_SOFTPOINTER
 	ex_ord_update_mx_my();
 
-	const scr_coord_val ticker_ypos_bottom = display_get_height() - win_get_statusbar_height() - (env_t::menupos == MENU_BOTTOM) * env_t::iconsize.h;
-	const scr_coord_val ticker_ypos_top = ticker_ypos_bottom - TICKER_HEIGHT;
+	const scr_coord_val ticker_ypos_top = ticker::get_start_y();
+	const scr_coord_val ticker_ypos_bottom = ticker_ypos_top + TICKER_HEIGHT;
 
 	// use mouse pointer image if available
 	if (softpointer != -1 && standard_pointer >= 0) {

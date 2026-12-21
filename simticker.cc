@@ -45,6 +45,12 @@ bool ticker::empty()
 }
 
 
+int ticker::get_start_y()
+{
+	return env_t::menupos == MENU_BOTTOM ? win_get_statusbar_height() : display_get_height() - TICKER_HEIGHT - win_get_statusbar_height();
+}
+
+
 void ticker::clear_messages()
 {
 	list.clear();
@@ -141,7 +147,7 @@ void ticker::update()
 
 void ticker::draw()
 {
-	const int start_y = env_t::menupos == MENU_BOTTOM ? win_get_statusbar_height() : display_get_height() - TICKER_HEIGHT - win_get_statusbar_height();
+	const int start_y = get_start_y();
 	if (redraw_all) {
 		redraw();
 		return;
@@ -191,7 +197,7 @@ void ticker::redraw()
 {
 	set_redraw_all(false);
 	dx_since_last_draw = 0;
-	const int start_y = env_t::menupos == MENU_BOTTOM ? win_get_statusbar_height() : display_get_height() - TICKER_HEIGHT - win_get_statusbar_height();
+	const int start_y = get_start_y();
 
 	if (list.empty()) {
 		// mark everything at the bottom as dirty to clear also tooltips and compass
