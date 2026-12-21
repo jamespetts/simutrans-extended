@@ -1610,8 +1610,10 @@ bool weg_t::renew()
 		if(way_desc)
 		{
 			// Cost is deliberately not considered: public rights of way are
-			// upgraded to the default type even when it costs more.
-			default_way_is_better_than_current_way  = way_desc->get_topspeed() > desc->get_topspeed();
+			// upgraded to the default type even when it costs more, provided
+			// the default road is at least as fast and has at least the same
+			// axle-load limit.
+			default_way_is_better_than_current_way  = way_desc->get_topspeed() >= desc->get_topspeed();
 			default_way_is_better_than_current_way &= way_desc->get_max_axle_load() >= desc->get_max_axle_load();
 		}
 		set_desc(way_desc && (!owner || default_way_is_better_than_current_way) ? way_desc : desc);
