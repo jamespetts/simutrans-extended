@@ -1,6 +1,6 @@
 ﻿---
 status: draft
-verified: ex-15 @ 491dc13e29, Fleet Management fixes (2026-12-13): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column; the single-type replacement list ignores append compatibility (2026-12-13)
+verified: ex-15 @ 3d9dac5b53, Fleet Management fixes (2026-12-13): sort headers that auto-size to fit their translated titles on every table, content-fitted and sortable Lines and Maintenance tables, content-fitted picker windows with preserved selection and scroll, Show all revealing filter-rejected candidates in grey, the immediate List all for sale and Mothball stored actions with counted tooltips, the persistent Fleet Item sort-header container and the framed operational specification column; the single-type replacement list ignores append compatibility (2026-12-13); the Vehicles table states units, shows ages over one year as years above months in shaded alternating rows and fits its columns to cell text (2026-12-21)
 ---
 # Fleet management: interface
 
@@ -133,15 +133,15 @@ Selecting a type fills the upper half of the right pane. That half scrolls verti
   rows (the total staff cost remains), and it abbreviates the longest row labels. The depot window
   keeps the full labels, per-grade staff rows and its own margins. The specification is added to the detail table at its full height. The detail pane scrolls
   as one page, so the specification never has an inner scrollbar.
-- A **Vehicles** table with one row per Fleet Item: Where (the Consist name, or the depot identity when loose), Fleet status, Age, Odometer, Since overhaul and Job. The Job column is empty when the Fleet Item has no depot job. Its six column headers are sort buttons; a first click sorts by that column and a second click reverses the order. The header row lives in the persistent member container `item_header`, which survives the once-per-second detail rebuild, so a sort button stays alive while its click is being dispatched. Each header's tooltip names the quantity that the column shows.
+- A **Vehicles** table with one row per Fleet Item: Where (the Consist name, or the depot identity when loose), Fleet status, Age, Odometer, Since overhaul and Job. Age, Odometer and Since overhaul state their units in each cell. An age of one year or less appears in months on one line; a longer age appears on two lines, with years above months, and its row is taller. Odometer appears in kilometres. Since overhaul appears in kilometres when the Fleet Type uses a distance overhaul interval, in months when it uses a time overhaul interval, and is empty when the Fleet Type has no overhaul interval. The Job column is empty when the Fleet Item has no depot job. The data cells have a shaded background and table borders, and consecutive rows alternate between `SYSCOL_TD_BACKGROUND` and `SYSCOL_TD_BACKGROUND_SUM`. Its six column headers are sort buttons; a first click sorts by that column and a second click reverses the order. The header row lives in the persistent member container `item_header`, which survives the once-per-second detail rebuild, so a sort button stays alive while its click is being dispatched. Each header's tooltip names the quantity that the column shows.
 - A plain-language count of where its vehicles are, for example "7 owned: 6 in service, 1 stored".
-- **Owned value** (`Owned` multiplied by `vehicle_desc_t::get_value()`), **Monthly fixed cost**, **Monthly staff cost**, **Average age** and **Upgrade**. The staff cost is the fleet total of the per-vehicle figure that `vehicle_desc_t::get_staff_cost()` returns and that the specification shows for one vehicle. The Upgrade value names the target type and the number of owned vehicles when `vehicle_desc_t::get_upgrades_count()` is above zero [CODE `vehicle_t::get_auto_upgrade()`].
+- **Owned value** (`Owned` multiplied by `vehicle_desc_t::get_value()`), **Monthly fixed cost**, **Monthly staff cost**, **Average age** and **Upgrade**. The staff cost is the fleet total of the per-vehicle figure that `vehicle_desc_t::get_staff_cost()` returns and that the specification shows for one vehicle. Average age states its unit: a mean of one year or less appears in months with one decimal place, and a longer mean appears in years and months rounded to the nearest month. The Upgrade value names the target type and the number of owned vehicles when `vehicle_desc_t::get_upgrades_count()` is above zero [CODE `vehicle_t::get_auto_upgrade()`].
 - A **Fleet status** breakdown in four columns, so the eight statuses occupy two rows rather than eight.
 - **Lines** and **Depots** labels that name the lines and depots that use the type, or "none".
 
-The vehicle table's columns have default widths of Where 500 pixels, Fleet status 120, Age 50,
-Odometer 90, Since overhaul 100 and Job 140, and each is raised to the width that its sort header
-needs.
+The vehicle table's columns have default widths of Where 500 pixels, Fleet status 120, Age 110,
+Odometer 110, Since overhaul 110 and Job 140, and each is raised to the width that its sort header
+or its widest cell text needs. Both lines of a two-line Age cell are measured.
 
 ### Type policies
 

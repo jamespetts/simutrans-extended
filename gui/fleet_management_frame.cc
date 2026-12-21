@@ -55,8 +55,8 @@ public:
 
 // Default column widths of the selected type's Fleet Item table: Where,
 // Fleet status, Age, Odometer, Since overhaul and Job. fill_type_detail()
-// raises a column to the width that its sort header needs.
-static const scr_coord_val fleet_item_default_widths[6] = { 500, 120, 50, 90, 100, 140 };
+// raises a column to the width that its sort header or its widest cell needs.
+static const scr_coord_val fleet_item_default_widths[6] = { 500, 120, 110, 110, 110, 140 };
 
 // Default column widths of the Fleet tab type table: Type, Owned, In service,
 // Due, Cost/month and Cost/kilometre. fill_fleet() raises a column to the
@@ -1990,6 +1990,146 @@ static uint32 fleet_item_since_overhaul(const vehicle_t *v)
 	}
 	return 0;
 }
+
+// Format an age in months into one or two lines that state their units. An age
+// of one year or less takes one line in months. A longer age takes one line in
+// years and, when whole months are left over, a second line in months.
+static void fleet_format_age(char *first, size_t first_size, char *second, size_t second_size, sint32 months)
+{
+	if (months < 0)
+	{
+		months = 0;
+	}
+	second[0] = 0;
+	if (months > 12)
+	{
+		const sint32 years = months / 12;
+		const sint32 remainder = months % 12;
+		snprintf(first, first_size, translator::translate(years == 1 ? "%i year" : "%i years"), years);
+		if (remainder > 0)
+		{
+			snprintf(second, second_size, translator::translate(remainder == 1 ? "%i month" : "%i months"), remainder);
+		}
+	}
+	else
+	{
+		snprintf(first, first_size, translator::translate(months == 1 ? "%i month" : "%i months"), months);
+	}
+}
+
+// Text of the Since overhaul column: the vehicle's active overhaul counter
+// with its unit, or empty when the type has no overhaul interval.
+static void fleet_format_since_overhaul(char *buffer, size_t size, const vehicle_t *v)
+{
+	if (v->get_desc()->get_max_distance_between_overhauls() > 0)
+	{
+		snprintf(buffer, size, translator::translate("%u km"), v->get_km_since_last_overhaul());
+	}
+	else if (v->get_desc()->get_max_months_between_overhauls() > 0)
+	{
+		snprintf(buffer, size, translator::translate("%u months"), v->get_months_since_last_overhaul());
+	}
+	else
+	{
+		buffer[0] = 0;
+	}
+}
+
+// One cell of the Vehicles table. It draws the row's background band and the
+// table borders, then its text. The Age cell uses the second line to show
+// months below years for a vehicle older than one year.
+class fleet_item_cell_t : public gui_table_cell_buf_t
+{
+	cbuffer_t second_line;
+	bool two_lines = false;
+	scr_coord_val first_width = 0;
+	scr_coord_val second_width = 0;
+
+public:
+	fleet_item_cell_t() : gui_table_cell_buf_t("")
+	{
+		set_padding(scr_size(0, 0));
+	}
+
+	void set_cell_band(PIXVAL band)
+	{
+		set_bgcolor(band);
+		set_border_bottom_right(true);
+	}
+
+	void set_cell_text(const char *first, const char *second = NULL)
+	{
+		buf().clear();
+		buf().append(first);
+		first_width = proportional_string_width(buf().get_str());
+		second_line.clear();
+		if (second != NULL)
+		{
+			second_line.append(second);
+			second_width = proportional_string_width(second_line.get_str());
+			two_lines = true;
+		}
+		else
+		{
+			second_width = 0;
+			two_lines = false;
+		}
+		update();
+	}
+
+	scr_size get_min_size() const OVERRIDE
+	{
+		return scr_size(fixed_width ? fixed_width : max(first_width, second_width) + 2 * FLEET_CELL_PADDING,
+			(two_lines ? 2 : 1) * D_LABEL_HEIGHT + 4);
+	}
+
+	void draw(scr_coord offset) OVERRIDE
+	{
+		const scr_coord p = pos + offset;
+		display_fillbox_wh_clip_rgb(p.x, p.y, get_size().w, get_size().h, bgcolor, true);
+		if (border_bottom_right)
+		{
+			display_fillbox_wh_clip_rgb(p.x, p.y + get_size().h - 1, get_size().w, 1, border_color, true);
+			display_fillbox_wh_clip_rgb(p.x + get_size().w - 1, p.y, 1, get_size().h, border_color, true);
+		}
+		const scr_coord text_pos(p.x + FLEET_CELL_PADDING, p.y + 2);
+		display_proportional_clip_rgb(text_pos.x, text_pos.y, get_text_pointer(), ALIGN_LEFT, SYSCOL_TEXT, true);
+		if (two_lines)
+		{
+			display_proportional_clip_rgb(text_pos.x, text_pos.y + D_LABEL_HEIGHT, second_line.get_str(), ALIGN_LEFT, SYSCOL_TEXT, true);
+		}
+	}
+};
+
+// One row of the Vehicles table: six shaded cells sharing the column widths.
+// Consecutive rows use the two table-data background colours.
+class fleet_item_row_t : public gui_aligned_container_t
+{
+	fleet_item_cell_t cells[6];
+
+public:
+	fleet_item_row_t(PIXVAL band)
+	{
+		set_table_layout(6, 1);
+		set_margin(scr_size(0, 0), scr_size(0, 0));
+		set_spacing(scr_size(0, 0));
+		for (uint8 c = 0; c < 6; c++)
+		{
+			cells[c].set_cell_band(band);
+			add_component(&cells[c]);
+		}
+	}
+
+	void set_column_widths(const scr_coord_val *widths)
+	{
+		for (uint8 c = 0; c < 6; c++)
+		{
+			cells[c].set_fixed_width(widths[c]);
+		}
+	}
+
+	fleet_item_cell_t &cell(uint8 column) { return cells[column]; }
+};
 
 // Order two Fleet Items by one column of the Vehicles table. Jobs sort before
 // idle vehicles, then by queue position and remaining time.
@@ -5869,15 +6009,51 @@ void fleet_management_frame_t::fill_type_detail()
 	static const char *const item_tooltips[6] = {
 		"The Consist this vehicle is in, or Stored if it is loose in a depot. Click to sort.",
 		"The vehicle's Fleet status: in service, stored, under overhaul, in maintenance, replenishing, laid over, mothballed or for sale. Click to sort.",
-		"Months since the vehicle was purchased. Click to sort.",
+		"Time since the vehicle was purchased, in months up to one year and in years and months thereafter. Click to sort.",
 		"Kilometres travelled since the vehicle was new. Click to sort.",
-		"Distance or months since the last overhaul, whichever interval the type uses. Click to sort.",
+		"Kilometres or months since the last overhaul, whichever interval the type uses. Click to sort.",
 		"The depot job's queue position and time remaining. Empty when the vehicle has no depot job. Click to sort."
 	};
+	// Measure every cell before the header is built, so a column fits its
+	// widest value as well as its title. Age can use two lines, and both are
+	// measured.
+	struct fleet_item_text_t
+	{
+		char age_years[32], age_months[32], odometer[64], since[64], job[128];
+	};
+	vector_tpl<fleet_item_text_t> item_texts;
 	for (uint8 i = 0; i < 6; i++)
 	{
 		item_column_widths[i] = max(fleet_item_default_widths[i],
 			table_sort_button_t::get_text_width(fleet_item_titles[i]));
+	}
+	for (vehicle_t *const v : data->vehicles)
+	{
+		fleet_item_text_t text;
+		fleet_format_age(text.age_years, lengthof(text.age_years), text.age_months, lengthof(text.age_months),
+			welt->get_current_month() - v->get_purchase_time());
+		snprintf(text.odometer, lengthof(text.odometer), translator::translate("%u km"), v->get_km_since_new());
+		fleet_format_since_overhaul(text.since, lengthof(text.since), v);
+		if (v->has_depot_job())
+		{
+			snprintf(text.job, lengthof(text.job), "%s %u %i", translator::translate("Depot job"),
+				v->get_depot_queue_index(), (sint32)(v->get_depot_release_time() - welt->get_ticks()));
+		}
+		else
+		{
+			text.job[0] = 0;
+		}
+		item_texts.append(text);
+		item_column_widths[0] = max(item_column_widths[0], fleet_text_cell_width(fleet_item_where(v)));
+		item_column_widths[1] = max(item_column_widths[1], fleet_text_cell_width(fleet_status_name(fleet_status_of(v))));
+		item_column_widths[2] = max(item_column_widths[2], fleet_text_cell_width(text.age_years));
+		item_column_widths[2] = max(item_column_widths[2], fleet_text_cell_width(text.age_months));
+		item_column_widths[3] = max(item_column_widths[3], fleet_text_cell_width(text.odometer));
+		item_column_widths[4] = max(item_column_widths[4], fleet_text_cell_width(text.since));
+		item_column_widths[5] = max(item_column_widths[5], fleet_text_cell_width(text.job));
+	}
+	for (uint8 i = 0; i < 6; i++)
+	{
 		configure_fleet_sort_header(item_sort_headers[i], fleet_item_titles[i], item_column_widths[i]);
 		item_sort_headers[i].set_tooltip(item_tooltips[i]);
 		item_sort_headers[i].pressed = i == item_sort_column;
@@ -5889,29 +6065,18 @@ void fleet_management_frame_t::fill_type_detail()
 	{
 		type_detail.new_component<gui_label_t>(translator::translate("No vehicles of this type."));
 	}
-	for (vehicle_t *const v : data->vehicles)
+	for (uint32 r = 0; r < item_texts.get_count(); r++)
 	{
-		fleet_row_t *row = new fleet_row_t(6);
-		row->set_column_widths(item_column_widths, 6);
-		char age[32], odometer[64], since[64], job[128];
-		snprintf(age, lengthof(age), "%i", welt->get_current_month() - v->get_purchase_time());
-		snprintf(odometer, lengthof(odometer), "%i", v->get_km_since_new());
-		snprintf(since, lengthof(since), "%u", fleet_item_since_overhaul(v));
-		if (v->has_depot_job())
-		{
-			snprintf(job, lengthof(job), "%s %u %i", translator::translate("Depot job"),
-				v->get_depot_queue_index(), (sint32)(v->get_depot_release_time() - welt->get_ticks()));
-		}
-		else
-		{
-			job[0] = 0;
-		}
-		row->set_cell(0, fleet_item_where(v));
-		row->set_cell(1, fleet_status_name(fleet_status_of(v)));
-		row->set_cell(2, age);
-		row->set_cell(3, odometer);
-		row->set_cell(4, since);
-		row->set_cell(5, job);
+		const fleet_item_text_t &text = item_texts[r];
+		const vehicle_t *const v = data->vehicles[r];
+		fleet_item_row_t *row = new fleet_item_row_t((r & 1) ? SYSCOL_TD_BACKGROUND_SUM : SYSCOL_TD_BACKGROUND);
+		row->set_column_widths(item_column_widths);
+		row->cell(0).set_cell_text(fleet_item_where(v));
+		row->cell(1).set_cell_text(fleet_status_name(fleet_status_of(v)));
+		row->cell(2).set_cell_text(text.age_years, text.age_months[0] ? text.age_months : NULL);
+		row->cell(3).set_cell_text(text.odometer);
+		row->cell(4).set_cell_text(text.since);
+		row->cell(5).set_cell_text(text.job);
 		type_detail.take_component(row);
 	}
 
@@ -5944,7 +6109,25 @@ void fleet_management_frame_t::fill_type_detail()
 	money_to_string(value_text, (double)data->value / 100.0, false);
 	money_to_string(fixed_text, (double)welt->calc_adjusted_monthly_figure(data->fixed_cost) / 100.0, false);
 	money_to_string(staff_text, (double)data->staff_cost / 100.0, false);
-	snprintf(age_text, lengthof(age_text), "%.1f", data->count > 0 ? (double)data->age_sum / data->count : 0.0);
+	const double average_age = data->count > 0 ? (double)data->age_sum / data->count : 0.0;
+	if (average_age > 12.0)
+	{
+		const sint32 months = (sint32)(average_age + 0.5);
+		const sint32 years = months / 12;
+		const sint32 remainder = months % 12;
+		if (remainder == 0)
+		{
+			snprintf(age_text, lengthof(age_text), translator::translate(years == 1 ? "%i year" : "%i years"), years);
+		}
+		else
+		{
+			snprintf(age_text, lengthof(age_text), translator::translate("%i years %i months"), years, remainder);
+		}
+	}
+	else
+	{
+		snprintf(age_text, lengthof(age_text), translator::translate("%.1f months"), average_age);
+	}
 	if (data->desc->get_upgrades_count() > 0)
 	{
 		const vehicle_desc_t *upgrade = data->desc->get_upgrades(0);

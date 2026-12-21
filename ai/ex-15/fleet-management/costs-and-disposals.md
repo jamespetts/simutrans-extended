@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented)
+verified: ex-15 @ 3d9dac5b53 (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented; Average age display states its unit and uses years and months over one year, 2026-12-21)
 ---
 # Fleet management: costs and disposals
 
@@ -39,7 +39,8 @@ fleet-level values that the specification table cannot show:
   which is the amount that the game actually books [CODE `convoi_t::get_fixed_cost()`;
   `depot_t::new_month()`].
 - **Average age**: the mean of `world()->get_current_month() - vehicle_t::get_purchase_time()` over
-  the Fleet Items.
+  the Fleet Items. The Fleet tab shows a mean of one year or less in months with one decimal place,
+  and a longer mean in years and months rounded to the nearest month.
 
 Fuel and staff spend are booked at Consist level (`vehicle_t::book_fuel_consumption()` books to
 `convoi_t::CONVOI_OPERATIONS` and `player_t::book_fuel_costs()`) [CODE], so the window cannot
