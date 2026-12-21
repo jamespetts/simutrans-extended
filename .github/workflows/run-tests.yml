@@ -11,11 +11,10 @@
 # (workers are now created only at the end of karte_t::load; see ai/threading.md);
 # it now serves as the regression detector for threading races.
 #
-# Bypassed for now (user decision 2026-09-07): the legacy Squirrel scenario jobs. The
-# suite is deferred; both jobs currently hang until their 10 minute timeout (verified
-# 2026-09-07, run 34157611380). They never run on push/PR; the full
-# infrastructure stays wired and can be exercised on demand via "Run workflow" with the
-# squirrel_tests input ticked (results then report honestly - no continue-on-error).
+# The Squirrel scenario suite runs on push/PR under ASan+UBSan (run-tests-asan-ubsan,
+# scripts/run-automated-tests.sh). Its TSan variant (run-tests-tsan) runs on demand via
+# "Run workflow" with the squirrel_tests input ticked; results report honestly with no
+# continue-on-error.
 #
 on:
   push:
@@ -25,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       squirrel_tests:
-        description: 'Also run the deferred Squirrel scenario jobs'
+        description: 'Also run the TSan Squirrel scenario job'
         type: boolean
         default: false
 name: Automated Tests
@@ -66,9 +65,6 @@ jobs:
       job_timeout_minutes: 180
 
   run-tests-asan-ubsan:
-    # Deferred Squirrel suite: on-demand only (workflow_dispatch with the input ticked);
-    # bypassed on push/PR. Remove the if: to reinstate permanently.
-    if: github.event_name == 'workflow_dispatch' && inputs.squirrel_tests
     runs-on: ubuntu-22.04
     steps:
     - name: Checkout
@@ -118,9 +114,8 @@ jobs:
         timeout 10m ./run-automated-tests.sh # 10 minutes ought to be enough for anybody.
 
   run-tests-tsan:
-    # Deferred Squirrel suite (see ai/scripting-and-tests.md): on-demand only
-    # (workflow_dispatch with the input ticked); bypassed on push/PR.
-    # Remove the if: to reinstate permanently.
+    # TSan Squirrel suite: on demand only (workflow_dispatch with the squirrel_tests
+    # input ticked), as documented in ai/scripting-and-tests.md.
     if: github.event_name == 'workflow_dispatch' && inputs.squirrel_tests
     runs-on: ubuntu-22.04
     steps:
