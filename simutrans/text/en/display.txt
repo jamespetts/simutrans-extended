@@ -15,7 +15,7 @@ The window has four tabs. <em>GUI settings</em> covers the interface itself, <em
 <em>Inverse graphs:</em> mirrors the charts drawn in windows, so that the newest month or year appears at the left end instead of the right.
 </p>
 <p>
-<em>Select a theme:</em> opens the <em>Theme selector</em> window, which lists the themes installed with the game. A theme supplies the pictures used for buttons, window frames and other parts of the interface. Clicking a theme applies it at once; <em>OK</em> keeps it and <em>Cancel</em> restores the theme that was in use when the window opened.
+<em>Select a theme:</em> opens the <em>Theme selector</em> window, which lists the themes installed with the game. A theme supplies the pictures used for buttons, window frames and other parts of the interface. Clicking a theme applies it at once; <em>OK</em> keeps it and <em>Cancel</em> restores the theme that was in use when the window opened. The default theme is Old Railway (large size).
 </p>
 <p>
 <em>Select a font:</em> opens the <a href="load_font.txt">Select a font</a> window, which sets the typeface and size of all text in the game.

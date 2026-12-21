@@ -1091,8 +1091,8 @@ int simu_main(int argc, char** argv)
 	if(  !themes_ok  ) {
 		dr_chdir( env_t::data_dir );
 		dr_chdir( "themes" );
-		// Modern (large size) is the default theme.
-		themes_ok = gui_theme_t::themes_init("theme-large.tab", true, false);
+		// Old Railway (large size) is the default theme.
+		themes_ok = gui_theme_t::themes_init("oldrailway-large.tab", true, false);
 	}
 	if(  !themes_ok  ) {
 		dbg->fatal( "simu_main()", "No GUI themes found! Please re-install!" );
