@@ -62,6 +62,7 @@ welt_gui_t::welt_gui_t(settings_t* const sets_par) :
 {
 	sets = sets_par;
 	sets->beginner_mode = env_t::default_settings.get_beginner_mode();
+	beginner_mode_tooltip_price_factor = -1;
 
 	city_density       = ( sets->get_city_count()      ) ? sqrt((double)sets->get_size_x()*sets->get_size_y()) / sets->get_city_count()      : 0.0;
 	industry_density   = ( sets->get_factory_count()       ) ? sqrt((double)sets->get_size_x()*sets->get_size_y()) / sets->get_factory_count()       : 0.0;
@@ -240,7 +241,7 @@ welt_gui_t::welt_gui_t(settings_t* const sets_par) :
 
 	// Use beginner mode checkbox
 	use_beginner_mode.init(button_t::square_state, "Use beginner mode");
-	use_beginner_mode.set_tooltip("Higher transport fees, crossconnect all factories");
+	update_beginner_mode_tooltip();
 	use_beginner_mode.pressed = sets->get_beginner_mode();
 	use_beginner_mode.add_listener( this );
 	add_component( &use_beginner_mode );
@@ -293,6 +294,25 @@ welt_gui_t::welt_gui_t(settings_t* const sets_par) :
 	reset_min_windowsize();
 	set_windowsize(get_min_windowsize());
 	set_resizemode(gui_frame_t::diagonal_resize);
+}
+
+
+void welt_gui_t::update_beginner_mode_tooltip()
+{
+	if(  beginner_mode_tooltip_price_factor == sets->get_beginner_price_factor()  ) {
+		return;
+	}
+	beginner_mode_tooltip_price_factor = sets->get_beginner_price_factor();
+
+	// The source string is translated once here; the formatted sentence matches
+	// no translation key and passes through the lookup in
+	// button_t::set_tooltip() unchanged.
+	beginner_mode_tooltip.clear();
+	beginner_mode_tooltip.printf(
+		translator::translate("Simplified maintenance, higher revenue (%i%%), simpler industry production"),
+		(beginner_mode_tooltip_price_factor + 5) / 10
+	);
+	use_beginner_mode.set_tooltip(beginner_mode_tooltip.get_str());
 }
 
 
@@ -637,6 +657,7 @@ void welt_gui_t::draw(scr_coord pos, scr_size size)
 
 	use_intro_dates.pressed = sets->get_use_timeline()&1;
 	use_beginner_mode.pressed = sets->get_beginner_mode();
+	update_beginner_mode_tooltip();
 
 	info_x_size.buf().printf("%.2f km", world()->get_settings().get_meters_per_tile()*inp_x_size.get_value()/1000.0);
 	info_x_size.update();

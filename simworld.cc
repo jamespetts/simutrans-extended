@@ -1751,6 +1751,7 @@ void karte_t::init(settings_t* const sets, sint8 const* const h_field)
 	if(sets->get_beginner_mode()) {
 		goods_manager_t::set_multiplier(settings.get_beginner_price_factor(), settings.get_meters_per_tile());
 		settings.set_just_in_time( 0 );
+		settings.set_simplified_maintenance( true );
 	}
 	else {
 		goods_manager_t::set_multiplier(1000, settings.get_meters_per_tile());
@@ -9515,6 +9516,7 @@ void karte_t::rdwr_gamestate(loadsave_t *file, loadingscreen_t *ls)
 		}
 		if (settings.get_beginner_mode()) {
 			goods_manager_t::set_multiplier(settings.get_beginner_price_factor(), settings.get_meters_per_tile());
+			settings.set_simplified_maintenance( true );
 		}
 		else {
 			goods_manager_t::set_multiplier( 1000, settings.get_meters_per_tile() );

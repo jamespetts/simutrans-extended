@@ -63,7 +63,7 @@ The world is built from the <a href="pakset.txt">pakset</a>.
 <em>Use timeline from year:</em> ticking this box applies the <strong>timeline</strong>, the rule that makes each vehicle, way, bridge, stop, building and industry become available at its introduction date and unavailable after its retirement date. The box on the right sets the starting year. Its range is limited to years in which the pakset has both a town hall and a road available.
 </p>
 <p>
-<em>Use beginner mode</em> raises the revenue from goods and makes each consumer industry order goods up to its full storage.
+<em>Use beginner mode</em> starts the world with <a href="depot.txt">simplified maintenance</a>. Beginner mode also simplifies industry: each consumer industry orders goods up to its full storage, so deliveries can arrive at any time. <em>Beginner price factor</em> in the <a href="settings.txt">Settings</a> window raises the price of goods, so your company earns more revenue from carrying them.
 </p>
 
 <p>

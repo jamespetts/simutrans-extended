@@ -16,6 +16,7 @@
 #include "components/gui_map_preview.h"
 
 #include "../tpl/array2d_tpl.h"
+#include "../utils/cbuffer_t.h"
 
 class settings_t;
 
@@ -73,6 +74,11 @@ class welt_gui_t  :
 		open_setting_gui,
 		start_game,
 		return_menu;
+
+	cbuffer_t beginner_mode_tooltip;
+	sint32 beginner_mode_tooltip_price_factor;
+
+	void update_beginner_mode_tooltip();
 
 	/**
 	 * Calculates preview from height map
