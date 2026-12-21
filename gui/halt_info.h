@@ -113,7 +113,7 @@ public:
 class gui_halt_waiting_indicator_t : public gui_aligned_container_t
 {
 	halthandle_t halt;
-	gui_image_t img_alert;
+	gui_image_t img_alert[3];
 	gui_halt_capacity_bar_t *capacity_bar[3];
 	gui_label_buf_t lb_waiting[3];
 	gui_label_buf_t lb_capacity[3];

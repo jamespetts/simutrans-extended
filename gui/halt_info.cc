@@ -443,11 +443,11 @@ void gui_halt_waiting_indicator_t::init()
 				lb_transfer_time[i].set_fixed_width(L_WAITING_CELL_WIDTH);
 				add_component(&lb_transfer_time[i]);
 			}
-			img_alert.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY, true);
-			img_alert.set_rigid(true);
-			img_alert.set_tooltip("No service");
-			img_alert.set_visible(false);
-			add_component(&img_alert);
+			img_alert[i].set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY, true);
+			img_alert[i].set_rigid(true);
+			img_alert[i].set_tooltip("No service");
+			img_alert[i].set_visible(false);
+			add_component(&img_alert[i]);
 
 			new_component<gui_fill_t>();
 		}
@@ -540,9 +540,7 @@ void gui_halt_waiting_indicator_t::draw(scr_coord offset)
 			lb_transfer_time[i].update();
 			lb_transfer_time[i].set_color(is_operating ? SYSCOL_TEXT : SYSCOL_TEXT_INACTIVE);
 
-			if (!is_operating && skinverwaltung_t::alerts) {
-				img_alert.set_visible(true);
-			}
+			img_alert[i].set_visible(!is_operating && skinverwaltung_t::alerts != NULL);
 		}
 	}
 	set_size(get_size());
