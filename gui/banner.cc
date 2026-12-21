@@ -154,7 +154,7 @@ banner_t::banner_t() : gui_frame_t("")
 	tbl->set_table_frame(false, true);
 	tbl->set_margin(scr_size(D_MARGIN_LEFT, D_MARGIN_TOP), scr_size(D_MARGIN_RIGHT, D_MARGIN_BOTTOM));
 	{
-		new_component<gui_label_t>("Welcome to Simutrans-Extended (formerly Simutrans-Experimental)", SYSCOL_TEXT_TITLE, gui_label_t::left)->set_shadow(SYSCOL_TEXT_SHADOW, true);
+		new_component<gui_label_t>("Welcome to Simutrans-Extended", SYSCOL_TEXT_TITLE, gui_label_t::left)->set_shadow(SYSCOL_TEXT_SHADOW, true);
 
 		add_table(1,0);
 		{
