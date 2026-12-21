@@ -34,11 +34,14 @@ function find_replacement_test_vehicles()
 
 	// The recipe builder maps a descriptor to a descriptor; the target does
 	// not have to couple to the test Consist, which only contains the
-	// locomotive and the coach. A type with no successors is not part of a
-	// compulsory coupled set, so the recipe has one entry per slot.
+	// locomotive and the coach. A type with no predecessors and no successors
+	// is not part of a compulsory coupled set, so replacing the coach with it
+	// yields one entry per slot. A type with a compulsory predecessor would
+	// bring that predecessor into the recipe as well.
 	local target = null
 	foreach (c in list) {
-		if (c.get_name() != coach.get_name() && c.get_successors().len() == 0) {
+		if (c.get_name() != coach.get_name() && c.get_name() != loco.get_name()
+			&& c.get_predecessors().len() == 0 && c.get_successors().len() == 0) {
 			target = c
 			break
 		}
