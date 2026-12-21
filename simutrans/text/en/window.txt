@@ -21,6 +21,9 @@ The view and simulation controls: underground view, sliced view, map rotation, t
 <p>
 The menu bar is at the top edge of the screen by default. The <em>Toolbar position</em> setting in the <a href="display.txt">Display Settings</a> window has Left, Top, Right and Bottom buttons that place it on another edge; if the menu bar is placed at the bottom, the status bar moves to the top.
 </p>
+<p>
+When a toolbar has more tools than fit on the screen, an arrow appears at the edge in the direction of the tools that are out of view. Clicking the arrow brings one more tool into view. Rolling the mouse wheel down brings later tools into view, and rolling it up brings earlier tools into view.
+</p>
 
 <p>
 <strong>Status bar</strong><br>

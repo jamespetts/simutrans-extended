@@ -60,6 +60,13 @@ private:
 
 	bool allow_break;
 
+	bool has_left_arrow() const;
+	bool has_up_arrow() const;
+	bool has_right_arrow() const;
+	bool has_down_arrow() const;
+
+	void scroll_tools(sint16 step);
+
 public:
 	tool_selector_t(const char *title, const char *help_file, uint32 toolbar_id, bool allow_break=true );
 
