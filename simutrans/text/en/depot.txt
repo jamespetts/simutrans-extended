@@ -70,7 +70,7 @@ The staff rows of the summary table give the consist's total number of staff and
 Pointing at a vehicle in the strip shows its details at the bottom of the window. The details remain visible while the pointer is over them. Their pane keeps a fixed height, so the rest of the window stays still as the pointer moves across the vehicle list. A specification taller than the pane scrolls inside it and the pane shows a scroll bar. Clicking a vehicle takes it out of the consist and stores it in the depot, together with every vehicle that is permanently coupled to it, such as a steam locomotive and its tender.
 </p>
 <p>
-The <strong>Livery scheme:</strong> selector below the vehicle list chooses the paint scheme that the purchase list shows and that the vehicles bought for the consist receive.
+The <strong>Livery scheme:</strong> selector below the vehicle list chooses the paint scheme that the purchase list shows and that the vehicles bought for the consist receive. The selector appears only when a livery scheme available in the current year supplies a livery for at least one vehicle type in the vehicle list above it.
 </p>
 <p>
 <h1><strong>Buying and selling vehicles</strong></h1>

@@ -2145,16 +2145,22 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 		}
 		end_table();
 		// livery selector
-		add_table(4,1)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(D_MARGIN_RIGHT,0));
+		add_table(2,1)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(D_MARGIN_RIGHT,0));
 		if (depot_frame) {
 			new_component<gui_fill_t>();
-			new_component<gui_label_t>("Livery scheme:");
+			// The three controls share one container so that they can all be
+			// hidden together when no livery scheme is available: an empty
+			// combobox draws its two arrows on top of each other.
+			cont_livery.set_table_layout(3,1);
+			cont_livery.set_margin(scr_size(0,0), scr_size(0,0));
+			cont_livery.new_component<gui_label_t>("Livery scheme:");
 			livery_selector.add_listener(this);
-			add_component(&livery_selector);
+			cont_livery.add_component(&livery_selector);
 			lb_livery_counter.set_rigid(true);
 			lb_livery_counter.set_color(SYSCOL_LIVERY_SCHEME);
 			lb_livery_counter.set_fixed_width(proportional_string_width("(888)"));
-			add_component(&lb_livery_counter);
+			cont_livery.add_component(&lb_livery_counter);
+			add_component(&cont_livery);
 		}
 		end_table();
 
@@ -2846,6 +2852,8 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 		stock_signature = calc_stock_signature();
 		update_tabs();
 		set_default_spec();
+		// With no vehicle types to list, no livery scheme can supply a livery.
+		cont_livery.set_visible(false);
 		if (replace_frame != NULL)
 		{
 			replace_frame->update_data();
@@ -3033,6 +3041,9 @@ void gui_convoy_assembler_t::build_vehicle_lists()
 					livery_selector.set_selection(j);
 				}
 			}
+			// An empty combobox draws its two arrows over one another, so hide
+			// the whole row when there is no livery scheme to select.
+			cont_livery.set_visible(!livery_scheme_indices.empty());
 		}
 	}
 	// Loose vehicles already in the depot are shown as separate stock entries

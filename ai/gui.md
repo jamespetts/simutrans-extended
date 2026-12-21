@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21)
+verified: depot livery selector visibility (2026-12-21); ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21)
 ---
 # GUI
 
@@ -215,6 +215,18 @@ generic `skinverwaltung_t::vehicle_fuel` drop, and a single electric depot uses
 the small `skinverwaltung_t::electricity` bolt rather than the 21x27
 `vehicle_fuel_electric` table symbol. A depot with no powered traction types hides
 the fuel symbol.
+
+## Depot livery selector
+
+The depot window's livery selector (`livery_selector`, a `gui_combobox_t` in
+`gui/components/gui_convoy_assembler.*`) lists the livery schemes that are
+available in the current year and supply a livery for at least one vehicle type
+in the purchase list. `gui_convoy_assembler_t::build_vehicle_lists()` rebuilds
+that list and hides the whole row when the list is empty. The row is the
+`cont_livery` container, which holds the `Livery scheme:` label, the selector and
+the `lb_livery_counter` label. A combobox with no elements draws its two arrows
+over one another, so leaving the empty selector visible shows overlapping
+arrows.
 
 ## Depot labels and maintenance bar in the main view
 

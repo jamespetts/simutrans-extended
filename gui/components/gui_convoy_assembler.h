@@ -487,6 +487,7 @@ private:
 	gui_vehicle_spec_scrollpane_t scroll_vspec;
 
 	vector_tpl<uint16> livery_scheme_indices;
+	gui_aligned_container_t cont_livery;
 	gui_combobox_t livery_selector;
 	gui_label_buf_t lb_livery_counter;
 
