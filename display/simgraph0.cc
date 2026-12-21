@@ -5,6 +5,7 @@
 
 #include "../simconst.h"
 #include "../sys/simsys.h"
+#include "../unicode.h"
 #include "../descriptor/image.h"
 
 #include "simgraph.h"
@@ -151,10 +152,10 @@ void display_get_base_image_offset(image_id image, scr_coord_val *xoff, scr_coor
 {
     if (image < 2) {
         // initialize offsets with dummy values
-        xoff = 0;
-        yoff = 0;
-        xw = 0;
-        yw = 0;
+        *xoff = 0;
+        *yoff = 0;
+        *xw = 0;
+        *yw = 0;
     }
 }
 
@@ -305,14 +306,47 @@ scr_coord_val display_get_char_width(utf32)
 	return 0;
 }
 
-utf32 get_next_char_with_metrics(const char* &, unsigned char &, unsigned char &)
+utf32 get_next_char_with_metrics(const char* &text, unsigned char &byte_length, unsigned char &pixel_width)
 {
-	return 0;
+	// Advance the text pointer by one UTF-8 character. The headless backend has
+	// no glyph widths, so every character has a pixel width of zero.
+	size_t len = 0;
+	utf32 const char_code = utf8_decoder_t::decode((utf8 const *)text, len);
+
+	if(  char_code==UNICODE_NUL  ||  char_code == '\n') {
+		// end of text reached or line break: do not advance the text pointer
+		byte_length = 0;
+		pixel_width = 0;
+		return 0;
+	}
+	else {
+		text += len;
+		byte_length = (uint8)len;
+		pixel_width = 0;
+	}
+	return char_code;
 }
 
-utf32 get_prev_char_with_metrics(const char* &, const char *const, unsigned char &, unsigned char &)
+utf32 get_prev_char_with_metrics(const char* &text, const char *const text_start, unsigned char &byte_length, unsigned char &pixel_width)
 {
-	return 0;
+	if(  text<=text_start  ) {
+		// start of text reached or passed: do not move the pointer backwards
+		byte_length = 0;
+		pixel_width = 0;
+		return 0;
+	}
+
+	// determine the start of the previous logical character
+	do {
+		--text;
+	} while (  text>text_start  &&  (*text & 0xC0)==0x80  );
+
+	size_t len = 0;
+	utf32 const char_code = utf8_decoder_t::decode((utf8 const *)text, len);
+	byte_length = (uint8)len;
+	pixel_width = 0;
+
+	return char_code;
 }
 
 bool has_character( utf16 )
