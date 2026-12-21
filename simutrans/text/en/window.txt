@@ -58,6 +58,9 @@ IMPORTANT: Game may not run smoothly;<a href="display.txt"><strong>Display Infor
 
 </p>
 <p>
+When a toolbar has more tools than fit on the screen, an arrow appears at the edge in the direction of the tools that are out of view. Clicking the arrow brings one more tool into view. Rolling the mouse wheel down brings later tools into view, and rolling it up brings earlier tools into view.
+</p>
+<p>
 <em>the main game window</em> of a portion of the current game-world is displayed below the <em>Icons</em>.<br>
 You can zoom-in and zoom-out the the main game window and also scroll around to view other parts of the game-world using a <a href="mouse.txt">mouse</a> or <a href="keys.txt">keyboard</a>.
 </p>

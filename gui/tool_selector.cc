@@ -114,6 +114,55 @@ bool tool_selector_t::is_hit(int x, int y)
 }
 
 
+bool tool_selector_t::has_left_arrow() const
+{
+	return tool_icon_disp_start > 0  &&  (tool_icon_height == 1  ||  offset.x != 0);
+}
+
+
+bool tool_selector_t::has_up_arrow() const
+{
+	return tool_icon_disp_start > 0  &&  (tool_icon_width == 1  ||  offset.y != 0);
+}
+
+
+bool tool_selector_t::has_right_arrow() const
+{
+	return tool_icon_height == 1
+		&&  ((int)tool_icon_disp_start + tool_icon_width < (int)tools.get_count()
+			||  -offset.x < (int)env_t::iconsize.w * tool_icon_width - get_windowsize().w);
+}
+
+
+bool tool_selector_t::has_down_arrow() const
+{
+	return tool_icon_width == 1
+		&&  ((int)tool_icon_disp_start + tool_icon_height < (int)tools.get_count()
+			||  -offset.y < (int)env_t::iconsize.h * tool_icon_height - get_windowsize().h);
+}
+
+
+void tool_selector_t::scroll_tools(sint16 step)
+{
+	const int visible = (int)tool_icon_width * tool_icon_height;
+	if(  visible <= 0  ) {
+		return;
+	}
+	const int count = (int)tools.get_count();
+	int start = (int)tool_icon_disp_start + step;
+	if(  start < 0  ) {
+		start = 0;
+	}
+	if(  start > count - visible  ) {
+		start = max(0, count - visible);
+	}
+	offset = scr_coord(0, 0);
+	tool_icon_disp_start = (uint16)start;
+	tool_icon_disp_end = (uint16)min(start + visible, count);
+	dirty = true;
+}
+
+
 bool tool_selector_t::infowin_event(const event_t *ev)
 {
 	if(  has_prev_next  &&  (IS_LEFTDRAG(ev)  ||  is_dragging)  ) {
@@ -185,6 +234,31 @@ bool tool_selector_t::infowin_event(const event_t *ev)
 	}
 	int xy = tool_icon_width*tool_icon_height;
 	tool_icon_disp_end = (tool_icon_height == 1) ? min(tool_icon_disp_start+xy+(offset.x!=0), tools.get_count()) : min(tool_icon_disp_start + xy + (offset.y != 0), tools.get_count());
+
+	if(  !is_dragging  &&  IS_LEFTRELEASE(ev)  ) {
+		const scr_coord mouse = ev->mouse_pos;
+		const scr_size win_size = get_windowsize();
+		if(  has_left_arrow()  &&  mouse.x >= 0  &&  mouse.x < D_ARROW_LEFT_WIDTH  &&  mouse.y >= D_TITLEBAR_HEIGHT  &&  mouse.y < D_TITLEBAR_HEIGHT + D_ARROW_LEFT_HEIGHT  ) {
+			scroll_tools(-1);
+			return true;
+		}
+		if(  has_up_arrow()  &&  mouse.x >= 0  &&  mouse.x < D_ARROW_UP_WIDTH  &&  mouse.y >= D_TITLEBAR_HEIGHT  &&  mouse.y < D_TITLEBAR_HEIGHT + D_ARROW_UP_HEIGHT  ) {
+			scroll_tools(-1);
+			return true;
+		}
+		if(  has_right_arrow()  &&  mouse.x >= win_size.w - D_ARROW_UP_WIDTH  &&  mouse.x < win_size.w  &&  mouse.y >= D_TITLEBAR_HEIGHT  &&  mouse.y < D_TITLEBAR_HEIGHT + D_ARROW_UP_HEIGHT  ) {
+			scroll_tools(1);
+			return true;
+		}
+		if(  has_down_arrow()  &&  mouse.x >= win_size.w - D_ARROW_DOWN_WIDTH  &&  mouse.x < win_size.w  &&  mouse.y >= D_TITLEBAR_HEIGHT + win_size.h - D_ARROW_DOWN_HEIGHT  &&  mouse.y < D_TITLEBAR_HEIGHT + win_size.h  ) {
+			scroll_tools(1);
+			return true;
+		}
+	}
+	if(  !is_dragging  &&  (IS_WHEELUP(ev)  ||  IS_WHEELDOWN(ev))  ) {
+		scroll_tools(IS_WHEELUP(ev) ? -1 : 1);
+		return true;
+	}
 
 	if(IS_LEFTRELEASE(ev)  ||  IS_RIGHTRELEASE(ev)) {
 		if( is_dragging ) {
@@ -363,16 +437,16 @@ void tool_selector_t::draw(scr_coord pos, scr_size sz)
 		mark_rect_dirty_wc(pos.x, pos.y, pos.x + tool_icon_width*env_t::iconsize.w, pos.y + tool_icon_height*env_t::iconsize.h);
 	}
 
-	if(  offset.x != 0  &&  tool_icon_disp_start > 0  ) {
+	if(  has_left_arrow()  ) {
 		display_color_img(gui_theme_t::arrow_button_left_img[0], pos.x, pos.y + D_TITLEBAR_HEIGHT, 0, false, false);
 	}
-	if(  offset.y != 0  &&  tool_icon_disp_start > 0  ) {
+	if(  has_up_arrow()  ) {
 		display_color_img(gui_theme_t::arrow_button_up_img[0], pos.x, pos.y + D_TITLEBAR_HEIGHT, 0, false, false);
 	}
-	if(  tool_icon_height == 1  &&  (tool_icon_disp_start+tool_icon_width < tools.get_count()  ||  (-offset.x) < env_t::iconsize.w*tool_icon_width-get_windowsize().w)  ) {
+	if(  has_right_arrow()  ) {
 		display_color_img( gui_theme_t::arrow_button_right_img[0], pos.x+sz.w-D_ARROW_UP_WIDTH, pos.y+D_TITLEBAR_HEIGHT, 0, false, false );
 	}
-	if(  tool_icon_width == 1  &&  (tool_icon_disp_start+tool_icon_height < tools.get_count()  ||  (-offset.y) < env_t::iconsize.h*tool_icon_height-get_windowsize().h)  ) {
+	if(  has_down_arrow()  ) {
 		display_color_img(gui_theme_t::arrow_button_down_img[0], pos.x+sz.w-D_ARROW_DOWN_WIDTH, pos.y+D_TITLEBAR_HEIGHT+sz.h-D_ARROW_DOWN_HEIGHT, 0, false, false);
 	}
 
