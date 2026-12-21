@@ -356,7 +356,6 @@ confirms they affect current builds in live games.
 | Dead `OUT_OF_RANGE` convoy state remains handled by windows (not a forum report: help review 2026-12-19) | — | `convoi_t::OUT_OF_RANGE` is never assigned, but several windows and strings still handle it. [CODE ex-15 @ 474998b59d] |
 | Prices window tooltip says "sampled every few years" (not a forum report: help review 2026-12-19) | — | `gui/prices_frame.cc` uses a vague sampling description in a tooltip; the help page states the actual sampling rule. [CODE ex-15 @ 474998b59d] |
 | `schiene_t::priority` is never set (not a forum report: help review 2026-12-19) | — | The yellow priority state exists in `schiene_t` but nothing assigns it. [CODE ex-15 @ 474998b59d] |
-| Ticker click hit test ignores a bottom menu bar (not a forum report: help review 2026-12-19) | — | The ticker click hit test uses bottom-screen coordinates irrespective of the `Toolbar position` setting, so it is offset when the menu bar is at the bottom. [CODE ex-15 @ 474998b59d] |
 | World-generation "No. of Consumers" label has no translation in most languages (not a forum report: code inspection 2026-12-20) | — | ex-15; `gui/welt.cc` labels the new-world industry-count setting with the English literal `No. of Consumers`. Only `simutrans/text/en.tab` carries that key: twelve other language files still carry the obsolete `No. of Factories` key, so those languages show the English label. Supplying translations needs a translator pass → [translations](translations.md) [CODE ex-15 @ cf821d9fb8] |
 
 ## Open questions
