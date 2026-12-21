@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 9d832d6225
+verified: ex-15 @ 9d832d6225; toolbar scroll controls @ master 910084ee49, ex-15 067b7abc86 (2026-12-21)
 ---
 # Interface usability considerations
 
@@ -53,28 +53,9 @@ provides the described behaviour. Verified against the checkout named in the fro
 | Road lane-use mode (`overtaking_mode_t`) is undiscoverable and unexplained | `dialog_lane_use_t` (`DIALOG_LANE_USE` in `simtool-dialogs.h`) opens `lane_use_frame_t` (`gui/overtaking_mode.*`) from the road toolbar button and shortcut, shows the lane-use map overlay while open, explains each mode with British road-sign glyphs and mutually exclusive buttons, and has context help in `simutrans/text/en/overtaking_mode_frame.txt` and `simutrans/text/en/way_info.txt`; `gui_way_detail_info_t` (`gui/way_info.cc`) displays `Lane use: <mode>` with a tooltip. |
 | Settings dialogue labels show raw configuration keys | The macros in `gui/settings_stats.h` pass each configuration parameter name to `gui_label_t::set_text`, which makes it a translation key; `simutrans/text/en.tab` holds a short English label for each one. A mouseover on a setting's label or checkbox shows the exact `simuconf.tab` parameter name and a description of what it controls; a row with two number inputs names and describes both parameters. |
 | Selecting the company that is already active repeats the activation message and resets the selected tool | `karte_t::switch_active_player` resolves the requested company and returns when the resolved company is already active, so the message log and the selected tool stay unchanged. |
+| Toolbar scroll arrows did not respond to clicks, and the mouse wheel did not scroll a toolbar | `tool_selector_t::infowin_event` tests the four arrow rectangles on a left-button release and calls `tool_selector_t::scroll_tools` to move `tool_icon_disp_start` by one icon; a wheel event calls the same function. `tool_selector_t::has_left_arrow`, `has_up_arrow`, `has_right_arrow` and `has_down_arrow` are used by both the hit test and `tool_selector_t::draw`, so the arrows that are drawn are the ones that respond to clicks. Dragging the toolbar still scrolls it. |
 
 ## Proposed changes
-
-### Make the toolbar scroll controls real
-
-**Current behaviour.** `tool_selector_t::draw` draws `gui_theme_t::arrow_button_left_img`,
-`arrow_button_right_img`, `arrow_button_up_img` and `arrow_button_down_img` at the edges when
-the tools do not fit. `tool_selector_t::infowin_event` handles dragging and icon selection but
-does not test the arrow rectangles, so a click on an arrow selects the icon underneath it. The
-function also does not handle `IS_WHEELUP` or `IS_WHEELDOWN`.
-
-**Proposed change.** Test the arrow rectangles before the icon hit test and move
-`tool_icon_disp_start` by one icon per click. Handle the two wheel events by the same amount.
-Keep the existing drag behaviour.
-
-**Evidence.** After selecting a theme with larger icons, the speaker lost toolbar buttons off the
-edge of the screen and did not know the toolbar could scroll. He found the drag behaviour by
-accident. The arrows are the only visible indication that the toolbar can scroll, and they do
-not respond.
-
-**Priority and effort.** High / small. Shared fix: `master` first. Also recorded as a priority 3
-bug in [known-bugs](../known-bugs.md).
 
 ### Put the existing help behind a visible control
 
@@ -233,9 +214,9 @@ coordinated with the pakset maintainer.
 
 ## Open questions
 
-- Is the toolbar arrow defect also present in current Standard Simutrans, or has Standard
-  changed the control since the version used in the transcript? Only the Extended checkout has
-  been verified here.
+- Does current Standard Simutrans still have the defect in which toolbar scroll arrows do not
+  respond to clicks? The shared fix is present on Extended's `master` and `ex-15` branches;
+  Standard has not been checked.
 - Should autosave default to a non-zero interval for new installations? `env_t::autosave`
   exists but defaults to 0, so the speaker's complaint that the game does not autosave remains
   true by default. Enabling it writes files without an explicit player action, so this is a
