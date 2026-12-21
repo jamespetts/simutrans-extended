@@ -201,7 +201,7 @@ static coupling_constraints_mask read_coupling_constraint_mask(tabfileobj_t &obj
 		const sint32 category = obj.get_int(key, -1);
 		if (category >= 0 && (uint32)category < coupling_constraints_t::get_count())
 		{
-			mask |= (coupling_constraints_mask)(1 << category);
+			mask |= (coupling_constraints_mask)1 << category;
 		}
 		else if (category != -1)
 		{
@@ -334,7 +334,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 			consist_staff_types.put(consist_staff_index, number);
 		}
 	} while (consist_staff_index++ < 255);
-	const bool write_consist_staff_tail = consist_staff_types.get_count() > 0;
+	bool write_consist_staff_tail = consist_staff_types.get_count() > 0;
 
 	// The coupling constraint categories of the two faces.
 	const coupling_constraints_mask front_provides = read_coupling_constraint_mask(obj, "coupling_constraint_provides", "front");
@@ -346,6 +346,15 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	const bool write_coupling_constraints_tail =
 		front_provides || front_requires || front_requires_any
 		|| rear_provides || rear_requires || rear_requires_any;
+	// Version 23 stores the six masks as 32-bit values before the version 22
+	// staff section. A vehicle that declares coupling categories therefore
+	// carries that section with a zero count when it declares no per-consist
+	// staff.
+	const bool write_version_23_tail = write_coupling_constraints_tail;
+	if (write_version_23_tail)
+	{
+		write_consist_staff_tail = true;
+	}
 
 	// The taxi and ground fuel distance needs the version 20 layout, which
 	// contains the version 19 water resistance and cruise altitude fields.
@@ -392,7 +401,7 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	}
 	if (write_coupling_constraints_tail)
 	{
-		total_len += 6 * sizeof(uint16);
+		total_len += 6 * sizeof(uint32);
 	}
 	if (write_consist_staff_tail)
 	{
@@ -596,7 +605,8 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 	// Standard 11, 0x1500 - taxi and ground fuel distance
 	// Standard 11, 0x1600 - coupling constraint categories of the two faces
 	// Standard 11, 0x1700 - staff required once per consist
-	version += write_consist_staff_tail ? 0x1700 : (write_coupling_constraints_tail ? 0x1600 : (write_version_20_tail ? 0x1500 : (write_version_19_tail ? 0x1400 : (write_fuel_model_tail ? 0x1300 : (write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00))))));
+	// Standard 11, 0x1800 - 32-bit coupling constraint masks
+	version += write_version_23_tail ? 0x1800 : (write_consist_staff_tail ? 0x1700 : (write_version_20_tail ? 0x1500 : (write_version_19_tail ? 0x1400 : (write_fuel_model_tail ? 0x1300 : (write_recharge_flag ? 0x1100 : (write_mode_table ? 0x1000 : 0xF00))))));
 
 	node.write_uint16(fp, version, pos);
 
@@ -1884,23 +1894,23 @@ void vehicle_writer_t::write_obj(FILE* fp, obj_node_t& parent, tabfileobj_t& obj
 		pos += sizeof(uint16);
 	}
 
-	// Extended version 21 appends the coupling constraint categories of the
-	// two faces: provides, requires and requires_any of the front face, then
-	// the same three of the rear face.
+	// Extended version 23 appends the coupling constraint categories of the
+	// two faces as 32-bit masks: provides, requires and requires_any of the
+	// front face, then the same three of the rear face.
 	if (write_coupling_constraints_tail)
 	{
-		node.write_uint16(fp, front_provides, pos);
-		pos += sizeof(uint16);
-		node.write_uint16(fp, front_requires, pos);
-		pos += sizeof(uint16);
-		node.write_uint16(fp, front_requires_any, pos);
-		pos += sizeof(uint16);
-		node.write_uint16(fp, rear_provides, pos);
-		pos += sizeof(uint16);
-		node.write_uint16(fp, rear_requires, pos);
-		pos += sizeof(uint16);
-		node.write_uint16(fp, rear_requires_any, pos);
-		pos += sizeof(uint16);
+		node.write_uint32(fp, front_provides, pos);
+		pos += sizeof(uint32);
+		node.write_uint32(fp, front_requires, pos);
+		pos += sizeof(uint32);
+		node.write_uint32(fp, front_requires_any, pos);
+		pos += sizeof(uint32);
+		node.write_uint32(fp, rear_provides, pos);
+		pos += sizeof(uint32);
+		node.write_uint32(fp, rear_requires, pos);
+		pos += sizeof(uint32);
+		node.write_uint32(fp, rear_requires_any, pos);
+		pos += sizeof(uint32);
 	}
 
 	// Extended version 22 appends the staff who are needed once per consist

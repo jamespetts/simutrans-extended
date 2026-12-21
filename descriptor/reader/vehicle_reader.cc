@@ -65,7 +65,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 			extended_version ++;
 		}
 		extended_version -= 1;
-		if (extended_version > 22)
+		if (extended_version > 23)
 		{
 			dbg->fatal("vehicle_reader_t::read_node()", "Incompatible pak file version for Simutrans-Ex, number %i", extended_version);
 		}
@@ -486,7 +486,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 		desc->freight_image_type = decode_uint8(p);
 		if(extended)
 		{
-			if(extended_version <= 22)
+			if(extended_version <= 23)
 			{
 				// NOTE: Extended version reset to 1 with incrementing of
 				// Standard version to 10. Extended version 14 keeps this
@@ -500,7 +500,7 @@ obj_desc_t *vehicle_reader_t::read_node(FILE *fp, obj_node_info_t &node)
 				// record and the water resistance and cruise altitude to the
 				// vehicle tail.
 				// Extended version 20 appends the taxi and ground fuel distance.
-				// Versions 21 and 22 keep this layout; they append the coupling
+				// Versions 21 to 23 keep this layout; they append the coupling
 				// constraint masks and the per-consist staff map, which are read
 				// after this block.
 				desc->is_tilting = decode_uint8(p);
@@ -1047,7 +1047,7 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 		desc->ground_fuel_km_tenths = decode_uint16(p);
 	}
 
-	if (extended && extended_version >= 21)
+	if (extended && extended_version >= 21 && extended_version < 23)
 	{
 		// Extended version 21 appends the coupling constraint categories of the
 		// two faces: provides, requires and requires_any of the front face, then
@@ -1062,6 +1062,22 @@ DBG_MESSAGE("vehicle_reader_t::register_obj()","old sound %i to %i",old_id,desc-
 		desc->rear_coupling_constraints.set_provides(decode_uint16(p));
 		desc->rear_coupling_constraints.set_requires(decode_uint16(p));
 		desc->rear_coupling_constraints.set_requires_any(decode_uint16(p));
+	}
+
+	if (extended && extended_version >= 23)
+	{
+		// Extended version 23 stores the same six masks as 32-bit values,
+		// followed by the per-consist staff section of extended version 22.
+		if (p + 24 > desc_buf + node.size)
+		{
+			dbg->fatal("vehicle_reader_t::read_node()", "truncated coupling constraint masks for extended version 23");
+		}
+		desc->front_coupling_constraints.set_provides(decode_uint32(p));
+		desc->front_coupling_constraints.set_requires(decode_uint32(p));
+		desc->front_coupling_constraints.set_requires_any(decode_uint32(p));
+		desc->rear_coupling_constraints.set_provides(decode_uint32(p));
+		desc->rear_coupling_constraints.set_requires(decode_uint32(p));
+		desc->rear_coupling_constraints.set_requires_any(decode_uint32(p));
 	}
 
 	if (extended && extended_version >= 22)

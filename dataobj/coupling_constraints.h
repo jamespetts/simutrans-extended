@@ -10,7 +10,7 @@
 #include "../simtypes.h"
 
 
-typedef uint16 coupling_constraints_mask;
+typedef uint32 coupling_constraints_mask;
 
 
 /*
@@ -41,9 +41,9 @@ public:
 	coupling_constraints_mask get_provides() const { return provides; }
 	coupling_constraints_mask get_requires() const { return requires; }
 	coupling_constraints_mask get_requires_any() const { return requires_any; }
-	bool get_provides(uint8 i) const { return provides & (1 << i); }
-	bool get_requires(uint8 i) const { return requires & (1 << i); }
-	bool get_requires_any(uint8 i) const { return requires_any & (1 << i); }
+	bool get_provides(uint8 i) const { return (provides & ((coupling_constraints_mask)1 << i)) != 0; }
+	bool get_requires(uint8 i) const { return (requires & ((coupling_constraints_mask)1 << i)) != 0; }
+	bool get_requires_any(uint8 i) const { return (requires_any & ((coupling_constraints_mask)1 << i)) != 0; }
 	bool has_any() const { return provides || requires || requires_any; }
 	// setters
 	void set_provides(const coupling_constraints_mask provides) { this->provides = provides; }
@@ -95,7 +95,7 @@ static inline uint8 coupling_constraints_first_bit(const coupling_constraints_ma
 {
 	for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
 	{
-		if (set & (1 << i))
+		if (set & ((coupling_constraints_mask)1 << i))
 		{
 			return i;
 		}

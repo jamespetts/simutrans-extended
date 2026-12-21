@@ -12,10 +12,9 @@ of `descriptor/vehicle_desc.{h,cc}`, `descriptor/reader/vehicle_reader.cc`,
 Parent: [ex-15](../ex-15.md). Current mechanisms: [vehicles-and-convoys](../vehicles-and-convoys.md),
 [economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented), [gui](../gui.md).
 
-The engine mechanisms and every window listed under [Display](#display) are implemented in the
-working tree, and the help pages describe them. The pakset declares none of the new keys yet, so the
-display has been exercised only with a synthetic test pak. `verified: none` reflects that the
-changes are not yet committed.
+The engine mechanisms and every window listed under [Display](#display) are implemented, and the
+help pages describe them. The coupling and crew regression test exercises the descriptor tails,
+the pairing rule and the crew rules with a synthetic test pak.
 
 ## Terms
 
@@ -54,9 +53,9 @@ number and `N` is only a slot, and writes one byte per mask. A value of 8 or mor
 ### Data
 
 `coupling_constraints_t` (`dataobj/coupling_constraints.h`) is a mask class shaped like
-`way_constraints_t`, with three sixteen-bit masks per face: `provides` (categories the face
+`way_constraints_t`, with three 32-bit masks per face: `provides` (categories the face
 offers), `requires` (categories the neighbouring face must all have) and `requires_any` (categories
-of which the neighbouring face must have at least one). Bit n names category n.
+of which the neighbouring face must have at least one). Bit n names category n, for n from 0 to 31.
 `get_unmet_requires()` and `get_unmet_requires_any()` return what a face requires of another face
 and the other face does not provide. `missing_coupling_constraints_t` holds what is outstanding in
 both directions for a pair of faces, and `check_next_vehicle()` returns true when nothing is
@@ -125,10 +124,13 @@ coupling_constraint_requires[face][N]
 coupling_constraint_requires_any[face][N]
 ```
 
-A value outside the mask is reported as a warning and ignored. `consist_staff[N]` declares whole
-persons of a per-consist staff type. A vehicle that declares coupling categories or per-consist
-staff is written with a tail for each that it declares: the coupling tail holds the six masks as
-sixteen-bit values, the staff tail a staff map in the encoding of the earlier staff maps. `[CODE]`
+A category number of 32 or more is reported as a warning and ignored. `consist_staff[N]` declares
+whole persons of a per-consist staff type. makeobj writes vehicle extended version 23 for a vehicle
+that declares coupling categories: the six masks are 32-bit values, followed by the per-consist
+staff section with a zero count when the vehicle declares no per-consist staff. A vehicle that
+declares only per-consist staff is written at extended version 22 with the staff map in the
+encoding of the earlier staff maps. `vehicle_reader_t` also accepts extended versions 21 and 22,
+whose coupling tail holds 16-bit masks. `[CODE]`
 
 ## Per-consist staff
 
@@ -199,10 +201,10 @@ The descriptor tails, pairing rule, crew rule and salary rule are covered by the
 
 Neither mechanism adds simulation state: the pairing result and the headcount are pure functions of
 descriptors and of the saved per-vehicle orientation. No `rdwr` method changes and the Extended
-save revision does not move. `vehicle_desc_t::calc_checksum()` inputs the six coupling masks and
-the three staff maps, in staff type order so that the checksum does not depend on the iteration
-order of a hash table. The writer's version constant in `simversion.h` is incremented whenever a
-new vehicle tail is added. `[CODE]`
+save revision does not move. The 32-bit masks change the vehicle pak format to extended version 23;
+`MAKEOBJ_VERSION` in `simversion.h` is 60.29. `vehicle_desc_t::calc_checksum()` inputs the six
+coupling masks and the three staff maps, in staff type order so that the checksum does not depend
+on the iteration order of a hash table. `[CODE]`
 
 ## Open questions
 
@@ -222,3 +224,5 @@ new vehicle tail is added. `[CODE]`
 - The forum record of the design history of vehicle staff:
   [economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented) and its cited forum
   threads.
+- The widening of the coupling mask to 32 categories with vehicle extended version 23:
+  `[USER-DIRECTION:2026-12-21]`.
