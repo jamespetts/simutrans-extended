@@ -1136,12 +1136,27 @@ DBG_DEBUG("depot_frame_t::depot_frame_t()","get_max_convoi_length()=%i",depot->g
 	line_selector.set_width(convoy_selector.get_size().w);
 	line_selector.set_width_fixed(true);
 	set_resizemode( diagonal_resize );
+	// The minimum size follows the current content, which includes the consist
+	// summary and the specification of the first listed vehicle.
+	reset_min_windowsize();
 	// A depot window carries a lot of text; never open narrower than the theme's
 	// default dialogue width, which grows with the font.
 	scr_size min_size = get_min_windowsize();
 	min_size.w = max(min_size.w, D_DEFAULT_WIDTH);
 	set_min_windowsize(min_size);
-	set_windowsize(min_size);
+	// The specification pane keeps its fixed reserve height and the vehicle list
+	// takes the height that remains above it, down to one row. Open with three
+	// rows of vehicles, so the specification does not leave the list too short.
+	// The list's minimum height already holds one row, so two more rows are added
+	// to it, and never less than the height that a scroll pane reserves by
+	// default (half the theme's default window height). The window never opens
+	// taller than the space between the toolbar and the status bar, because a
+	// window that is taller than that cannot be moved fully into view.
+	const scr_coord_val one_row = gui_convoy_assembler_t::get_grid(depot->get_wegtyp()).y + gui_image_list_t::BORDER * 2;
+	const scr_coord_val default_list_height = D_DEFAULT_HEIGHT / 2 - D_MARGIN_TOP - D_MARGIN_BOTTOM;
+	const scr_coord_val usable_height = max((scr_coord_val)0, display_get_height() - env_t::iconsize.h - win_get_statusbar_height());
+	const scr_coord_val wanted_height = min_size.h + max(2 * one_row, default_list_height);
+	set_windowsize(scr_size(min_size.w, min(wanted_height, max(min_size.h, usable_height))));
 	resize(scr_size(0,0));
 
 	depot->clear_command_pending();

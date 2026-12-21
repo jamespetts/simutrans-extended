@@ -277,26 +277,37 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 					right_table->set_margin(scr_size(compact_width ? 1 : 2, 1), scr_size(compact_width ? 1 : 2, 1));
 					{
 						gui_table_cell_buf_t *td = NULL;
-						gui_aligned_container_t *intro_table = add_table(2,0);
+						gui_aligned_container_t *intro_table = add_table(3,0);
 						intro_table->set_spacing(scr_size(D_H_SPACE,1));
 						intro_table->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 						{
-							// Vehicle intro and retire information:
-							new_component<gui_label_t>("Intro. date:");
-							gui_label_buf_t *lb = new_component<gui_label_buf_t>();
-							lb->buf().printf("%s", translator::get_short_date(veh_type->get_intro_year_month()/12, veh_type->get_intro_year_month()%12));
-							lb->update();
+							// Vehicle intro and retire information. The rows use the
+							// same three columns as the tables below: a 28-pixel
+							// symbol slot, a heading cell and a value cell.
+							new_component<gui_margin_t>(28, D_LABEL_HEIGHT);
+							new_component<gui_table_header_t>("Intro. date:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							td = new_component<gui_table_cell_buf_t>();
+							td->buf().printf("%s", translator::get_short_date(veh_type->get_intro_year_month()/12, veh_type->get_intro_year_month()%12));
+							td->update();
 
 							if (veh_type->get_retire_year_month() != DEFAULT_RETIRE_DATE * 12 &&
 								(((!world()->get_settings().get_show_future_vehicle_info() && veh_type->will_end_prodection_soon(world()->get_timeline_year_month()))
 									|| world()->get_settings().get_show_future_vehicle_info()
 									|| veh_type->is_retired(world()->get_timeline_year_month()))))
 							{
-								new_component<gui_label_t>("Retire. date:");
-								new_component<gui_label_t>(translator::get_short_date(veh_type->get_retire_year_month()/12, veh_type->get_retire_year_month()%12));
+								new_component<gui_margin_t>(28, D_LABEL_HEIGHT);
+								new_component<gui_table_header_t>("Retire. date:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								td = new_component<gui_table_cell_buf_t>();
+								td->buf().printf("%s", translator::get_short_date(veh_type->get_retire_year_month()/12, veh_type->get_retire_year_month()%12));
+								td->update();
 							}
 							else {
-								new_component<gui_margin_t>(proportional_string_width(translator::translate("Retire. date:")),D_LABEL_HEIGHT);
+								// Reserve the retire row's cells, so the value
+								// column of the intro row keeps the same position
+								// for every vehicle.
+								new_component<gui_margin_t>(28, D_LABEL_HEIGHT);
+								new_component<gui_margin_t>(proportional_string_width(translator::translate("Retire. date:")) + 6, D_LABEL_HEIGHT);
+								new_component<gui_empty_t>();
 							}
 						}
 						end_table();
@@ -683,9 +694,6 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 									}
 								}
 							}
-							if (veh_type->has_coupling_constraints()) {
-								add_coupling_constraint_rows(constraint_table, veh_type);
-							}
 						}
 						end_table();
 
@@ -867,37 +875,20 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						new_component<gui_table_header_t>("Capacity:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
 						gui_table_cell_buf_t *capacity_td = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
 						capacity_td->buf().printf("%3d", veh_type->get_total_capacity());
-						if (veh_type->get_overcrowded_capacity()) {
-							capacity_td->buf().printf(" (%d)", veh_type->get_overcrowded_capacity());
-						}
 						capacity_td->buf().printf("%s %s", translator::translate(freight_type->get_mass()), translator::translate(freight_type->get_catg_name()));
 						capacity_td->update();
 						const uint8 catg_index = freight_type->get_catg_index();
 						if (catg_index == goods_manager_t::INDEX_PAS || goods_manager_t::get_classes_catg_index(catg_index) > 1) {
 							for (uint8 ac = 0; ac < goods_manager_t::get_classes_catg_index(catg_index); ac++) {
 								if (veh_type->get_capacity(ac) > 0) {
-									if (catg_index == goods_manager_t::INDEX_PAS && skinverwaltung_t::comfort != NULL) {
-										add_price_symbol(skinverwaltung_t::comfort);
-									}
-									else {
-										add_price_symbol(NULL);
-									}
+									add_price_symbol(NULL);
 									gui_table_cell_buf_t *label_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
-									label_td->buf().printf("[%u] %s", (uint32)(ac + 1), translator::translate(veh_type->get_accommodation_name(ac)));
+									label_td->buf().append(translator::translate(veh_type->get_accommodation_name(ac)));
 									label_td->update();
 									gui_table_cell_buf_t *places_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right);
 									places_td->buf().printf("%3u", (uint32)veh_type->get_capacity(ac));
 									places_td->update();
-									gui_table_cell_buf_t *comfort_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
-									if (catg_index == goods_manager_t::INDEX_PAS) {
-										char comfortable_time_str[32];
-										char tolerable_time_str[32];
-										world()->sprintf_time_tenths(comfortable_time_str, 32, veh_type->get_maximum_comfortable_journey(ac));
-										world()->sprintf_time_tenths(tolerable_time_str, 32, veh_type->get_maximum_tolerable_journey(ac));
-										comfort_td->buf().printf("%s / %s", comfortable_time_str, tolerable_time_str);
-										comfort_td->set_tooltip(translator::translate("Maximum comfortable and tolerable journey time"));
-									}
-									comfort_td->update();
+									new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
 								}
 							}
 							if (veh_type->get_overcrowded_capacity()) {
@@ -909,6 +900,41 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 								places_td->buf().printf("%3u", (uint32)veh_type->get_overcrowded_capacity());
 								places_td->update();
 								new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+							}
+							bool has_passenger_class = false;
+							if (catg_index == goods_manager_t::INDEX_PAS) {
+								for (uint8 ac = 0; ac < goods_manager_t::get_classes_catg_index(catg_index); ac++) {
+									if (veh_type->get_capacity(ac) > 0) {
+										has_passenger_class = true;
+										break;
+									}
+								}
+							}
+							if (has_passenger_class) {
+								add_price_symbol(skinverwaltung_t::comfort);
+								new_component<gui_table_header_t>("Comfort:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								gui_table_header_t *comfortable_header = new_component<gui_table_header_t>("Max. comfortable", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								comfortable_header->set_tooltip(translator::translate("Max. comfortable journey time"));
+								gui_table_header_t *tolerable_header = new_component<gui_table_header_t>("Max. tolerable", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								tolerable_header->set_tooltip(translator::translate("Max. tolerable journey time"));
+								for (uint8 ac = 0; ac < goods_manager_t::get_classes_catg_index(catg_index); ac++) {
+									if (veh_type->get_capacity(ac) > 0) {
+										add_price_symbol(NULL);
+										gui_table_cell_buf_t *label_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+										label_td->buf().append(translator::translate(veh_type->get_accommodation_name(ac)));
+										label_td->update();
+										char comfortable_time_str[32];
+										char tolerable_time_str[32];
+										world()->sprintf_time_tenths(comfortable_time_str, 32, veh_type->get_maximum_comfortable_journey(ac));
+										world()->sprintf_time_tenths(tolerable_time_str, 32, veh_type->get_maximum_tolerable_journey(ac));
+										gui_table_cell_buf_t *comfortable_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+										comfortable_td->buf().append(comfortable_time_str);
+										comfortable_td->update();
+										gui_table_cell_buf_t *tolerable_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+										tolerable_td->buf().append(tolerable_time_str);
+										tolerable_td->update();
+									}
+								}
 							}
 						}
 						else if (veh_type->get_mixed_load_prohibition()) {
@@ -1341,9 +1367,12 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				}
 				end_table();
 			}
-
-
-
+			// The coupling conditions fill the window width below the three
+			// columns, so a type with many categories does not make one column
+			// of the specification very tall.
+			if (veh_type->has_coupling_constraints()) {
+				add_coupling_constraint_columns(this, veh_type);
+			}
 		}
 	}
 	else {
@@ -1615,6 +1644,48 @@ void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask se
 	}
 }
 
+// Append one coupling category to a specification table: the pakset glyph in
+// the icon column and the short name in a cell that spans label_span columns,
+// with the pakset description as the row tooltip. Callers pass label_span 2 in
+// a three-column table (icon column plus a wide label area) and 1 in a
+// two-column table (icon column plus one label column).
+static void add_coupling_constraint_item(gui_aligned_container_t *table, uint8 i, uint16 label_span)
+{
+	const skin_desc_t *const glyph = get_coupling_constraint_symbol(i);
+	const image_id glyph_image = glyph != NULL ? glyph->get_image_id(0) : IMG_EMPTY;
+	if (glyph_image != IMG_EMPTY)
+	{
+		// Reserve the icon slot across the row only. Table-size symbols need
+		// vertical padding where a specification has a few rows; a coupling block
+		// can have many, and that padding would double the height of every row.
+		gui_image_t *const icon = table->new_component<gui_image_t>(glyph_image, 0, ALIGN_CENTER_V, true);
+		scr_coord_val xoff = 0, yoff = 0, image_w = 0, image_h = 0;
+		display_get_image_offset(glyph_image, &xoff, &yoff, &image_w, &image_h);
+		icon->set_padding(scr_size(max((scr_coord_val)0, (28 - image_w) / 2), 0));
+	}
+	else
+	{
+		table->new_component<gui_empty_t>();
+	}
+	gui_table_cell_buf_t *const cell = table->new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, label_span);
+	cell->set_padding(scr_size(22, 2));
+	const char *const name = karte_t::get_coupling_constraint_name(i);
+	const char *const description = karte_t::get_coupling_constraint_description(i);
+	if (name != NULL)
+	{
+		cell->buf().append(name);
+	}
+	else
+	{
+		cell->buf().printf("%u", (uint32)i);
+	}
+	if (description != NULL && (name == NULL || strcmp(description, name) != 0))
+	{
+		cell->set_tooltip(description);
+	}
+	cell->update();
+}
+
 void add_coupling_constraint_rows(gui_aligned_container_t *table, const vehicle_desc_t *veh_type)
 {
 	static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
@@ -1649,28 +1720,93 @@ void add_coupling_constraint_rows(gui_aligned_container_t *table, const vehicle_
 				{
 					continue;
 				}
-				const skin_desc_t *const glyph = get_coupling_constraint_symbol(i);
-				add_vehicle_spec_symbol_image(table, glyph != NULL ? glyph->get_image_id(0) : IMG_EMPTY);
-				gui_table_cell_buf_t *const cell = table->new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
-				cell->set_padding(scr_size(22, 2));
-				const char *const name = karte_t::get_coupling_constraint_name(i);
-				const char *const description = karte_t::get_coupling_constraint_description(i);
-								if (name != NULL)
-								{
-									cell->buf().append(name);
-								}
-								else
-								{
-									cell->buf().printf("%u", (uint32)i);
-								}
-				if (description != NULL && (name == NULL || strcmp(description, name) != 0))
-				{
-					cell->set_tooltip(description);
-				}
-				cell->update();
+				add_coupling_constraint_item(table, i, 2);
 			}
 		}
 	}
+}
+
+void add_coupling_constraint_columns(gui_aligned_container_t *spec, const vehicle_desc_t *veh_type)
+{
+	static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
+	static const char *const group_headings[3] = { "Requires:", "Requires one of:", "Provides:" };
+	const image_id heading_glyph = skinverwaltung_t::reverse_arrows != NULL
+		? skinverwaltung_t::reverse_arrows->get_image_id(0)
+		: IMG_EMPTY;
+	// Two columns: the face heading and the face's groups table beside it, so a
+	// face costs its groups' rows rather than an extra heading row above them.
+	// The groups table has a label column and three item columns, each an icon
+	// cell and a name cell. A group heading sits in the label column of its first
+	// row and its categories follow along the row; a group with more than three
+	// categories continues in the next row. The item columns share the window
+	// width, so a type with many categories costs a row per three categories
+	// rather than a row per category.
+	const uint8 items_per_row = 3;
+	const uint16 group_columns = 1 + items_per_row * 2;
+	gui_aligned_container_t *const block = spec->add_table(2, 0);
+	block->set_spacing(scr_size(D_H_SPACE, 1));
+	block->set_alignment(ALIGN_TOP | ALIGN_LEFT);
+	block->set_table_frame(true, true);
+	block->set_margin(scr_size(2, 1), scr_size(2, 1));
+	{
+		for (uint8 face = 0; face < 2; face++)
+		{
+			const coupling_constraints_t &constraints = face == 0
+				? veh_type->get_front_coupling_constraints()
+				: veh_type->get_rear_coupling_constraints();
+			if (!constraints.has_any())
+			{
+				continue;
+			}
+			gui_table_header_with_symbol_t *const face_header = block->new_component<gui_table_header_with_symbol_t>(face_headings[face], heading_glyph, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+			face_header->set_padding(scr_size(22, 2));
+			// The face heading keeps the width of its text, so the three item
+			// columns receive the remaining width.
+			face_header->set_fixed_width(proportional_string_width(translator::translate(face_headings[face])));
+			gui_aligned_container_t *const groups = block->add_table(group_columns, 0);
+			groups->set_spacing(scr_size(D_H_SPACE, 1));
+			groups->set_alignment(ALIGN_TOP | ALIGN_LEFT);
+			{
+				const coupling_constraints_mask sets[3] = { constraints.get_requires(), constraints.get_requires_any(), constraints.get_provides() };
+				for (uint8 g = 0; g < 3; g++)
+				{
+					if (sets[g] == 0)
+					{
+						continue;
+					}
+					// The group heading keeps the width of its text, so the three
+					// item columns receive the remaining width.
+					gui_table_header_t *const group_header = groups->new_component<gui_table_header_t>(group_headings[g], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					group_header->set_fixed_width(proportional_string_width(translator::translate(group_headings[g])));
+					uint8 items_in_row = 0;
+					for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
+					{
+						if ((sets[g] & ((coupling_constraints_mask)1 << i)) == 0)
+						{
+							continue;
+						}
+						if (items_in_row == items_per_row)
+						{
+							// Continue in a new row, whose label cell stays empty.
+							groups->new_component<gui_empty_t>();
+							items_in_row = 0;
+						}
+						add_coupling_constraint_item(groups, i, 1);
+						items_in_row++;
+					}
+					// Fill the rest of the last row, so the next heading starts a row.
+					while (items_in_row > 0 && items_in_row < items_per_row)
+					{
+						groups->new_component<gui_empty_t>();
+						groups->new_component<gui_empty_t>();
+						items_in_row++;
+					}
+				}
+			}
+			block->end_table();
+		}
+	}
+	spec->end_table();
 }
 gui_table_header_t *gui_convoy_assembler_t::add_consist_spec_header(const char *text, const skin_desc_t *symbol)
 {
@@ -1709,6 +1845,17 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 	old_veh_type = NULL;
 	tile_occupancy.set_new_veh_length(new_vehicle_length);
 	livery_scheme_index = world()->get_player(player_nr)->get_favorite_livery_scheme_index((uint8)simline_t::waytype_to_linetype(way_type));
+	if (depot_frame != NULL) {
+		// The depot's specification pane keeps its fixed reserve height, so
+		// hovering a vehicle never changes the layout. The vehicle list gives up
+		// height for the pane and keeps a one-row minimum.
+		const scr_coord_val one_row = get_grid(wt).y + gui_image_list_t::BORDER * 2;
+		scrolly_pas.set_max_height(one_row);
+		scrolly_pas2.set_max_height(one_row);
+		scrolly_electrics.set_max_height(one_row);
+		scrolly_locos.set_max_height(one_row);
+		scrolly_waggons.set_max_height(one_row);
+	}
 	if (depot_frame || replace_frame) {
 		// assemble the UI table basic structure here
 		set_table_layout(1,0);
@@ -1861,6 +2008,10 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 			cont_convoi_spec.end_table();
 			cont_convoi_spec.set_rigid(true);
 			add_component(&cont_convoi_spec);
+			// add_component clears the margins of a child aligned container. The
+			// summary spans the window width, so restore side margins to keep its
+			// frame clear of the window border.
+			cont_convoi_spec.set_margin(scr_size(D_MARGIN_LEFT, 0), scr_size(D_MARGIN_RIGHT, 0));
 		}
 		end_table();
 		new_component<gui_border_t>();
@@ -1982,23 +2133,28 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 		tabs.add_listener(this);
 		new_component<gui_divider_t>();
 
-		add_table(5,1)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(D_MARGIN_RIGHT,0));
+		// A refused candidate is explained on its own full-width line above the
+		// livery selector, so a long coupling explanation is not cut short by
+		// the controls beside it.
+		add_table(1,1)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(D_MARGIN_RIGHT,0));
 		if (depot_frame) {
 			lb_candidate_notice.set_visible(false);
 			lb_candidate_notice.init(SYSCOL_TEXT_STRONG, gui_label_t::left);
 			lb_candidate_notice.set_rigid(true);
 			add_component(&lb_candidate_notice);
+		}
+		end_table();
+		// livery selector
+		add_table(4,1)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(D_MARGIN_RIGHT,0));
+		if (depot_frame) {
 			new_component<gui_fill_t>();
-			// livery selector
-			{
-				new_component<gui_label_t>("Livery scheme:");
-				livery_selector.add_listener(this);
-				add_component(&livery_selector);
-				lb_livery_counter.set_rigid(true);
-				lb_livery_counter.set_color(SYSCOL_LIVERY_SCHEME);
-				lb_livery_counter.set_fixed_width(proportional_string_width("(888)"));
-				add_component(&lb_livery_counter);
-			}
+			new_component<gui_label_t>("Livery scheme:");
+			livery_selector.add_listener(this);
+			add_component(&livery_selector);
+			lb_livery_counter.set_rigid(true);
+			lb_livery_counter.set_color(SYSCOL_LIVERY_SCHEME);
+			lb_livery_counter.set_fixed_width(proportional_string_width("(888)"));
+			add_component(&lb_livery_counter);
 		}
 		end_table();
 
@@ -4288,6 +4444,16 @@ void gui_convoy_assembler_t::update_candidate_notice(const vehicle_desc_t *candi
 	lb_candidate_notice.buf().append(text);
 	lb_candidate_notice.update();
 	lb_candidate_notice.set_visible(text.len() > 0);
+	// The row was laid out while the message was empty, so the label keeps the
+	// width of an empty label until the next layout. Widen it now, or the
+	// message is drawn with an ellipsis.
+	lb_candidate_notice.set_size(lb_candidate_notice.get_min_size());
+	// The notice has a full window-width row, but a small window can still be
+	// narrower than a long explanation, so the tooltip repeats the whole message.
+	// The member buffer outlives the label until the next notice.
+	candidate_notice_tooltip.clear();
+	candidate_notice_tooltip.append(text);
+	lb_candidate_notice.set_tooltip(text.len() > 0 ? candidate_notice_tooltip.get_str() : NULL);
 }
 void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 {
@@ -4588,8 +4754,8 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 
 	if (veh_type == NULL && old_veh_type != NULL && (scroll_vspec.getroffen(mouse_pos - pos) || scroll_vspec.is_dragging())) {
 		// Keep the shown specification while the pointer is over the
-		// specification pane or its scrollbar, and while the scrollbar is being
-		// dragged, so the player can scroll it without the pane clearing.
+		// specification pane or its scrollbar, so the player can read it after
+		// leaving the vehicle list.
 		return;
 	}
 	if (veh_type != old_veh_type || availability != old_availability || vehicle != old_vehicle || second_hand_listing != old_second_hand_listing) {
@@ -4620,6 +4786,9 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 				init_convoy_color_bars(&vehicles);
 			}
 			cont_vspec.set_vehicle(NULL);
+			// The specification is empty; shrink the pane to the legend and the
+			// display-mode buttons.
+			scroll_vspec.update_content_size();
 		}
 		else {
 			// update vehicle text
@@ -4654,9 +4823,10 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 				}
 				lb_livery_counter.update();
 			}
-			// The spec is inside a scroll pane; recompute the child size and the
-			// scrollbar visibility after its content has been rebuilt.
-			scroll_vspec.set_size(scroll_vspec.get_size());
+			// Recompute the pane's child size after the specification content
+			// has been rebuilt, and widen the window when the specification is
+			// wider than the pane.
+			scroll_vspec.update_content_size();
 			fit_spec_width();
 		}
 		if (way_type != water_wt && way_type != air_wt) {
@@ -4815,21 +4985,6 @@ gui_vehicle_bar_legends_t::gui_vehicle_bar_legends_t()
 		new_component<gui_label_t>(bar_color_helptexts[4], SYSCOL_TEXT_WEAK);
 	}
 	end_table();
-
-	if (skinverwaltung_t::comfort) {
-		new_component<gui_divider_t>();
-		add_table(4,1)->set_spacing(scr_size(D_H_SPACE, 1));
-		{
-			new_component<gui_margin_t>(D_MARGIN_LEFT);
-			new_component<gui_image_t>(skinverwaltung_t::comfort ? skinverwaltung_t::comfort->get_image_id(0) : IMG_EMPTY, 0, ALIGN_NONE, true);
-			new_component<gui_label_t>("Max. comfortable / tolerable journey time", SYSCOL_TEXT_WEAK);
-			new_component<gui_fill_t>();
-		}
-		end_table();
-	}
-	else {
-		new_component<gui_margin_t>(1, D_LABEL_HEIGHT);
-	}
 
 	set_size(get_min_size());
 }

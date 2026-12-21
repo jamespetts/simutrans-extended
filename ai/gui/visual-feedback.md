@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12)
+verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12); ex-15 @ b57a988cd6, depot-window capture recipe (2026-12-21)
 ---
 # Visual feedback for GUI work
 
@@ -222,6 +222,18 @@ content, so re-derive y coordinates after layout changes.
 - The forced redraw renders two frames, so a size-changing component shows its settled size:
   the first frame paints the pre-resize size and the second paints the size after the frame has
   fitted itself to its content.
+- The depot window (`depot_frame_t`) has no dialogue tool. To capture the depot
+  specification, add a temporary `simmain.cc` hook under `SIMUTRANS_UI_AUTOMATION` that walks
+  `depot_t::get_depot_list()` and calls `create_win(new depot_frame_t(dep), w_info,
+  (ptrdiff_t)dep)` for the depot index named by an environment variable; print each index and
+  its owner, way type and consist count while choosing one; mark the hook TEST per
+  [AGENTS rule 10](../../AGENTS.md) and remove it after the captures. The fixture
+  `bb6-apr-2010.sve` holds a railway depot with 19 consists and a fixture-specific list of
+  locomotives and brake carriages; in one run of that fixture it was depot index 44 in
+  `depot_t::get_depot_list()` order. `SIMUTRANS_UI_SHOT_MOVE` with a point
+  over a vehicle picture in the list shows that vehicle's specification. The capture loop
+  forces the top window to its minimum size, so a depot capture shows the specification as
+  it appears in the shortest allowed depot window.
 - The Replace window (`fleet_replace_frame_t`) needs a player-owned consist, and no shipped
   automation variable opens it: it has no dialogue tool. In `bb-10-sep-2023.sve` the largest
   track consist is a 23-vehicle GWR consist owned by company nr 10, and the active player

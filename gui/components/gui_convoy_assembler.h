@@ -52,6 +52,21 @@ void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask se
 // tooltip. The table is hidden by the caller when the type declares none.
 void add_coupling_constraint_rows(gui_aligned_container_t *table, const vehicle_desc_t *veh_type);
 
+
+/**
+ * Append the coupling conditions of both faces to a specification as a
+ * full-width block. The block is a two-column table with one row per face: the
+ * face heading with its glyph, then that face's groups table. The groups table
+ * has a label column and three item columns, so one row for each group
+ * (Requires, Requires one of, Provides) puts the group heading in the label
+ * column and carries up to three categories along the row; a group costs one row
+ * per three categories instead of one row per category, and the item columns
+ * share the window width. Categories carry the pakset glyph and short name, and
+ * the pakset description is the row tooltip. The caller adds the block only
+ * when the type declares a coupling condition.
+ */
+void add_coupling_constraint_columns(gui_aligned_container_t *spec, const vehicle_desc_t *veh_type);
+
 class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listener_t
 {
 	const vehicle_desc_t *veh_type;
@@ -139,15 +154,22 @@ public:
 
 
 /**
- * Scroll pane with a fixed viewport height for the vehicle specification below
- * the depot vehicle list. The height does not follow the hovered vehicle, so
- * showing a taller specification cannot push the depot window past the screen;
- * the specification scrolls vertically inside this viewport instead. Horizontal
- * scrolling is disabled; the frame's minimum width is derived from the
- * specification content so the three columns fit instead of scrolling sideways.
- * The depot keeps the full reserve height. A host with more fixed controls
- * around the arranger, such as the Replace window, sets the viewport to the
- * specification content through `gui_convoy_assembler_t::fit_spec_viewport()`,
+ * Host pane for the vehicle specification.
+ *
+ * The pane keeps a viewport whose height is the larger of half the theme's
+ * default window height and 30 label rows plus the bottom margin. A
+ * specification taller than that viewport scrolls vertically inside it, so the
+ * pane's height never changes with the hovered vehicle and the layout stays
+ * still while the pointer moves across the vehicle list. Horizontal scrolling is
+ * disabled; the frame's minimum width is derived from the specification content
+ * so the three columns fit instead of scrolling sideways.
+ *
+ * The depot window uses this mode with the reserve height. Its specification
+ * includes the full-width coupling block, so a type with many coupling
+ * categories can exceed the reserve; the vertical bar then appears and the
+ * pointer over the pane keeps the specification in place, which makes the bar
+ * usable. A host with more fixed controls around the arranger, such as the
+ * Replace window, calls `gui_convoy_assembler_t::fit_spec_viewport()` instead,
  * so the vehicle list receives the height that remains.
  */
 class gui_vehicle_spec_scrollpane_t : public gui_scrollpane_t
@@ -172,7 +194,7 @@ public:
 	scr_size get_max_size() const OVERRIDE { return scr_size(gui_scrollpane_t::get_max_size().w, fixed_height); }
 
 	/// The height the specification content needs, including the three
-	/// columns, the capacity block and the legend.
+	/// columns, the coupling block and the legend.
 	scr_coord_val get_content_height() const { return comp->get_min_size().h; }
 
 	/// Set the fixed viewport height. A host that surrounds the arranger with
@@ -180,6 +202,10 @@ public:
 	/// content, so the pane does not reserve space that the vehicle list can
 	/// use. A taller specification scrolls inside the fixed viewport.
 	void set_fixed_height(scr_coord_val height) { fixed_height = height; }
+
+	/// Recompute the child size and the bar state after the specification
+	/// content has been rebuilt.
+	void update_content_size() { set_size(get_size()); }
 };
 
 /**
@@ -453,6 +479,9 @@ private:
 
 	// [UNDER TABS]
 	gui_label_buf_t lb_candidate_notice;
+	// Text of lb_candidate_notice, kept so the label's tooltip can point to it
+	// after update_candidate_notice returns.
+	cbuffer_t candidate_notice_tooltip;
 
 	gui_vehicle_spec_t cont_vspec;
 	gui_vehicle_spec_scrollpane_t scroll_vspec;

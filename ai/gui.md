@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21)
 ---
 # GUI
 
@@ -49,7 +49,12 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   each child's `pos`/`size`. Spanned cells use an internal `placeholder`.
   `set_shrink_to_min(true)` makes `get_max_size()` return the table's minimum size, so a
   table placed in a larger cell keeps its rows compact instead of distributing the spare
-  height between them.
+  height between them. `gui_aligned_container_t::draw` fills a table background
+  (`show_back_ground_color`) with `SYSCOL_TABLE_BACKGROUND` over the intersection of the
+  table's rectangle and the active clip rectangle (`display_get_clip_wh`), then clamps the
+  clipped rectangle to the drawing-coordinate range. A framed table that scrolls partly
+  above or to the left of its clip rectangle therefore keeps its background within its
+  frame, clear of the content below or beside it.
 - **Draw order is reverse child order.** `gui_container_t::draw` visits
   `components[n-1] … components[0]`, so **index 0 is drawn last (topmost)** and also receives
   mouse events first (`infowin_event` scans forward). There is no z-index field. The focused
@@ -100,10 +105,18 @@ run recipe and iteration procedure are in [the visual feedback guide](gui/visual
   the consist assembler `gui_convoy_assembler_t` through `gui_convoy_assembler_host_t` inside
   a `gui_scrollpane_t` viewport. Any such replacement host makes the assembler hide its
   composition summary (`cont_convoi_spec`) and capacity pane (`scrolly_convoi_capacity`).
-  The specification viewport `scroll_vspec` (`gui_vehicle_spec_scrollpane_t`) keeps the
-  depot's reserve height (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`)
-  in the depot and action windows, and does not scroll horizontally; the host window's
-  minimum width derives from the specification's three columns. The Replace window has more
+  The specification viewport `scroll_vspec` (`gui_vehicle_spec_scrollpane_t`) does not scroll
+  horizontally; the host window's minimum width derives from the specification's three
+  columns plus the coupling block. The depot window uses the pane's fixed reserve height
+  (`max(D_DEFAULT_HEIGHT / 2, 30 * D_LABEL_HEIGHT + D_MARGIN_BOTTOM)`), so hovering a
+  vehicle never changes the layout: a specification taller than the reserve scrolls inside
+  the pane, and the pane's vertical bar is usable because the pointer over the pane keeps
+  the specification in place (`update_vehicle_info_text` returns early while
+  `scroll_vspec.getroffen(mouse_pos - pos)` is true). The depot's vehicle list gives up
+  height for the pane down to a one-row minimum, and the window opens with three rows of
+  vehicles in total. The window never opens taller than the space between the toolbar and
+  the status bar, because a window that is taller than that cannot be moved fully into view.
+  The Replace window has more
   fixed controls than the depot window, so
   `gui_convoy_assembler_t::fit_spec_viewport()` sizes the viewport to the current
   specification content plus `D_MARGIN_BOTTOM`, capped by the height that the fixed
@@ -256,15 +269,21 @@ row gives the heavier weight it can start from rest (`max_weight` at
 The middle column begins with the capacity block, which uses the same
 four-column row style as the price rows: a symbol cell, a label cell and two
 value cells. For a vehicle with capacity, the header row shows the freight
-category symbol, `Capacity:` and the total capacity with the overcrowded capacity
-in brackets and the freight mass and category name. Each accommodation class
-with capacity adds a row with the comfort symbol in the symbol cell for a
-passenger vehicle (an empty symbol cell otherwise), `[n] <accommodation>` in the
-label cell, the class capacity right-aligned in the first value cell and, for
-passengers, the maximum comfortable and tolerable journey times separated by `/`
-in the second value cell with the tooltip `Maximum comfortable and tolerable
-journey time`. An overcrowded-capacity row with `SYMBOL_OVERCROWDING` and a
-mixed-load prohibition row follow where present. A vehicle with no capacity shows
+category symbol, `Capacity:`, the total normal capacity, the freight mass and
+the category name. Each accommodation class with capacity adds a row with an
+empty symbol cell, the accommodation name in the label cell, the class capacity
+right-aligned in the first value cell and an empty second value cell; the class
+number is omitted. An overcrowded-capacity row with `SYMBOL_OVERCROWDING` and
+`overcrowded_capacity` follows where present. A single-class freight vehicle with
+a mixed-load prohibition shows a mixed-load prohibition row in place of the
+class rows. For a passenger vehicle with at least one class with capacity, a
+`Comfort:` header row follows the class rows and any overcrowded-capacity row:
+the comfort symbol occupies the symbol cell, `Comfort:` the label cell, and `Max.
+comfortable` and `Max. tolerable` the two value cells, carrying the tooltips
+`Max. comfortable journey time` and `Max. tolerable journey time`. Each
+passenger class with capacity then adds a comfort row with an empty symbol cell,
+the accommodation name in the label cell and the maximum comfortable and
+tolerable journey times in the two value cells. A vehicle with no capacity shows
 the goods symbol and `this_vehicle_carries_no_good` in weak text. A non-zero
 maximum loading time adds a `Loading time:` row with `skinverwaltung_t::waiting_time`
 and the minimum and maximum times; a catering level adds a `Catering level:` row
@@ -297,33 +316,44 @@ A staff type that the type declares in `vehicle_desc_t::consist_staff` adds
 count cell and a dash in place of the wage, with a tooltip stating that the
 consist pays that type once.
 
-The right column places way constraints and coupling constraints in a
-three-column table `constraint_table`: a symbol cell and a two-column label
-area. Group and face headings use `gui_table_header_t` with
-`SYSCOL_TH_BACKGROUND_LEFT`; item rows use `gui_table_cell_buf_t` with
-`SYSCOL_TD_BACKGROUND` and 22-pixel left padding, so item labels sit indented
-under their heading. Way constraints explain `MUST USE:` (the permissive mask,
-with an item for a tall vehicle's bridge clearance) under the
-`skinverwaltung_t::alerts` image 4, `MAY USE:` (the prohibitive mask) under
-image 0, and `Mode constraints:` under image 4 with one row per constraint of
-each traction mode that declares mode-specific constraints, labelled
-`<mode>: <constraint>`. Item names come from the translated
-`karte_t::get_way_constraint_name_key()` text (`Permissive <waytype>-<bit>` or
-`Prohibitive <waytype>-<bit>`), and the item symbol comes from
-`get_way_constraint_symbol()`, which resolves the pakset translation key
+The right column places the way constraints in a three-column table
+`constraint_table`: a symbol cell and a two-column label area. Group headings
+use `gui_table_header_t` with `SYSCOL_TH_BACKGROUND_LEFT`; item rows use
+`gui_table_cell_buf_t` with `SYSCOL_TD_BACKGROUND` and 22-pixel left padding, so
+item labels sit indented under their heading. Way constraints explain
+`MUST USE:` (the permissive mask, with an item for a tall vehicle's bridge
+clearance) under the `skinverwaltung_t::alerts` image 4, `MAY USE:` (the
+prohibitive mask) under image 0, and `Mode constraints:` under image 4 with one
+row per constraint of each traction mode that declares mode-specific
+constraints, labelled `<mode>: <constraint>`. Item names come from the
+translated `karte_t::get_way_constraint_name_key()` text (`Permissive
+<waytype>-<bit>` or `Prohibitive <waytype>-<bit>`), and the item symbol comes
+from `get_way_constraint_symbol()`, which resolves the pakset translation key
 `way_constraint_permissive_<waytype>_<bit>_glyph` or
 `way_constraint_prohibitive_<waytype>_<bit>_glyph` to a menu skin image.
-Coupling constraints use `add_coupling_constraint_rows()` (shared with
-`vehicle_detail_t`): a `Front coupling:` and `Rear coupling:` heading row with
-`skinverwaltung_t::reverse_arrows`, then `Requires:`, `Requires one of:` and
-`Provides:` group rows in that order, each followed by one item row per category
-bit. An item row carries the category glyph from
-`get_coupling_constraint_symbol()` (translation key
+
+The coupling conditions are a separate full-width block below the three
+columns, built by `add_coupling_constraint_columns()` and added only when
+`vehicle_desc_t::has_coupling_constraints()` is true. The block is a two-column
+table with one row per face. The first cell holds the `Front coupling:` or
+`Rear coupling:` heading with the `skinverwaltung::reverse_arrows` image and
+keeps the width of its text; the second cell holds that face's groups table,
+which has a label column and three item columns, each an icon cell and a name
+cell. Each of the `Requires:`, `Requires one of:` and `Provides:` groups in that
+order puts its heading in the label column of its first row and up to three
+categories along that row; further categories continue in the next rows, whose
+label cell is empty. The three item columns share the window width, so a type
+with many categories costs one row per three categories. A category carries the
+glyph from `get_coupling_constraint_symbol()` (translation key
 `coupling_constraint_<n>_glyph` resolved to a menu skin image), the short name
 from `karte_t::get_coupling_constraint_name()` (translation key
 `coupling_constraint_<n>_name`), or the category number where the pakset names
 none; when `karte_t::get_coupling_constraint_description()` supplies a long
 description different from the short name, the row uses it as a tooltip.
+`add_coupling_constraint_item()` draws one category for both this block and
+`add_coupling_constraint_rows()`, the three-column form that
+`vehicle_detail_t` uses. The item icon reserves the icon slot horizontally
+only, so a block with many rows stays about one text line per row.
 [coupling-and-crew](ex-15/coupling-and-crew.md) describes the rule and the keys.
 
 `gui_convoy_assembler_t::update_vehicle_info_text` rebuilds the specification when
@@ -331,14 +361,10 @@ the vehicle under the pointer changes and then calls
 `gui_convoy_assembler_t::fit_spec_width()`, which widens the depot window and its
 minimum width through `depot_frame_t::grow_width()` when the specification is
 wider than the viewport; the viewport does not scroll sideways. The window only
-grows, up to the display width. While the pointer is over `scroll_vspec`, or
-while `scroll_vspec.is_dragging()` is true (the content or a scroll bar knob is
-being dragged), `update_vehicle_info_text` leaves the last shown specification in
-place instead of clearing it when no vehicle list entry is hovered. This keeps
-`scroll_vspec`'s vertical scroll bar usable as the pointer moves from the vehicle
-list onto the specification pane or its scroll bar. `gui_scrollpane_t::is_dragging()`
-reports both content dragging and scroll bar knob dragging through
-`scrollbar_t::is_dragging()`.
+grows, up to the display width. While the pointer is over `scroll_vspec`,
+`update_vehicle_info_text` leaves the last shown specification in place instead
+of clearing it when no vehicle list entry is hovered, so the player can read the
+specification after leaving the list.
 
 Immediately below the vehicle name, the specification states `New vehicle` for a
 purchase-list entry that buys a new vehicle, `Already owned stock` for a loose
@@ -391,16 +417,17 @@ way, so its range is unlimited while the way is electrified. The fuel rate uses
 `Wh/km` for electric, battery, fuel-cell and hydrogen modes, `mL/km` for diesel,
 petrol and bio modes and `g/km` for steam. Mode Way Constraints appear in the
 constraint table under `Mode constraints:` as one row per constraint of each
-mode that declares them. The fixed viewport height is unchanged; the removed
+mode that declares them. The removed
 single-mode rows make room for the table in the common two- and three-mode cases.
 
-`gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT`
-and 30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row
-per configured limit (distance, time and flight cycles), the condition rows, one
+`gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT` and
+30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row per
+configured limit (distance, time and flight cycles), the condition rows, one
 extra row and the margin, keeping the common three-column specification,
-including an overcrowded-capacity row, from showing a vertical scrollbar at the
-default window size. Taller specifications still scroll inside the fixed
-viewport.
+including an overcrowded-capacity row and the coupling block, from showing a
+vertical scrollbar at the default window size. A taller specification scrolls
+inside the fixed viewport; the depot window keeps this fixed height so that the
+layout does not change while the pointer moves across the vehicle list.
 
 `gui_vehicle_spec_t` also shows rows describing the condition of the hovered
 vehicle when it is an existing `vehicle_t` in a consist in the depot, a loose
@@ -475,14 +502,13 @@ sepia palette, and the two high-contrast themes a black, white and yellow
 palette. A theme without a symbol shows the text without it, and rows without a
 symbol keep an empty icon cell so the columns stay aligned.
 
-`gui_vehicle_spec_scrollpane_t` wraps the specification in a fixed-height
-vertical scroll pane. Its height is
-`max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM)`, so a taller
-specification scrolls instead of increasing the depot window's minimum height or
-overflowing its bottom. It does not show a horizontal
-scrollbar. Its minimum width is the specification content width plus `D_H_SPACE`,
-so the frame widens to fit the three columns instead of clipping or scrolling
-sideways.
+`gui_vehicle_spec_scrollpane_t` holds the specification at a fixed height: the
+larger of half `D_DEFAULT_HEIGHT` and 30 label rows plus `D_MARGIN_BOTTOM`, or the
+height that `gui_convoy_assembler_t::fit_spec_viewport()` gives it in the Replace
+window. A specification taller than the viewport scrolls inside it, with the
+vertical bar appearing; the horizontal bar stays hidden. The minimum
+width is the specification content width plus `D_H_SPACE`, so the frame widens
+to fit the three columns instead of clipping or scrolling sideways.
 `gui_convoy_assembler_t::set_default_spec` shows the first vehicle of the active
 tab after the vehicle lists are rebuilt, so the frame's minimum size is
 calculated with a populated specification from the start. The convoy

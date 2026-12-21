@@ -585,7 +585,19 @@ void gui_aligned_container_t::draw(scr_coord offset)
 {
 	const scr_coord screen_pos = pos + offset;
 	if (show_back_ground_color) {
-		display_fillbox_wh_clip_rgb(shorten(screen_pos.x+1), shorten(screen_pos.y), shorten(get_size().w-2), shorten(get_size().h), SYSCOL_TABLE_BACKGROUND, false);
+		// Clip the fill to the current clip rectangle before clamping to the
+		// safe drawing range. Clamping a negative top or left coordinate to
+		// zero without shrinking the rectangle would shift the background down
+		// or right, painting past the container's bottom or right edge over
+		// the content below or beside it.
+		const clip_dimension clip = display_get_clip_wh();
+		const scr_coord_val x1 = max(screen_pos.x + 1, clip.x);
+		const scr_coord_val y1 = max(screen_pos.y, clip.y);
+		const scr_coord_val x2 = min(screen_pos.x + 1 + get_size().w - 2, clip.x + clip.w);
+		const scr_coord_val y2 = min(screen_pos.y + get_size().h, clip.y + clip.h);
+		if (x2 > x1  &&  y2 > y1) {
+			display_fillbox_wh_clip_rgb(shorten(x1), shorten(y1), shorten(x2 - x1), shorten(y2 - y1), SYSCOL_TABLE_BACKGROUND, false);
+		}
 	}
 	gui_container_t::draw(offset);
 	if (show_frame) {
