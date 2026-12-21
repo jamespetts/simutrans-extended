@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12); ex-15 @ b57a988cd6, depot-window capture recipe (2026-12-21)
+verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12); ex-15 @ b57a988cd6, depot-window capture recipe (2026-12-21); ex-15 @ fa01b666f3 (2026-12-21, scenario scripting GUI limitation)
 ---
 # Visual feedback for GUI work
 
@@ -17,12 +17,13 @@ verification (no pixels) see [gui-layout-dump](layout-dump.md).
 
 ## Why a compiled hook
 
-Scenario scripting cannot drive the GUI: the scenario host's tool-call suspension is never
-resumed, so a scenario that calls a tool during `start` hangs (→
-[scripting-and-tests](../scripting-and-tests.md)) [CODE ex-15 @ edd49a130]. The automation
-surface is therefore two small hooks in the simmain.cc main loop, compiled ONLY when
-`SIMUTRANS_UI_AUTOMATION` is defined, so shipped and CI binaries never carry it. The feature is
-for UI iteration only; do not grow it into gameplay/test automation.
+Scenario scripting has no direct GUI control (→ [scripting-and-tests](../scripting-and-tests.md)):
+a scenario can call game tools, and a tool can open a window as a side effect (for example
+`player_x.create_line()` opens the line management window), but the script cannot send mouse or
+keyboard events to a window [CODE ex-15 @ fa01b666f3]. The automation surface is therefore two
+small hooks in the simmain.cc main loop, compiled ONLY when `SIMUTRANS_UI_AUTOMATION` is defined,
+so shipped and CI binaries never carry it. The feature is for UI iteration only; do not grow it
+into gameplay/test automation.
 
 ## Build gates
 

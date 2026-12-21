@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7, pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e, test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d, crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 (2026-11-25); ex-15 @ 4d9aeccb6e, service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01); replace and withdraw-clean cases with the replacement test hooks (2026-12-01); terminal-choose-sign road case and road stop stand allocation (2026-12-01); through-choose-sign road case (2026-12-02); per-mode replenishment test hook (2026-12-02); equity finance API and initial-state case (2026-12-02); conditional depot replenishment acceptance in the schedule guard test (2026-12-02; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08); automated-test auto-quit and depot headquarters setup (2026-12-09); industry density contribution case and suite 88/88 (2026-12-09); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13); replacement recipe round-trip and non-leading type main-suite cases, suite 92/92, and the replace and replace-sale runtime cases (2026-12-13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); per-Traction-Type replenishment API (`building_desc_x.replenish_types`, `vehicle_desc_x.get_traction_types`, `halt_x.can_replenish_for`) (2026-12-14); depot-order-recipient case (2026-12-19); coupling and crew test, crew and salary API and scenario hooks (2026-12-20); ex-15 @ 8afa7660f8 (2026-12-21, Squirrel ASan+UBSan job schedule)
+verified: ex-15 @ d921be1fa0 (2026-11-24, maintenance-test API, test hook and overhaul case); maintenance cash rounding tolerance and split/cross-convoy cases @ efe5757b13 (2026-11-25); maintenance-due and simplified-maintenance scenario hooks plus mirror case @ 427ce77f8d (2026-11-28); ex-15 @ 97029f453 (2026-11-14, scripting remainder); ex-15 @ 0692167b6 (2026-11-15, signalling API additions in the inventory); ex-15 @ bf157b7a7, pick-up goods API (2026-11-17, scenario cargo API and snapshot fields); ex-15 @ dafe7031e, test tooling (2026-11-18, suite options and timings); test-harness facts as cited; suite count 81/81 (2026-11-14), 82/82 (2026-11-24), 83/83 and 84/84 (2026-11-27), 86/86 (2026-12-01); ex-15 @ a201bf056d, crossroads road case (2026-11-23); ex-15 @ f41b00399f (2026-11-25, trigger-wait road case); maintenance-withdraw case @ c0fe14eb93 (2026-11-25); ex-15 @ 4d9aeccb6e, service-frequency and trigger-timeout cases (2026-11-27); player finance history and halt statistics APIs (2026-11-27); building staff cost test (2026-11-29); replenishment runtime fixture and commit guard (2026-11-29); ATV_FUEL_COST and get_fuel_costs (2026-11-30); ATV_FUEL_DUTY and get_fuel_duty (2026-12-03); depot-order stop-table test, mothball assembly case and schedule/convoy capability API (2026-12-01); maintenance-withdraw, fleet-target and mirror runtime cases re-verified (2026-12-01); manual-withdraw case, raised-target re-dispatch and is_no_load / set_withdrawal_pending_for_testing (2026-12-01); replace and withdraw-clean cases with the replacement test hooks (2026-12-01); terminal-choose-sign road case and road stop stand allocation (2026-12-01); through-choose-sign road case (2026-12-02); per-mode replenishment test hook (2026-12-02); equity finance API and initial-state case (2026-12-02); conditional depot replenishment acceptance in the schedule guard test (2026-12-02; suite 87/87); road stop-wait and reverse-stop-wait cases (2026-12-07); depot-alert assertions in the maintenance-overhaul and manual-withdraw cases @ e3990e001d (2026-12-08, maintenance group 13/13 on Optimised debug x64 with pak128.Britain-Ex); in-engine AI replacement direction (2026-12-08); automated-test auto-quit and depot headquarters setup (2026-12-09); industry density contribution case and suite 88/88 (2026-12-09); simplified-maintenance replenishment runtime case and schedule test, suite 89/89 (2026-12-13); descriptor-name regression case and suite 90/90 @ d4be6374b3 (2026-12-13); replacement recipe round-trip and non-leading type main-suite cases, suite 92/92, and the replace and replace-sale runtime cases (2026-12-13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); per-Traction-Type replenishment API (`building_desc_x.replenish_types`, `vehicle_desc_x.get_traction_types`, `halt_x.can_replenish_for`) (2026-12-14); depot-order-recipient case (2026-12-19); coupling and crew test, crew and salary API and scenario hooks (2026-12-20); ex-15 @ 8afa7660f8 (2026-12-21, Squirrel ASan+UBSan job schedule); ex-15 @ fa01b666f3 (2026-12-21, headless suite completion and scenario host read path)
 ---
 # Scripting & tests
 
@@ -43,13 +43,15 @@ gui/scenario_frame/scenario_info (→ [gui](gui.md)).
   the CMake source list.
 - The scenario host executes read-only queries and tool calls. A suspended tool call is resumed
   with its result by `nwc_tool_t::do_command` as described below.
-- The active Squirrel suite completes under `Debug|x64` with `pak128.Britain-Ex`, including the
-  schedule, consist-order, convoy-observation, maintenance-read-model, player-finance-history and
+- The active Squirrel suite completes on the Windows `Debug|x64` build and on the headless
+  (`COLOUR_DEPTH=0`, `BACKEND=posix`) build with `pak128.Britain-Ex`, including the schedule,
+  consist-order, convoy-observation, maintenance-read-model, player-finance-history and
   signalling API tests.
   [EXECUTION-VERIFIED:2026-11-14, 81 of 81 tests; 2026-11-24, 82 of 82 tests; 2026-11-27, 83 of
   83 tests then 84 of 84 tests; 2026-11-29, 84 of 84 after the building and vehicle staff changes,
   then 85 of 85 after the replenishment commit guard; 2026-12-01, 86 of 86 after the depot-order
-  stop-table test; all run with `-nomidi`].
+  stop-table test; 2026-12-21, 93 of 93 tests on the Windows `Debug|x64` build and on the headless
+  build; all run with `-nomidi`].
 - The API was ported from Standard. Extended schedule entries and complete consist orders are
   script-accessible, but other Extended fields remain incomplete, including parts of the
   line/convoy/replacement read model. Use the exported declarations in `script/api/` as the
@@ -545,10 +547,9 @@ importing Standard-only mechanics. Remaining work includes:
 - CI: the Squirrel scenario suite runs on push/PR under ASan/UBSan (`run-tests-asan-ubsan` in
   `run-tests.yml`, via `scripts/run-automated-tests.sh`). The TSan variant of the Squirrel
   scenario suite (`run-tests-tsan`) runs only on demand (`workflow_dispatch`, `squirrel_tests`
-  input) and tests threading separately. On the Linux headless builds both jobs stop at test
-  44 (`test_player_lines`); the Windows `Debug|x64` run stops at test 88
-  (`test_convoy_type_replacement_recipe`). Both failures are recorded in
-  [known-bugs](known-bugs.md).
+  input) and tests threading separately. The suite completes all 93 tests on the Linux headless
+  build in `run-tests-asan-ubsan`, and on the Windows `Debug|x64` build
+  [EXECUTION-VERIFIED:2026-12-21, ex-15 @ fa01b666f3, Automated Tests run 50879459931].
 - Push/PR CI also gates on the smoke harness: smoke plus network determinism on
   `tests/demo.sve` via `scripts/run-smoke-tests.sh`, with the pakset pinned in
   `tests/pakset-pin.tab`. The TSan smoke flavour is its own workflow, `tsan-smoke.yml`.
@@ -645,8 +646,6 @@ Tests section. See [documentation-architecture](documentation-architecture.md) f
 
 ## Open questions
 
-- Does the scenario VM's read path work headless? The VM executes, but this is not
-  execution-verified.
 - Does the player-scoped host mode work in a network client? The future Deputy Manager would reuse
   it, but its tool-resumption path has not been exercised across two processes; the controller plan
   makes this a Deputy Manager spike ([bot-api/plan](bot-api/plan.md)).
