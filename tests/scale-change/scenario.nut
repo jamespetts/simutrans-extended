@@ -25,14 +25,15 @@ function start()
 	// scale stored in the fixture save.
 	check(set_meters_per_tile_for_testing(125), "setting 125 m/tile was refused")
 
-	// The 1907 train-driver staff.tab value is 83,200 Simucents. The fixture
+	// The 1907 train-driver staff.tab value is 1,093 Simucents. The fixture
 	// save runs at 20 bits/month, so calc_adjusted_monthly_figure applies
-	// 2^(20-18) = 4 and divides by 1000/125 = 8, giving 41,600. The pakset's
-	// 22 bits/month would give 166,400. karte_t::set_scale() must not apply a
-	// second distance conversion to the salary table.
+	// 2^(20-18) = 4 and divides by 1000/125 = 8, giving 546 after integer
+	// truncation. The pakset's 22 bits/month would give 2,186.
+	// karte_t::set_scale() must not apply a second distance conversion to the
+	// salary table.
 	local salary_125 = get_adjusted_staff_salary_for_testing(1907 * 12, 0)
 	print("SCALE-CHANGE 125 staff0 monthly=" + salary_125)
-	check(salary_125 == 41600, "1907 train-driver monthly salary should be 41600 Simucents at 20 bits/month, got " + salary_125)
+	check(salary_125 == 546, "1907 train-driver monthly salary should be 546 Simucents at 20 bits/month, got " + salary_125)
 
 	local w = way_desc_x("wssri")
 	local l = way_desc_x("wssr_light")

@@ -177,10 +177,11 @@ function make_entry(pos, unique_entry_id)
 }
 
 
-// A powered road vehicle with a non-zero descriptor range and no successor
-// requirement. The range is needed because the selection reads the remaining
-// range, not a cached test value.
-function select_vehicle(smallest_range)
+// A powered road vehicle whose Traction Type the replenishing station accepts,
+// with a non-zero descriptor range and no successor requirement. The range is
+// needed because the selection reads the remaining range, not a cached test
+// value.
+function select_vehicle(smallest_range, accepted_traction_types)
 {
 	local best = null
 	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_road))
@@ -188,6 +189,7 @@ function select_vehicle(smallest_range)
 		if (desc.get_range() == 0) { continue }
 		if (desc.get_power() == 0) { continue }
 		if (desc.needs_electrification()) { continue }
+		if ((desc.get_traction_types() & accepted_traction_types) == 0) { continue }
 		if (desc.get_successors().len() > 0) { continue }
 		if (!desc.can_be_first() || !desc.can_be_last()) { continue }
 		if (!smallest_range) { return desc }
@@ -198,13 +200,15 @@ function select_vehicle(smallest_range)
 }
 
 
-// The first available station building with replenish_enable for road
-// passengers. The pakset provides bus and truck stops with the flag.
+// The first station building with replenish_enable for road passengers. The
+// pakset provides the StagingInn with the flag; its timeline window ends before
+// the fixture date, so the fixture builds it through the generic station tool
+// rather than the date-filtered helper.
 function select_replenishing_station()
 {
-	foreach (station in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger))
+	foreach (station in building_desc_x.get_building_list(building_desc_x.station))
 	{
-		if (station.replenish_enable())
+		if (station.get_type() == building_desc_x.station && station.get_waytype() == wt_road && station.replenish_enable())
 		{
 			return station
 		}
@@ -228,12 +232,33 @@ function setup()
 	fixture.depot = depot
 
 	local station = select_replenishing_station()
-	if (!check(station != null, "no road station with replenish_enable is available at the fixture date")) { return false }
-	if (!check_tool(command_x(tool_build_station).work(pl, STOP_POS, station.get_name()), "build the replenishing stop")) { return false }
-	if (SIMPLIFIED && !check(set_simplified_maintenance_for_testing(true), "enable simplified maintenance")) { return false }
+	if (!check(station != null, "no road station building with replenish_enable is present in the pakset")) { return false }
+	local station_built = false
+	local station_error = null
+	foreach (rotation in [0, 1, 2, 3])
+	{
+		try
+		{
+			local result = command_x(tool_build_station).work(pl, STOP_POS, station.get_name() + "," + rotation)
+			if (result == null)
+			{
+				station_built = true
+				break
+			}
+			station_error = result
+		}
+		catch (e)
+		{
+			station_error = e
+		}
+	}
+	if (!check(station_built, "build the replenishing stop at " + STOP_POS + ": " + station_error)) { return false }
+	// The fixture save predates Extended 15, so loading it enables simplified
+	// maintenance. Set the mode explicitly for both kinds of case.
+	if (!check(set_simplified_maintenance_for_testing(SIMPLIFIED), "set simplified maintenance to " + SIMPLIFIED)) { return false }
 
-	local vehicle = select_vehicle(SIMPLIFIED)
-	if (!check(vehicle != null, "no powered road vehicle with a non-zero range is available")) { return false }
+	local vehicle = select_vehicle(SIMPLIFIED, station.replenish_types())
+	if (!check(vehicle != null, "no powered road vehicle with a non-zero range accepted by the replenishing station is available")) { return false }
 
 	local before = convoy_ids()
 	if (!check_tool(depot.append_vehicle(pl, convoy_x(0), vehicle), "put the vehicle in the depot")) { return false }

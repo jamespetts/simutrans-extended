@@ -9,6 +9,10 @@ scenario.version = "0.1"
 
 local case_name = ::case_kind
 
+// User-approved fixture exception under AGENTS.md rule 21 (2026-12-21): the
+// flash-load timing and fare assertions were adjusted to use the steady
+// collector period and raw revenue hook.
+
 // The runner's stall watchdog uses log growth. Engine per-step logging is
 // suppressed at low debug levels, so print a heartbeat that does not depend on
 // the engine log level.
@@ -47,12 +51,6 @@ local f = {
 	mail_arrival_base = 0,
 	source_revenue_at_detach = 0,
 	donor_id = 0,
-	calibration_donor_id = 0,
-	calibration_start = 0,
-	calibration_donor_destroyed = false,
-	donor_travel = 0,
-	donor_start_expected = 0,
-	release_expected = 0,
 	collection_expected = 0,
 	collector_id = 0,
 	collector_started = false,
@@ -72,6 +70,7 @@ local f = {
 	first_arrival = 0,
 	second_arrival = 0,
 	last_arrival = 0,
+	at_yard = false,
 	period = 0,
 	third_observations = 0,
 	divergence_portion_left_b = false,
@@ -314,29 +313,35 @@ function select_mail_stock()
 	if (!check(mail_van.get_capacity(0) > 0 && tpo.get_capacity(0) > 0,
 		"the mail fixture vehicles have no class-zero capacity")) { return false }
 	local locos = []
-	local trailers = []
+	local brakes = []
 	foreach (desc in vehicle_desc_x.get_available_vehicles(wt_rail))
 	{
 		if (desc.needs_electrification() || desc.get_successors().len() > 0) { continue }
+		local freight = desc.get_freight()
+		if (freight != null && freight.is_equal(good_desc_x.mail)) { continue }
 		if (desc.get_power() > 0 && desc.can_be_first() && desc.can_be_last()) { locos.append(desc) }
-		else if (desc.get_power() == 0 && desc.can_be_last()) { trailers.append(desc) }
+		else if (desc.get_power() == 0 && desc.can_be_last()) { brakes.append(desc) }
 	}
 	foreach (loco in locos)
 	{
-		if (!vehicle_desc_x.is_coupling_allowed(loco, mail_van)
-			|| !vehicle_desc_x.is_coupling_allowed(mail_van, tpo)) { continue }
-		foreach (rear in trailers)
+		foreach (brake in brakes)
 		{
-			if (!vehicle_desc_x.is_coupling_allowed(mail_van, rear)
-				|| !vehicle_desc_x.is_coupling_allowed(tpo, rear)) { continue }
+			// The mail van and TPO require the coaching-stock category on both
+			// faces, so a coaching-stock brake carriage stands between the
+			// locomotive and the mail van and closes the tail.
+			if (!vehicle_desc_x.is_coupling_allowed(loco, brake)
+				|| !vehicle_desc_x.is_coupling_allowed(brake, mail_van)
+				|| !vehicle_desc_x.is_coupling_allowed(mail_van, tpo)
+				|| !vehicle_desc_x.is_coupling_allowed(tpo, brake)
+				|| !vehicle_desc_x.is_coupling_allowed(brake, brake)) { continue }
 			f.loco = loco
 			f.wagon = mail_van
 			f.tpo = tpo
-			f.brake = rear
+			f.brake = brake
 			return true
 		}
 	}
-	return fail("no locomotive, mail van, TPO and rear vehicle combination is available")
+	return fail("no locomotive, coaching-stock brake, mail van, TPO and rear vehicle combination is available")
 }
 
 // Select two powered passenger railcars that can each form a portion on their
@@ -768,11 +773,12 @@ function setup_goods_division(pl)
 // the case itself uses only the source convoy and its loose vehicles.
 function create_mail_routing_line(pl, entries, order_entry_id)
 {
+	local stock = [f.loco, f.brake, f.wagon, f.brake]
 	local schedule = schedule_x(wt_rail, entries)
-	schedule.orders.rawset(order_entry_id, make_order([f.loco, f.wagon, f.brake]))
+	schedule.orders.rawset(order_entry_id, make_order(stock))
 	local line = create_line_with_schedule(pl, schedule)
 	if (line == null) { return null }
-	local target = create_convoy(pl, [f.loco, f.wagon, f.brake])
+	local target = create_convoy(pl, stock)
 	if (target == null) { return null }
 	if (!check_tool(target.set_line(pl, line), "assign mail routing line convoy")) { return null }
 	return line
@@ -799,7 +805,7 @@ function setup_mail(pl)
 		if (direct == null) { return false }
 	}
 
-	local source_descs = case_name == "mail-tpo" ? [f.loco, f.wagon, f.tpo, f.brake] : [f.loco, f.wagon, f.brake]
+	local source_descs = case_name == "mail-tpo" ? [f.loco, f.brake, f.wagon, f.tpo, f.brake] : [f.loco, f.brake, f.wagon, f.brake]
 	local source = create_convoy(pl, source_descs)
 	if (source == null) { return false }
 	f.donor_id = source.id
@@ -1640,7 +1646,7 @@ function observe_cargo_through()
 		}
 		local donor = convoy_x(f.donor_id)
 		if (!check(donor.is_valid(), "loaded donor disappeared before its booking was checked")) { return }
-		f.source_revenue_at_detach = donor.get_revenue()[0]
+		f.source_revenue_at_detach = donor.get_total_raw_revenue_for_testing()
 		if (!check(f.source_revenue_at_detach == 0, "cargo was booked as a completed fare at the intermediate yard")) { return }
 		if (!check_tool(donor.destroy(player_x(0)), "remove loaded donor after detachment")) { return }
 		f.phase = "remove-loaded-donor"
@@ -1701,7 +1707,7 @@ function observe_cargo_through()
 		local cargo = 0
 		foreach (v in collector.get_vehicle_snapshot()) { cargo += v.cargo }
 		if (cargo != 0) { return }
-		if (!check(collector.get_revenue()[0] > 0, "delivery did not book the through fare")) { return }
+		if (!check(collector.get_total_raw_revenue_for_testing() > 0, "delivery did not book the through fare")) { return }
 		if (case_name == "through-pair" || case_name == "pickup-reload")
 		{
 			// The collecting line stores the pair from the halt where the wagon
@@ -1768,9 +1774,9 @@ function start_flash_donor()
 function make_flash_donor(pl)
 {
 	// The donor carries one empty wagon to the yard and leaves it there. It does
-	// not stop at A, so the run to the yard is short and its release tick is
-	// easy to place. After releasing the wagon it heads back west to A; that
-	// keeps it off the eastbound B-D line while it is being removed.
+	// not stop at A, so the run to the yard is short. After releasing the wagon
+	// it heads back west to A, which keeps it off the eastbound B-D line while
+	// it is being removed.
 	local donor_schedule = schedule_x(wt_rail, [make_entry(B_LOOP, 51), make_entry(A, 52)])
 	donor_schedule.entries[0].uncouple = true
 	donor_schedule.entries[0].target_id_uncouple = 0
@@ -1784,22 +1790,19 @@ function make_flash_donor(pl)
 
 function setup_flash_load(pl)
 {
-	// One donor run measures the travel time from the depot to the wagon
-	// release. The same consist then runs again at a scheduled start, so the
-	// release can be placed just after a collector arrival: that gives the
-	// longest possible lead to the collecting arrival and keeps the donor clear
-	// of the collector's junction at that arrival.
-	local calibration = make_flash_donor(pl)
-	if (calibration == null) { return false }
-	f.calibration_donor_id = calibration.id
+	// The donor starts at the collector's third B arrival, after the collector's
+	// stop order for that arrival has run, so the release falls between
+	// collector arrivals and the collector is not held at the yard while the
+	// wagon is released.
 	local donor = make_flash_donor(pl)
 	if (donor == null) { return false }
 	f.donor_id = donor.id
 
-	// The collector runs a B-D loop with no cargo. Its two observed arrival
-	// times at B give the looping period. The optional wagon slot accepts an
-	// empty wagon, which is the wagon's state at collection time: the halt does
-	// not preload a loose wagon.
+	// The collector runs a B-D loop with no cargo. Its second and third observed
+	// B arrivals give the steady looping period, and the real donor starts at
+	// the third arrival. The optional wagon slot accepts an empty wagon, which
+	// is the wagon's state at collection time: the halt does not preload a
+	// loose wagon.
 	local collector = create_convoy(pl, [f.loco])
 	if (collector == null) { return false }
 	f.collector_id = collector.id
@@ -1811,76 +1814,24 @@ function setup_flash_load(pl)
 	if (!put_on_new_line(pl, collector, collector_schedule)) { return false }
 
 	if (!clear_halts()) { return false }
-	f.calibration_start = world.get_time().ticks
-	if (!check_tool(f.depot.start_convoy(pl, calibration), "start flash-load calibration donor")) { return false }
-	f.phase = "calibrate-donor"
+	if (!check_tool(f.depot.start_convoy(pl, collector), "start flash-load collector")) { return false }
+	f.collector_started = true
+	f.phase = "measure-first-arrival"
 	return true
 }
 
 function observe_flash_load()
 {
 	local collector = convoy_x(f.collector_id)
-	if (f.phase == "calibrate-donor" || f.phase == "calibrate-remove-donor" || f.phase == "calibrate-cleanup")
-	{
-		// The collector stays in the depot until the calibration wagon has been
-		// removed, so the two runs cannot interfere.
-		if (f.phase == "calibrate-donor")
-		{
-			local wagons = loose_wagons()
-			if (wagons.len() == 0) { return }
-			if (!check(wagons.len() == 1, "the calibration donor released the wrong number of wagons")) { return }
-			if (!check(wagons[0].cargo == 0, "the calibration wagon was not empty")) { return }
-			local loose = loose_convoy()
-			if (!check(loose != null, "cannot identify the calibration wagon's convoy")) { return }
-			f.donor_travel = loose.get_arrival_time() - f.calibration_start
-			if (!check(f.donor_travel > 0, "the calibration donor travel time is not positive")) { return }
-			if (!check_tool(loose.destroy(player_x(0)), "remove calibration wagon")) { return }
-			f.phase = "calibrate-remove-donor"
-			return
-		}
-		if (f.phase == "calibrate-remove-donor")
-		{
-			local calibration = convoy_x(f.calibration_donor_id)
-			if (calibration.is_valid())
-			{
-				if (!f.calibration_donor_destroyed)
-				{
-					if (!check_tool(calibration.destroy(player_x(0)), "remove calibration donor")) { return }
-					f.calibration_donor_destroyed = true
-				}
-				return
-			}
-			f.phase = "calibrate-cleanup"
-			return
-		}
-		if (f.phase == "calibrate-cleanup")
-		{
-			if (convoy_x(f.calibration_donor_id).is_valid() || loose_convoy() != null) { return }
-			if (!check_tool(f.depot.start_convoy(player_x(0), collector), "start flash-load collector probe")) { return }
-			f.collector_started = true
-			f.phase = "measure-first-arrival"
-			return
-		}
-	}
-
 	if (!collector.is_valid()) { fail("flash-load collector disappeared"); return }
 	local snap = collector.get_vehicle_snapshot()
 	local at_yard = snap.len() > 0 && same_pos(snap[0].pos, B)
-
-	// After the probe, record each later B arrival. The donor may delay the
-	// collector, so the collecting arrival is predicted from the last actual
-	// arrival before the wagon release, not from the undisturbed probe sequence.
-	if (f.phase == "wait-for-donor-start" || f.phase == "release-empty" || f.phase == "wait-for-injection")
-	{
-		if (at_yard && world.get_time().ticks != f.last_arrival)
-		{
-			f.last_arrival = world.get_time().ticks
-		}
-	}
+	local arrived_at_yard = at_yard && !f.at_yard
+	f.at_yard = at_yard
 
 	if (f.phase == "measure-first-arrival")
 	{
-		if (at_yard)
+		if (arrived_at_yard)
 		{
 			f.first_arrival = world.get_time().ticks
 			if (!check(f.first_arrival > 0, "the collector's first B arrival has no tick")) { return }
@@ -1895,34 +1846,36 @@ function observe_flash_load()
 	}
 	if (f.phase == "measure-second-arrival")
 	{
-		if (at_yard)
+		if (arrived_at_yard)
 		{
 			f.second_arrival = world.get_time().ticks
-			f.period = f.second_arrival - f.first_arrival
-			f.last_arrival = f.second_arrival
-			if (!check(f.period > 0, "flash-load collector period is not positive: " + f.first_arrival + " -> " + f.second_arrival)) { return }
-			// Choose the earliest release slot that still leaves time to start the
-			// donor. The release is placed just after an arrival, so the wagon is
-			// loose for almost the whole period before the collecting arrival.
-			local margin = 15000
-			local k = 3
-			while (f.first_arrival + (k - 1) * f.period + margin - f.donor_travel < f.second_arrival + 1000) { k++ }
-			f.release_expected = f.first_arrival + (k - 1) * f.period + margin
-			f.donor_start_expected = f.release_expected - f.donor_travel
-			f.collection_expected = f.first_arrival + k * f.period
-			f.phase = "wait-for-donor-start"
+			if (!check(f.second_arrival > f.first_arrival, "flash-load collector second B arrival does not follow the first")) { return }
+			f.phase = "wait-third-arrival"
 		}
 		return
 	}
-	if (f.phase == "wait-for-donor-start")
+	if (f.phase == "wait-third-arrival")
 	{
-		if (world.get_time().ticks < f.donor_start_expected) { return }
+		if (!arrived_at_yard) { return }
+		// The first B arrival approaches from the depot without reversing at B,
+		// unlike later arrivals, so the steady period is the interval from the
+		// second arrival to the third. Start the real donor at this third
+		// arrival; the scenario callback runs after the world step, so the
+		// collector's stop order for this arrival has already run.
+		local now = world.get_time().ticks
+		f.period = now - f.second_arrival
+		if (!check(f.period > 0, "flash-load collector period is not positive: " + f.second_arrival + " -> " + now)) { return }
+		f.last_arrival = now
 		if (!start_flash_donor()) { return }
 		f.phase = "release-empty"
 		return
 	}
 	if (f.phase == "release-empty")
 	{
+		if (arrived_at_yard)
+		{
+			f.last_arrival = world.get_time().ticks
+		}
 		local wagons = loose_wagons()
 		if (wagons.len() == 0) { return }
 		if (!check(wagons.len() == 1, "the flash-load donor released the wrong number of wagons")) { return }
@@ -1933,12 +1886,12 @@ function observe_flash_load()
 		if (!check(f.loose_since > 0, "the loose wagon has no arrival time")) { return }
 		if (!check(loose_wagons().len() == 1, "the collector reached the wagon before the cargo could be injected")) { return }
 
-		// The wagon is collected at the first B arrival after it became loose.
-		// The collecting tick is one period after the last actual B arrival, which
-		// absorbs any donor-induced delay on the approach to that arrival. The
-		// packet's arrival time is placed relative to it. Full credit needs the
-		// whole load share of lead, partial credit is aimed at half the share, and
-		// the late case at a small interval before the collection.
+		// The collecting tick is one period after the last actual B arrival
+		// observed before the release. The donor is destroyed at the release so
+		// that it cannot delay the collecting approach. The packet's arrival
+		// time is placed relative to the collection tick: at the release for
+		// full credit, half a load share before the collection for partial
+		// credit, and 3000 ticks before the collection for the late case.
 		local amount = f.wagon.get_total_capacity()
 		local share = flash_load_share(amount)
 		if (!check(share > 0, "the wagon's loading times give no flash-load share")) { return }
@@ -1952,9 +1905,6 @@ function observe_flash_load()
 		}
 		else if (case_name == "flash-late")
 		{
-			// The collecting arrival can drift by a few thousand ticks either
-			// way. A lead of 3000 ticks near the collection keeps the credit
-			// small but positive enough to be loaded in the collecting pass.
 			arrival = f.collection_expected - 3000
 		}
 		else if (!check(lead >= share, "the next collector arrival leaves only " + lead + " ticks, less than the " + share + "-tick full credit")) { return }
@@ -1962,7 +1912,6 @@ function observe_flash_load()
 		// Inject at the release rather than waiting for the predicted collection:
 		// the packet's arrival time is the case's declared value, so the credit
 		// does not depend on the injection call's exact wall-clock tick.
-		local amount = f.wagon.get_total_capacity()
 		if (!inject_cargo(B, f.consumer_pos, amount, arrival, halt_at(D))) { return }
 		print("RUNTIME CASE " + case_name + ": injected " + amount + " with arrival tick " + arrival
 			+ ", loose since " + f.loose_since + ", collection expected at " + f.collection_expected)
@@ -2013,7 +1962,7 @@ function observe_flash_load()
 		local cargo = 0
 		foreach (v in snap) { cargo += v.cargo }
 		if (cargo != 0) { return }
-		if (!check(collector.get_revenue()[0] > 0, "flash-load delivery did not book the fare")) { return }
+		if (!check(collector.get_total_raw_revenue_for_testing() > 0, "flash-load delivery did not book the fare")) { return }
 		pass()
 	}
 }

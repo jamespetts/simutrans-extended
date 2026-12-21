@@ -435,6 +435,24 @@ bool convoy_set_replenishment_distance_for_testing(convoi_t *cnv, sint32 index, 
 	return true;
 }
 
+// Scenario-only read-only test hook. Returns the total revenue booked by the
+// Convoy over its stored monthly history in unconverted Simucents. A test uses
+// it where convert_money() would round a small positive fare to zero whole
+// credits in get_revenue().
+sint64 convoy_get_total_raw_revenue_for_testing(convoi_t *cnv)
+{
+	if (cnv == NULL)
+	{
+		return 0;
+	}
+	sint64 total = 0;
+	for (uint16 i = 0; i < MAX_MONTHS; i++)
+	{
+		total += cnv->get_finance_history(i, convoi_t::CONVOI_REVENUE);
+	}
+	return total;
+}
+
 // Returns the value that
 // convoi_t::get_average_journey_times_this_convoy_only() holds for the pair
 // (from, to), in tenths of minutes, or -1 if the table holds no such pair.
@@ -1284,6 +1302,16 @@ void export_convoy(HSQUIRRELVM vm, bool scenario)
 		 * @ingroup scen_only
 		 */
 		register_method(vm, &convoy_set_replenishment_distance_for_testing, "set_replenishment_distance_for_testing", true);
+		/**
+		 * Scenario-only read-only test hook. Returns the total revenue booked by
+		 * the Convoy over its stored monthly history in unconverted Simucents.
+		 * Used where a small positive fare would round to zero whole credits in
+		 * @ref convoy_x::get_revenue.
+		 * @returns total booked revenue in Simucents
+		 * @note Only available in scenario mode.
+		 * @ingroup scen_only
+		 */
+		register_method(vm, &convoy_get_total_raw_revenue_for_testing, "get_total_raw_revenue_for_testing", true);
 	}
 	/**
 	 * @returns the convoy's livery scheme index

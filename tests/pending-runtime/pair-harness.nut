@@ -1880,17 +1880,33 @@ function observe_cargo()
 		if (!check(vehicles == 3, "the receiver holds " + vehicles + " vehicles after the collection, expected 3")) { return }
 		// The released carriage brings its through load. A goods packet bound for
 		// the junction was already delivered there, while a passenger whose next
-		// transfer was the junction boards here if it is still waiting at the
-		// junction.
+		// transfer was the junction boards here if it is still at the junction.
+		// In a reload case the long shunting hold can let that passenger leave
+		// the junction after the first delivery check and before the carriage is
+		// collected, so the through load alone is also a valid result there.
+		local carriage_load = consist_cargo_of(receiver, fixture.coach_a)
+		local total_load = consist_total_cargo(receiver)
 		local expected_load = fixture.cargo_amount
-		if (is_passenger_cargo_case() && fixture.cargo_junction_pending)
+		if (is_passenger_cargo_case() && fixture.cargo_junction_pending && !is_reload_case())
 		{
 			expected_load += fixture.cargo_amount
 		}
-		print("RUNTIME CASE " + case_name + ": collected carriage load " + consist_cargo_of(receiver, fixture.coach_a)
-			+ ", receiver load " + consist_total_cargo(receiver) + ", expected " + expected_load)
-		if (!check(consist_total_cargo(receiver) == expected_load,
-			"the receiver holds " + consist_total_cargo(receiver) + " units after the collection, expected " + expected_load + ": the released carriage's through load was not preserved")) { return }
+		print("RUNTIME CASE " + case_name + ": collected carriage load " + carriage_load
+			+ ", receiver load " + total_load + ", expected " + expected_load)
+		if (is_passenger_cargo_case() && is_reload_case())
+		{
+			if (total_load == fixture.cargo_amount)
+			{
+				local waiting = halt_at(MAIN_POS).get_freight_to_dest(fixture.cargo, DELIVER_STOP_POS)
+				if (!check(waiting < fixture.cargo_amount,
+					"the junction-transfer passenger remained waiting while the receiver collected the released carriage")) { return }
+			}
+			else if (!check(total_load == 2 * fixture.cargo_amount,
+				"the receiver holds " + total_load + " units after the collection, expected " + fixture.cargo_amount
+				+ " or " + (2 * fixture.cargo_amount))) { return }
+		}
+		else if (!check(total_load == expected_load,
+			"the receiver holds " + total_load + " units after the collection, expected " + expected_load + ": the released carriage's through load was not preserved")) { return }
 		fixture.cargo_revenue_before_final = convoy_total_revenue(receiver)
 		fixture.cargo_steps = 0
 		fixture.phase = "cargo-loose-final"

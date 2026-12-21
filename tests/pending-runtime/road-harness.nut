@@ -2468,8 +2468,11 @@ function setup_reverse_through(pl)
 		return false
 	}
 	// The maximum wait ends the stop; no passengers are generated in the
-	// empty world, so the vehicle would otherwise wait indefinitely.
-	local stop_entry = make_entry_wait(STOP_POS, 111, 100, 8)
+	// empty world, so the vehicle would otherwise wait indefinitely. The wait
+	// must exceed road_reverse_time_seconds (30 s) so that the loading phase
+	// ends before the reversal delay; a shorter wait would send the vehicle
+	// straight into REVERSING at arrival.
+	local stop_entry = make_entry_wait(STOP_POS, 111, 100, 9)
 	stop_entry.reverse = 1
 	local cnv = make_convoy(pl, desc,
 		[stop_entry, make_entry(second_stop, 112, 0)], "reversing vehicle")
@@ -2496,6 +2499,7 @@ function observe_reverse_through()
 	{
 		return
 	}
+
 	if (same_pos(a.pos, STOP_POS) && cnv.is_loading())
 	{
 		if (a.stand_mask == 0)
@@ -3844,9 +3848,51 @@ function observe_horse_replenish()
 }
 
 
+function build_headquarters_for_testing(pl, level)
+{
+	local list = building_desc_x.get_building_list(building_desc_x.headquarter)
+	if (list.len() == 0)
+	{
+		return false
+	}
+	list.sort(@(a, b) a.get_headquarter_level() <=> b.get_headquarter_level())
+	local builder = command_x(tool_headquarter)
+	local positions = [coord3d(14, 13, 0), coord3d(13, 13, 0), coord3d(12, 13, 0), coord3d(14, 12, 0)]
+	local pos = null
+	foreach (candidate in positions)
+	{
+		if (builder.work(pl, candidate, list[0].get_name()) == null)
+		{
+			pos = candidate
+			break
+		}
+	}
+	if (pos == null)
+	{
+		return false
+	}
+	for (local current = 1; current < level; ++current)
+	{
+		if (builder.work(pl, pos, list[current].get_name()) != null)
+		{
+			return false
+		}
+	}
+	return pl.get_headquarter_level() >= level
+}
+
+
 function setup()
 {
 	local pl = player_x(0)
+	if (case_name == "junction" || case_name == "crossroads"
+		|| case_name == "junction-curve" || case_name == "through-pass-oncoming")
+	{
+		if (!check(build_headquarters_for_testing(pl, 1), "build a headquarters for the multiple road depots"))
+		{
+			return false
+		}
+	}
 	if (case_name == "horse-replenish")
 	{
 		return setup_horse_replenish(pl)
