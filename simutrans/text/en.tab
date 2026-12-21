@@ -4852,10 +4852,18 @@ The display of the station coverage can either be a transparent rectangle or a s
 The display of the station coverage can either be a transparent rectangle or a series of boxes.
 Show from how far that passengers or goods will come to use your stops. Toggle with the v key.
 Show from how far that passengers or goods will come to use your stops. Toggle with the v key.
+Show from how far that passengers or goods will come to use your stops.
+Show from how far that passengers or goods will come to use your stops.
+Show from how far that passengers or goods will come to use your stops. Toggle with the %c key.
+Show from how far that passengers or goods will come to use your stops. Toggle with the %c key.
 See under the ground, to build tunnels and underground railways/metros. Toggle with SHIFT + U
 See under the ground, to build tunnels and underground railways/metros. Toggle with SHIFT + U
 Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the # key.
 Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the # key.
+Shows the borderlines of each tile in the main game window. Can be useful for construction.
+Shows the borderlines of each tile in the main game window. Can be useful for construction.
+Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the %c key.
+Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the %c key.
 Shows the names of the individual stations in the main game window.
 Shows the names of the individual stations in the main game window.
 Shows a bar graph representing the number of passengers/mail/goods waiting at stops.

@@ -15,6 +15,7 @@
 #include "components/gui_numberinput.h"
 #include "components/gui_combobox.h"
 #include "components/gui_tab_panel.h"
+#include "../utils/cbuffer_t.h"
 
 
 /**
@@ -60,6 +61,7 @@ class map_settings_t : public gui_aligned_container_t, public action_listener_t
 {
 private:
 	char time_str[10][64];
+	cbuffer_t grid_tooltip;
 	gui_numberinput_t cursor_hide_range;
 	gui_combobox_t time_setting, hide_buildings;
 public:
@@ -76,6 +78,7 @@ public:
 class label_settings_t : public gui_aligned_container_t, public action_listener_t
 {
 private:
+	cbuffer_t station_coverage_tooltip;
 	gui_combobox_t convoy_tooltip, money_booking, convoy_nameplate, convoy_loadingbar, freight_waiting_bar, factory_tooltip;
 	button_t bt_convoy_id_plate[2];
 public:

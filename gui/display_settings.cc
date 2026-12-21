@@ -19,6 +19,7 @@
 #include "../player/simplay.h"
 #include "../utils/simstring.h"
 #include "../sys/simsys.h"
+#include "../utils/cbuffer_t.h"
 
 #include "gui_theme.h"
 #include "themeselector.h"
@@ -62,6 +63,22 @@ enum {
 };
 
 static button_t buttons[COLORS_MAX_BUTTONS];
+
+// A tool's shortcut is read from the pakset's menuconf.tab, so name the key
+// that the tool actually has rather than a key fixed in the tooltip text.
+// The formatted sentence is translated here; it matches no translation key
+// and passes through the lookup in button_t::set_tooltip() unchanged.
+static void set_tool_shortcut_tooltip(button_t &button, cbuffer_t &buf, uint16 tool_id, const char *with_key, const char *without_key)
+{
+	const tool_t *tool = tool_id < tool_t::simple_tool.get_count() ? tool_t::simple_tool[tool_id] : NULL;
+	if (tool && tool->command_key >= ' ' && tool->command_key < 256) {
+		buf.printf(translator::translate(with_key), (char)tool->command_key);
+	}
+	else {
+		buf.append(translator::translate(without_key));
+	}
+	button.set_tooltip(buf.get_str());
+}
 
 /**
 * class to visualize station names
@@ -405,7 +422,9 @@ map_settings_t::map_settings_t()
 		// Show grid checkbox
 		new_component<gui_margin_t>(LINESPACE/2);
 		buttons[IDBTN_SHOW_GRID].init(button_t::square_state, "show grid");
-		buttons[IDBTN_SHOW_GRID].set_tooltip("Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the # key.");
+		set_tool_shortcut_tooltip(buttons[IDBTN_SHOW_GRID], grid_tooltip, TOOL_SHOW_GRID,
+			"Shows the borderlines of each tile in the main game window. Can be useful for construction. Toggle with the %c key.",
+			"Shows the borderlines of each tile in the main game window. Can be useful for construction.");
 		add_component(buttons + IDBTN_SHOW_GRID, 2);
 
 		// Underground view checkbox
@@ -624,7 +643,9 @@ label_settings_t::label_settings_t()
 		// Show station coverage
 		new_component<gui_margin_t>(LINESPACE/2);
 		buttons[IDBTN_SHOW_STATION_COVERAGE].init(button_t::square_state, "show station coverage");
-		buttons[IDBTN_SHOW_STATION_COVERAGE].set_tooltip("Show from how far that passengers or goods will come to use your stops. Toggle with the v key.");
+		set_tool_shortcut_tooltip(buttons[IDBTN_SHOW_STATION_COVERAGE], station_coverage_tooltip, TOOL_SHOW_COVERAGE,
+			"Show from how far that passengers or goods will come to use your stops. Toggle with the %c key.",
+			"Show from how far that passengers or goods will come to use your stops.");
 		add_component(buttons + IDBTN_SHOW_STATION_COVERAGE, 4);
 
 		// Show waiting bars checkbox
