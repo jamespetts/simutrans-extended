@@ -8111,60 +8111,70 @@ void convoi_t::hat_gehalten(halthandle_t halt)
 	// Decide before loading, so that passengers for the onward journey are picked up at this stop.
 	turn_at_skipped_depot();
 
-	grund_t *gr = welt->lookup(front()->get_pos());
-
-	// now find out station length
-	uint16 vehicles_loading=0;
-	if(vehicle[0]->get_desc()->get_waytype() == water_wt) {
-		// harbour has any size
-		vehicles_loading = vehicle_count;
-	}
-	else if (vehicle_count == 1  &&  CARUNITS_PER_TILE >= vehicle[0]->get_desc()->get_length()) {
-		vehicles_loading = 1;
-		// one vehicle, which fits into one tile
-	}
-	else {
-		// difference between actual station length and vehicle lenghts
-		sint16 station_length = -vehicle[vehicles_loading]->get_desc()->get_length();
+	// Count the vehicles that stand within the halt. Recombination can change
+	// the consist at this stop, so the count is taken again afterwards.
+	auto count_vehicles_loading = [&]() -> uint16
+	{
+		if (vehicle[0]->get_desc()->get_waytype() == water_wt)
+		{
+			// harbour has any size
+			return vehicle_count;
+		}
+		if (vehicle_count == 1 && CARUNITS_PER_TILE >= vehicle[0]->get_desc()->get_length())
+		{
+			// one vehicle, which fits into one tile
+			return 1;
+		}
+		// difference between actual station length and vehicle lengths
+		uint16 count = 0;
+		grund_t *station_gr = welt->lookup(front()->get_pos());
+		sint16 station_length = -vehicle[0]->get_desc()->get_length();
 		// iterate through tiles in straight line and look for station
-		koord zv = koord( ribi_t::backward(front()->get_direction()) );
+		koord zv = koord(ribi_t::backward(front()->get_direction()));
 		koord3d pos = front()->get_pos();
 		// start on bridge?
-		pos.z += gr->get_weg_yoff() / TILE_HEIGHT_STEP;
-		do {
+		pos.z += station_gr->get_weg_yoff() / TILE_HEIGHT_STEP;
+		do
+		{
 			// advance one station tile
 			station_length += CARUNITS_PER_TILE;
 
-			while(station_length >= 0) {
-				vehicles_loading++;
-				if (vehicles_loading < vehicle_count) {
-					station_length -= vehicle[vehicles_loading]->get_desc()->get_length();
+			while (station_length >= 0)
+			{
+				count++;
+				if (count < vehicle_count)
+				{
+					station_length -= vehicle[count]->get_desc()->get_length();
 				}
-				else {
+				else
+				{
 					// all vehicles fit into station
-					goto station_tile_search_ready;
+					return count;
 				}
 			}
 
 			// search for next station tile
 			pos += zv;
-			gr = welt->lookup(pos);
-			if (gr == NULL)
+			station_gr = welt->lookup(pos);
+			if (station_gr == NULL)
 			{
-				gr = welt->lookup(pos-koord3d(0,0,1));
-				if (gr == NULL) {
-					gr = welt->lookup(pos-koord3d(0,0,2));
+				station_gr = welt->lookup(pos - koord3d(0, 0, 1));
+				if (station_gr == NULL)
+				{
+					station_gr = welt->lookup(pos - koord3d(0, 0, 2));
 				}
-				if (gr  &&  (pos.z != gr->get_hoehe() + gr->get_weg_yoff()/TILE_HEIGHT_STEP) ) {
+				if (station_gr && (pos.z != station_gr->get_hoehe() + station_gr->get_weg_yoff() / TILE_HEIGHT_STEP))
+				{
 					// not end/start of bridge
 					break;
 				}
 			}
 
-		}  while(  gr  &&  gr->get_halt() == halt  );
+		} while (station_gr && station_gr->get_halt() == halt);
 		// finished
-	station_tile_search_ready:;
-	}
+		return count;
+	};
+	uint16 vehicles_loading = count_vehicles_loading();
 
 	if (is_maintenance_urgently_needed())
 	{
@@ -8293,7 +8303,9 @@ void convoi_t::hat_gehalten(halthandle_t halt)
 	if (recombination_pending)
 	{
 		process_recombination_at_stop(halt, true);
-		vehicles_loading = min(vehicles_loading, vehicle_count);
+		// A collected or coupled vehicle joins the consist at this stop, so
+		// the loading pass below must include it on this arrival pass.
+		vehicles_loading = count_vehicles_loading();
 	}
 	if (defer_recombination_unload && old_last_stop_pos != front()->get_pos())
 	{
