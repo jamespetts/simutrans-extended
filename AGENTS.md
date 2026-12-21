@@ -147,6 +147,14 @@ All AI-facing documentation is kept in `ai/` — a linked hierarchy designed for
     when the fix is made, as `ai/conventions.md` requires; the fix history is recorded by the
     `FIX:` commit. A bug mentioned only in a reply, a test log or a commit message is not
     recorded in the registry.
+21. **Do not disable tests or CI gates without explicit human approval.** A test, sanitizer
+    job, build check or CI gate may be skipped, removed, weakened, bypassed or made
+    conditional only when the user has explicitly directed that change. This rule applies to
+    the `run-tests-asan-ubsan` job in `.github/workflows/run-tests.yml`, the ASan+UBSan smoke
+    harness in `.github/workflows/smoke-harness.yml` and the `EnableASAN` property of the
+    `Debug|x64` configuration in `Simutrans-Extended.vcxproj`. Changing a test assertion or
+    fixture so that a failing test passes counts as weakening the test. Record any approved
+    exception in the affected file.
 
 
 ## GitHub issue comments

@@ -1,6 +1,6 @@
 ---
 status: reviewed
-verified: ex-15 @ a203862c1 (SIMD section; 2026-11-07); rest @ 29bc1a6e8; CI macOS master @ 8892eb426c and ex-15 @ cc26774dd5; Squirrel harness ex-15 @ 957d5ced8; ex-15 @ 6998ff08e1 (2026-11-24, Debug|x64 analysis memory note, FreeType include order, GNU make FreeType probe and presets)
+verified: ex-15 @ a203862c1 (SIMD section; 2026-11-07); rest @ 29bc1a6e8; CI macOS master @ 8892eb426c and ex-15 @ cc26774dd5; Squirrel harness ex-15 @ 957d5ced8; ex-15 @ 6998ff08e1 (2026-11-24, Debug|x64 analysis memory note, FreeType include order, GNU make FreeType probe and presets); ex-15 @ 8afa7660f8 (2026-12-21, Debug|x64 sanitizer rebuild note and Squirrel ASan+UBSan job schedule)
 ---
 # Build & toolchain
 
@@ -38,7 +38,14 @@ Four build paths coexist:
   memory-heavy: with the default one-compiler-process-per-logical-processor parallelisation, a
   full build can exhaust the compiler heap (`fatal error C1060`) when other applications are using
   a large part of the machine's memory. Free memory or reduce the compiler process count for such
-  a build.
+  a build. Every source in a `Debug|x64` build must be compiled with the same sanitizer flags:
+  mixing objects compiled with and without AddressSanitizer makes AddressSanitizer report a
+  write into `env_t::default_settings` during its dynamic initialisation in
+  `dataobj/environment.cc` as a global-buffer-overflow past `env_t::reverse_base_offsets` in
+  `dataobj/settings.cc`. After changing
+  `EnableASAN` or other compiler flags, rebuild every file in the configuration. A full
+  `Debug|x64` rebuild passes the `-generate_map` smoke test on Pak128.Britain-Ex with no
+  AddressSanitizer report.
 - Third-party dependencies are resolved via per-configuration global `IncludePath`/`LibraryPath`
   pointing at sibling source-built trees one level above the repo: `..\OpenTTD\win32\library` and
   `..\OpenTTD\win64\library` (zlibstat, libpng, pthreadVCE2, ICU), `..\bzip\include|lib|lib\x64`
@@ -212,15 +219,17 @@ The `REVISION` define must match between server and clients for network play
   - `.github/init_env.py` computes artifact names/paths for uploads.
 - `run-tests.yml` (push/PR; "Automated Tests"): blocking gate — calls `smoke-harness.yml`
   (ASan+UBSan) with the pakset pin resolved per branch from `tests/pakset-pin.tab`, fixture
-  `tests/demo.sve`, horizon 1945.6. The legacy Squirrel scenario jobs (ubuntu-22.04; ASan+UBSan
-  (`-fsanitize=address,undefined -fno-sanitize-recover=all -fno-sanitize=shift,function`) or TSan
-  (`-fsanitize=thread`); autoconf/configure + clang-14 + ccache, sanitizer flags appended to
-  `config.default`; `get_pak.sh` fed answers `2`, `i`, `y` installs pak128.britain-ex-nightly;
-  `tests/` symlinked to `<pakset>/scenario/automated-tests`; `~/simutrans/simuconf.tab` sets
-  fps=100; `scripts/run-automated-tests.sh` runs the binary headless-ish and watches the log for
-  "Tests completed successfully." or script-error markers, 10-minute timeout) are deferred to
-  workflow_dispatch only (`squirrel_tests` input; local execution and invocation are covered in
-  [scripting-and-tests](scripting-and-tests.md)).
+  `tests/demo.sve`, horizon 1945.6. It also runs the Squirrel scenario suite on push/PR under
+  ASan+UBSan (`run-tests-asan-ubsan`: ubuntu-22.04;
+  `-fsanitize=address,undefined -fno-sanitize-recover=all -fno-sanitize=shift,function`;
+  autoconf/configure + clang-14 + ccache, sanitizer flags appended to `config.default`;
+  `get_pak.sh` fed answers `2`, `i`, `y` installs pak128.britain-ex-nightly; `tests/` symlinked
+  to `<pakset>/scenario/automated-tests`; `~/simutrans/simuconf.tab` sets fps=100;
+  `scripts/run-automated-tests.sh` runs the binary headless-ish and watches the log for
+  "Tests completed successfully." or script-error markers, 10-minute timeout). The TSan variant
+  of the Squirrel scenario suite (`run-tests-tsan`, `-fsanitize=thread`) runs only on demand
+  via workflow_dispatch with the `squirrel_tests` input ticked; local execution and invocation
+  are covered in [scripting-and-tests](scripting-and-tests.md).
 - `tsan-smoke.yml` (push/PR; "TSan smoke"): same harness call with `sanitizer: tsan`; regression
   detector for threading races (worker threads are created only at the end of `karte_t::load`,
   [threading](threading.md)). Separate workflow because GitHub
