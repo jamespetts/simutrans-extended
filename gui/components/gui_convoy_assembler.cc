@@ -2299,6 +2299,9 @@ void gui_convoy_assembler_t::clear_vectors()
 	old_vehicle = NULL;
 	old_second_hand_listing = NULL;
 	old_availability = 255;
+	// `livery_scheme_indices` holds the schemes found for the vehicles in the
+	// vehicle list; discard them with the vehicle vectors.
+	livery_scheme_indices.clear();
 	clear_ptr_vector(pas_vec);
 	clear_ptr_vector(pas2_vec);
 	clear_ptr_vector(electrics_vec);
