@@ -7,8 +7,8 @@ verified: none
 **Covers:** `dataobj/coupling_constraints.h`, the coupling and staff members and pairing predicates
 of `descriptor/vehicle_desc.{h,cc}`, `descriptor/reader/vehicle_reader.cc`,
 `descriptor/writer/vehicle_writer.cc`, the pairing and staff code in `simconvoi.{h,cc}` and
-`simtool.cc`, the category names in `simworld.{h,cc}`, and the windows listed under
-[Display](#display).
+`simtool.cc`, the category name and glyph lookups in `simworld.{h,cc}` and `simskin.{h,cc}`, and
+the windows listed under [Display](#display).
 Parent: [ex-15](../ex-15.md). Current mechanisms: [vehicles-and-convoys](../vehicles-and-convoys.md),
 [economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented), [gui](../gui.md).
 
@@ -103,16 +103,31 @@ loose-vehicle assembly in `simtool.cc`. Descriptor-only callers (the Consist Ord
 replacement in `vehicle/rail_vehicle.cc`) call the predicates without flags, as before.
 `[CODE]`
 
-### Category names
+### Category names and glyphs
 
-`karte_t::get_coupling_constraint_description()` looks up the translation key
-`coupling_constraint_<n>_description` and reports no name when the key is untranslated, exactly as
-`karte_t::get_staff_type_description()` does for staff types;
-`karte_t::get_coupling_constraint_description_key()` formats the key. The English names are pakset
+`karte_t::get_coupling_constraint_name()` looks up the translation key
+`coupling_constraint_<n>_name` and returns the translated short name, or NULL when the key is
+untranslated. `karte_t::get_coupling_constraint_description()` looks up
+`coupling_constraint_<n>_description` in the same way and returns the longer description, or NULL
+when the key is untranslated; that is the same lookup that `karte_t::get_staff_type_description()`
+uses for staff types. `karte_t::get_coupling_constraint_name_key()`,
+`karte_t::get_coupling_constraint_description_key()` and
+`karte_t::get_coupling_constraint_glyph_key()` format the three keys. The English text is pakset
 data: `simutrans/pak128.Britain-Ex/text/en.tab` writes each key on one line and its English text on
-the next, as it does for `staff_type_<n>_description`. The engine's own `simutrans/text/en.tab`
-maps the staff type description keys to themselves, so a pakset must supply the text to show a
-name. A category with no name is shown by its number. `[CODE]`
+the next, as it does for `staff_type_<n>_description`. A category with no short name is shown by its
+number; where the pakset supplies a description different from the short name, the description is
+the row tooltip. `[CODE]`
+
+The value of `coupling_constraint_<n>_glyph` is the name of a menu skin image:
+`get_coupling_constraint_symbol()` resolves the key and calls
+`skinverwaltung_t::get_named_skin()`, which searches the built-in menu symbols in `simskin.cc` and
+the `Obj=menu` images that themes and paksets load into `skinverwaltung_t::extra_obj`. For way
+constraints, `karte_t::get_way_constraint_name_key()` formats `Permissive <waytype>-<bit>` and
+`Prohibitive <waytype>-<bit>`, `karte_t::get_way_constraint_glyph_key()` formats
+`way_constraint_permissive_<waytype>_<bit>_glyph` and
+`way_constraint_prohibitive_<waytype>_<bit>_glyph`, and `get_way_constraint_symbol()` resolves the
+glyph key through the same menu-skin lookup. A missing or untranslated glyph key leaves the item
+row without a symbol. `[CODE]`
 
 ### Pak keys and pak format
 
@@ -179,11 +194,11 @@ Every row is implemented in the working tree.
 
 | Window | Status | Addition |
 |---|---|---|
-| Depot vehicle specification (`gui_vehicle_spec_t`) and the pickers that host it | implemented | three rows for coupling categories (provides, requires, requires any of) per face with category names; a note beside the vehicle that cannot be appended or inserted naming the category that fails; "(per consist)" beside the count of a per-consist staff type |
-| Depot consist summary (`cont_convoi_spec`) | implemented | the four-column summary adds a row with the `Staff:` heading carrying the staff symbol and the total headcount in the first pair of columns, then the `staff_cost` heading and the total monthly wages in the second pair; one row per staff type follows in the same table with its left-aligned headcount and monthly wages, marked `(per consist)` where the whole figure is per-consist staff |
-| Vehicle details (`vehicle_detail_t`) | implemented | a two-column table of coupling categories, columns Front and Rear, rows provides, requires, requires any of |
-| Consist details (`gui_convoy_spec_table_t`) | implemented | the per-consist note on the staff type row, and the corrected per-vehicle cells; the table already shows per staff type one row of per-vehicle cells with the consist total |
-| Fleet Management, Fleet tab (`fleet_management_frame_t`) | implemented | the coupling categories in the type's specification; no per-consist figure, because a vehicle type has no consist |
+| Depot vehicle specification (`gui_vehicle_spec_t`) and the pickers that host it | implemented | the right-hand constraint table has `Front coupling:` and `Rear coupling:` heading rows, then `Requires:`, `Requires one of:` and `Provides:` group rows in that order, each followed by one indented row per category. A category row carries the pakset glyph from `get_coupling_constraint_symbol()`, the short name from `karte_t::get_coupling_constraint_name()` (or the category number where none is defined) and the description as its tooltip. Way constraints use the same table rows through the way-constraint name and glyph helpers. A note beside the vehicle that cannot be appended or inserted names the category that fails using `append_coupling_category_names()`; "(per consist)" appears beside the count of a per-consist staff type |
+| Depot consist summary (`cont_convoi_spec`) | implemented | the six-column full-width summary table has the `Staff:` heading carrying the staff symbol and the total headcount in the first pair of columns, then the `staff_cost` heading and the total monthly wages in the second pair, and the columns for the per-staff-type rows; one row per staff type follows in the same table with its left-aligned headcount and monthly wages, marked `(per consist)` where the whole figure is per-consist staff. The staff heading cells are updated in place by `update_convoi_staff()` |
+| Vehicle details (`vehicle_detail_t`) | implemented | the coupling categories of both faces are drawn by the shared `add_coupling_constraint_rows()` in a three-column table below the access row and above the specification tabs, using the same glyph, short-name and description-tooltip rows as the depot specification; the block is hidden when the type declares no coupling category |
+| Consist details (`gui_convoy_spec_table_t`) | implemented | the per-consist note on the staff type row, and the corrected per-vehicle cells; the table shows per staff type one row of per-vehicle cells with the consist total |
+| Fleet Management, Fleet tab (`fleet_management_frame_t`) | implemented | the coupling categories in the type's specification through `gui_vehicle_spec_t`; no per-consist figure, because a vehicle type has no consist |
 | Replace (`fleet_replace_frame_t`) and the Consist Order editor | implemented | the compatibility colours from meeting faces, with the orientation flags passed |
 | Line Management (`schedule_list_gui_t`) | implemented | a Staff tab listing, per staff type, the line's headcount (the sum over its consists of each consist's paid headcount) and monthly cost, with the staff glyph and a total row; the same table sits in the line detail of the Fleet Management window. The shared table is `gui_line_staff_table_t` (`gui/components/gui_line_staff_table.*`). The counting rule is stated in the Line Management help page, `simutrans/text/en/linemanagement.txt` |
 
@@ -225,4 +240,6 @@ on the iteration order of a hash table. `[CODE]`
   [economy-and-vehicles](economy-and-vehicles.md#staff-costs--implemented) and its cited forum
   threads.
 - The widening of the coupling mask to 32 categories with vehicle extended version 23:
+  `[USER-DIRECTION:2026-12-21]`.
+- The constraint table rows, pakset glyph and short-name keys, and shared vehicle-details rows:
   `[USER-DIRECTION:2026-12-21]`.

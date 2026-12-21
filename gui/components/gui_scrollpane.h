@@ -106,6 +106,9 @@ public:
 	bool is_scroll_x_visible() const { return scroll_x.is_visible(); }
 	bool is_scroll_y_visible() const { return scroll_y.is_visible(); }
 
+	/// True while the content is being dragged or a scrollbar knob is being dragged.
+	bool is_dragging() const { return b_is_dragging || scroll_x.is_dragging() || scroll_y.is_dragging(); }
+
 	bool infowin_event(event_t const*) OVERRIDE;
 
 	/**

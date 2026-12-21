@@ -90,6 +90,9 @@ public:
 	void set_visible_mode(visible_mode_t vm) { visible_mode = vm; }
 	visible_mode_t get_visible_mode() { return visible_mode; }
 
+	/// True while the knob is being dragged.
+	bool is_dragging() const { return dragging; }
+
 	bool infowin_event(event_t const*) OVERRIDE;
 
 	void draw(scr_coord pos) OVERRIDE;

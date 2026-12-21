@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20)
+verified: ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21)
 ---
 # GUI
 
@@ -241,9 +241,37 @@ The specification below the depot vehicle list is `gui_vehicle_spec_t`
 technical data on the left, prices in the middle and operational data on the
 right. The technical column shows the maximum speed, weight, axle load, way wear
 factor, brake force, rolling resistance, range, runway length, power, gear and
-regenerative braking percentage. The prices column shows the purchase price, or
+regenerative braking percentage. Its headings use `gui_table_header_with_symbol_t`
+where the theme provides a symbol (`tooltip_speed`, `tooltip_weight`,
+`tooltip_durability`, `tooltip_distance`, `vehicle_range`, `tooltip_length`,
+`vehicle_fuel_electric` and `vehicle_fuel`) and keep the same 22-pixel symbol
+padding when a heading has no symbol, so the labels stay aligned. For a powered
+vehicle, a `Pulls:` heading with the `tooltip_weight` symbol is followed by
+indented rows, one for each distinct speed, in the form `At <speed> km/h:` and
+`<weight> t`: the first row gives the weight the vehicle can haul at its highest
+speed (`min_weight` at `max_speed`) and, where the lower speed differs, a second
+row gives the heavier weight it can start from rest (`max_weight` at
+`min_speed`). Each speed occupies its own row, with no ellipsis between them.
+
+The middle column begins with the capacity block, which uses the same
+four-column row style as the price rows: a symbol cell, a label cell and two
+value cells. For a vehicle with capacity, the header row shows the freight
+category symbol, `Capacity:` and the total capacity with the overcrowded capacity
+in brackets and the freight mass and category name. Each accommodation class
+with capacity adds a row with the comfort symbol in the symbol cell for a
+passenger vehicle (an empty symbol cell otherwise), `[n] <accommodation>` in the
+label cell, the class capacity right-aligned in the first value cell and, for
+passengers, the maximum comfortable and tolerable journey times separated by `/`
+in the second value cell with the tooltip `Maximum comfortable and tolerable
+journey time`. An overcrowded-capacity row with `SYMBOL_OVERCROWDING` and a
+mixed-load prohibition row follow where present. A vehicle with no capacity shows
+the goods symbol and `this_vehicle_carries_no_good` in weak text. A non-zero
+maximum loading time adds a `Loading time:` row with `skinverwaltung_t::waiting_time`
+and the minimum and maximum times; a catering level adds a `Catering level:` row
+with `skinverwaltung_t::passengers`, or a travelling post office row with
+`skinverwaltung_t::mail`. The purchase price, or
 the upgrade price, the refund or scrap value, or the second-hand sale price
-according to the selected action, then distance-based and fixed maintenance, the
+according to the selected action, follows below, then distance-based and fixed maintenance, the
 fuel rate, the fuel cost, the duty component, the auxiliary fuel cost per hour,
 the staff cost and the initial overhaul cost. The fuel rate is the reference fuel consumption
 per kilometre at the mode's design speed (`vehicle_desc_t::get_mode_topspeed(mode)`)
@@ -269,20 +297,48 @@ A staff type that the type declares in `vehicle_desc_t::consist_staff` adds
 count cell and a dash in place of the wage, with a tooltip stating that the
 consist pays that type once.
 
-The table that holds the way constraints also shows the coupling constraint
-categories of a type that declares any. Under `Front coupling:` and
-`Rear coupling:` it adds one wrapped text area per face, with a
-`Requires ...`, `Requires one of ...` or `Provides ...` line for each non-empty
-group, in that order. Each line lists the category names from
-`karte_t::get_coupling_constraint_description()`, or the category number where the
-pakset names none. [coupling-and-crew](ex-15/coupling-and-crew.md) describes the rule and the keys.
+The right column places way constraints and coupling constraints in a
+three-column table `constraint_table`: a symbol cell and a two-column label
+area. Group and face headings use `gui_table_header_t` with
+`SYSCOL_TH_BACKGROUND_LEFT`; item rows use `gui_table_cell_buf_t` with
+`SYSCOL_TD_BACKGROUND` and 22-pixel left padding, so item labels sit indented
+under their heading. Way constraints explain `MUST USE:` (the permissive mask,
+with an item for a tall vehicle's bridge clearance) under the
+`skinverwaltung_t::alerts` image 4, `MAY USE:` (the prohibitive mask) under
+image 0, and `Mode constraints:` under image 4 with one row per constraint of
+each traction mode that declares mode-specific constraints, labelled
+`<mode>: <constraint>`. Item names come from the translated
+`karte_t::get_way_constraint_name_key()` text (`Permissive <waytype>-<bit>` or
+`Prohibitive <waytype>-<bit>`), and the item symbol comes from
+`get_way_constraint_symbol()`, which resolves the pakset translation key
+`way_constraint_permissive_<waytype>_<bit>_glyph` or
+`way_constraint_prohibitive_<waytype>_<bit>_glyph` to a menu skin image.
+Coupling constraints use `add_coupling_constraint_rows()` (shared with
+`vehicle_detail_t`): a `Front coupling:` and `Rear coupling:` heading row with
+`skinverwaltung_t::reverse_arrows`, then `Requires:`, `Requires one of:` and
+`Provides:` group rows in that order, each followed by one item row per category
+bit. An item row carries the category glyph from
+`get_coupling_constraint_symbol()` (translation key
+`coupling_constraint_<n>_glyph` resolved to a menu skin image), the short name
+from `karte_t::get_coupling_constraint_name()` (translation key
+`coupling_constraint_<n>_name`), or the category number where the pakset names
+none; when `karte_t::get_coupling_constraint_description()` supplies a long
+description different from the short name, the row uses it as a tooltip.
+[coupling-and-crew](ex-15/coupling-and-crew.md) describes the rule and the keys.
 
 `gui_convoy_assembler_t::update_vehicle_info_text` rebuilds the specification when
 the vehicle under the pointer changes and then calls
 `gui_convoy_assembler_t::fit_spec_width()`, which widens the depot window and its
 minimum width through `depot_frame_t::grow_width()` when the specification is
 wider than the viewport; the viewport does not scroll sideways. The window only
-grows, up to the display width.
+grows, up to the display width. While the pointer is over `scroll_vspec`, or
+while `scroll_vspec.is_dragging()` is true (the content or a scroll bar knob is
+being dragged), `update_vehicle_info_text` leaves the last shown specification in
+place instead of clearing it when no vehicle list entry is hovered. This keeps
+`scroll_vspec`'s vertical scroll bar usable as the pointer moves from the vehicle
+list onto the specification pane or its scroll bar. `gui_scrollpane_t::is_dragging()`
+reports both content dragging and scroll bar knob dragging through
+`scrollbar_t::is_dragging()`.
 
 Immediately below the vehicle name, the specification states `New vehicle` for a
 purchase-list entry that buys a new vehicle, `Already owned stock` for a loose
@@ -314,9 +370,7 @@ maintenance distances are formatted with `number_to_string`, which applies the
 configured thousands separator. For a vehicle in a depot convoy, and for an entry
 for loose stock or a second-hand listing, availability is the hovered vehicle
 instance's `vehicle_t::get_availability()`; for a new-vehicle entry it is
-`vehicle_desc_t::get_starting_availability()`. The long `Pulls` calculation and
-the capacity, loading time and catering table span the full width below the three
-columns, because their text is wider than any one column should be.
+`vehicle_desc_t::get_starting_availability()`.
 
 A multi-mode vehicle replaces the single `Max. speed`, `Range`, `Power`, `Gear`
 and fuel rows with a full-width traction-mode table below the three columns. The
@@ -336,17 +390,9 @@ electric mode's cell has a tooltip that electric mode draws from the electrified
 way, so its range is unlimited while the way is electrified. The fuel rate uses
 `Wh/km` for electric, battery, fuel-cell and hydrogen modes, `mL/km` for diesel,
 petrol and bio modes and `g/km` for steam. Mode Way Constraints appear in the
-constraint area as one wrapped row that groups the modes that declare them. The
-single-mode layout and the fixed viewport height are unchanged; the removed
+constraint table under `Mode constraints:` as one row per constraint of each
+mode that declares them. The fixed viewport height is unchanged; the removed
 single-mode rows make room for the table in the common two- and three-mode cases.
-
-The way-constraint rows use `gui_fixedwidth_textarea_t` with a width of
-`D_BUTTON_WIDTH * 2`. A long constraint such as
-`high_clearance_under_bridges_(no_low_bridges)` wraps inside the operational
-column instead of widening the depot window past its right edge.
-`gui_vehicle_spec_t` owns the text buffers in `constraint_texts` and deletes
-them at the start of `update()` and in its destructor, because the text areas
-hold pointers to those buffers.
 
 `gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT`
 and 30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row
@@ -451,38 +497,60 @@ in [range-stops-replenishment](ex-15/range-stops-replenishment.md).
 
 ### Assembled consist summary symbols
 
-`gui_convoy_assembler_t::add_consist_spec_header` adds the headers of the
-four-column summary table `convoi_spec_table`, a child of the outer
-`cont_convoi_spec` container, which summarises the consist above the vehicle
-lists. It uses `gui_table_header_with_symbol_t` when the theme defines the
-symbol: `skinverwaltung_t::vehicle_price` for Cost, `vehicle_maintenance` for
-maintenance, `tooltip_speed` for maximum speed, `tooltip_weight` for weight and
-maximum axle load, `vehicle_fuel_electric` for power, `tooltip_distance` for
-maximum brake force, `tooltip_durability` for the way wear factor,
-`tooltip_speed` for rolling resistance, `vehicle_range` for range,
-`vehicle_replenishment` for time to replenish and `vehicle_staff` for the staff
-headcount. The helper reserves the 22-pixel symbol column with `set_padding`, so the
-text starts after the icon. It uses the symbol only when its visible width and
-height are at most `LINEASCENT + 2`; larger theme symbols, such as the tooltip
-symbols, are omitted so the compact summary rows stay at text height. A theme
-without a suitable symbol shows the text without an icon.
+`formation_section` has two rows. The first row holds the formation strip and
+vehicle counts on the left and the class manager button and fare-capacity pane on
+the right. The second row holds `cont_convoi_spec`, whose summary table
+`convoi_spec_table` spans the full width of the window. `convoi_spec_table` has
+six columns, three label/value pairs, in five fixed rows:
+- Row 1: `Cost:`, `maintenance`, `Max. speed:`.
+- Row 2: `Time to max. speed:`, `Weight:`, `Power:`.
+- Row 3: `Max. axle load:`, `Max. brake force:`, `Way wear factor`.
+- Row 4: `lb_convoi_brake_distance` spanning two cells, `Rolling resistance:`,
+  `Range`.
+- Row 5: `Staff:`, total headcount, `staff_cost`, total monthly staff cost,
+  `replenishment_seconds`, replenishment value.
 
-`gui_convoy_assembler_t::update_convoi_staff` adds the staff rows to
-`convoi_spec_table` itself. The summary row has a `Staff:` header with the
-`vehicle_staff` symbol in the first label column and the total headcount in the
-first value column, then the `staff_cost` header in the second label column and
-the consist's total monthly staff cost in the second value column. Each staff
-type whose `convoi_t::get_staff_count()` is not zero has one row of the same
-table: its name in the first column, its headcount in the first value column,
-`(per consist)` in the second label column where
-`convoi_t::get_consist_staff_count()` equals the whole figure, and its monthly
-wage in the second value column. Counts and wages are left-aligned like the
-other summary values; the name and `(per consist)` reserve the 22-pixel symbol
-column like the other rows. The name carries the staff type description as its
-tooltip when the pakset supplies one. The dynamic cells are kept in
-`convoi_staff_components` and removed from `convoi_spec_table` before a rebuild;
-the rows are rebuilt only when the month, headcounts or per-consist flags
-change.
+The summary reads `Max. speed:` from `lb_convoi_speed`: when `min_speed` equals
+`max_speed` it shows `min_speed km/h`; otherwise it shows
+`min_speed km/h (max. max_speed km/h)` through the translation key
+`" %d km/h (max. %d km/h)"`, where `min_speed` is the speed the consist can hold
+at its maximum load, or at the heaviest load it can start from rest when it
+cannot start fully laden, and `max_speed` is the highest speed it can reach on
+the flat.
+`lb_convoi_accel_time` is filled in `update_convoi` from
+`convoy_t::calc_acceleration_time()` at `min_speed` with the tare and fully laden
+weights; it shows one `%.2f sec` value when both times agree, a
+`tare - laden` range otherwise, and `Unreachable` when the time is zero. The
+translation keys for the `Time to max. speed:` heading and both tooltips are in
+`simutrans/text/en.tab`.
+
+`gui_convoy_assembler_t::add_consist_spec_header` adds the headers of
+`convoi_spec_table`. It uses `gui_table_header_with_symbol_t` when the theme
+defines the symbol: `skinverwaltung_t::vehicle_price` for Cost,
+`vehicle_maintenance` for maintenance, `tooltip_speed` for maximum speed and the
+time to reach it, `tooltip_weight` for weight and maximum axle load,
+`vehicle_fuel_electric` for power, `tooltip_distance` for maximum brake force,
+`tooltip_durability` for the way wear factor, `tooltip_speed` for rolling
+resistance, `vehicle_range` for range, `vehicle_replenishment` for time to
+replenish and `vehicle_staff` for the staff headcount. The helper reserves the
+22-pixel symbol column with `set_padding`, so the text starts after the icon. It
+uses the symbol only when its visible width and height are at most
+`LINEASCENT + 2`; larger theme symbols, such as the tooltip symbols, are omitted
+so the compact summary rows stay at text height. A theme without a suitable
+symbol shows the text without an icon.
+
+The staff heading cells in row 5 are the static `convoi_staff_total` and
+`convoi_staff_cost_total` cells. `gui_convoy_assembler_t::update_convoi_staff`
+updates their values on every rebuild and appends one dynamic row per staff type
+whose `convoi_t::get_staff_count()` is not zero: its name in column 0 with the
+staff type description as its tooltip, its headcount in column 1, `(per consist)`
+in column 2 where `convoi_t::get_consist_staff_count()` equals the whole figure,
+its monthly wage in column 3, and two empty cells in columns 4 and 5 to complete
+the six-column row. Counts and wages are left-aligned like the other summary
+values; the name and `(per consist)` reserve the 22-pixel symbol column like the
+other rows. The dynamic cells are kept in `convoi_staff_components` and removed
+from `convoi_spec_table` before a rebuild; the rows are rebuilt only when the
+month, headcounts or per-consist flags change.
 
 ## Depot candidate notice
 
@@ -493,7 +561,10 @@ pointer. A candidate that the current action cannot add names the category that
 the candidate requires and the adjacent end does not provide, or the category
 that the adjacent vehicle requires and the candidate does not provide, or says
 that it cannot couple to this vehicle; a candidate that cannot stand at the end
-of an empty composition says so. An entry whose only obstacle is the axle load
+of an empty composition says so. Category names come from
+`append_coupling_category_names()`, which uses
+`karte_t::get_coupling_constraint_name()` and the category number where the
+pakset supplies no short name. An entry whose only obstacle is the axle load
 reads `too heavy`.
 
 ## Consist details window
@@ -569,11 +640,14 @@ consumption is `vehicle_desc_t::get_reference_fuel_per_km(0)` with the unit from
 model's reference mass. The window holds no `vehicle_t`, so it shows no live fuel
 mass or fuel cost.
 
-A type with coupling constraints also shows the categories of both faces, under
-`Front coupling:` and `Rear coupling:` and in the same lines as the depot
-specification, below the coupling bar and above the specification tabs. The text
-buffers are owned by the window and freed in `vehicle_detail_t::clear_coupling_texts()`,
-which runs before each rebuild and from the destructor.
+A type with coupling constraints also shows the categories of both faces below
+the access row and above the specification tabs, in a three-column table with the
+same rows as the depot specification: `vehicle_detail_t::update_components()`
+calls `add_coupling_constraint_rows(&cont_coupling, veh_type)`, so the face
+headings, `Requires:`, `Requires one of:` and `Provides:` group rows and
+category rows with the pakset symbol, short name and description tooltip match
+`gui_vehicle_spec_t`. `cont_coupling` is hidden when the type declares no
+coupling constraint.
 
 `vehicle_detail_t` has an upgrade tab listing the vehicle types that the
 displayed vehicle type can upgrade from and to. Clicking a listed type calls

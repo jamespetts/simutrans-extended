@@ -31,6 +31,14 @@ const skin_desc_t *get_vehicle_fuel_symbol(const vehicle_desc_t *veh);
 // The same mapping for a raw vehicle_desc_t::engine_t value.
 const skin_desc_t *get_engine_fuel_symbol(uint8 engine_type);
 
+// Returns the glyph that a pakset or theme defines for a coupling constraint
+// category or a way constraint, or NULL when none is defined. The pakset
+// names the image through the coupling_constraint_<n>_glyph or
+// way_constraint_<prohibitive|permissive>_<waytype>_<bit>_glyph translation
+// key; the value is the name of a menu skin image.
+const skin_desc_t *get_coupling_constraint_symbol(uint8 category);
+const skin_desc_t *get_way_constraint_symbol(waytype_t waytype, bool prohibitive, uint8 bit);
+
 
 class skinverwaltung_t {
 public:
@@ -270,6 +278,13 @@ public:
 	 * @return pointer to skin object or NULL if nothing found
 	 */
 	static const skin_desc_t *get_extra( const char *str, int len );
+
+	/**
+	 * Retrieves a menu skin image by its exact name. The lookup covers the
+	 * named menu symbols in simskin.cc and any extra Obj=menu images that a
+	 * theme or pakset loaded. Returns NULL when no image has that name.
+	 */
+	static const skin_desc_t *get_named_skin( const char *name );
 
 	static const skin_desc_t *get_waytype_skin(const waytype_t wt);
 

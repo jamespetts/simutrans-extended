@@ -15,7 +15,6 @@
 #include "../utils/simstring.h"
 #include "components/gui_divider.h"
 #include "components/gui_convoy_assembler.h"
-#include "components/gui_fixedwidth_textarea.h"
 
 
 gui_vehicle_capacity_t::gui_vehicle_capacity_t(const vehicle_desc_t *veh_type)
@@ -226,21 +225,6 @@ vehicle_detail_t::vehicle_detail_t(const vehicle_desc_t *v) :
 }
 
 
-void vehicle_detail_t::clear_coupling_texts()
-{
-	for (cbuffer_t *text : coupling_texts)
-	{
-		delete text;
-	}
-	coupling_texts.clear();
-}
-
-vehicle_detail_t::~vehicle_detail_t()
-{
-	clear_coupling_texts();
-}
-
-
 void vehicle_detail_t::init_table()
 {
 	if (veh_type == NULL) {
@@ -297,33 +281,24 @@ void vehicle_detail_t::update_components()
 	lb_name.buf().append(translator::translate(veh_type->get_name(), world()->get_settings().get_name_language_id()));
 	lb_name.update();
 
-	// The coupling constraints of both ends, named in English, below the
-	// access row and above the specification tabs.
-	clear_coupling_texts();
+	// The coupling constraints of both ends, in the same table form as the
+	// depot specification, below the access row and above the specification
+	// tabs. Hide the block when the type declares no constraint.
 	cont_coupling.remove_all();
-	cont_coupling.set_table_layout(2, 0);
-	cont_coupling.set_spacing(scr_size(D_H_SPACE, 1));
-	cont_coupling.set_margin(scr_size(0, D_V_SPACE), scr_size(0, D_V_SPACE));
 	if (veh_type->has_coupling_constraints())
 	{
-		static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
-		for (uint8 face = 0; face < 2; face++)
-		{
-			const coupling_constraints_t &constraints = face == 0
-				? veh_type->get_front_coupling_constraints()
-				: veh_type->get_rear_coupling_constraints();
-			if (!constraints.has_any())
-			{
-				continue;
-			}
-			cbuffer_t *buf = new cbuffer_t();
-			append_coupling_face_text(*buf, constraints);
-			coupling_texts.append(buf);
-			cont_coupling.new_component<gui_label_t>(face_headings[face], SYSCOL_TEXT_STRONG);
-			cont_coupling.new_component<gui_fixedwidth_textarea_t>(buf, D_BUTTON_WIDTH * 2);
-		}
+		cont_coupling.set_table_layout(3, 0);
+		cont_coupling.set_table_frame(true, true);
+		cont_coupling.set_spacing(scr_size(D_H_SPACE, 1));
+		cont_coupling.set_margin(scr_size(0, D_V_SPACE), scr_size(0, D_V_SPACE));
+		add_coupling_constraint_rows(&cont_coupling, veh_type);
+		cont_coupling.set_size(cont_coupling.get_min_size());
+		cont_coupling.set_visible(true);
 	}
-	cont_coupling.set_size(cont_coupling.get_min_size());
+	else
+	{
+		cont_coupling.set_visible(false);
+	}
 
 	img_vehicle.set_image(veh_type->get_image_id(ribi_t::dir_south, veh_type->get_freight_type()), true);
 

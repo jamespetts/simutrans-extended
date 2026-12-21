@@ -7,7 +7,9 @@
 #include "descriptor/spezial_obj_tpl.h"
 #include "descriptor/vehicle_desc.h"
 #include "simskin.h"
+#include "simworld.h"
 
+#include "dataobj/translator.h"
 #include "tpl/slist_tpl.h"
 /*
  * Alle Skin-Bestandteile, die wir brauchen
@@ -408,6 +410,53 @@ const skin_desc_t *skinverwaltung_t::get_extra( const char *str, int len )
 		}
 	}
 	return NULL;
+}
+
+
+const skin_desc_t *skinverwaltung_t::get_named_skin( const char *name )
+{
+	if(  name == NULL  ||  *name == '\0'  ) {
+		return NULL;
+	}
+	for(  special_obj_tpl<skin_desc_t> const *so = menu_objekte;  so->name != NULL;  ++so  ) {
+		if(  strcmp(so->name, name) == 0  ) {
+			return *so->desc;
+		}
+	}
+	for(  skin_desc_t const *s : skinverwaltung_t::extra_obj  ) {
+		if(  strcmp(s->get_name(), name) == 0  ) {
+			return s;
+		}
+	}
+	return NULL;
+}
+
+
+// Look up the menu skin image named by a pakset translation key. A missing
+// translation means that no glyph has been defined.
+static const skin_desc_t *get_constraint_symbol_for_key(const char *key)
+{
+	const char *const name = translator::translate(key);
+	if(  name == NULL  ||  strcmp(name, key) == 0  ) {
+		return NULL;
+	}
+	return skinverwaltung_t::get_named_skin(name);
+}
+
+
+const skin_desc_t *get_coupling_constraint_symbol(uint8 category)
+{
+	char key[48];
+	karte_t::get_coupling_constraint_glyph_key(category, key, sizeof(key));
+	return get_constraint_symbol_for_key(key);
+}
+
+
+const skin_desc_t *get_way_constraint_symbol(waytype_t waytype, bool prohibitive, uint8 bit)
+{
+	char key[64];
+	karte_t::get_way_constraint_glyph_key(waytype, prohibitive, bit, key, sizeof(key));
+	return get_constraint_symbol_for_key(key);
 }
 
 const skin_desc_t *skinverwaltung_t::get_waytype_skin(waytype_t wt)

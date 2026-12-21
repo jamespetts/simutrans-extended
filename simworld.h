@@ -1279,14 +1279,37 @@ public:
 	// Formats the translation key "staff_type_<n>_description" into buf (>= 48 bytes).
 	static void get_staff_type_description_key(uint8 staff_type, char* buf, size_t buflen);
 
-	// Translatable name for a pakset-defined coupling constraint category, for
-	// reuse across the UI. Looks up the
+	// Translatable long description for a pakset-defined coupling constraint
+	// category, for reuse across the UI and as a row tooltip. Looks up the
 	// "coupling_constraint_<n>_description" translation key and returns the
-	// translated text, or NULL where no name exists.
+	// translated text, or NULL where no description exists.
 	static const char* get_coupling_constraint_description(uint8 category);
 
 	// Formats the translation key "coupling_constraint_<n>_description" into buf (>= 48 bytes).
 	static void get_coupling_constraint_description_key(uint8 category, char* buf, size_t buflen);
+
+	// Short name for a pakset-defined coupling constraint category, shown in
+	// the constraint table rows. Looks up "coupling_constraint_<n>_name" and
+	// returns the translated text, or NULL where no short name exists.
+	static const char* get_coupling_constraint_name(uint8 category);
+
+	// Formats the translation key "coupling_constraint_<n>_name" into buf (>= 48 bytes).
+	static void get_coupling_constraint_name_key(uint8 category, char* buf, size_t buflen);
+
+	// Formats the translation key "coupling_constraint_<n>_glyph" into buf
+	// (>= 48 bytes). The translation value is the name of a theme or pakset
+	// menu skin image.
+	static void get_coupling_constraint_glyph_key(uint8 category, char* buf, size_t buflen);
+
+	// Formats the translation key "Permissive <waytype>-<bit>" or
+	// "Prohibitive <waytype>-<bit>" into buf (>= 48 bytes).
+	static void get_way_constraint_name_key(waytype_t waytype, bool prohibitive, uint8 bit, char* buf, size_t buflen);
+
+	// Formats the translation key "way_constraint_permissive_<waytype>_<bit>_glyph"
+	// or "way_constraint_prohibitive_<waytype>_<bit>_glyph" into buf (>= 64
+	// bytes). The translation value is the name of a theme or pakset menu skin
+	// image.
+	static void get_way_constraint_glyph_key(waytype_t waytype, bool prohibitive, uint8 bit, char* buf, size_t buflen);
 
 	void set_rands(uint8 num, uint32 val) { rands[num] = val; }
 	void inc_rands(uint8 num) { rands[num]++; }

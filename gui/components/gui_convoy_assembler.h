@@ -44,9 +44,13 @@ class second_hand_listing_t;
 // Append the names of the categories in a coupling-constraint set, separated by ", ".
 void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask set);
 
-// Append the readable text of one coupling face: one line per non-empty group.
-// Returns false and appends nothing when the face declares no category.
-bool append_coupling_face_text(cbuffer_t &buf, const coupling_constraints_t &face);
+
+// Append the coupling constraint rows of both faces to a table laid out in
+// three columns: an icon column and a two-column label area. Face headings,
+// the Requires/Requires one of/Provides sub-headings and one row per category
+// carry the pakset glyphs and short names; the long description is the row
+// tooltip. The table is hidden by the caller when the type declares none.
+void add_coupling_constraint_rows(gui_aligned_container_t *table, const vehicle_desc_t *veh_type);
 
 class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listener_t
 {
@@ -61,11 +65,6 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	// True when the specification describes a loose vehicle already in the
 	// depot's stock rather than a new purchase.
 	bool stock_vehicle = false;
-
-	// Text buffers owned by the way-constraint text areas. The text areas hold
-	// pointers to them, so they must outlive the components built by update().
-	vector_tpl<cbuffer_t *> constraint_texts;
-	void clear_constraint_texts();
 
 	// Text of the Fuel rate tooltip, which names the reference speed and
 	// reference mass of the shown vehicle. A component holds only a pointer to
@@ -85,7 +84,6 @@ class gui_vehicle_spec_t : public gui_aligned_container_t, private action_listen
 	void update(uint8 action, sint64 value, uint16 current_livery=65535, uint8 availability=255);
 public:
 	gui_vehicle_spec_t(const vehicle_desc_t* v=NULL);
-	~gui_vehicle_spec_t();
 
 	// NULL=clear, resale value is used only in va_sell mode. A non-NULL
 	// vehicle instance supplies the condition rows for an existing vehicle.
@@ -338,6 +336,11 @@ private:
 	gui_table_cell_buf_t lb_convoi_way_wear;
 	gui_table_cell_buf_t lb_convoi_range;
 	gui_table_cell_buf_t lb_convoi_replenishment;
+	gui_table_cell_buf_t lb_convoi_accel_time;
+	// The staff heading cells sit in the summary table row with the
+	// replenishment cells; update_convoi_staff() refreshes their values.
+	gui_table_cell_buf_t *convoi_staff_total = NULL;
+	gui_table_cell_buf_t *convoi_staff_cost_total = NULL;
 
 
 	// [VEHICLE LIST]

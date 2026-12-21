@@ -26,8 +26,6 @@
 
 #include "gui_colorbox.h"
 
-#include "gui_fixedwidth_textarea.h"
-
 
 
 #include "../depot_frame.h"
@@ -104,20 +102,6 @@
 
 
 
-// Returns the first image of a theme symbol, or IMG_EMPTY when the active
-
-// theme does not define it.
-
-static image_id get_vehicle_spec_symbol(const skin_desc_t *desc)
-
-{
-
-	return desc != NULL ? desc->get_image_id(0) : IMG_EMPTY;
-
-}
-
-
-
 // Single-mode fuel glyph used by the price table. Electric traction uses the
 
 // same small electricity bolt as the depot header; the large table symbol is
@@ -146,17 +130,17 @@ static const skin_desc_t *get_spec_fuel_symbol(const vehicle_desc_t *veh)
 
 
 
-// Adds one icon column cell to a specification table. Rows without a symbol
+// Adds one icon column cell holding the given image to a specification table.
 
-// still get an empty cell so the following columns stay aligned.
+// Rows without a symbol still get an empty cell so the following columns stay
 
-static void add_vehicle_spec_symbol(gui_aligned_container_t *table, const skin_desc_t *desc)
+// aligned.
+
+static void add_vehicle_spec_symbol_image(gui_aligned_container_t *table, image_id image)
 
 {
 
-	if (desc != NULL) {
-
-		const image_id image = desc->get_image_id(0);
+	if (image != IMG_EMPTY) {
 
 		gui_image_t *const icon = table->new_component<gui_image_t>(image, 0, ALIGN_CENTER_V, true);
 
@@ -195,6 +179,14 @@ static void add_vehicle_spec_symbol(gui_aligned_container_t *table, const skin_d
 		table->new_component<gui_empty_t>();
 
 	}
+
+}
+
+static void add_vehicle_spec_symbol(gui_aligned_container_t *table, const skin_desc_t *desc)
+
+{
+
+	add_vehicle_spec_symbol_image(table, desc != NULL ? desc->get_image_id(0) : IMG_EMPTY);
 
 }
 
@@ -332,31 +324,6 @@ gui_vehicle_spec_t::gui_vehicle_spec_t(const vehicle_desc_t* desc)
 
 
 
-gui_vehicle_spec_t::~gui_vehicle_spec_t()
-
-{
-
-	clear_constraint_texts();
-
-}
-
-
-
-void gui_vehicle_spec_t::clear_constraint_texts()
-
-{
-
-	for (auto text : constraint_texts)
-
-	{
-
-		delete text;
-
-	}
-
-	constraint_texts.clear();
-
-}
 
 
 
@@ -385,8 +352,6 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 {
 
 	remove_all();
-
-	clear_constraint_texts();
 
 	set_table_layout(1,0);
 
@@ -1196,7 +1161,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 
 
-						gui_aligned_container_t *constraint_table = add_table(2,0);
+						gui_aligned_container_t *constraint_table = add_table(3,0);
 
 						constraint_table->set_spacing(scr_size(D_H_SPACE, 1));
 
@@ -1206,55 +1171,39 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						{
 
-							const sint16 constraint_width = (sint16)(D_BUTTON_WIDTH * 2);
+							const auto add_constraint_symbol = [&](const skin_desc_t *symbol) {
 
-							const auto add_constraint_text = [this, constraint_width](const char *text) {
-
-								cbuffer_t *buf = new cbuffer_t();
-
-								buf->append(translator::translate(text));
-
-								constraint_texts.append(buf);
-
-								new_component<gui_fixedwidth_textarea_t>(buf, constraint_width);
+								add_vehicle_spec_symbol(constraint_table, symbol);
 
 							};
 
+							const auto add_constraint_symbol_image = [&](image_id image) {
 
+								add_vehicle_spec_symbol_image(constraint_table, image);
 
-							// Permissive way constraints
+							};
 
-							// (If vehicle has, way must have)
+							const auto add_constraint_item_row = [&](const skin_desc_t *glyph, const char *text) {
+
+								add_constraint_symbol(glyph);
+
+								gui_table_cell_buf_t *cell = constraint_table->new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+								cell->set_padding(scr_size(22, 2));
+
+								cell->buf().append(text);
+
+								cell->update();
+
+							};
 
 							const way_constraints_t &way_constraints = veh_type->get_way_constraints();
 
 							bool any_permissive = false;
 
-							for (uint8 i = 0; i < way_constraints.get_count(); i++)
+							for (uint8 i = 0; i < way_constraints.get_count(); i++) {
 
-							{
-
-								if (way_constraints.get_permissive(i))
-
-								{
-
-									if (!any_permissive) {
-
-										gui_image_t *const alert = new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4):IMG_EMPTY, 0, ALIGN_CENTER_V, true);
-
-										alert->set_padding(scr_size(10, 0));
-
-										new_component<gui_label_t>("MUST USE: ", COL_DANGER);
-
-									}
-
-									new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH-D_H_SPACE);
-
-									char tmpbuf[30];
-
-									sprintf(tmpbuf, "Permissive %i-%i", veh_type->get_waytype(), i);
-
-									add_constraint_text(tmpbuf);
+								if (way_constraints.get_permissive(i)) {
 
 									any_permissive = true;
 
@@ -1262,69 +1211,49 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 							}
 
-							if (veh_type->get_is_tall())
+							if (any_permissive || veh_type->get_is_tall()) {
 
-							{
+								add_constraint_symbol_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY);
 
-								if (!any_permissive) {
+								constraint_table->new_component_span<gui_table_header_t>("MUST USE:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
 
-									new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH-D_H_SPACE);
+								for (uint8 i = 0; i < way_constraints.get_count(); i++) {
 
-									new_component<gui_label_t>("MUST USE: ", 64262);
+									if (!way_constraints.get_permissive(i)) {
 
-								}
-
-								gui_image_t *const clearance_alert = new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY, 0, ALIGN_CENTER_V, true);
-
-								clearance_alert->set_padding(scr_size(10, 0));
-
-								add_constraint_text("high_clearance_under_bridges_(no_low_bridges)");
-
-								any_permissive = true;
-
-							}
-
-							if (any_permissive) {
-
-								new_component<gui_empty_t>();
-
-								new_component<gui_margin_t>(1, D_V_SPACE<<1);
-
-							}
-
-
-
-							// Prohibitibve way constraints
-
-							// (If way has, vehicle must have)
-
-							bool any_prohibitive = false;
-
-							for (uint8 i = 0; i < way_constraints.get_count(); i++)
-
-							{
-
-								if (way_constraints.get_prohibitive(i))
-
-								{
-
-									if (!any_prohibitive) {
-
-										gui_image_t *const alert = new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(0) : IMG_EMPTY, 0, ALIGN_CENTER_V, true);
-
-										alert->set_padding(scr_size(10, 0));
-
-										new_component<gui_label_t>("MAY USE: ", COL_SAFETY);
+										continue;
 
 									}
 
-									new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH-D_H_SPACE);
+									char key[48];
 
-									char tmpbuf[30];
+									karte_t::get_way_constraint_name_key(veh_type->get_waytype(), false, i, key, sizeof(key));
 
-									sprintf(tmpbuf, "Prohibitive %i-%i", veh_type->get_waytype(), i);
+									add_constraint_item_row(get_way_constraint_symbol(veh_type->get_waytype(), false, i), translator::translate(key));
 
-									add_constraint_text(tmpbuf);
+								}
+
+								if (veh_type->get_is_tall()) {
+
+									add_constraint_symbol_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(2) : IMG_EMPTY);
+
+									gui_table_cell_buf_t *cell = constraint_table->new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+									cell->set_padding(scr_size(22, 2));
+
+									cell->buf().append(translator::translate("high_clearance_under_bridges_(no_low_bridges)"));
+
+									cell->update();
+
+								}
+
+							}
+
+							bool any_prohibitive = false;
+
+							for (uint8 i = 0; i < way_constraints.get_count(); i++) {
+
+								if (way_constraints.get_prohibitive(i)) {
 
 									any_prohibitive = true;
 
@@ -1334,128 +1263,102 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 							if (any_prohibitive) {
 
-								new_component<gui_empty_t>();
+								add_constraint_symbol_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(0) : IMG_EMPTY);
 
-								new_component<gui_margin_t>(1, D_V_SPACE<<1);
+								constraint_table->new_component_span<gui_table_header_t>("MAY USE:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+
+								for (uint8 i = 0; i < way_constraints.get_count(); i++) {
+
+									if (!way_constraints.get_prohibitive(i)) {
+
+										continue;
+
+									}
+
+									char key[48];
+
+									karte_t::get_way_constraint_name_key(veh_type->get_waytype(), true, i, key, sizeof(key));
+
+									add_constraint_item_row(get_way_constraint_symbol(veh_type->get_waytype(), true, i), translator::translate(key));
+
+								}
 
 							}
 
-
-
-							// Mode-specific way constraints, one wrapped line grouping
-
-							// the modes that declare them.
-
-							cbuffer_t *mode_constraints = new cbuffer_t();
-
 							bool any_mode_constraints = false;
 
-							for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++)
+							for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
 
-							{
-
-								if (!veh_type->has_mode_way_constraints(mode))
-
-								{
+								if (!veh_type->has_mode_way_constraints(mode)) {
 
 									continue;
 
 								}
 
-								if (any_mode_constraints)
-
-								{
-
-									mode_constraints->append("; ");
-
-								}
-
-								mode_constraints->append(translator::translate(vehicle_builder_t::engine_type_names[(uint8)veh_type->get_engine_type(mode) + 1]));
-
-								mode_constraints->append(": ");
-
 								const way_constraints_t &mode_constraints_mask = veh_type->get_mode_way_constraints(mode);
 
-								bool first = true;
+								for (uint8 bit = 0; bit < mode_constraints_mask.get_count(); bit++) {
 
-								for (uint8 bit = 0; bit < mode_constraints_mask.get_count(); bit++)
+									if (mode_constraints_mask.get_permissive(bit) || mode_constraints_mask.get_prohibitive(bit)) {
 
-								{
+										any_mode_constraints = true;
 
-									if (!mode_constraints_mask.get_permissive(bit) && !mode_constraints_mask.get_prohibitive(bit))
+									}
 
-									{
+								}
+
+							}
+
+							if (any_mode_constraints) {
+
+								add_constraint_symbol_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY);
+
+								constraint_table->new_component_span<gui_table_header_t>("Mode constraints:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+
+								for (uint8 mode = 0; mode < veh_type->get_traction_mode_count(); mode++) {
+
+									if (!veh_type->has_mode_way_constraints(mode)) {
 
 										continue;
 
 									}
 
-									if (!first)
+									const way_constraints_t &mode_constraints_mask = veh_type->get_mode_way_constraints(mode);
 
-									{
+									for (uint8 bit = 0; bit < mode_constraints_mask.get_count(); bit++) {
 
-										mode_constraints->append(", ");
+										if (!mode_constraints_mask.get_permissive(bit) && !mode_constraints_mask.get_prohibitive(bit)) {
+
+											continue;
+
+										}
+
+										const bool prohibitive = !mode_constraints_mask.get_permissive(bit);
+
+										char key[48];
+
+										karte_t::get_way_constraint_name_key(veh_type->get_waytype(), prohibitive, bit, key, sizeof(key));
+
+										cbuffer_t mode_name;
+
+										mode_name.append(translator::translate(vehicle_builder_t::engine_type_names[(uint8)veh_type->get_engine_type(mode) + 1]));
+
+										mode_name.append(": ");
+
+										mode_name.append(translator::translate(key));
+
+										add_constraint_item_row(get_way_constraint_symbol(veh_type->get_waytype(), prohibitive, bit), mode_name.get_str());
 
 									}
 
-									char constraint_key[32];
-
-									sprintf(constraint_key, mode_constraints_mask.get_permissive(bit) ? "Permissive %i-%i" : "Prohibitive %i-%i", veh_type->get_waytype(), bit);
-
-									mode_constraints->append(translator::translate(constraint_key));
-
-									first = false;
-
 								}
 
-								any_mode_constraints = true;
-
 							}
 
-							if (any_mode_constraints)
+							if (veh_type->has_coupling_constraints()) {
 
-							{
+								add_coupling_constraint_rows(constraint_table, veh_type);
 
-								new_component<gui_image_t>(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, 0, ALIGN_CENTER_V, true);
-
-								new_component<gui_label_t>("Mode constraints:");
-
-								constraint_texts.append(mode_constraints);
-
-								new_component<gui_fixedwidth_textarea_t>(mode_constraints, constraint_width);
-
-							}
-
-							else
-
-							{
-
-								delete mode_constraints;
-
-							}
-
-							// The coupling constraints of the two ends, in the same table as the way
-							// constraints: one heading row and one wrapped text area per face.
-							if (veh_type->has_coupling_constraints())
-							{
-								static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
-								for (uint8 face = 0; face < 2; face++)
-								{
-									const coupling_constraints_t &constraints = face == 0
-										? veh_type->get_front_coupling_constraints()
-										: veh_type->get_rear_coupling_constraints();
-									if (!constraints.has_any())
-									{
-										continue;
-									}
-									cbuffer_t *buf = new cbuffer_t();
-									append_coupling_face_text(*buf, constraints);
-									constraint_texts.append(buf);
-									new_component<gui_empty_t>();
-									new_component<gui_label_t>(face_headings[face], SYSCOL_TEXT_STRONG);
-									new_component<gui_margin_t>(D_FIXED_SYMBOL_WIDTH - D_H_SPACE);
-									new_component<gui_fixedwidth_textarea_t>(buf, constraint_width);
-								}
 							}
 
 						}
@@ -1520,9 +1423,31 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					gui_table_cell_buf_t *td = NULL;
 
+					const auto add_physics_header = [&](const char *text, const skin_desc_t *symbol) -> gui_table_header_t * {
+
+						gui_table_header_t *header;
+
+						if (symbol != NULL && symbol->get_image_id(0) != IMG_EMPTY) {
+
+							header = new_component<gui_table_header_with_symbol_t>(text, symbol->get_image_id(0), SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+						}
+
+						else {
+
+							header = new_component<gui_table_header_t>(text, SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+						}
+
+						header->set_padding(scr_size(22, 2));
+
+						return header;
+
+					};
+
 					if (!multi_mode) {
 
-						new_component<gui_table_header_t>("Max. speed:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Max. speed:", skinverwaltung_t::tooltip_speed);
 
 						gui_table_cell_buf_t *speed_td = new_component<gui_table_cell_buf_t>();
 
@@ -1532,9 +1457,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					}
 
-
-
-					new_component<gui_table_header_t>("Weight:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+					add_physics_header("Weight:", skinverwaltung_t::tooltip_weight);
 
 					td = new_component<gui_table_cell_buf_t>();
 
@@ -1542,11 +1465,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					td->update();
 
-
-
 					if (veh_type->get_waytype() != water_wt) {
 
-						new_component<gui_table_header_t>("Axle load:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Axle load:", skinverwaltung_t::tooltip_weight);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1554,9 +1475,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						td->update();
 
-
-
-						new_component<gui_table_header_t>("Way wear factor", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Way wear factor", skinverwaltung_t::tooltip_durability);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1564,9 +1483,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						td->update();
 
-
-
-						new_component<gui_table_header_t>("Max. brake force:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Max. brake force:", skinverwaltung_t::tooltip_distance);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1576,9 +1493,7 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						td->update();
 
-
-
-						new_component<gui_table_header_t>("Rolling resistance:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Rolling resistance:", skinverwaltung_t::tooltip_speed);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1588,45 +1503,31 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					}
 
-
-
 					if (!multi_mode) {
 
-						new_component<gui_table_header_t>("Range", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Range", skinverwaltung_t::vehicle_range);
 
-						add_table(2,1)->set_spacing(scr_size(2,1));
+						if (veh_type->get_range() == 0) {
 
-						{
-
-							new_component<gui_image_t>(get_vehicle_spec_symbol(skinverwaltung_t::vehicle_range), 0, ALIGN_CENTER_V, true);
-
-							if (veh_type->get_range() == 0) {
-
-								new_component<gui_table_cell_t>("unlimited");
-
-							}
-
-							else {
-
-								gui_table_cell_buf_t *range_td = new_component<gui_table_cell_buf_t>();
-
-								range_td->buf().printf("%i km", veh_type->get_range());
-
-								range_td->update();
-
-							}
+							new_component<gui_table_cell_t>("unlimited");
 
 						}
 
-						end_table();
+						else {
+
+							gui_table_cell_buf_t *range_td = new_component<gui_table_cell_buf_t>();
+
+							range_td->buf().printf("%i km", veh_type->get_range());
+
+							range_td->update();
+
+						}
 
 					}
 
-
-
 					if (veh_type->get_waytype() == air_wt) {
 
-						new_component<gui_table_header_t>("Minimum runway length", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Minimum runway length", skinverwaltung_t::tooltip_length);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1636,15 +1537,13 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 					}
 
-
-
 					// Engine information:
 
 					if (!multi_mode) {
 
 						if (veh_type->get_power() > 0) {
 
-							new_component<gui_table_header_t>("Power:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+							add_physics_header("Power:", skinverwaltung_t::vehicle_fuel_electric);
 
 							td = new_component<gui_table_cell_buf_t>();
 
@@ -1652,11 +1551,9 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 							td->update();
 
-
-
 							if (veh_type->get_gear() != 64) {
 
-								new_component<gui_table_header_t>("Gear:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+								add_physics_header("Gear:", NULL);
 
 								td = new_component<gui_table_cell_buf_t>();
 
@@ -1670,13 +1567,15 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 						else {
 
-							new_component_span<gui_label_t>("unpowered", 2);
+							gui_table_cell_buf_t *unpowered = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+							unpowered->buf().append(translator::translate("unpowered"));
+
+							unpowered->update();
 
 						}
 
-
-
-						new_component<gui_table_header_t>("Regenerative braking", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+						add_physics_header("Regenerative braking", skinverwaltung_t::vehicle_fuel);
 
 						td = new_component<gui_table_cell_buf_t>();
 
@@ -1695,6 +1594,72 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 						}
 
 						td->update();
+
+					}
+
+					if (veh_type->get_power() > 0) {
+
+						const sint32 friction = convoy.get_current_friction();
+
+						const sint32 max_weight = convoy.calc_max_starting_weight(0);
+
+						const sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
+
+						sint32 min_weight = convoy.calc_max_weight(0);
+
+						sint32 max_speed = convoy.get_vehicle_summary().max_speed;
+
+						if (min_weight < convoy.get_vehicle_summary().weight) {
+
+							min_weight = convoy.get_vehicle_summary().weight;
+
+							max_speed = convoy.calc_max_speed(weight_summary_t(min_weight, friction));
+
+						}
+
+						add_physics_header("Pulls:", skinverwaltung_t::tooltip_weight);
+
+						new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+						const auto add_pull_row = [&](sint32 speed, sint32 weight) {
+
+							gui_table_cell_buf_t *label = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+							label->set_padding(scr_size(22, 2));
+
+							char label_text[64];
+
+							snprintf(label_text, sizeof(label_text), translator::translate("At %d km/h:"), (sint32)speed);
+
+							label->buf().append(label_text);
+
+							label->update();
+
+							gui_table_cell_buf_t *value = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+							char value_text[64];
+
+							snprintf(value_text, sizeof(value_text), "%g t", (double)weight / 1000.0);
+
+							value->buf().append(value_text);
+
+							value->update();
+
+						};
+
+						if (min_speed == max_speed) {
+
+							add_pull_row(max_speed, min_weight);
+
+						}
+
+						else {
+
+							add_pull_row(max_speed, min_weight);
+
+							add_pull_row(min_speed, max_weight);
+
+						}
 
 					}
 
@@ -1745,6 +1710,188 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 				};
 
 				{
+
+					const goods_desc_t *const freight_type = veh_type->get_freight_type();
+
+					if (veh_type->get_total_capacity() > 0 || veh_type->get_overcrowded_capacity() > 0) {
+
+						add_vehicle_spec_symbol_image(price_table, freight_type->get_catg_symbol());
+
+						new_component<gui_table_header_t>("Capacity:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+						gui_table_cell_buf_t *capacity_td = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+						capacity_td->buf().printf("%3d", veh_type->get_total_capacity());
+
+						if (veh_type->get_overcrowded_capacity()) {
+
+							capacity_td->buf().printf(" (%d)", veh_type->get_overcrowded_capacity());
+
+						}
+
+						capacity_td->buf().printf("%s %s", translator::translate(freight_type->get_mass()), translator::translate(freight_type->get_catg_name()));
+
+						capacity_td->update();
+
+						const uint8 catg_index = freight_type->get_catg_index();
+
+						if (catg_index == goods_manager_t::INDEX_PAS || goods_manager_t::get_classes_catg_index(catg_index) > 1) {
+
+							for (uint8 ac = 0; ac < goods_manager_t::get_classes_catg_index(catg_index); ac++) {
+
+								if (veh_type->get_capacity(ac) > 0) {
+
+									if (catg_index == goods_manager_t::INDEX_PAS && skinverwaltung_t::comfort != NULL) {
+
+										add_price_symbol(skinverwaltung_t::comfort);
+
+									}
+
+									else {
+
+										add_price_symbol(NULL);
+
+									}
+
+									gui_table_cell_buf_t *label_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+									label_td->buf().printf("[%u] %s", (uint32)(ac + 1), translator::translate(veh_type->get_accommodation_name(ac)));
+
+									label_td->update();
+
+									gui_table_cell_buf_t *places_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right);
+
+									places_td->buf().printf("%3u", (uint32)veh_type->get_capacity(ac));
+
+									places_td->update();
+
+									gui_table_cell_buf_t *comfort_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+									if (catg_index == goods_manager_t::INDEX_PAS) {
+
+										char comfortable_time_str[32];
+
+										char tolerable_time_str[32];
+
+										world()->sprintf_time_tenths(comfortable_time_str, 32, veh_type->get_maximum_comfortable_journey(ac));
+
+										world()->sprintf_time_tenths(tolerable_time_str, 32, veh_type->get_maximum_tolerable_journey(ac));
+
+										comfort_td->buf().printf("%s / %s", comfortable_time_str, tolerable_time_str);
+
+										comfort_td->set_tooltip(translator::translate("Maximum comfortable and tolerable journey time"));
+
+									}
+
+									comfort_td->update();
+
+								}
+
+							}
+
+							if (veh_type->get_overcrowded_capacity()) {
+
+								add_vehicle_spec_symbol_image(price_table, SYMBOL_OVERCROWDING);
+
+								gui_table_cell_buf_t *label_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+								label_td->buf().append(translator::translate("overcrowded_capacity"));
+
+								label_td->update();
+
+								gui_table_cell_buf_t *places_td = new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::right);
+
+								places_td->buf().printf("%3u", (uint32)veh_type->get_overcrowded_capacity());
+
+								places_td->update();
+
+								new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+							}
+
+						}
+
+						else if (veh_type->get_mixed_load_prohibition()) {
+
+							add_vehicle_spec_symbol_image(price_table, skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(1) : IMG_EMPTY);
+
+							gui_table_cell_buf_t *mixed = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 3);
+
+							mixed->buf().append(translator::translate("(mixed_load_prohibition)"));
+
+							mixed->set_color(SYSCOL_MIXLOAD_PROHIBITION);
+
+							mixed->update();
+
+						}
+
+					}
+
+					else {
+
+						add_price_symbol(skinverwaltung_t::goods);
+
+						gui_table_cell_buf_t *none = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 3);
+
+						none->buf().append(translator::translate("this_vehicle_carries_no_good"));
+
+						none->set_color(SYSCOL_TEXT_WEAK);
+
+						none->update();
+
+					}
+
+					if (veh_type->get_max_loading_time()) {
+
+						add_price_symbol(skinverwaltung_t::waiting_time);
+
+						new_component<gui_table_header_t>("Loading time:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+						char min_loading_time_as_clock[32];
+
+						char max_loading_time_as_clock[32];
+
+						world()->sprintf_ticks(min_loading_time_as_clock, sizeof(min_loading_time_as_clock), veh_type->get_min_loading_time());
+
+						world()->sprintf_ticks(max_loading_time_as_clock, sizeof(max_loading_time_as_clock), veh_type->get_max_loading_time());
+
+						gui_table_cell_buf_t *loading_td = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+						loading_td->buf().printf("%s - %s", min_loading_time_as_clock, max_loading_time_as_clock);
+
+						loading_td->update();
+
+					}
+
+					if (veh_type->get_catering_level() > 0) {
+
+						if (freight_type == goods_manager_t::mail) {
+
+							add_price_symbol(skinverwaltung_t::mail);
+
+							gui_table_cell_buf_t *tpo = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 3);
+
+							tpo->buf().append(translator::translate("This is a travelling post office"));
+
+							tpo->update();
+
+						}
+
+						else {
+
+							add_price_symbol(skinverwaltung_t::passengers);
+
+							new_component<gui_table_header_t>("Catering level:", SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left);
+
+							gui_table_cell_buf_t *catering = new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+							catering->buf().printf("%u", (uint32)veh_type->get_catering_level());
+
+							catering->update();
+
+						}
+
+					}
 
 					char tmp[128];
 
@@ -2487,59 +2634,6 @@ void gui_vehicle_spec_t::update(uint8 action, sint64 resale_value, uint16 curren
 
 
 
-			// The long "Pulls" calculation is a full-width row below the three
-
-			// columns. Inside the technical column it forced that column wide
-
-			// enough to push the operational column past the window edge.
-
-			if (veh_type->get_power() > 0) {
-
-				const sint32 friction = convoy.get_current_friction();
-
-				sint32 max_weight = convoy.calc_max_starting_weight(0);
-
-				sint32 min_speed = convoy.calc_max_speed(weight_summary_t(max_weight, friction));
-
-				sint32 min_weight = convoy.calc_max_weight(0);
-
-				sint32 max_speed = convoy.get_vehicle_summary().max_speed;
-
-				if (min_weight < convoy.get_vehicle_summary().weight) {
-
-					min_weight = convoy.get_vehicle_summary().weight;
-
-					max_speed = convoy.calc_max_speed(weight_summary_t(min_weight, friction));
-
-				}
-
-				gui_label_buf_t *lb = new_component<gui_label_buf_t>();
-
-				lb->buf().printf("%s:", translator::translate("Pulls"));
-
-				lb->buf().printf(
-
-					min_speed == max_speed ? translator::translate(" %gt @ %d km/h ") : translator::translate(" %gt @ %dkm/h%s%gt @ %dkm/h"),
-
-					min_weight * 0.001f, max_speed, translator::translate("..."), max_weight * 0.001f, min_speed);
-
-				lb->update();
-
-			}
-
-
-
-			// Capacity, loading time and catering use the full width below the
-
-			// three columns; squeezing the capacity table into the operational
-
-			// column made that column wider than the rest of the depot window.
-
-			new_component<gui_margin_t>(0, D_V_SPACE);
-
-			gui_vehicle_capacity_t *capacity = new_component<gui_vehicle_capacity_t>(veh_type);
-
-			capacity->set_alignment(ALIGN_TOP | ALIGN_LEFT);
 
 		}
 
@@ -3011,66 +3105,177 @@ gui_convoy_assembler_t::gui_convoy_assembler_t(gui_convoy_assembler_host_t *fram
 
 
 
-// Append the English names of the categories in a coupling-constraint set,
-// separated by ", ". The names come from
-// karte_t::get_coupling_constraint_description(), which returns translated
-// text; when that returns NULL the key from
-// karte_t::get_coupling_constraint_description_key() is translated instead.
+// Append the names of the categories in a coupling-constraint set, separated
+
+// by ", ". Use the short name from karte_t::get_coupling_constraint_name()
+
+// where the pakset defines one, and the category number otherwise.
+
 void append_coupling_category_names(cbuffer_t &buf, coupling_constraints_mask set)
+
 {
+
 	bool first = true;
+
 	for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
+
 	{
+
 		const coupling_constraints_mask bit = (coupling_constraints_mask)1 << i;
+
 		if ((set & bit) == 0)
+
 		{
+
 			continue;
+
 		}
+
 		if (!first)
+
 		{
+
 			buf.append(", ");
+
 		}
-		const char *const description = karte_t::get_coupling_constraint_description(i);
-		if (description != NULL)
-		{
-			buf.append(description);
-		}
-		else
-		{
-			char key[48];
-			karte_t::get_coupling_constraint_description_key(i, key, sizeof(key));
-			buf.append(translator::translate(key));
-		}
-		first = false;
+
+				const char *const name = karte_t::get_coupling_constraint_name(i);
+
+				if (name != NULL)
+
+				{
+
+					buf.append(name);
+
+				}
+
+				else
+
+				{
+
+					buf.printf("%u", (uint32)i);
+
+				}
+
+				first = false;
+
 	}
+
 }
 
-// Append the readable text of one coupling face: one line per non-empty
-// group, "Requires ...", "Requires one of ...", "Provides ...". Returns false
-// and appends nothing when the face declares no category.
-bool append_coupling_face_text(cbuffer_t &buf, const coupling_constraints_t &face)
+
+void add_coupling_constraint_rows(gui_aligned_container_t *table, const vehicle_desc_t *veh_type)
+
 {
-	bool any = false;
-	const coupling_constraints_mask sets[3] = { face.get_requires(), face.get_requires_any(), face.get_provides() };
-	static const char *const keys[3] = { "Requires %s", "Requires one of %s", "Provides %s" };
-	for (uint8 g = 0; g < 3; g++)
+
+	static const char *const face_headings[2] = { "Front coupling:", "Rear coupling:" };
+
+	static const char *const group_headings[3] = { "Requires:", "Requires one of:", "Provides:" };
+
+	const image_id heading_glyph = skinverwaltung_t::reverse_arrows != NULL
+
+		? skinverwaltung_t::reverse_arrows->get_image_id(0)
+
+		: IMG_EMPTY;
+
+	for (uint8 face = 0; face < 2; face++)
+
 	{
-		if (sets[g] == 0)
+
+		const coupling_constraints_t &constraints = face == 0
+
+			? veh_type->get_front_coupling_constraints()
+
+			: veh_type->get_rear_coupling_constraints();
+
+		if (!constraints.has_any())
+
 		{
+
 			continue;
+
 		}
-		cbuffer_t names;
-		append_coupling_category_names(names, sets[g]);
-		cbuffer_t line;
-		line.printf(translator::translate(keys[g]), names.get_str());
-		if (any)
+
+		add_vehicle_spec_symbol_image(table, heading_glyph);
+
+		table->new_component_span<gui_table_header_t>(face_headings[face], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+
+		const coupling_constraints_mask sets[3] = { constraints.get_requires(), constraints.get_requires_any(), constraints.get_provides() };
+
+		for (uint8 g = 0; g < 3; g++)
+
 		{
-			buf.append("\n");
+
+			if (sets[g] == 0)
+
+			{
+
+				continue;
+
+			}
+
+			add_vehicle_spec_symbol_image(table, IMG_EMPTY);
+
+			gui_table_header_t *const group_header = table->new_component_span<gui_table_header_t>(group_headings[g], SYSCOL_TH_BACKGROUND_LEFT, gui_label_t::left, 2);
+
+			group_header->set_padding(scr_size(22, 2));
+
+			for (uint8 i = 0; i < coupling_constraints_t::get_count(); i++)
+
+			{
+
+				if ((sets[g] & ((coupling_constraints_mask)1 << i)) == 0)
+
+				{
+
+					continue;
+
+				}
+
+				const skin_desc_t *const glyph = get_coupling_constraint_symbol(i);
+
+				add_vehicle_spec_symbol_image(table, glyph != NULL ? glyph->get_image_id(0) : IMG_EMPTY);
+
+				gui_table_cell_buf_t *const cell = table->new_component_span<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left, 2);
+
+				cell->set_padding(scr_size(22, 2));
+
+				const char *const name = karte_t::get_coupling_constraint_name(i);
+
+				const char *const description = karte_t::get_coupling_constraint_description(i);
+
+								if (name != NULL)
+
+								{
+
+									cell->buf().append(name);
+
+								}
+
+								else
+
+								{
+
+									cell->buf().printf("%u", (uint32)i);
+
+								}
+
+				if (description != NULL && (name == NULL || strcmp(description, name) != 0))
+
+				{
+
+					cell->set_tooltip(description);
+
+				}
+
+				cell->update();
+
+			}
+
 		}
-		buf.append(line);
-		any = true;
+
 	}
-	return any;
+
 }
 
 gui_table_header_t *gui_convoy_assembler_t::add_consist_spec_header(const char *text, const skin_desc_t *symbol)
@@ -3153,17 +3358,17 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 
 		set_table_layout(1,0);
 
-		gui_aligned_container_t *formation_section = add_table(2,1);
+		gui_aligned_container_t *formation_section = add_table(1,2);
 
 		formation_section->set_alignment(ALIGN_TOP);
 
 		if (replace_frame != NULL  &&  !replace_frame->show_composition_preview()) {
 
-			// The host shows the composition in its own image strip with its
+			// The host shows the composition in its own image strip with its own counts
 
-			// own counts and cost, so the arranger's formation strip, counts,
+			// and cost, so the arranger's formation strip, counts, summary and capacity
 
-			// summary and capacity pane would only duplicate it.
+			// pane would only duplicate it.
 
 			formation_section->set_visible(false);
 
@@ -3171,276 +3376,289 @@ void gui_convoy_assembler_t::init(waytype_t wt, signed char player_nr, bool elec
 
 		{
 
-			// top left
+			// Top row: formation strip and counts on the left, class controls on the right.
 
-			add_table(1,3)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(0,0));
+			add_table(2,1)->set_alignment(ALIGN_TOP);
 
 			{
 
-				add_table(2,1);
+				// top left
+
+				add_table(1,2)->set_margin(scr_size(D_MARGIN_LEFT,0), scr_size(0,0));
 
 				{
 
-					cont_convoi.set_table_layout(2,1);
+					add_table(2,1);
 
-					cont_convoi.set_margin(scr_size(0,0), scr_size(get_grid(wt).x/2,0));
+					{
 
-					cont_convoi.set_spacing(scr_size(0,0));
+						cont_convoi.set_table_layout(2,1);
 
-					cont_convoi.add_component(&convoi);
+						cont_convoi.set_margin(scr_size(0,0), scr_size(get_grid(wt).x/2,0));
 
-					lb_makeup.init("Select vehicles to make up a convoy", scr_coord(0,0), SYSCOL_TEXT_INACTIVE, gui_label_t::centered);
+						cont_convoi.set_spacing(scr_size(0,0));
 
-					cont_convoi.add_component(&lb_makeup);
+						cont_convoi.add_component(&convoi);
 
-					convoi.set_max_rows(1);
+						lb_makeup.init("Select vehicles to make up a convoy", scr_coord(0,0), SYSCOL_TEXT_INACTIVE, gui_label_t::centered);
 
-					scrollx_convoi.set_maximize(true);
+						cont_convoi.add_component(&lb_makeup);
 
-					add_component(&scrollx_convoi);
+						convoi.set_max_rows(1);
 
+						scrollx_convoi.set_maximize(true);
 
+						add_component(&scrollx_convoi);
 
-					new_component<gui_margin_t>(0, get_grid(wt).y+8);
+						new_component<gui_margin_t>(0, get_grid(wt).y+8);
+
+					}
+
+					end_table();
+
+					// convoy length
+
+					add_table(5,1);
+
+					{
+
+						new_component<gui_label_t>("Fahrzeuge:");
+
+						lb_convoi_count.set_fixed_width(proportional_string_width("888"));
+
+						add_component(&lb_convoi_count);
+
+						lb_convoi_count_fluctuation.set_fixed_width(proportional_string_width("888"));
+
+						lb_convoi_count_fluctuation.set_rigid(true);
+
+						add_component(&lb_convoi_count_fluctuation);
+
+						if (wt != water_wt && wt != air_wt) {
+
+							add_component(&lb_convoi_tiles);
+
+							add_component(&tile_occupancy);
+
+						}
+
+					}
+
+					end_table();
 
 				}
 
 				end_table();
 
+				// top right
 
-
-				// convoy length
-
-				add_table(5,1);
+				add_table(1,3)->set_margin(scr_size(0,0), scr_size(D_V_SPACE, 0));
 
 				{
 
-					new_component<gui_label_t>("Fahrzeuge:");
+					if (depot_frame) {
 
-					lb_convoi_count.set_fixed_width(proportional_string_width("888"));
+						bt_class_management.init(button_t::roundbox | button_t::flexible, "class_manager");
 
-					add_component(&lb_convoi_count);
+						bt_class_management.set_tooltip("see_and_change_the_class_assignments");
 
-					lb_convoi_count_fluctuation.set_fixed_width(proportional_string_width("888"));
+						if (skinverwaltung_t::open_window) {
 
-					lb_convoi_count_fluctuation.set_rigid(true);
+							bt_class_management.set_image(skinverwaltung_t::open_window->get_image_id(0));
 
-					add_component(&lb_convoi_count_fluctuation);
+							bt_class_management.set_image_position_right(true);
 
-					if (wt != water_wt && wt != air_wt) {
+						}
 
-						add_component(&lb_convoi_tiles);
+						bt_class_management.add_listener(this);
 
-						add_component(&tile_occupancy);
+						add_component(&bt_class_management);
 
 					}
+
+					cont_convoi_capacity.set_table_layout(1,0);
+
+					cont_convoi_capacity.set_margin(scr_size(0, D_V_SPACE), scr_size(0, D_V_SPACE));
+
+					{
+
+						if (depot_frame) {
+
+							// "Fare" capacity
+
+							cont_convoi_capacity.add_component(&capacity_info);
+
+							cont_convoi_capacity.new_component<gui_fill_t>(false,true);
+
+						}
+
+						else {
+
+							// "Accommodation" capacity
+
+							cont_convoi_capacity.new_component<gui_vehicles_capacity_info_t>(&vehicles);
+
+						}
+
+					}
+
+					scrolly_convoi_capacity.set_maximize(true);
+
+					add_component(&scrolly_convoi_capacity);
+
+					new_component<gui_margin_t>(D_WIDE_BUTTON_WIDTH,1);
 
 				}
 
 				end_table();
 
+			}
 
+			end_table();
 
-				// convoy specs
+			// Full-width consist summary, used across all three column pairs.
 
-				cont_convoi_spec.set_table_layout(1,2);
+			cont_convoi_spec.set_table_layout(1,2);
 
-				gui_aligned_container_t *tbl = cont_convoi_spec.add_table(4,0);
+			gui_aligned_container_t *tbl = cont_convoi_spec.add_table(6,0);
 
-				convoi_spec_table = tbl;
+			convoi_spec_table = tbl;
 
-				tbl->set_table_frame(true, true);
+			tbl->set_table_frame(true, true);
 
-				tbl->set_spacing(scr_size(1,1));
+			tbl->set_spacing(scr_size(1,1));
 
-				tbl->set_margin(scr_size(2,2), scr_size(2,2));
+			tbl->set_margin(scr_size(2,2), scr_size(2,2));
+
+			{
+
+				// Row 1: Cost | Maintenance | Max. speed
+
+				add_consist_spec_header("Cost:", skinverwaltung_t::vehicle_price);
+
+				cont_convoi_spec.add_component(&lb_convoi_cost);
+
+				add_consist_spec_header("maintenance", skinverwaltung_t::vehicle_maintenance);
+
+				cont_convoi_spec.add_component(&lb_convoi_maintenance);
+
+				add_consist_spec_header("Max. speed:", skinverwaltung_t::tooltip_speed);
+
+				cont_convoi_spec.add_table(2,1);
 
 				{
 
-					add_consist_spec_header("Cost:", skinverwaltung_t::vehicle_price);
+					cont_convoi_spec.add_component(&img_alert_speed);
 
-					cont_convoi_spec.add_component(&lb_convoi_cost);
+					lb_convoi_speed.set_tooltip(translator::translate("The maximum speed the consist can hold fully laden, and the highest speed it can reach on the flat where that is higher."));
 
-					add_consist_spec_header("maintenance", skinverwaltung_t::vehicle_maintenance);
-
-					cont_convoi_spec.add_component(&lb_convoi_maintenance);
-
-
-
-					add_consist_spec_header("Max. speed:", skinverwaltung_t::tooltip_speed);
-
-					cont_convoi_spec.add_table(2,1);
-
-					{
-
-						cont_convoi_spec.add_component(&img_alert_speed);
-
-						//lb_convoi_speed.set_tooltip(tooltip_convoi_speed);
-
-						cont_convoi_spec.add_component(&lb_convoi_speed);
-
-					}
-
-					cont_convoi_spec.end_table();
-
-					add_consist_spec_header("Weight:", skinverwaltung_t::tooltip_weight);
-
-					cont_convoi_spec.add_component(&lb_convoi_weight);
-
-
-
-					add_consist_spec_header("Power:", skinverwaltung_t::vehicle_fuel_electric);
-
-					cont_convoi_spec.add_table(2,1);
-
-					{
-
-						img_alert_power.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
-
-						cont_convoi_spec.add_component(&img_alert_power);
-
-						cont_convoi_spec.add_component(&lb_convoi_power);
-
-					}
-
-					cont_convoi_spec.end_table();
-
-					add_consist_spec_header("Max. axle load:", skinverwaltung_t::tooltip_weight);
-
-					cont_convoi_spec.add_component(&lb_convoi_axle_load);
-
-
-
-					add_consist_spec_header("Max. brake force:", skinverwaltung_t::tooltip_distance);
-
-					cont_convoi_spec.add_component(&lb_convoi_brake_force);
-
-					add_consist_spec_header("Way wear factor", skinverwaltung_t::tooltip_durability);
-
-					cont_convoi_spec.add_component(&lb_convoi_way_wear);
-
-
-
-					cont_convoi_spec.add_component(&lb_convoi_brake_distance,2);
-
-					add_consist_spec_header("Rolling resistance:", skinverwaltung_t::tooltip_speed);
-
-					cont_convoi_spec.add_component(&lb_convoi_rolling_resistance);
-
-
-
-					add_consist_spec_header("Range", skinverwaltung_t::vehicle_range);
-
-					lb_convoi_range.set_tooltip(translator::translate("The remaining range the consist has now, and its full range."));
-
-					cont_convoi_spec.add_component(&lb_convoi_range);
-
-					gui_table_header_t *replenishment_header = add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
-
-					const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
-
-					if (simplified_maintenance) {
-
-						replenishment_header->set_color(SYSCOL_TEXT_INACTIVE);
-
-						replenishment_header->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
-
-						lb_convoi_replenishment.set_color(SYSCOL_TEXT_INACTIVE);
-
-						lb_convoi_replenishment.set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
-
-					}
-
-					else {
-
-						lb_convoi_replenishment.set_tooltip(translator::translate("The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit."));
-
-					}
-
-					cont_convoi_spec.add_component(&lb_convoi_replenishment);
+					cont_convoi_spec.add_component(&lb_convoi_speed);
 
 				}
 
 				cont_convoi_spec.end_table();
 
-				cont_convoi_spec.set_rigid(true);
+				// Row 2: Time to max. speed | Weight | Power
 
-				add_component(&cont_convoi_spec);
+				gui_table_header_t *const accel_header = add_consist_spec_header("Time to max. speed:", skinverwaltung_t::tooltip_speed);
 
-			}
+				accel_header->set_tooltip(translator::translate("The time to reach the maximum speed on the flat, from tare weight to fully laden."));
 
-			end_table();
+				cont_convoi_spec.add_component(&lb_convoi_accel_time);
 
+				add_consist_spec_header("Weight:", skinverwaltung_t::tooltip_weight);
 
+				cont_convoi_spec.add_component(&lb_convoi_weight);
 
-			// top right
+				add_consist_spec_header("Power:", skinverwaltung_t::vehicle_fuel_electric);
 
-			add_table(1,3)->set_margin(scr_size(0,0), scr_size(D_V_SPACE, 0));
-
-			{
-
-				if( depot_frame ) {
-
-					bt_class_management.init(button_t::roundbox | button_t::flexible, "class_manager");
-
-					bt_class_management.set_tooltip("see_and_change_the_class_assignments");
-
-					if (skinverwaltung_t::open_window) {
-
-						bt_class_management.set_image(skinverwaltung_t::open_window->get_image_id(0));
-
-						bt_class_management.set_image_position_right(true);
-
-					}
-
-					bt_class_management.add_listener(this);
-
-					add_component(&bt_class_management);
-
-				}
-
-				cont_convoi_capacity.set_table_layout(1,0);
-
-				cont_convoi_capacity.set_margin(scr_size(0, D_V_SPACE), scr_size(0, D_V_SPACE));
+				cont_convoi_spec.add_table(2,1);
 
 				{
 
+					img_alert_power.set_image(skinverwaltung_t::alerts ? skinverwaltung_t::alerts->get_image_id(4) : IMG_EMPTY, true);
 
+					cont_convoi_spec.add_component(&img_alert_power);
 
-					if (depot_frame) {
-
-						// "Fare" capacity
-
-						cont_convoi_capacity.add_component(&capacity_info);
-
-						cont_convoi_capacity.new_component<gui_fill_t>(false,true);
-
-					}
-
-					else {
-
-						// "Accommodation" capacity
-
-						cont_convoi_capacity.new_component<gui_vehicles_capacity_info_t>(&vehicles);
-
-					}
+					cont_convoi_spec.add_component(&lb_convoi_power);
 
 				}
 
-				scrolly_convoi_capacity.set_maximize(true);
+				cont_convoi_spec.end_table();
 
-				add_component(&scrolly_convoi_capacity);
+				// Row 3: Max. axle load | Max. brake force | Way wear factor
 
-				new_component<gui_margin_t>(D_WIDE_BUTTON_WIDTH,1);
+				add_consist_spec_header("Max. axle load:", skinverwaltung_t::tooltip_weight);
+
+				cont_convoi_spec.add_component(&lb_convoi_axle_load);
+
+				add_consist_spec_header("Max. brake force:", skinverwaltung_t::tooltip_distance);
+
+				cont_convoi_spec.add_component(&lb_convoi_brake_force);
+
+				add_consist_spec_header("Way wear factor", skinverwaltung_t::tooltip_durability);
+
+				cont_convoi_spec.add_component(&lb_convoi_way_wear);
+
+				// Row 4: Braking distance (two cells) | Rolling resistance | Range
+
+				cont_convoi_spec.add_component(&lb_convoi_brake_distance, 2);
+
+				add_consist_spec_header("Rolling resistance:", skinverwaltung_t::tooltip_speed);
+
+				cont_convoi_spec.add_component(&lb_convoi_rolling_resistance);
+
+				add_consist_spec_header("Range", skinverwaltung_t::vehicle_range);
+
+				lb_convoi_range.set_tooltip(translator::translate("The remaining range the consist has now, and its full range."));
+
+				cont_convoi_spec.add_component(&lb_convoi_range);
+
+				// Row 5: Staff | headcount | staff cost | total cost | Time to replenish | value
+
+				add_consist_spec_header("Staff:", skinverwaltung_t::vehicle_staff);
+
+				convoi_staff_total = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+				add_consist_spec_header("staff_cost", NULL);
+
+				convoi_staff_cost_total = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+				gui_table_header_t *replenishment_header = add_consist_spec_header("replenishment_seconds", skinverwaltung_t::vehicle_replenishment);
+
+				const bool simplified_maintenance = world()->get_settings().get_simplified_maintenance();
+
+				if (simplified_maintenance) {
+
+					replenishment_header->set_color(SYSCOL_TEXT_INACTIVE);
+
+					replenishment_header->set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+
+					lb_convoi_replenishment.set_color(SYSCOL_TEXT_INACTIVE);
+
+					lb_convoi_replenishment.set_tooltip(translator::translate("Disabled in simplified maintenance mode."));
+
+				}
+
+				else {
+
+					lb_convoi_replenishment.set_tooltip(translator::translate("The time the consist must remain in the depot after arrival before its range is restored, and the time remaining. It also sets the minimum duration of a maintenance or overhaul visit."));
+
+				}
+
+				cont_convoi_spec.add_component(&lb_convoi_replenishment);
 
 			}
 
-			end_table();
+			cont_convoi_spec.end_table();
+
+			cont_convoi_spec.set_rigid(true);
+
+			add_component(&cont_convoi_spec);
 
 		}
 
 		end_table();
-
 		new_component<gui_border_t>();
 
 
@@ -5674,104 +5892,201 @@ bool gui_convoy_assembler_t::is_vehicle_reversed(uint8 index) const
 }
 
 void gui_convoy_assembler_t::update_convoi_staff()
+
 {
+
 	convoihandle_t cnv = depot_frame != NULL ? depot_frame->get_convoy() : convoihandle_t();
+
 	uint32 totals[MAX_STAFF_TYPES] = {};
+
 	bool per_consist[MAX_STAFF_TYPES] = {};
+
 	uint32 headcount_total = 0;
+
 	const sint32 monthyear = world()->get_timeline_year_month();
+
 	cbuffer_t signature;
+
 	if (cnv.is_bound())
+
 	{
+
 		signature.printf("%i,", (sint32)monthyear);
+
 		for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+
 		{
+
 			totals[k] = cnv->get_staff_count((uint8)k);
+
 			per_consist[k] = totals[k] > 0 && cnv->get_consist_staff_count((uint8)k) == totals[k];
+
 			headcount_total += totals[k];
+
 			signature.printf("%u/%u,", totals[k], per_consist[k] ? 1 : 0);
+
 		}
+
 	}
+
 	if (strcmp(signature.get_str(), staff_summary_signature.get_str()) == 0)
+
 	{
+
 		return;
+
 	}
+
 	staff_summary_signature.clear();
+
 	staff_summary_signature.append(signature);
 
 	if (convoi_spec_table != NULL)
+
 	{
+
 		for (gui_component_t *const comp : convoi_staff_components)
+
 		{
+
 			convoi_spec_table->remove_component(comp);
+
 		}
+
 	}
+
 	convoi_staff_components.clear();
-	if (!cnv.is_bound() || headcount_total == 0 || convoi_spec_table == NULL)
+
+	if (convoi_spec_table == NULL)
+
 	{
+
 		return;
+
+	}
+
+	if (convoi_staff_total != NULL)
+
+	{
+
+		convoi_staff_total->buf().printf("%u", headcount_total);
+
+		convoi_staff_total->update();
+
+	}
+
+	if (convoi_staff_cost_total != NULL)
+
+	{
+
+		const sint64 salaries = cnv.is_bound() ? cnv->get_salaries(100) : 0;
+
+		convoi_staff_cost_total->buf().append_money((double)salaries / 100.0, translator::translate("/mon"));
+
+		convoi_staff_cost_total->update();
+
+	}
+
+	if (!cnv.is_bound() || headcount_total == 0)
+
+	{
+
+		return;
+
 	}
 
 	const auto add_staff_component = [this](gui_component_t *const comp) {
+
 		convoi_staff_components.append(comp);
+
 	};
 
-	// The summary row: total staff in the first label/value pair and total staff
-	// cost in the second, so the cost uses the wide value column of the summary.
-	gui_table_header_t *const staff_header = add_consist_spec_header("Staff:", skinverwaltung_t::vehicle_staff);
-	add_staff_component(staff_header);
-	gui_table_cell_buf_t *const total_people = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
-	add_staff_component(total_people);
-	total_people->buf().printf("%u", headcount_total);
-	total_people->update();
-	gui_table_header_t *const cost_header = add_consist_spec_header("staff_cost", NULL);
-	add_staff_component(cost_header);
-	gui_table_cell_buf_t *const total_cost = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
-	add_staff_component(total_cost);
-	total_cost->buf().append_money((double)cnv->get_salaries(100) / 100.0, translator::translate("/mon"));
-	total_cost->update();
-
 	for (uint16 k = 0; k < MAX_STAFF_TYPES; k++)
+
 	{
+
 		if (totals[k] == 0)
+
 		{
+
 			continue;
+
 		}
+
 		char key[32];
+
 		snprintf(key, sizeof(key), "Staff type %i", (sint32)k);
+
 		const char *const description = karte_t::get_staff_type_description((uint8)k);
 
 		gui_table_cell_buf_t *const name = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
 		add_staff_component(name);
+
 		name->buf().append(translator::translate(key));
+
 		if (description != NULL)
+
 		{
+
 			name->set_tooltip(description);
+
 		}
+
 		name->set_padding(scr_size(22, 2));
+
 		name->update();
 
 		gui_table_cell_buf_t *const count = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
 		add_staff_component(count);
+
 		count->buf().printf("%u", totals[k]);
+
 		count->update();
 
 		gui_table_cell_buf_t *const mark = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
 		add_staff_component(mark);
+
 		if (per_consist[k])
+
 		{
+
 			mark->buf().append(translator::translate("(per consist)"));
+
 			mark->set_color(SYSCOL_TEXT_WEAK);
+
 			mark->set_padding(scr_size(22, 2));
+
 		}
+
 		mark->update();
 
 		const sint64 raw_this_type = (sint64)world()->get_staff_salary(monthyear, (uint8)k) * (sint64)totals[k];
+
 		gui_table_cell_buf_t *const cost = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
 		add_staff_component(cost);
+
 		cost->buf().append_money((double)world()->calc_adjusted_monthly_figure(raw_this_type) / 100.0, translator::translate("/mon"));
+
 		cost->update();
+
+		// Fill the remaining two columns of the six-column summary row.
+
+		for (uint8 empty_col = 0; empty_col < 2; empty_col++)
+
+		{
+
+			gui_table_cell_buf_t *const empty = convoi_spec_table->new_component<gui_table_cell_buf_t>("", SYSCOL_TD_BACKGROUND, gui_label_t::left);
+
+			add_staff_component(empty);
+
+		}
+
 	}
+
 }
 
 void gui_convoy_assembler_t::update_convoi()
@@ -6180,17 +6495,71 @@ void gui_convoy_assembler_t::update_convoi()
 
 		}
 
-		lb_convoi_speed.buf().printf(" %d km/h", min_speed);
+		if (min_speed == max_speed) {
+
+			lb_convoi_speed.buf().printf(" %d km/h", min_speed);
+
+		}
+
+		else {
+
+			lb_convoi_speed.buf().printf(translator::translate(" %d km/h (max. %d km/h)"), min_speed, max_speed);
+
+		}
 
 		lb_convoi_speed.set_color(col_convoi_speed);
 
 		lb_convoi_speed.update();
 
-		//	tooltip_convoi_speed.printf(
+		const sint32 tare_weight = vsum.weight;
 
-		//	min_speed == max_speed ? " %d km/h @ %g t" : " %d km/h @ %g t %s %d km/h @ %g t",
+		const sint32 laden_weight = vsum.weight + convoy.get_freight_summary().max_freight_weight;
 
-		//	min_speed, max_weight * 0.001f, translator::translate("..."), max_speed, min_weight * 0.001f);
+		const double tare_time = convoy.calc_acceleration_time(weight_summary_t(tare_weight, friction), min_speed);
+
+		const double laden_time = convoy.calc_acceleration_time(weight_summary_t(laden_weight, friction), min_speed);
+
+		lb_convoi_accel_time.set_color(SYSCOL_TEXT);
+
+		if (tare_time == 0.0) {
+
+			lb_convoi_accel_time.buf().append(translator::translate("Unreachable"));
+
+			lb_convoi_accel_time.set_color(COL_DANGER);
+
+		}
+
+		else if (tare_time == laden_time) {
+
+			lb_convoi_accel_time.buf().printf(translator::translate("%.2f sec"), tare_time);
+
+		}
+
+		else {
+
+			char tare_text[32];
+
+			char laden_text[32];
+
+			snprintf(tare_text, sizeof(tare_text), translator::translate("%.2f sec"), tare_time);
+
+			if (laden_time == 0.0) {
+
+				snprintf(laden_text, sizeof(laden_text), "%s", translator::translate("Unreachable"));
+
+			}
+
+			else {
+
+				snprintf(laden_text, sizeof(laden_text), translator::translate("%.2f sec"), laden_time);
+
+			}
+
+			lb_convoi_accel_time.buf().printf("%s - %s", tare_text, laden_text);
+
+		}
+
+		lb_convoi_accel_time.update();
 
 
 
@@ -8560,6 +8929,18 @@ void gui_convoy_assembler_t::update_vehicle_info_text(scr_coord pos)
 	}
 
 
+
+	if (veh_type == NULL && old_veh_type != NULL && (scroll_vspec.getroffen(mouse_pos - pos) || scroll_vspec.is_dragging())) {
+
+		// Keep the shown specification while the pointer is over the
+
+		// specification pane or its scrollbar, and while the scrollbar is being
+
+		// dragged, so the player can scroll it without the pane clearing.
+
+		return;
+
+	}
 
 	if (veh_type != old_veh_type || availability != old_availability || vehicle != old_vehicle || second_hand_listing != old_second_hand_listing) {
 

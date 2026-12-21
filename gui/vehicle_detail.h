@@ -67,15 +67,12 @@ private:
 	gui_scrollpane_t scroll_livery, scroll_upgrade;
 
 	gui_aligned_container_t cont_coupling;
-	vector_tpl<cbuffer_t *> coupling_texts;
-	void clear_coupling_texts();
 
 	void init_table();
 	void update_components();
 
 public:
 	vehicle_detail_t(const vehicle_desc_t *v);
-	~vehicle_detail_t();
 
 	uint32 get_geometry_id() const OVERRIDE { return gui_geom_vehicle_detail; }
 	void set_vehicle(const vehicle_desc_t *v) { veh_type = v; update_components(); }

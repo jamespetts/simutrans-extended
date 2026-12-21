@@ -9611,3 +9611,29 @@ Cannot be at the front of a consist
 Cannot be at the front of a consist
 Cannot be at the rear of a consist
 Cannot be at the rear of a consist
+Requires:
+Requires:
+Requires one of:
+Requires one of:
+Provides:
+Provides:
+At %d km/h:
+At %d km/h:
+Time to max. speed:
+Time to max. speed:
+%.2f sec
+%.2f sec
+Unreachable
+Unreachable
+The maximum speed the consist can hold fully laden, and the highest speed it can reach on the flat where that is higher.
+The maximum speed the consist can hold fully laden, and the highest speed it can reach on the flat where that is higher.
+The time to reach the maximum speed on the flat, from tare weight to fully laden.
+The time to reach the maximum speed on the flat, from tare weight to fully laden.
+Capacity:
+Capacity:
+Loading time:
+Loading time:
+Catering level:
+Catering level:
+ %d km/h (max. %d km/h)
+ %d km/h (max. %d km/h)

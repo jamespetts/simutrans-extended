@@ -13488,13 +13488,42 @@ void karte_t::get_coupling_constraint_description_key(uint8 category, char* buf,
 const char* karte_t::get_coupling_constraint_description(uint8 category)
 {
 	// Coupling constraint categories are pakset-defined numbers with no names
-	// in the data model, so their names live in the translation files under an
-	// indexed key, exactly as staff type descriptions do. Where the key is
-	// untranslated, report no name so callers can fall back to the number.
+	// in the data model, so their descriptions live in the translation files
+	// under an indexed key, exactly as staff type descriptions do. Where the
+	// key is untranslated, report no description so callers can fall back to
+	// the short name or the category number.
 	char key[48];
 	get_coupling_constraint_description_key(category, key, sizeof(key));
 	const char* const translated = translator::translate(key);
 	return strcmp(translated, key) == 0 ? NULL : translated;
+}
+
+void karte_t::get_coupling_constraint_name_key(uint8 category, char* buf, size_t buflen)
+{
+	snprintf(buf, buflen, "coupling_constraint_%i_name", (sint32)category);
+}
+
+const char* karte_t::get_coupling_constraint_name(uint8 category)
+{
+	char key[48];
+	get_coupling_constraint_name_key(category, key, sizeof(key));
+	const char* const translated = translator::translate(key);
+	return strcmp(translated, key) == 0 ? NULL : translated;
+}
+
+void karte_t::get_coupling_constraint_glyph_key(uint8 category, char* buf, size_t buflen)
+{
+	snprintf(buf, buflen, "coupling_constraint_%i_glyph", (sint32)category);
+}
+
+void karte_t::get_way_constraint_name_key(waytype_t waytype, bool prohibitive, uint8 bit, char* buf, size_t buflen)
+{
+	snprintf(buf, buflen, "%s %i-%i", prohibitive ? "Prohibitive" : "Permissive", (sint32)waytype, (sint32)bit);
+}
+
+void karte_t::get_way_constraint_glyph_key(waytype_t waytype, bool prohibitive, uint8 bit, char* buf, size_t buflen)
+{
+	snprintf(buf, buflen, "way_constraint_%s_%i_%i_glyph", prohibitive ? "prohibitive" : "permissive", (sint32)waytype, (sint32)bit);
 }
 
 void karte_t::staff_init(const std::string& objfilename)
