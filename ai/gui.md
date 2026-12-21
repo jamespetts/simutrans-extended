@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: depot livery selector visibility (2026-12-21); ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21); toolbar scrolling @ master 910084ee49, ex-15 067b7abc86 (2026-12-21); ex-15 @ 1c08fc7286 (2026-12-21, message ticker geometry and hit test)
+verified: depot livery selector visibility (2026-12-21); ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21); toolbar scrolling @ master 910084ee49, ex-15 067b7abc86 (2026-12-21); ex-15 @ 1c08fc7286 (2026-12-21, message ticker geometry and hit test); ex-15 @ 8c4b31b656 (2026-12-21, Old Railway (large size) default theme)
 ---
 # GUI
 
@@ -1541,6 +1541,10 @@ alter the finance object from the interface thread.
 
 ## Theme
 
+- On startup, `simu_main` (`simmain.cc`) tries the theme named by `-theme`, then the theme
+  recorded in `env_t::default_theme`, and then `simutrans/themes/oldrailway-large.tab` as the
+  default theme when no earlier theme loads. The Display Settings help page
+  (`simutrans/text/en/display.txt`) names Old Railway (large size) as the default theme.
 - `gui_theme_t` (gui_theme.h) holds static colours, element sizes, margins/spacing and the
   stretchable skin tiles. The `D_*` macros (`D_BUTTON_WIDTH`, `D_MARGIN_LEFT`, `D_H_SPACE`,
   `D_TITLEBAR_HEIGHT`, …) are the sanctioned way to size and position dialogue elements for a

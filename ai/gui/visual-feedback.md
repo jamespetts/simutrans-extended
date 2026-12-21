@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12); ex-15 @ b57a988cd6, depot-window capture recipe (2026-12-21); ex-15 @ fa01b666f3 (2026-12-21, scenario scripting GUI limitation)
+verified: ex-15 @ 3a6bf6293c, UI automation hooks with the cursor-free SIMUTRANS_UI_SHOT_MOVE, Replace window capture notes, focus-safe launching, crop-based coordinate measurement and click-arrival verification (2026-12-12); ex-15 @ b57a988cd6, depot-window capture recipe (2026-12-21); ex-15 @ fa01b666f3 (2026-12-21, scenario scripting GUI limitation); ex-15 @ 8c4b31b656 (2026-12-21, Modern (large size) theme finance-window width note)
 ---
 # Visual feedback for GUI work
 
@@ -119,8 +119,8 @@ buffer and the snapshot rect agree.
   the pakset).
 - Pass `-screensize 1280x720` or larger. `display_snapshot()` clips the capture to the
   display, so a dialog wider than the display is silently cropped on the right. In the
-  default theme the finance window needs 780 pixels on the cash basis and 875 on the accrual
-  basis.
+  Modern (large size) theme the finance window needs 780 pixels on the cash basis and 875 on
+  the accrual basis.
 - With `-singleuser` the user dir is the data dir, so screenshots land in
   `simutrans\screenshot\simscrNN.png` (NN = lowest unused index in the current process)
   and settings write to `simutrans\settings-extended.xml`. Delete `simscr*.png` before each

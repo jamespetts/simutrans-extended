@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 5461113ee4, 2026-12-13 (simplified-maintenance halt replenishment; over-range halt-leg refusal; pending-runtime simplified case)
+verified: ex-15 @ 8c4b31b656, 2026-12-21 (replenishing station and vehicle selection; simplified-maintenance mode set explicitly; six-case replenishment group)
 ---
 # Replenishment scripting and tests
 
@@ -50,12 +50,17 @@ one another.
 ## Fixture
 
 `replenishment-harness.nut` builds a short road line from the depot at (1, 2)
-to the terminal stop at (10, 2). The stop uses the first available station
-building with `building_desc_x.replenish_enable()`, so it is a replenishment
-facility for road vehicles. The convoy has one powered road vehicle whose
-descriptor reports a non-zero `get_range()`. The schedule is the stop followed
-by the depot entry with `reverse = 1`; the depot entry is the next replenishment
-point after the stop.
+to the terminal stop at (10, 2). The stop uses the first station building in
+`building_desc_x.get_building_list(building_desc_x.station)` whose waytype is
+road and whose descriptor has `replenish_enable()` set. The shipped pakset's
+road station building with this flag is the StagingInn, whose timeline ends in
+1844; because the fixture year is 1930, the harness builds it with the generic
+`command_x(tool_build_station).work()` call, which has no date filter. The
+convoy has one powered road vehicle whose descriptor reports
+a non-zero `get_range()` and whose `vehicle_desc_x.get_traction_types()` mask
+intersects the stop building's `building_desc_x.replenish_types()` mask. The
+schedule is the stop followed by the depot entry with `reverse = 1`; the depot
+entry is the next replenishment point after the stop.
 
 The case sets the vehicle's distance since the last replenishment through the
 scenario-only `convoy_x.set_replenishment_distance_for_testing(index, km)` hook.
@@ -68,11 +73,14 @@ for `REPLENISHING`, `convoy_x.get_service_wait_ticks()` for the dwell and
 `convoy_x.get_min_remaining_range()` for the counter reset. It does not use the
 `vehicle_slot_x` snapshot.
 
+The fixture save predates Extended 15, so loading it enables simplified
+maintenance. The harness therefore sets `settings_t::simplified_maintenance`
+explicitly in every case through `set_simplified_maintenance_for_testing()`:
+on for `simplified` and off for the other five cases.
+
 The `simplified` case uses the same depot and terminal stop at (10, 2). It
-enables `settings_t::simplified_maintenance` through the scenario-only
-`set_simplified_maintenance_for_testing(true)` function, commits a schedule with
-one halt and a waypoint and no depot, and starts the convoy with half its range.
-At the halt,
+commits a schedule with one halt and a waypoint and no depot, and starts the
+convoy with half its range. At the halt,
 `convoi_t::hat_gehalten()` must restore the full range without entering
 `REPLENISHING` or a depot state. The over-range halt-leg refusal is covered by
 the active `test_schedule_simplified_maintenance_replenishment` test, not by
@@ -96,8 +104,8 @@ An **ordinary stop** is a stop entry without `conditional_skip` or
 ## Running
 
 The runtime group needs a debug or Profile build and a pakset containing a road
-station with `replenish_enable` (the shipped `pak128.Britain-Ex` has bus and truck
-terminals with the flag). From the repository root in Git Bash:
+station building with `replenish_enable` (the shipped `pak128.Britain-Ex`
+StagingInn has the flag). From the repository root in Git Bash:
 
 ```
 PENDING_RUNTIME_BINARY=./Simutrans-Extended-Profile.exe \
@@ -114,9 +122,9 @@ window closes when the case ends; a POSIX `kill` alone does not close it.
 
 ## Verification
 
-The active suite passes 89 of 89 tests with the Profile x64 build on
-2026-12-13. The pending-runtime `simplified` case passes with the same build.
-[EXECUTION-VERIFIED:2026-12-13]
+The active suite passes 93 of 93 tests with the Debug x64 build on 2026-12-21.
+All six pending-runtime replenishment cases pass with the same build.
+[EXECUTION-VERIFIED:2026-12-21, Debug x64, replenishment group]
 
 ## Not covered
 

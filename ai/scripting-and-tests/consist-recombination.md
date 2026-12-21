@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ bf157b7a7, pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e, test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1, passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1, per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689, standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e, pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); electrification-boundary, trailer-swap, trailer-swap-same-type and core-operation coverage (2026-12-14); earlier cases as cited
+verified: ex-15 @ bf157b7a7, pick-up goods package (2026-11-17, scenario cargo API, injected-cargo cases, through-wagon cases and the collection-loading credit); ex-15 @ dafe7031e, test tooling (2026-11-18, runner parallelism, fast-forward and reload timings); ex-15 @ 93da398e6 (2026-11-18, Multi-Owner Access Rule and ownership cases); ex-15 @ db8bb34e5a (2026-11-20, pair-reload exchange limit, flash-reload frames per step and observation-limit hold); ex-15 @ e74fb897d0 (2026-11-20, line-level through-pair recording, the `through-pair` case, the two script accessors and the `pickup-reload` re-assertion); ex-15 @ 57435c9cb1, passenger loose-unload fix (2026-11-22, passenger/freight H cargo cases, schedule-edit cases, passenger capacity, mail/TPO cases, nested split and three loaded pair reload cases); ex-15 @ 6998ff08e1, per-operation shunting delay (2026-11-24, delay arithmetic against the runner limits); ex-15 @ 1578e7a689, standing-order and deferred-unload fix (2026-11-25, `rear-portion-order`, `departure-reversal` and `departure-reversal-freight` pass; `schedule-edit-divergence` accepts the D packet continuing); ex-15 @ 4d9aeccb6e, pair-trigger-wait and trigger-timeout cases (2026-11-27, pair group 12 cases, road group 16 cases); depot-alert greps, group and harness inventory @ ex-15 @ e3990e001d (2026-12-08, maintenance group 13/13); consist-order Replace Flag, `fresh-preference` rotation case and suite 93/93 (2026-12-13); rotation reload case (2026-12-14); electrification-boundary, trailer-swap, trailer-swap-same-type and core-operation coverage (2026-12-14); ex-15 @ 8c4b31b656 (2026-12-21, steady flash-load period, raw-revenue fare assertions and passing pick-up goods cases); earlier cases as cited
 ---
 # Consist recombination scripting and tests
 
@@ -380,25 +380,26 @@ packet is ordinary saved halt cargo; no factory-produced packet takes part in an
 - `flash-full`, `flash-partial` and `flash-late` release one empty wagon at B and inject a full
   wagon load at B for D. These cases test the empty-wagon loading credit: the cargo waits at the
   halt, the empty wagon is collected, and the cargo is loaded into it with the credit. The collector
-  runs a B-D loop with no wagon in its consist before the
-  wagon is released; its first two observed B arrivals give its looping period. A calibration
-  donor run measures the travel time from the fixture's depot to the wagon release, and the real
-  donor is then started so that the release falls a fixed margin after a collector arrival. That
-  gives the wagon almost a full period of lead before the collecting arrival and keeps the donor
-  clear of the junction at that arrival. The collecting tick is predicted as one period after the
-  last actual B arrival before the release, which absorbs any delay the donor caused on the
-  approach. The packet's declared arrival time is placed relative to that prediction: at the
-  wagon's release tick for full credit, half a load share before the collection for partial
-  credit, and 3000 ticks before it for the late case. The injection call itself runs at the
-  release, so the result does not depend on the call's wall-clock tick; the credit uses the
-  declared arrival time. Each case computes the expected result from the descriptor's
-  minimum/maximum loading ticks, total and overcrowded capacity, the actual loaded amount and the
-  snapshot's collection and earliest-arrival fields, and requires the collector's reported loading
-  time to equal it. Full availability must credit the entire ordinary contribution, the partial
-  case must produce a nonzero partial credit, and the late case must produce less than the full
-  credit. The full case requires the interval from the release to the collecting arrival to be at
-  least the load share, because the collector takes the empty wagon at its first arrival after the
-  release.
+  runs a B-D loop with no wagon in its consist before the wagon is released; its second and third
+  observed B arrivals give its steady looping period, because the first arrival approaches from the
+  depot without reversing at B, unlike later arrivals. The real donor starts when the collector
+  arrives at B for its third observed arrival, after the collector's stop order for that arrival has
+  run. The collecting tick is one period after the last actual B arrival observed before the
+  release. The donor is destroyed at the release, so it cannot delay the collecting approach. The
+  packet's declared arrival time is placed relative to that collection tick: at the wagon's release
+  tick for full credit, half a load share before the collection for partial credit, and 3000 ticks
+  before it for the late case. The injection call itself runs at the release, so the result does
+  not depend on the call's wall-clock tick; the credit uses the declared arrival time. Each case
+  computes the expected result from the descriptor's minimum/maximum loading ticks, total and
+  overcrowded capacity, the actual loaded amount and the snapshot's collection and earliest-arrival
+  fields, and requires the collector's reported loading time to equal it. Full availability must
+  credit the entire ordinary contribution, the partial case must produce a nonzero partial credit,
+  and the late case must produce less than the full credit. The full case requires the interval
+  from the release to the collecting arrival to be at least the load share, because the collector
+  takes the empty wagon at its first arrival after the release. The fare assertions use
+  `convoy_x.get_total_raw_revenue_for_testing()`, which returns the convoy's stored
+  `CONVOI_REVENUE` history in unconverted Simucents, because `convoy_x.get_revenue()` rounds a
+  small positive fare to zero whole credits.
 - `pickup-reload/` holds the loaded loose wagon for a loopback client join and a fresh offline load of
   the join save; it also names the collecting line as the wagon's recipient and checks that choice
   after both loads. It is the named-recipient through-wagon case: the cargo stays aboard the wagon
@@ -598,9 +599,9 @@ Do not run the fixture for documentation, comments, translation strings or help 
 the default runner settings on the maintainer's machine (24 logical processors, Debug x64,
 `-debug 1 -fast_forward`): a choose case takes 3-7 seconds, or 16-18 seconds for the three hold
 cases at `-debug 3`; a Y case takes 4-6 seconds; a paired case takes 4-6 seconds, or 20-88 seconds
-for the loaded cargo cases; a pick-up case takes 5-28 seconds. The 15-case pick-up group took 56
-seconds with 8 jobs, including the five known fare-rounding failures, and the 43-case non-pick-up
-set took 148 seconds with 8 jobs [EXECUTION-VERIFIED:2026-11-22]. An ownership case takes 6 seconds.
+for the loaded cargo cases; a pick-up case takes 5-28 seconds. The 15-case pick-up group and the
+43-case non-pick-up set pass [EXECUTION-VERIFIED:2026-12-21, Debug x64]. An ownership case takes
+6 seconds.
 The pakset load, about 5 seconds per process at `-debug 1`, is now the largest per-case cost, so the
 job count matters more than case selection for the whole set.
 
@@ -782,19 +783,15 @@ On 2026-11-22 the passenger loose-unload fix and its cases were added:
 `schedule-edit-through-pool`, `schedule-edit-divergence`, `passenger-capacity`, `mail-no-tpo`,
 `mail-tpo`, `pair-passenger-through`, `pair-passenger-loose`, `pair-freight-through`,
 `pair-freight-loose`, `pair-passenger-loose-reload`, `pair-freight-through-reload` and
-`pair-freight-loose-reload`. The 43-case non-pick-up set passed in 148 seconds with 8 jobs; the
-15-case pick-up group had 10 passes and the five known fare-rounding failures; the three loaded pair
-reloads and the `pair-reload` regression passed with the checklist pair counts recorded above
+`pair-freight-loose-reload`. The 43-case non-pick-up set passed; the three loaded pair reloads and
+the `pair-reload` regression passed with the checklist pair counts recorded above
 [EXECUTION-VERIFIED:2026-11-22, ex-15 @ 57435c9cb1, passenger loose-unload fix,
-Debug x64]. On 2026-11-25 the `rear-portion-order` case was added with the standing-order and
-deferred-unload fix in `convoi_t::commit_recombined_consist`: it failed before the fix with
-`split_tail` in the leading slot and passes after it. The 16-case division group passed, including
-`departure-reversal` and `departure-reversal-freight`, which were added on the same day and passed
-on the same build; the 15-case pick-up group had 10 passes and the five known fare-rounding
-failures; the paired
-group, the 17-case choose-signal group, the two ownership cases and the 20-case road and
-maintenance groups all passed on the fixed Debug x64 build with `-nomidi`
-[EXECUTION-VERIFIED:2026-11-25, ex-15 @ 1578e7a689, fix]. The 12-case pair group
+Debug x64]. The `rear-portion-order` case covers the standing-order and deferred-unload fix in
+`convoi_t::commit_recombined_consist`, and the 16-case division group passes, including
+`departure-reversal` and `departure-reversal-freight`. The 15-case pick-up group, the paired
+group, the 17-case choose-signal group, the two ownership cases, the 20-case road and
+maintenance groups and the six-case replenishment group pass on the Debug x64 build with
+`-nomidi` [EXECUTION-VERIFIED:2026-12-21, Debug x64]. The 12-case pair group
 and the 16-case road group passed on 2026-11-27
 [EXECUTION-VERIFIED:2026-11-27, ex-15 @ 4d9aeccb6e, pair and trigger changes]. The
 planned coverage list is the operation-scope record from
