@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Assemble Simutrans-Extended-Complete.zip from the tracked simutrans/ data in the
-# current checkout and overlay directories containing platform binaries and a pakset.
+# Assemble Simutrans-Extended-Complete.zip from the tracked simutrans/ data in an
+# engine checkout and overlay directories containing platform binaries and a pakset.
 #
-# Usage: .github/assemble-complete-package.sh <output.zip> <overlay-dir> [<overlay-dir> ...]
+# Usage: .github/assemble-complete-package.sh <engine-repo> <output.zip> <overlay-dir> [<overlay-dir> ...]
 #
 # Each overlay directory is copied into the package's simutrans/ directory. The
 # caller supplies the Windows binaries, the Linux binaries and the extracted
@@ -11,13 +11,18 @@
 # binary or the pakset directory is missing after the overlays are copied.
 set -euo pipefail
 
-if [ "$#" -lt 2 ]; then
-  echo "usage: $0 <output.zip> <overlay-dir> [<overlay-dir> ...]" >&2
+if [ "$#" -lt 3 ]; then
+  echo "usage: $0 <engine-repo> <output.zip> <overlay-dir> [<overlay-dir> ...]" >&2
   exit 2
 fi
 
-output=$1
-shift
+repo=$1
+output=$2
+shift 2
+if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+  echo "::error::Engine repository not found: $repo" >&2
+  exit 1
+fi
 case "$output" in
   /*) ;;
   *) output="$PWD/$output" ;;
@@ -28,7 +33,7 @@ trap 'rm -rf "$staging"' EXIT
 
 # Take only tracked files from the checked-out engine revision, so local build
 # products and ignored files never enter the package.
-git archive HEAD simutrans | tar -x -C "$staging"
+git -C "$repo" archive HEAD simutrans | tar -x -C "$staging"
 
 for overlay in "$@"; do
   if [ ! -d "$overlay" ]; then

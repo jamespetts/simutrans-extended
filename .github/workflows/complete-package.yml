@@ -81,10 +81,17 @@ jobs:
       contents: write
       actions: read
     steps:
-      - name: Checkout
+      - name: Checkout workflow script
+        uses: actions/checkout@v4
+        with:
+          path: workflow
+          sparse-checkout: .github
+
+      - name: Checkout engine data
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.engine_ref || inputs.release_tag }}
+          path: engine
 
       - name: Download binaries and pakset
         env:
@@ -175,7 +182,7 @@ jobs:
           unzip -q /tmp/pakset.zip -d downloads/pakset
 
       - name: Assemble complete package
-        run: .github/assemble-complete-package.sh Simutrans-Extended-Complete.zip downloads/windows downloads/linux downloads/pakset
+        run: workflow/.github/assemble-complete-package.sh engine Simutrans-Extended-Complete.zip downloads/windows downloads/linux downloads/pakset
 
       - name: Publish release asset
         env:
