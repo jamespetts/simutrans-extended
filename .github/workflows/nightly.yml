@@ -341,58 +341,15 @@ jobs:
           echo "::error::Timed out waiting for the pakset deployment"
           exit 1
 
-  # TODO: check for changes only deploy if simutrans binaries or at least one of the paksets has changed.
   deploy-package:
-    runs-on: ubuntu-latest
-    needs: [check-updates, deploy-bin, update-paks]
+    needs: [check-updates, update-paks]
+    if: needs.check-updates.outputs.outdated == 'true' && needs.update-paks.result == 'success'
     permissions:
       contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.check-updates.outputs.latest_sha }}
-
-      #Get binaries and paksets from the Nightly releases
-      - name: Fetch release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          get_asset() {
-            repo="$1"
-            name="$2"
-            out="$3"
-            asset_url=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-              "https://api.github.com/repos/$repo/releases/tags/Nightly" \
-              | jq -r --arg name "$name" '.assets[] | select(.name == $name) | .url')
-            if [[ -z "$asset_url" || "$asset_url" == "null" ]]; then
-              echo "::error::Asset $name not found in the Nightly release of $repo"
-              exit 1
-            fi
-            curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$out" "$asset_url"
-          }
-          get_asset "${{ github.repository }}" "linux.zip" "linux.zip"
-          get_asset "${{ github.repository }}" "windows.zip" "windows.zip"
-          get_asset "jamespetts/simutrans-pak128.britain" "pak128.britain-ex-nightly.zip" "pak128.britain-ex-nightly.zip"
-
-      - run: |
-          unzip ./windows.zip -d .
-          mv ./windows/* ./simutrans
-          rm -r ./windows
-          
-          unzip ./linux.zip -d .
-          mv ./linux/* ./simutrans
-          rm -r ./linux
-
-      #TODO pak192.comic
-      - run: unzip pak128.britain-ex-nightly.zip -d ./simutrans/
-
-      - run: zip -r ./simutrans-extended.zip ./simutrans/
-
-      - name: Deploy
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./simutrans-extended.zip
-          tag: Nightly
-          overwrite: true
+      actions: read
+    uses: ./.github/workflows/complete-package.yml
+    with:
+      release_tag: Nightly
+      pakset_release_tag: Nightly
+      engine_ref: ${{ needs.check-updates.outputs.latest_sha }}
+      source_run_id: ${{ needs.check-updates.outputs.run_id }}
