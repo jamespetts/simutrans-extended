@@ -27,7 +27,7 @@ extern "C" FILE * __cdecl __iob_func(void) { return _iob; }
 #define SIM_VERSION_MAJOR 123
 #define SIM_VERSION_MINOR   2
 #define SIM_VERSION_PATCH   0
-#define SIM_VERSION_BUILD SIM_BUILD_BETA
+#define SIM_VERSION_BUILD SIM_BUILD_NIGHTLY
 
 // Beware: SAVEGAME minor is often ahead of version minor when there were patches.
 //  These have no direct connection at all!
