@@ -1,0 +1,185 @@
+#
+# Build Simutrans-Extended-Complete.zip: the tracked simutrans/ data files, the
+# Windows and Linux release binaries and the Pak128.Britain-Ex pakset in one
+# archive for a fresh installation.
+#
+# Called by nightly.yml after the pakset Nightly release is deployed, and
+# available through workflow_dispatch to add the archive to an existing engine
+# release (for example a beta release). For workflow_dispatch, fill in
+# release_tag and pakset_release_tag. When source_run_id is empty the Windows
+# and Linux archives are taken from that engine release; when it is set they are
+# taken from the CI run's build artifacts.
+#
+name: Complete package
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'Engine release tag to attach Simutrans-Extended-Complete.zip to.'
+        required: true
+        type: string
+      pakset_release_tag:
+        description: 'Release tag in the pakset repository that supplies the pakset archive.'
+        required: true
+        type: string
+      engine_ref:
+        description: 'Engine repository ref for the tracked simutrans/ data. Empty: release_tag.'
+        required: false
+        default: ''
+        type: string
+      source_run_id:
+        description: 'CI workflow run ID whose artifacts supply the Windows and Linux binaries. Empty: use windows.zip and linux.zip from the engine release.'
+        required: false
+        default: ''
+        type: string
+      pakset_repository:
+        description: 'Owner/name of the pakset repository.'
+        required: false
+        default: 'jamespetts/simutrans-pak128.britain'
+        type: string
+      pakset_asset_name:
+        description: 'Pakset release asset file name. Empty: use the release single .zip asset.'
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Engine release tag to attach Simutrans-Extended-Complete.zip to (for example Nightly or 15.0-beta.1).'
+        required: true
+        type: string
+      pakset_release_tag:
+        description: 'Pakset release tag supplying the pakset archive (for example Nightly or 1.0.0-beta.1).'
+        required: true
+        type: string
+      engine_ref:
+        description: 'Engine ref for the tracked simutrans/ data. Leave empty to use release_tag.'
+        required: false
+        default: ''
+        type: string
+      source_run_id:
+        description: 'CI run ID supplying binaries. Leave empty to use windows.zip and linux.zip from the engine release.'
+        required: false
+        default: ''
+        type: string
+      pakset_repository:
+        description: 'Owner/name of the pakset repository.'
+        required: false
+        default: 'jamespetts/simutrans-pak128.britain'
+        type: string
+      pakset_asset_name:
+        description: 'Pakset release asset file name. Leave empty to use the release single .zip asset.'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  complete-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.engine_ref || inputs.release_tag }}
+
+      - name: Download binaries and pakset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          PAKSET_REPOSITORY: ${{ inputs.pakset_repository }}
+          PAKSET_RELEASE_TAG: ${{ inputs.pakset_release_tag }}
+          PAKSET_ASSET_NAME: ${{ inputs.pakset_asset_name }}
+        run: |
+          set -euo pipefail
+          rm -rf downloads
+          mkdir -p downloads/windows downloads/linux downloads/pakset
+
+          get_release_asset() {
+            local repo="$1"
+            local tag="$2"
+            local name="$3"
+            local out="$4"
+            local asset_url
+            asset_url=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$repo/releases/tags/$tag" \
+              | jq -r --arg name "$name" '.assets[] | select(.name == $name) | .url')
+            if [[ -z "$asset_url" || "$asset_url" == "null" ]]; then
+              echo "::error::Asset $name not found in release $tag of $repo"
+              exit 1
+            fi
+            curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$out" "$asset_url"
+          }
+
+          if [[ -n "$SOURCE_RUN_ID" ]]; then
+            curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$REPO/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
+              > /tmp/artifact-list.json
+
+            fetch_artifact() {
+              local name="$1"
+              local out="$2"
+              local artifact_id
+              artifact_id=$(jq -r --arg name "$name" '.artifacts[] | select(.name == $name) | .id' /tmp/artifact-list.json)
+              if [[ -z "$artifact_id" || "$artifact_id" == "null" ]]; then
+                echo "::error::Artifact $name not found in CI run $SOURCE_RUN_ID"
+                exit 1
+              fi
+              mkdir -p "$out"
+              curl -sfL -H "Authorization: Bearer $GH_TOKEN" -o "/tmp/$name.zip" \
+                "https://api.github.com/repos/$REPO/actions/artifacts/$artifact_id/zip"
+              unzip -q "/tmp/$name.zip" -d "$out"
+            }
+
+            fetch_artifact simutrans-windows-sdl3 downloads/artifact-windows-game
+            fetch_artifact simutrans-windows-posix downloads/artifact-windows-server
+            fetch_artifact makeobj-windows downloads/artifact-windows-makeobj
+            fetch_artifact nettool-windows downloads/artifact-windows-nettool
+            cp downloads/artifact-windows-game/simutrans-extended.exe downloads/windows/simutrans-extended.exe
+            cp downloads/artifact-windows-server/simutrans-extended.exe downloads/windows/simutrans-extended-server.exe
+            cp downloads/artifact-windows-makeobj/makeobj-extended.exe downloads/windows/makeobj-extended.exe
+            cp downloads/artifact-windows-nettool/nettool-extended.exe downloads/windows/nettool-extended.exe
+
+            fetch_artifact simutrans-linux-sdl3 downloads/artifact-linux-game
+            fetch_artifact simutrans-linux-posix downloads/artifact-linux-server
+            fetch_artifact makeobj-linux downloads/artifact-linux-makeobj
+            fetch_artifact nettool-linux downloads/artifact-linux-nettool
+            cp downloads/artifact-linux-game/simutrans-extended downloads/linux/simutrans-extended
+            cp downloads/artifact-linux-server/simutrans-extended downloads/linux/simutrans-extended-server
+            cp downloads/artifact-linux-makeobj/makeobj-extended downloads/linux/makeobj-extended
+            cp downloads/artifact-linux-nettool/nettool-extended downloads/linux/nettool-extended
+          else
+            get_release_asset "$REPO" "$RELEASE_TAG" windows.zip /tmp/windows.zip
+            get_release_asset "$REPO" "$RELEASE_TAG" linux.zip /tmp/linux.zip
+            unzip -q /tmp/windows.zip -d downloads/release-windows
+            unzip -q /tmp/linux.zip -d downloads/release-linux
+            cp -a downloads/release-windows/windows/. downloads/windows/
+            cp -a downloads/release-linux/linux/. downloads/linux/
+          fi
+
+          if [[ -z "$PAKSET_ASSET_NAME" ]]; then
+            PAKSET_ASSET_NAME=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$PAKSET_REPOSITORY/releases/tags/$PAKSET_RELEASE_TAG" \
+              | jq -r '[.assets[] | select(.name | endswith(".zip")) | .name] | if length == 1 then .[0] else empty end')
+            if [[ -z "$PAKSET_ASSET_NAME" ]]; then
+              echo "::error::Could not resolve a single .zip asset in release $PAKSET_RELEASE_TAG of $PAKSET_REPOSITORY; set pakset_asset_name"
+              exit 1
+            fi
+          fi
+          get_release_asset "$PAKSET_REPOSITORY" "$PAKSET_RELEASE_TAG" "$PAKSET_ASSET_NAME" /tmp/pakset.zip
+          unzip -q /tmp/pakset.zip -d downloads/pakset
+
+      - name: Assemble complete package
+        run: .github/assemble-complete-package.sh Simutrans-Extended-Complete.zip downloads/windows downloads/linux downloads/pakset
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$RELEASE_TAG" Simutrans-Extended-Complete.zip --repo "$REPO" --clobber
