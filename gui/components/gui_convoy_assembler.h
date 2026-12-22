@@ -184,8 +184,8 @@ public:
 		// its bottom margin. Without that line, a vehicle with an overcrowded
 		// capacity row is a few pixels taller than the viewport and the
 		// scrollpane shows a vertical scrollbar at the default window size.
-		// The reserve includes one overhaul row per configured limit: distance,
-		// time and flight cycles.
+		// The reserve includes one overhaul interval row per configured limit
+		// (distance, time and flight cycles) and the overhaul cost row.
 		reserve_height = max(D_DEFAULT_HEIGHT / 2, D_LABEL_HEIGHT * 30 + D_MARGIN_BOTTOM);
 		fixed_height = reserve_height;
 	}
