@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: depot livery selector visibility (2026-12-21); ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21); toolbar scrolling @ master 910084ee49, ex-15 067b7abc86 (2026-12-21); ex-15 @ 1c08fc7286 (2026-12-21, message ticker geometry and hit test); ex-15 @ 8c4b31b656 (2026-12-21, Old Railway (large size) default theme)
+verified: depot overhaul cost row (2026-12-22); depot livery selector visibility (2026-12-21); ex-15 @ dbe500d4ca (2026-12-19, combobox popup sizing); ex-15 @ 0868c37d73 (2026-12-19, vehicle detail upgrade navigation); ex-15 @ 5311f00c6d (2026-12-19, settings dialogue labels and tooltips); ex-15 @ d5d850173d (2026-12-18, consist-order representative selector, vehicle-picker insertion labels, choice-row recommendation layout and wizard button order); ex-15 @ 86a1a8bcd4 (secondary dialogue geometry memory); coupling constraints, per-consist staff displays and integrated depot staff summary rows (2026-12-20); depot specification constraint tables, Pulls and capacity rows, scroll bar retention and full-width six-column consist summary (2026-12-21); ex-15 @ b57a988cd6 (2026-12-21, fixed-height depot specification pane, full-width coupling block, introduction-date row and candidate-notice row); aligned-container background fill clipped to the active clip rectangle (2026-12-21); capacity and comfort rows separated, class numbers omitted and comfort legend entry removed (2026-12-21); toolbar scrolling @ master 910084ee49, ex-15 067b7abc86 (2026-12-21); ex-15 @ 1c08fc7286 (2026-12-21, message ticker geometry and hit test); ex-15 @ 8c4b31b656 (2026-12-21, Old Railway (large size) default theme)
 ---
 # GUI
 
@@ -406,12 +406,17 @@ second-hand entries do not show.
 The operational column shows the introduction and retirement dates, an
 availability bar with the numeric availability, the way constraints and, when
 the descriptor provides them, the minimum availability, one overhaul interval
-row for each configured limit, the maintenance interval and the replenishment
-time for vehicles with a non-zero range. The overhaul interval rows show the
-distance limit in kilometres, the time limit in months and the aircraft
-flight-cycle limit in flight cycles, where a flight cycle is one takeoff and
-landing. A descriptor limit of 0 disables that limit. The replenishment time is
-shown as `H:MM:SS`, or `M:SS` below one hour, by
+row for each configured limit, the overhaul cost, the maintenance interval and
+the replenishment time for vehicles with a non-zero range. The overhaul interval
+rows show the distance limit in kilometres, the time limit in months and the
+aircraft flight-cycle limit in flight cycles, where a flight cycle is one takeoff
+and landing. A descriptor limit of 0 disables that limit. When the descriptor
+configures at least one overhaul interval and the overhaul cost is non-zero, an
+`Overhaul cost` row follows the overhaul interval rows. It shows
+`vehicle_t::get_overhaul_cost()` for an existing vehicle instance, including a
+loose stock vehicle or a second-hand listing, and
+`vehicle_desc_t::get_initial_overhaul_cost()` for a new-vehicle entry. The
+replenishment time is shown as `H:MM:SS`, or `M:SS` below one hour, by
 `karte_t::sprintf_time_secs`. The row is shown for every vehicle with a non-zero
 range; a descriptor with a zero replenishment time shows `0:00`. Overhaul and
 maintenance distances are formatted with `number_to_string`, which applies the
@@ -443,12 +448,13 @@ mode that declares them. The removed
 single-mode rows make room for the table in the common two- and three-mode cases.
 
 `gui_vehicle_spec_scrollpane_t` reserves the larger of half `D_DEFAULT_HEIGHT` and
-30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul row per
-configured limit (distance, time and flight cycles), the condition rows, one
-extra row and the margin, keeping the common three-column specification,
-including an overcrowded-capacity row and the coupling block, from showing a
-vertical scrollbar at the default window size. A taller specification scrolls
-inside the fixed viewport; the depot window keeps this fixed height so that the
+30 label rows plus `D_MARGIN_BOTTOM`. The reserve includes one overhaul interval
+row per configured limit (distance, time and flight cycles), the overhaul cost
+row, the condition rows, one extra row and the margin, keeping the common
+three-column specification, including an overcrowded-capacity row and the
+coupling block, from showing a vertical scrollbar at the default window size. A
+taller specification scrolls inside the fixed viewport; the depot window keeps
+this fixed height so that the
 layout does not change while the pointer moves across the vehicle list.
 
 `gui_vehicle_spec_t` also shows rows describing the condition of the hovered
@@ -472,11 +478,12 @@ list has no instance and shows only the descriptor values.
 
 When `settings_t::get_simplified_maintenance()` is true, the availability row
 shows the disabled notice instead of the availability bar, and the overhaul
-interval rows, maintenance interval, replenishment time, minimum availability,
-initial overhaul cost, last overhaul, Next overhaul rows, since-last-maintenance
-and Overhaul due cells use `SYSCOL_TEXT_INACTIVE` with the tooltip "Disabled in
-simplified maintenance mode." The range and since-last-replenishment rows remain
-active because range still limits the distance between consecutive stops.
+interval rows, overhaul cost row, maintenance interval, replenishment time,
+minimum availability, initial overhaul cost, last overhaul, Next overhaul rows,
+since-last-maintenance and Overhaul due cells use `SYSCOL_TEXT_INACTIVE` with the
+tooltip "Disabled in simplified maintenance mode." The range and
+since-last-replenishment rows remain active because range still limits the
+distance between consecutive stops.
 
 For a consist in the depot, the `Range` row shows
 `convoi_t::get_min_remaining_range()` and `convoi_t::get_min_range()` as

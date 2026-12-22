@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 3d9dac5b53 (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented; Average age display states its unit and uses years and months over one year, 2026-12-21)
+verified: ex-15 @ 3d9dac5b53 (2026-12-11; disposal records, fleet-level type detail, replacement disposal, second-hand prices and the simplified-maintenance capital cost difference implemented; Average age display states its unit and uses years and months over one year, 2026-12-21; depot overhaul cost row, 2026-12-22)
 ---
 # Fleet management: costs and disposals
 
@@ -18,13 +18,14 @@ simplified maintenance in both modes, as described below.
 
 ## Costs
 
-The type detail is a two-column table built by `fleet_management_frame_t::fill_type_spec`. It shows
-the purchase price, maintenance per km, fixed maintenance per month, fuel rate and fuel cost per km
-for a single-mode vehicle, staff cost per month, initial overhaul cost, the overhaul intervals, the
-maintenance interval, replenishment time, availability, range, maximum speed, weight, power and one
-row per traction mode for a multi-mode vehicle. It does not use `gui_vehicle_spec_t`, because that
-component's empty state carries the depot window's specification/livery switch and its coupling and
-availability legend.
+The type detail adds the type's title row and `fleet_management_frame_t::type_vehicle_spec`, a
+`gui_vehicle_spec_t` with `set_compact_width(true)` built for the type with the first Fleet Item as
+its vehicle instance, above the Vehicles table. The specification shows the purchase price, maintenance per km,
+fixed maintenance per month, fuel rate and fuel cost per km for a single-mode vehicle, staff cost
+per month, initial overhaul cost, the overhaul intervals, the `Overhaul cost` row for the first
+Fleet Item, the maintenance interval, replenishment time, availability, range, maximum speed,
+weight, power and one row per traction mode for a multi-mode vehicle
+([GUI](../../gui.md#depot-vehicle-specification)).
 
 The action dialogue's cost preview follows the values that the tool books: the price of a new
 target vehicle or a second-hand listing, the in-place upgrade price when the disposal choice is not

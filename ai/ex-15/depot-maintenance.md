@@ -1,6 +1,6 @@
 ---
 status: draft
-verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30); availability time-share maintenance formula (2026-11-30); single overhaul due test and Flight-cycle terminology (2026-11-30); time-based and flight-cycle overhaul-limit display (2026-11-30); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30); second-hand market (2026-11-30); depot-order composition and two-train test status (2026-12-01); replacement execution from convoi_t::step() and disposal open questions (2026-12-01); conditional depot replenishment visits (2026-12-02); overhaul alert message @ e3990e001d (2026-12-08); replacement on replenishment (2026-12-08); single-window Replace window authoring surface (2026-12-09); simplified-maintenance replenishment at every stop (2026-12-13); route distance cache in conditional depot checks @ bb6447b6f8 (2026-12-18)
+verified: ex-15 @ 8ad14f9615 (2026-11-24, maintenance article and status, revenue classification, cargo policy, 2016 depot-visit intent, early decision and last-halt discharge); livery fallback @ 6656e7dce0 (2026-11-24); maintenance test hook and overhaul runtime case @ d921be1fa0 (2026-11-24); efe5757b13 (2026-11-25, per-line depot limit, consist overhaul grouping, simplified-maintenance wear bypass and purchase-price compensation, replacement delay, automatic release of maintained vehicles, cross-consist combination, sync-list fix); maintenance-queue lifecycle and withdrawal case @ c0fe14eb93 (2026-11-25); mirrored conditional-depot early-turn reset and expanded-cycle iteration @ 427ce77f8d (2026-11-28); depot stock window, condition rows, queue priority and mothball controls (2026-11-29); consist terminology policy (2026-11-30); vehicle max_months_between_overhauls @ 25251e5f01 (2026-11-30); line Fleet and Depots tabs, replacement timing controls, simplified-maintenance gating in the depot specification and Depot stock window, the pre-15 simplified-maintenance force after simuconf overrides and depot storage replenishment timing (2026-11-30); availability time-share maintenance formula (2026-11-30); single overhaul due test and Flight-cycle terminology (2026-11-30); time-based and flight-cycle overhaul-limit display (2026-11-30); Next overhaul label, staff-type breakdown rows and maintenance-cost wording (2026-11-30); Fleet tab maintenance controls and Consists tab status @ ce97f6a556 (2026-11-30); per-slot Fleet breakdown (2026-11-30); second-hand market (2026-11-30); depot-order composition and two-train test status (2026-12-01); replacement execution from convoi_t::step() and disposal open questions (2026-12-01); conditional depot replenishment visits (2026-12-02); overhaul alert message @ e3990e001d (2026-12-08); replacement on replenishment (2026-12-08); single-window Replace window authoring surface (2026-12-09); simplified-maintenance replenishment at every stop (2026-12-13); route distance cache in conditional depot checks @ bb6447b6f8 (2026-12-18); depot overhaul cost row (2026-12-22)
 ---
 # ex-15 depot maintenance and vehicle availability
 
@@ -388,9 +388,10 @@ to make it internally consistent. When the setting is true:
   replacement windows disable the `on_maintenance`, `on_overhaul` and
   `on_replenish` timing choices; a loaded replenishment timing falls back to
   manual. The depot vehicle specification greys the
-  availability row, the overhaul and maintenance intervals, the replenishment
-  time, the minimum availability, the initial overhaul cost, the last-overhaul
-  and since-maintenance condition rows and the Overhaul due row; the
+  availability row, the overhaul and maintenance intervals, the overhaul cost,
+  the replenishment time, the minimum availability, the initial overhaul cost,
+  the last-overhaul and since-maintenance condition rows and the Overhaul due
+  row; the
   availability bar is replaced by the disabled notice. The range rows remain
   active because range still limits the distance between consecutive stops.
   The schedule window disables the forced range stop control and hides the
@@ -592,9 +593,12 @@ selected timing with the replacement. The replenishment trigger is described in
 The depot vehicle specification (`gui_vehicle_spec_t` in
 `gui/components/gui_convoy_assembler.cc`) shows one overhaul interval row for
 each limit configured on the vehicle descriptor: the distance limit, the
-Time-based overhaul limit and the Flight-cycle limit. For an existing vehicle it
-also shows one **Next overhaul** row per configured limit, with the current
-count against that limit. The consist details maintenance
+Time-based overhaul limit and the Flight-cycle limit. When at least one limit is
+configured and the overhaul cost is non-zero, an `Overhaul cost` row follows
+those rows and shows `vehicle_t::get_overhaul_cost()` for an existing vehicle or
+`vehicle_desc_t::get_initial_overhaul_cost()` for a new-vehicle entry. For an
+existing vehicle it also shows one **Next overhaul** row per configured limit,
+with the current count against that limit. The consist details maintenance
 widget (`gui_vehicle_maintenance_t` in `gui/convoi_detail_t.cc`) labels its
 progress row **Next overhaul** and shows the counter closest to its own limit as
 current / limit in that limit's unit, with a bar for the same counter. The row
